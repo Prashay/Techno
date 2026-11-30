@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Why you should not swallow exceptions · Techno</title>
+<meta name="description" content="Why you should not swallow exceptions — Intermediate Core Java interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="why-you-should-not-swallow-exceptions" data-track="core-java">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cup"/></svg><a href="../topics.html#core-java">Core Java</a><svg class="i sm"><use href="#i-chev"/></svg><span>Exceptions</span></div>
+<h1>Why you should not swallow exceptions</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Exceptions</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>Short Interview Answer (30 seconds)</h3>
+<p><strong>"Exception Swallowing"</strong> (the <em>Empty Catch Block</em> anti-pattern) occurs when an application catches an exception but takes no action—neither logging the event, rolling back state, recovering from the error, nor rethrowing it to higher layers (<code>catch (Exception e) {}</code>).</p>
+<p>This is one of the most perilous anti-patterns in enterprise software engineering because:
+1. <strong>Silent State Corruption:</strong> The method terminates prematurely mid-execution; critical state mutations are skipped, yet the caller assumes the operation succeeded.
+2. <strong>Untraceable Production Outages:</strong> No trace is emitted to observability pipelines (ELK, Datadog, Grafana Loki). When side effects fail days later, tracing the root cause is virtually impossible.
+3. <strong>Wasted Compute and Memory:</strong> The JVM still executes the native C++ <code>fillInStackTrace()</code> traversal to capture stack frames, only for the application to discard the allocated object immediately.</p>
+<hr />
+<h3>JVM Bytecode Mechanics: How Exceptions Disappear</h3>
+<p>When an exception is thrown, the JVM suspends standard bytecode execution and consults the method's <code>Exception_table</code>. Once a matching range and exception class handler are found:
+1. Control jumps to the handler's target PC (the <code>catch</code> block).
+2. The exception reference is popped into a local variable register.
+3. If the <code>catch</code> block is empty, the JVM advances immediately to the next bytecode instruction following the <code>try-catch</code> construct.
+4. The exception object loses all references and is collected by the Garbage Collector (GC).
+5. All upstream callers in the thread stack remain oblivious to the critical failure.</p>
+<pre><code class="language-java">// ❌ CATASTROPHIC ANTI-PATTERN: Silent financial corruption
+public void transferFunds(Account from, Account to, BigDecimal amount) {
+    try {
+        from.debit(amount);     // 1. Debited from sender
+        accountDao.save(from);
+
+        to.credit(amount);      // 2. Throws exception (e.g. AccountBlockedException)
+        accountDao.save(to);
+    } catch (Exception e) {
+        // EMPTY! The exception is swallowed.
+    }
+    // Execution exits normally. The sender lost money; the recipient never received it!
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Rare Legitimate Scenarios for Suppressing Exceptions</h3>
+<p>Coding standards and static analysis engines permit ignoring exceptions under strictly regulated conditions:</p>
+<h4>1. Cooperative Thread Interruption (<code>InterruptedException</code>)</h4>
+<p>When catching <code>InterruptedException</code>, leaving the catch block empty is <strong>strictly forbidden</strong>. Catching it clears the thread's interrupt status flag (<code>Thread.currentThread().isInterrupted() == false</code>). If not restored, upstream thread pool executors (such as <code>ThreadPoolExecutor</code>) cannot detect cancellation signals during container shutdown:</p>
+<pre><code class="language-java">try {
+    Thread.sleep(1000);
+} catch (InterruptedException e) {
+    // ⚠️ MANDATORY: Restore thread interruption flag!
+    Thread.currentThread().interrupt();
+    log.warn(&quot;Worker thread interrupted during backoff sleep; exiting execution loop&quot;);
+}
+</code></pre>
+<h4>2. Java Standard Naming Convention: <code>ignored</code></h4>
+<p>If an exception is intentionally unhandled by design, the variable must be explicitly named <code>ignored</code> or <code>expected</code>. This standard naming convention instructs IDE linters (IntelliJ IDEA, Eclipse) and static analyzers (SonarQube) to recognize intentional suppression:</p>
+<pre><code class="language-java">// Closing a dead socket during emergency connection teardown
+try {
+    socket.close();
+} catch (IOException ignored) {
+    // Expected: socket is already terminated at the OS kernel level
+}
+</code></pre>
+<h4>3. Best-Effort Side Effects (With Diagnostic Tracing)</h4>
+<p>Non-critical operations (such as publishing background analytics or flushing ephemeral caches) must never break core business transactions. However, they should still be logged at <code>DEBUG</code> or <code>TRACE</code> levels:</p>
+<pre><code class="language-java">try {
+    telemetryClient.recordLatency(durationMs);
+} catch (TelemetryException e) {
+    // Telemetry downtime must not abort customer checkout; log for observability:
+    log.debug(&quot;Failed to emit latency telemetry&quot;, e);
+}
+</code></pre>
+<hr />
+<h3>The Spring <code>@Transactional</code> Disaster: <code>UnexpectedRollbackException</code></h3>
+<p>When a runtime exception occurs inside a Spring bean method annotated with <code>@Transactional</code>, the transaction aspect catches it and marks the physical database transaction as <strong>Rollback-Only</strong> (<code>TransactionStatus.setRollbackOnly()</code>).</p>
+<p>If an outer caller catches and swallows this exception:</p>
+<pre><code class="language-java">@Service
+public class OrderService {
+
+    @Autowired
+    private PaymentService paymentService;
+
+    @Transactional
+    public void submitOrder(Order order) {
+        try {
+            paymentService.processCharge(order); // Throws RuntimeException -&gt; Transaction marked rollback-only!
+        } catch (RuntimeException e) {
+            // ❌ SWALLOWED! Developer mistakenly assumes execution can safely proceed.
+        }
+
+        // Spring attempts to COMMIT the transaction upon method exit...
+        // 💥 FATAL CRASH: Throws org.springframework.transaction.UnexpectedRollbackException!
+    }
+}
+</code></pre>
+<p>Swallowing the exception does not prevent rollback; instead, it converts an informative domain failure into an obscure <code>UnexpectedRollbackException: Transaction silently rolled back because it has been marked as rollback-only</code>.</p>
+<hr />
+<h3>Silent Corruption in Stream API Pipelines</h3>
+<p>Swallowing exceptions inside functional streams and returning <code>null</code> introduces deferred <code>NullPointerException</code> bugs downstream:</p>
+<pre><code class="language-java">// ❌ ANTI-PATTERN: Hiding errors by returning null in a stream
+List&lt;UserProfile&gt; profiles = userIds.stream()
+    .map(id -&gt; {
+        try {
+            return userClient.fetchProfile(id);
+        } catch (Exception e) {
+            return null; // Injects hidden nulls into collection!
+        }
+    })
+    .toList(); // Produces [Profile, null, Profile, null] -&gt; Crashes unexpectedly in subsequent loops
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>"Zombie Architecture" and Silent System Degradation</h3>
+<p>Swallowing exceptions gives rise to <strong>Zombie Services</strong>:
+- The Java process remains running, CPU and memory look normal, and Kubernetes <code>/actuator/health</code> probes report <code>200 OK</code>.
+- Internally, a background polling thread or Kafka consumer loop swallowed an unhandled exception, crashed its loop, and silently stopped consuming events.
+- Because no errors were logged and no processes exited, the container is never restarted by Kubernetes. Outages can persist undetected for weeks until external financial reconciliation discovers missing data.</p>
+<hr />
+<h3>Highload Performance Impact: The Silent CPU Killer</h3>
+<p>A common myth among junior developers is: <em>"If I catch an exception with an empty block, it acts like a lightweight branch condition."</em></p>
+<p>In reality:</p>
+<pre><code>1. Bytecode: athrow
+   └──&gt; HotSpot JVM transfers execution to native C++ hotspot runtime
+        └──&gt; Traverses thread execution stack frames (fillInStackTrace)
+             └──&gt; Allocates StackTraceElement[] array on the JVM Heap
+                  └──&gt; Populates class names, method names, line numbers
+                       └──&gt; catch (Exception ignored) {} 
+                            └──&gt; Object instantly becomes unreachable garbage!
+</code></pre>
+<p>Under high concurrency (e.g., 20,000 requests/sec):
+- Spurious swallowed exceptions can drive CPU utilization to 100% exclusively in JVM stack-walking routines.
+- Heap allocation rates spike, triggering frequent Young Generation Minor GCs and Stop-The-World pauses.
+- Because nothing is logged, standard APM logs show zero errors while the service suffers severe latency degradation.</p>
+<hr />
+<h3>Enterprise CI/CD Quality Gates</h3>
+<p>Modern engineering organizations automate the detection of swallowed exceptions before code merges:
+- <strong>SonarQube Rule <code>java:S1166</code></strong>: <em>"Exception handlers should preserve the original exceptions"</em> (fails builds on unlogged/unthrown catch blocks).
+- <strong>SonarQube Rule <code>java:S108</code></strong>: <em>"Nested blocks of code should not be empty"</em>.
+- <strong>Google Error-Prone</strong>: Bug pattern <code>EmptyCatch</code> (fails compilation unless the exception parameter is explicitly named <code>ignored</code> or <code>expected</code>).</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. What happens if a method annotated with <code>@Transactional</code> calls a helper method in the same class that catches and swallows a <code>RuntimeException</code>?</h3>
+<p><strong>Answer:</strong> Because both methods reside in the <strong>same class</strong>, the call to the helper method bypasses Spring's CGLIB/JDK dynamic proxy (self-invocation). Therefore, the Spring transaction interceptor never intercepts the exception, and the transaction is <strong>NOT</strong> marked <code>rollback-only</code>. The transaction will proceed to commit whatever partial state changes were flushed prior to the swallowed exception, causing silent database state corruption without throwing <code>UnexpectedRollbackException</code>.</p>
+<hr />
+<h3>2. Why does <code>catch (InterruptedException ignored) {}</code> prevent a Docker container from shutting down gracefully?</h3>
+<p><strong>Answer:</strong> When Docker/Kubernetes stops a container, it sends a <code>SIGTERM</code> signal. The JVM runtime or application framework responds by interrupting worker threads in thread pools to allow in-flight tasks to finish. </p>
+<p>If a task swallows <code>InterruptedException</code> without calling <code>Thread.currentThread().interrupt()</code>, the worker thread remains in a running state, unaware of the shutdown request. The thread continues executing until the container orchestrator timeout (default 30s) expires and sends <code>SIGKILL</code>, brutally terminating the JVM and potentially corrupting open files or uncommitted transactions.</p>
+<hr />
+<h3>3. Can the HotSpot C2 compiler eliminate the cost of a swallowed exception in a tight loop?</h3>
+<p><strong>Answer:</strong> Under specific conditions, yes. If a built-in standard exception (like <code>NullPointerException</code> or <code>ArithmeticException</code>) is repeatedly thrown in a hot C2-compiled loop, HotSpot's JIT compiler applies <code>-XX:+OmitStackTraceInFastThrow</code>. It replaces the dynamic stack frame construction with a pre-allocated singleton exception without a stack trace. </p>
+<p>Furthermore, if escape analysis determines the exception does not escape the compiled method, C2 can eliminate object allocation entirely. However, for custom exceptions or complex call stacks, this optimization does not apply, and the CPU penalty remains severe.</p>
+<hr />
+<h3>4. How does <code>CompletableFuture.exceptionally()</code> behave if its fallback function returns <code>null</code>?</h3>
+<p><strong>Answer:</strong> The <code>exceptionally(Function&lt;Throwable, ? extends T&gt; fn)</code> method acts as an asynchronous catch block. If the provided function returns <code>null</code>, the <code>CompletableFuture</code> completes successfully with a value of <code>null</code>. Downstream stages chained with <code>.thenAccept()</code> or <code>.thenApply()</code> will execute normally, receiving <code>null</code> as their input. If those stages attempt to dereference the result, they will trigger a secondary <code>NullPointerException</code>, masking the original failure.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Core Principles Matrix</h3>
+<pre><code>┌────────────────────────────┬───────────────────────────────────────┬────────────────────────────────────────┐
+│ Scenario                   │ ❌ Anti-Pattern (Swallowing)          │ ✅ Correct Enterprise Practice         │
+├────────────────────────────┼───────────────────────────────────────┼────────────────────────────────────────┤
+│ Unexpected Exception       │ catch (Exception e) {}                │ log.error(&quot;Context...&quot;, e) or rethrow  │
+│ InterruptedException       │ catch (InterruptedException e) {}     │ Thread.currentThread().interrupt()     │
+│ Deliberate Ignored Error   │ catch (IOException e) {}              │ catch (IOException ignored) + comment  │
+│ Spring @Transactional      │ Swallowing inside transactional scope │ Let bubble up or handle at controller  │
+│ Stream API Processing      │ Catch and return null                 │ Filter out via Optional or fail-fast   │
+│ Highload Concurrency       │ Exceptions as hidden control flow     │ State validation with explicit if/else │
+└────────────────────────────┴───────────────────────────────────────┴────────────────────────────────────────┘
+</code></pre>
+<h3>Key Takeaways</h3>
+<ol>
+<li>Swallowing exceptions leads to silent data corruption, untraceable production bugs, and Zombie services.</li>
+<li>Even when swallowed, exceptions incur native <code>fillInStackTrace()</code> CPU overhead and heavy GC allocation rates.</li>
+<li>Swallowing an exception inside Spring <code>@Transactional</code> triggers an <code>UnexpectedRollbackException</code> on commit.</li>
+<li>When catching <code>InterruptedException</code>, always restore the interrupt status via <code>Thread.currentThread().interrupt()</code>.</li>
+<li>If an exception must be deliberately ignored, name the variable <code>ignored</code> or <code>expected</code> to satisfy static analysis Quality Gates.</li>
+</ol>
+<h3>Red Flags to Avoid</h3>
+<ul>
+<li>❌ Leaving catch blocks empty without comments or naming the variable <code>ignored</code>.</li>
+<li>❌ Swallowing <code>InterruptedException</code> without resetting thread status.</li>
+<li>❌ Catching <code>Exception</code> inside transactional services and assuming business operations succeeded.</li>
+<li>❌ Returning <code>null</code> inside Stream <code>.map()</code> blocks to suppress checked exceptions.</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>How to properly log exceptions — SLF4J standards and the "Log OR Throw" rule</li>
+<li>What is exception wrapping — Wrapping and preserving root causes</li>
+<li>What is a stack trace — Stack frame anatomy and JIT FastThrow</li>
+<li>What happens if an exception occurs in finally block — Masking and suppressed exceptions</li>
+<li>What are suppressed exceptions — Try-with-resources suppression mechanisms</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-does-the-throws-keyword-do.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What does the throws keyword do</span><span class="lv j">BEG</span></a><a href="can-you-throw-a-checked-exception-without-declaring-throws.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Can you throw a checked exception without declaring throws</span><span class="lv s">ADV</span></a><a href="what-happens-if-an-exception-occurs-in-finally-block.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What happens if an exception occurs in finally block</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Core Java</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Design a Rate Limiter (LLD) · Techno</title>
+<meta name="description" content="Design a Rate Limiter (LLD) — Advanced LLD, OOP &amp; patterns interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="design-a-rate-limiter-lld" data-track="lld">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-shapes"/></svg><a href="../topics.html#lld">LLD, OOP &amp; patterns</a><svg class="i sm"><use href="#i-chev"/></svg><span>Low-level design (object-oriented design) case studies</span></div>
+<h1>Design a Rate Limiter (LLD)</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Low-level design (object-oriented design) case studies</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> A rate limiter answers "may this client make one more request now?" with a pluggable algorithm, per-key state, and thread-safe code.</p>
+<p><strong>Story:</strong> A bank lets you try your PIN 3 times, then waits. A ticket counter lets each person buy 4 tickets.
+An API does the same: "each user may call 100 times a minute". The 101st call gets <em>HTTP 429 Too Many Requests</em>.
+In the LLD round, they want the classes and the thread-safe code, not the Redis cluster.</p>
+<p>The distributed version (Redis, Lua scripts, gateways) is in Rate limiter (HLD). Algorithm basics are in Rate limiting algorithms.</p>
+<h3>Clarifying questions</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Assumed answer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Limit by what?</td>
+<td>By a key: user id, API key, or IP.</td>
+</tr>
+<tr>
+<td>One server or many?</td>
+<td>One JVM first. Then explain the distributed version.</td>
+</tr>
+<tr>
+<td>Which algorithm?</td>
+<td>Pluggable. Token bucket by default (allows short bursts).</td>
+</tr>
+<tr>
+<td>Different limits per API?</td>
+<td>Yes, rules per endpoint or plan (free 100/min, paid 1,000/min).</td>
+</tr>
+<tr>
+<td>What happens when limited?</td>
+<td>Reject with 429 and a <code>Retry-After</code> header. No queueing.</td>
+</tr>
+<tr>
+<td>Must be exact?</td>
+<td>Close is fine. Memory per key should be small.</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Requirements</h3>
+<p><strong>Functional:</strong></p>
+<ul>
+<li><code>tryAcquire(key)</code> returns true or false.</li>
+<li>Support token bucket, fixed window, sliding window log, sliding window counter.</li>
+<li>Rules per endpoint or plan. Change rules without code changes.</li>
+<li>Thread safe under heavy load. Clean up idle keys.</li>
+</ul>
+<p><strong>Out of scope:</strong> distributed sync (discussed as an extension), billing, quota dashboards.</p>
+<h3>Core entities and relationships</h3>
+<ul>
+<li><code>RateLimiter</code> interface with one method. Each algorithm is a class (Strategy).</li>
+<li><code>Rule</code> (limit, window). <code>RuleRegistry</code> maps an endpoint or plan to a rule.</li>
+<li><code>RateLimiterFactory</code> builds a limiter from a rule and an algorithm.</li>
+<li><code>RateLimitFilter</code> (in Spring, a servlet filter or interceptor) calls the limiter for each request.</li>
+<li>A clock (<code>LongSupplier</code> of nanoseconds) is injected, so tests control time.</li>
+</ul>
+<h3>Class diagram</h3>
+<figure class="mmd"><pre class="mermaid">classDiagram
+    RateLimiter : +tryAcquire(String key) boolean
+    TokenBucketLimiter : -double capacity
+    TokenBucketLimiter : -double refillPerNano
+    SlidingWindowLogLimiter : -int limit
+    SlidingWindowLogLimiter : -long windowNanos
+    Rule : +int limit
+    Rule : +Duration window
+    Algorithm : TOKEN_BUCKET
+    Algorithm : SLIDING_LOG
+    RateLimiterFactory : +create(Algorithm a, Rule r, clock) RateLimiter
+    RuleRegistry : +ruleFor(endpoint, plan) Rule
+    RateLimitFilter : +doFilter(request, response)
+    RateLimiter &lt;|.. TokenBucketLimiter
+    RateLimiter &lt;|.. SlidingWindowLogLimiter
+    RateLimiter &lt;|.. FixedWindowLimiter
+    RateLimiter &lt;|.. SlidingWindowCounterLimiter
+    RateLimiterFactory ..&gt; RateLimiter : creates
+    RateLimiterFactory ..&gt; Algorithm
+    RuleRegistry o-- Rule
+    RateLimitFilter --&gt; RuleRegistry
+    RateLimitFilter --&gt; RateLimiter
+    &lt;&lt;interface&gt;&gt; RateLimiter
+    &lt;&lt;enumeration&gt;&gt; Algorithm
+</pre></figure>
+<h3>Key flows</h3>
+<p><strong>A request through the limiter:</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    actor Client
+    participant Filter as RateLimitFilter
+    participant Registry as RuleRegistry
+    participant Limiter as TokenBucket
+    participant Api as Controller
+    Client-&gt;&gt;Filter: GET /orders (user 42)
+    Filter-&gt;&gt;Registry: ruleFor(/orders, FREE)
+    Registry--&gt;&gt;Filter: 100 per minute
+    Filter-&gt;&gt;Limiter: tryAcquire(user42:/orders)
+    alt token available
+        Limiter--&gt;&gt;Filter: true
+        Filter-&gt;&gt;Api: forward request
+        Api--&gt;&gt;Client: 200 OK
+    else bucket empty
+        Limiter--&gt;&gt;Filter: false
+        Filter--&gt;&gt;Client: 429 with Retry-After
+    end
+</pre></figure>
+<p><strong>One key's token bucket over time:</strong></p>
+<figure class="mmd"><pre class="mermaid">stateDiagram-v2
+    [*] --&gt; Full : first request creates bucket
+    Full --&gt; Partial : request takes a token
+    Partial --&gt; Partial : request or refill
+    Partial --&gt; Empty : last token taken
+    Empty --&gt; Partial : time passes, tokens refill
+    Partial --&gt; Full : refilled to capacity
+    Full --&gt; [*] : idle key evicted
+</pre></figure>
+<h3>Patterns used and why</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Pattern</th>
+<th>Where</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Strategy</td>
+<td>Each algorithm implements <code>RateLimiter</code></td>
+<td>Swap algorithms per endpoint without touching the filter.</td>
+</tr>
+<tr>
+<td>Factory</td>
+<td><code>RateLimiterFactory.create(...)</code></td>
+<td>Config says "TOKEN_BUCKET, 100/min"; the factory builds it.</td>
+</tr>
+<tr>
+<td>Chain of Responsibility / filter</td>
+<td><code>RateLimitFilter</code> in the request chain</td>
+<td>Limits are applied before the controller, in one place.</td>
+</tr>
+<tr>
+<td>Dependency injection</td>
+<td>Clock as <code>LongSupplier</code></td>
+<td>Tests move time forward without <code>Thread.sleep</code>.</td>
+</tr>
+<tr>
+<td>Immutable state + CAS</td>
+<td><code>Bucket</code> record in an <code>AtomicReference</code></td>
+<td>Lock-free and safe under many threads.</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Core Java code</h3>
+<p>The interface, a rule, and the token bucket. Tokens refill lazily, only when a request comes:</p>
+<pre><code class="language-java">interface RateLimiter { boolean tryAcquire(String key); }
+record Rule(int limit, Duration window) {}
+
+final class TokenBucketLimiter implements RateLimiter {
+    private record Bucket(double tokens, long lastNanos) {}
+    private final double capacity, refillPerNano;
+    private final LongSupplier clock;                                      // System::nanoTime in production
+    private final ConcurrentHashMap&lt;String, AtomicReference&lt;Bucket&gt;&gt; buckets = new ConcurrentHashMap&lt;&gt;();
+
+    TokenBucketLimiter(Rule rule, LongSupplier clock) {
+        this.capacity = rule.limit();
+        this.refillPerNano = (double) rule.limit() / rule.window().toNanos();
+        this.clock = clock;
+    }
+
+    public boolean tryAcquire(String key) {
+        var ref = buckets.computeIfAbsent(key, k -&gt; new AtomicReference&lt;&gt;(new Bucket(capacity, clock.getAsLong())));
+        while (true) {
+            Bucket old = ref.get();
+            long now = clock.getAsLong();
+            double tokens = Math.min(capacity, old.tokens() + (now - old.lastNanos()) * refillPerNano);
+            if (tokens &lt; 1) return false;                                  // empty: reject
+            if (ref.compareAndSet(old, new Bucket(tokens - 1, now))) return true; // lost a race? loop again
+        }
+    }
+}
+</code></pre>
+<p>Sliding window log: exact, but keeps one timestamp per request. One small lock per key:</p>
+<pre><code class="language-java">final class SlidingWindowLogLimiter implements RateLimiter {
+    private final int limit;
+    private final long windowNanos;
+    private final LongSupplier clock;
+    private final ConcurrentHashMap&lt;String, Deque&lt;Long&gt;&gt; logs = new ConcurrentHashMap&lt;&gt;();
+
+    SlidingWindowLogLimiter(Rule rule, LongSupplier clock) {
+        this.limit = rule.limit(); this.windowNanos = rule.window().toNanos(); this.clock = clock;
+    }
+
+    public boolean tryAcquire(String key) {
+        Deque&lt;Long&gt; log = logs.computeIfAbsent(key, k -&gt; new ArrayDeque&lt;&gt;());
+        synchronized (log) {                                               // different keys never wait for each other
+            long now = clock.getAsLong();
+            while (!log.isEmpty() &amp;&amp; now - log.peekFirst() &gt;= windowNanos) log.pollFirst(); // drop old entries
+            if (log.size() &gt;= limit) return false;
+            log.addLast(now);
+            return true;
+        }
+    }
+}
+</code></pre>
+<p>A small factory builds the right limiter from config:</p>
+<pre><code class="language-java">enum Algorithm { TOKEN_BUCKET, SLIDING_LOG }
+
+final class RateLimiterFactory {
+    static RateLimiter create(Algorithm a, Rule r, LongSupplier clock) {
+        return switch (a) {
+            case TOKEN_BUCKET -&gt; new TokenBucketLimiter(r, clock);
+            case SLIDING_LOG  -&gt; new SlidingWindowLogLimiter(r, clock);
+        };
+    }
+}
+</code></pre>
+<p><strong>Which algorithm when:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Algorithm</th>
+<th>Memory per key</th>
+<th>Bursts</th>
+<th>Accuracy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Fixed window counter</td>
+<td>1 counter</td>
+<td>2× burst at window edges</td>
+<td>Low</td>
+</tr>
+<tr>
+<td>Sliding window log</td>
+<td>1 timestamp per request</td>
+<td>No</td>
+<td>Exact</td>
+</tr>
+<tr>
+<td>Sliding window counter</td>
+<td>2 counters</td>
+<td>Smoothed</td>
+<td>Good (weighted guess)</td>
+</tr>
+<tr>
+<td>Token bucket</td>
+<td>2 numbers</td>
+<td>Allowed up to capacity</td>
+<td>Good, and the most common</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Concurrency</h3>
+<ul>
+<li><strong>Token bucket:</strong> the state is an immutable record. A thread reads it, computes the new one, and swaps with <code>compareAndSet</code>. If another thread changed it first, retry. No locks.</li>
+<li><strong>Sliding log:</strong> <code>synchronized</code> on that key's deque only. Hot keys contend; other keys never wait.</li>
+<li><code>computeIfAbsent</code> makes sure two threads do not create two buckets for the same key.</li>
+<li><strong>Memory:</strong> millions of keys stay forever in a plain map. Use a cache with idle expiry (Caffeine <code>expireAfterAccess</code>), or a scheduled cleanup.</li>
+<li><strong>Many servers:</strong> in-memory limits are per server (10 servers × 100 = 1,000 per minute). For a global limit, keep the state in Redis and run the check-and-update as one Lua script, so it is atomic. See the HLD version.</li>
+</ul>
+<h3>Extensions the interviewer will ask</h3>
+<ul>
+<li><strong>Different limits per plan:</strong> <code>RuleRegistry</code> reads rules from config; the key includes the plan.</li>
+<li><strong>Multiple limits at once (10/second and 1,000/hour):</strong> a <code>CompositeLimiter</code> that asks all limiters. Take tokens only if all say yes, or accept a small error.</li>
+<li><strong>Retry-After header:</strong> the limiter returns the wait time (<code>(1 - tokens) / refillPerNano</code>) instead of only true/false.</li>
+<li><strong>Queue instead of reject (leaky bucket):</strong> requests wait in a bounded queue and are processed at a fixed rate.</li>
+<li><strong>Spring integration:</strong> a <code>OncePerRequestFilter</code> or a library such as Bucket4j or Resilience4j <code>RateLimiter</code>.</li>
+</ul>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>I define one <code>RateLimiter</code> interface and implement token bucket, sliding window log and others as strategies, built by a factory from config rules.
+State is per key in a <code>ConcurrentHashMap</code>. The token bucket uses an immutable record swapped with compare-and-set, so it needs no locks.
+I inject the clock so tests can move time, and I evict idle keys to bound memory.
+For a limit across many servers, the same logic moves into Redis as an atomic Lua script.</p>
+</blockquote>
+<hr /></div></div>
+
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>LLD, OOP &amp; patterns</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

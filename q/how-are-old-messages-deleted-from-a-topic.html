@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How are Old Messages Deleted from a Topic · Techno</title>
+<meta name="description" content="How are Old Messages Deleted from a Topic — Intermediate Microservices &amp; messaging interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-are-old-messages-deleted-from-a-topic" data-track="microservices">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-boxes"/></svg><a href="../topics.html#microservices">Microservices &amp; messaging</a><svg class="i sm"><use href="#i-chev"/></svg><span>Kafka</span></div>
+<h1>How are Old Messages Deleted from a Topic</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Kafka</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>Physical Deletion Mechanics in Kafka</h3>
+<p>In Apache Kafka, messages are <strong>never deleted individually</strong>.</p>
+<p>Because partition commit logs are designed as high-throughput, sequential, append-only logs, deleting an individual record from the middle of a continuous file would require rewriting gigabytes of binary data on disk and recalculating physical offsets—completely destroying broker I/O performance.</p>
+<p>Instead, deletion occurs in <strong>entire file blocks called closed Log Segments (<code>LogSegment</code>)</strong>:</p>
+<pre><code>Operating System Filesystem (/var/lib/kafka/data/events-0/):
+[Segment 0: 00000.log]   [Segment 1: 00500.log]   [Segment 2: 01000.log (ACTIVE)]
+       (1 GB)                   (1 GB)                     (400 MB)
+    Offsets 0 - 499          Offsets 500 - 999          Offsets 1000 - ...
+          │
+          ▼ (retention.ms expired)
+   [PURGED ENTIRELY]
+</code></pre>
+<h3>Segment Structure on Disk</h3>
+<p>Every partition segment consists of a coordinated set of files sharing the identical base offset as their filename:
+- <code>00000000000000000000.log</code> — Physical binary stream of serialized message batches.
+- <code>00000000000000000000.index</code> — Memory-mapped sparse offset index (<code>offset -&gt; physical byte position</code>).
+- <code>00000000000000000000.timeindex</code> — Timestamp index (<code>timestamp -&gt; offset</code>).
+- <code>00000000000000000000.txnindex</code> — Transaction index (tracking aborted transactions under <code>read_committed</code>).</p>
+<p>When the broker determines that a segment must be deleted, <strong>all associated index and log files are deleted from the operating system atomically as a single unit</strong>.</p>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Lifecycle of Segment Deletion</h3>
+<p>Deletion of obsolete segments is orchestrated by the internal broker scheduler through the following sequential pipeline:</p>
+<pre><code>1. Background thread `kafka-log-retention` awakens every `log.retention.check.interval.ms` (default 5 min).
+2. Every closed segment is evaluated against retention criteria:
+   - Time: maxTimestamp from .timeindex &lt; (CurrentTime - retention.ms)
+   - Size: total partition disk size &gt; retention.bytes (oldest closed segments targeted first).
+3. Candidate segment files are renamed:
+   00000.log       -&gt; 00000.log.deleted
+   00000.index     -&gt; 00000.index.deleted
+   00000.timeindex -&gt; 00000.timeindex.deleted
+4. Delay timer `log.segment.delete.delay.ms` (default 60 seconds) is initiated.
+5. Upon timer expiration, the broker executes an OS unlink() syscall to remove the files.
+6. The partition's `LogStartOffset` shifts forward to the base offset of the oldest surviving segment.
+</code></pre>
+<h3>Purpose of <code>.deleted</code> Suffix and the 60-Second Delay</h3>
+<p>The deletion delay (<code>log.segment.delete.delay.ms = 60000</code>) is a vital safety mechanism for distributed concurrent reads:
+1. <strong>Protection of In-flight Consumer Reads:</strong>
+   When the retention cleaner targets a segment, a consumer or follower replica might already have an open file descriptor reading byte slices via the <code>sendfile(2)</code> system call.
+2. Renaming files with the <code>*.deleted</code> suffix immediately unregisters the segment from metadata lookups for new <code>FetchRequest</code> calls, preventing new consumers from targeting the dying segment.
+3. Existing consumer threads already reading the file complete their active I/O buffer transfers within the 60-second window without suffering sudden I/O crashes or <code>IOException</code>.</p>
+<h3>Programmatic Deletion via <code>AdminClient.deleteRecords()</code></h3>
+<p>Starting with Kafka 0.11, applications can programmatically trigger old message deletion directly from Java code without waiting for automated retention policies:</p>
+<pre><code class="language-java">Properties props = new Properties();
+props.put(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, &quot;localhost:9092&quot;);
+
+try (AdminClient adminClient = AdminClient.create(props)) {
+    TopicPartition partition = new TopicPartition(&quot;orders&quot;, 0);
+
+    // Define the offset BEFORE which all records must be purged (up to offset 150000)
+    Map&lt;TopicPartition, RecordsToDelete&gt; recordsToDelete = Map.of(
+        partition, RecordsToDelete.beforeOffset(150000L)
+    );
+
+    // Dispatch async request to the partition leader
+    DeleteRecordsResult result = adminClient.deleteRecords(recordsToDelete);
+    result.all().get();
+
+    System.out.println(&quot;LogStartOffset for orders-0 successfully advanced to 150000&quot;);
+}
+</code></pre>
+<blockquote>
+<p><strong>Important Detail:</strong> Calling <code>deleteRecords(beforeOffset)</code> does not split segment files in half. It advances the partition's <code>LogStartOffset</code> pointer to 150,000. Any closed segments whose highest offset is strictly less than 150,000 are immediately marked as <code>.deleted</code> and unlinked.</p>
+</blockquote>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Low-Level Interaction with Linux VFS and Inode Semantics</h3>
+<p>At the Linux kernel level, Kafka's segment deletion depends on POSIX file descriptor and inode reference counting:</p>
+<pre><code>[LogRetention Thread] ──unlink(&quot;00000.log.deleted&quot;)──&gt; Removes dentry from directory structure
+                                                                   │
+                                                                   ▼
+                                                     Inode hard link count drops to 0
+                                                                   │
+        ┌──────────────────────────────────────────────────────────┴───────────────────────────────────────┐
+        ▼                                                                                                  ▼
+If no open file descriptors (FD count = 0):                                     If consumer is actively reading (FD count &gt; 0):
+- OS frees disk blocks immediately.                                              - OS retains disk blocks allocated on disk!
+- Space is instantly reclaimed and visible in df -h.                             - Consumer continues streaming bytes via sendfile(2).
+                                                                                 - Only when process calls close(fd) does OS free the blocks!
+</code></pre>
+<p><strong>The "Ghost Disk Leak" Gotcha:</strong>
+If a process (such as a stuck backup agent, file watcher, or hung consumer connection) holds an open file descriptor on a deleted segment, <code>rm</code> or <code>.deleted</code> unlinks the directory entry, but the physical disk blocks <strong>are not freed</strong>. <code>ls</code> shows an empty directory, while <code>df -h</code> continues to report 100% disk usage. This is diagnosed on production brokers using:</p>
+<pre><code class="language-bash">lsof +L1 | grep deleted
+</code></pre>
+<h3><code>LogStartOffset</code> Progression and <code>OffsetOutOfRangeException</code></h3>
+<p>When segments are physically purged, the lowest addressable offset (<code>LogStartOffset</code>) advances monotonically:</p>
+<pre><code>Initial State:
+LogStartOffset = 0 ─────────────────────────────&gt; LogEndOffset = 250000
+
+After Purging 3 Segments:
+                     LogStartOffset = 150000 ───&gt; LogEndOffset = 250000
+                     (Offsets 0..149999 are physically wiped from disk)
+</code></pre>
+<p>If a slow consumer attempts to fetch offset 120,000, the broker checks:
+$$\text{Requested Offset (120,000)} &lt; \text{LogStartOffset (150,000)}$$
+1. The broker responds with an <code>OFFSET_OUT_OF_RANGE</code> error code.
+2. The consumer client's reaction is governed by its <code>auto.offset.reset</code> configuration:
+   - <code>earliest</code>: Automatically resets its fetch pointer to the new <code>LogStartOffset</code> (150,000) and resumes reading. Messages 120,000–149,999 are <strong>permanently skipped</strong>.
+   - <code>latest</code>: Skips immediately to <code>LogEndOffset</code> (250,000).
+   - <code>none</code>: Throws a fatal <code>OffsetOutOfRangeException</code> directly into consumer application code, crashing the consumer thread.</p>
+<h3>Segment Rolling Triggers and Jitter</h3>
+<p>For retention to purge old records, active segments must be closed into immutable files (<strong>Segment Rollover</strong>).
+An active segment is rolled when any of the following conditions are met:
+1. Physical file size reaches <code>segment.bytes</code> (default: 1 GB).
+2. Elapsed time since the first record was written exceeds <code>segment.ms</code> (or <code>log.roll.ms</code>, default: 7 days).
+3. The offset index reaches <code>segment.index.bytes</code> (default: 10 MB).</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Segment Configuration Parameter</th>
+<th style="text-align: left;">Default Value</th>
+<th style="text-align: left;">Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>segment.bytes</code></td>
+<td style="text-align: left;">1,073,741,824 (1 GB)</td>
+<td style="text-align: left;">Maximum size of a single log segment file before rolling.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>segment.ms</code></td>
+<td style="text-align: left;">604,800,000 (7 days)</td>
+<td style="text-align: left;">Maximum time an active segment can remain open before rolling.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>segment.index.bytes</code></td>
+<td style="text-align: left;">10,485,760 (10 MB)</td>
+<td style="text-align: left;">Maximum size of <code>.index</code> before rolling the segment.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>log.roll.jitter.ms</code></td>
+<td style="text-align: left;">Random (up to <code>log.roll.jitter.ms</code>)</td>
+<td style="text-align: left;">Introduces random variance into rollover times to prevent I/O stampedes.</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>Thundering Herd Rollover Protection:</strong>
+If a topic with 64 partitions is created on Monday at 10:00 AM, all 64 active segments would reach their 7-day <code>segment.ms</code> limit at the exact same second the following Monday. Rolling 64 segments simultaneously triggers concurrent file creation and <code>fsync</code> spikes, saturating disk I/O. Kafka introduces <code>log.roll.jitter.ms</code> to stagger rollovers across randomized intervals.</p>
+</blockquote>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. What happens if a partition contains only a single segment (which is active), and all records in it were written 30 days ago under <code>retention.ms=7 days</code>?</h3>
+<p><strong>Answer:</strong>
+<strong>The data will NOT be deleted.</strong>
+1. The active segment (<code>activeSegment</code>) is the sole segment currently receiving new writes for that partition.
+2. In Kafka's storage architecture, <strong>the active segment is strictly immune to deletion under all circumstances</strong>, regardless of record age or size limits.
+3. The segment can only be deleted after a rollover occurs—either because a new record triggers <code>segment.bytes</code>, or <code>segment.ms</code> forces a roll. Only once closed into an immutable segment does the retention cleaner evaluate and purge it.</p>
+<h3>2. How does the broker determine whether a segment is obsolete: by filesystem file creation time, first record timestamp, or last record timestamp?</h3>
+<p><strong>Answer:</strong>
+The broker relies exclusively on the <strong>maximum record timestamp (<code>maxTimestamp</code>) across all records in the segment</strong>, recorded in the <code>.timeindex</code> file header:
+1. The broker <strong>does not use</strong> OS filesystem metadata (<code>ctime</code>/<code>mtime</code>), which can be corrupted or reset during partition reassignment or directory restores.
+2. For every record appended, the broker updates the segment's <code>maxTimestamp</code>.
+3. A segment is eligible for deletion only if its <strong>newest record</strong> is older than <code>CurrentTime - retention.ms</code>. If a closed segment contains even a single message within the retention window, the entire segment file is preserved on disk.</p>
+<h3>3. What happens if <code>AdminClient.deleteRecords()</code> is called with an offset located in the middle of the active segment?</h3>
+<p><strong>Answer:</strong>
+1. The broker accepts the request and immediately updates partition metadata, setting <code>LogStartOffset = 500</code>.
+2. Because the active segment cannot be split or deleted, <strong>no physical file deletion occurs</strong>.
+3. However, offsets 0 to 499 become <strong>logically inaccessible</strong> to all consumers. Any fetch request targeting an offset below 500 receives <code>OFFSET_OUT_OF_RANGE</code>.
+4. Physical disk reclamation will occur only after the active segment rolls, becomes closed, and all records inside it fall below the current <code>LogStartOffset</code>.</p>
+<h3>4. Can segment deletion on the partition leader break lagging follower replicas into Under-Replicated Partitions (URP)?</h3>
+<p><strong>Answer:</strong>
+<strong>Yes, if a follower replica lags beyond the retention window.</strong>
+1. Each broker executes segment deletion on its own local <code>kafka-log-retention</code> schedule.
+2. If a follower experiences a network partition for 8 days on a cluster with <code>retention.ms = 7 days</code>, the leader will delete the segments corresponding to the follower's missing offsets.
+3. When connectivity restores, the follower requests data starting from its last known offset. The leader responds with <code>OFFSET_OUT_OF_RANGE</code> because those segments have been unlinked.
+4. The follower cannot catch up via standard fetch replication, is dropped from the In-Sync Replicas (ISR) list, and transitions into a persistent Under-Replicated state requiring manual administrator intervention or full partition reassignment.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Elevator Pitch</h3>
+<blockquote>
+<p>"Kafka deletes old messages by pruning <strong>entire closed log segments (<code>LogSegment</code>)</strong>, never by rewriting individual records. The background thread <code>kafka-log-retention</code> runs every 5 minutes checking closed segments. If a segment's <code>maxTimestamp</code> in <code>.timeindex</code> exceeds <code>retention.ms</code> (or partition size exceeds <code>retention.bytes</code>), files are renamed to <code>*.deleted</code>. After a safety delay of <code>log.segment.delete.delay.ms</code> (60 seconds) to allow in-flight consumer reads via <code>sendfile(2)</code> to complete, the OS unlinks the files and advances <code>LogStartOffset</code>. The active segment is strictly protected and never deleted."</p>
+</blockquote>
+<h3>Key Production Monitoring Metrics</h3>
+<ul>
+<li><code>kafka.log:type=Log,name=LogStartOffset,topic={topic},partition={id}</code>: Lowest addressable offset in the partition.</li>
+<li><code>kafka.log:type=Log,name=NumLogSegments,topic={topic},partition={id}</code>: Total segment files on disk for the partition.</li>
+<li>Host-level <code>lsof +L1</code>: Checks for unlinked files with open file descriptors holding disk space.</li>
+</ul>
+<h3>Red Flags (DO NOT Say)</h3>
+<ul>
+<li>❌ <em>"Kafka locates expired messages in the middle of a file and deletes their bytes."</em> (Kafka logs are append-only; deletion happens only at whole-segment granularity).</li>
+<li>❌ <em>"When Kafka deletes a segment, active consumers crash immediately with FileNotFoundException."</em> (Files are held open by Linux inode semantics until open file descriptors close).</li>
+<li>❌ <em>"Calling <code>deleteRecords()</code> splits the segment file on disk."</em> (It only updates <code>LogStartOffset</code>; segment files are unlinked in whole blocks).</li>
+<li>❌ <em>"The active segment is purged if no new messages arrive for a long time."</em> (Active segments are never purged; only rolled segments are eligible for deletion).</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>What is Retention Policy — Retention configuration and compaction</li>
+<li>What is Topic in Kafka — Storage directory hierarchy</li>
+<li>What is Partition and Why is it Needed — Partition commit logs</li>
+<li>What is Offset in Kafka — Offset mechanics and indexes</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="can-you-read-messages-from-a-specific-partition.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Can You Read Messages from a Specific Partition</span><span class="lv j">BEG</span></a><a href="how-to-implement-message-filtering-on-consumer-side.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How to Implement Message Filtering on Consumer Side</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Microservices &amp; messaging</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

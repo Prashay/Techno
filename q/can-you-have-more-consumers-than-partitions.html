@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Can You Have More Consumers Than Partitions · Techno</title>
+<meta name="description" content="Can You Have More Consumers Than Partitions — Beginner Microservices &amp; messaging interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="can-you-have-more-consumers-than-partitions" data-track="microservices">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-boxes"/></svg><a href="../topics.html#microservices">Microservices &amp; messaging</a><svg class="i sm"><use href="#i-chev"/></svg><span>Kafka</span></div>
+<h1>Can You Have More Consumers Than Partitions</h1>
+<div class="qmeta"><span class="lv j">BEGINNER</span><span class="tag">Kafka</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>30-Second Summary</h3>
+<p><strong>Technically, yes, you can.</strong> Apache Kafka does not restrict the number of consumer instances you spin up within a single Consumer Group (e.g., launching 10 consumer instances to read a topic with 3 partitions).</p>
+<p>However, <strong>it provides zero throughput improvement</strong>:
+1. <strong>Mutual Exclusion Invariant:</strong> Within a single Consumer Group, each topic partition can be assigned to <strong>at most one</strong> consumer instance at any given time.
+2. <strong>Idle Standby State:</strong> Any "excess" consumer instances (in this example, 7 out of 10) will sit completely <strong>Idle</strong>. They receive no messages and perform no business processing.
+3. <strong>Primary Justification:</strong> The only valid architectural rationale for having more consumers than partitions is <strong>Hot Standby</strong> failover. If an active consumer crashes, an idle consumer can immediately claim the vacated partition without waiting for container boot times.</p>
+<hr />
+<h3>Real-World Analogy</h3>
+<p>Think of a <strong>supermarket with 3 checkout lanes and cash registers (3 partitions)</strong>:
+- The store manager schedules a shift of 5 cashiers (5 consumers in the group).
+- Cashiers 1, 2, and 3 sit down at Registers 1, 2, and 3 to ring up groceries.
+- Cashiers 4 and 5 stand nearby with their arms folded (<strong>Idle state</strong>). Two cashiers cannot operate the same register simultaneously—they would ring up conflicting receipts and scramble change drawers.
+- Customer queue throughput does not increase by having extra cashiers standing around! However, if Cashier 1 suddenly falls ill, Cashier 4 sits down immediately to keep the register open.</p>
+<hr />
+<h3>Partition Assignment Topology</h3>
+<pre><code>Topic (3 Partitions)           Consumer Group (5 Members)
+┌──────────────────┐           ┌─────────────────────────────────────────┐
+│   Partition 0    ├──────────►│ Consumer 1 [ACTIVE - Processing]        │
+├──────────────────┤           ├─────────────────────────────────────────┤
+│   Partition 1    ├──────────►│ Consumer 2 [ACTIVE - Processing]        │
+├──────────────────┤           ├─────────────────────────────────────────┤
+│   Partition 2    ├──────────►│ Consumer 3 [ACTIVE - Processing]        │
+└──────────────────┘           ├─────────────────────────────────────────┤
+                               │ Consumer 4 [IDLE - Hot Standby]         │
+                               ├─────────────────────────────────────────┤
+                               │ Consumer 5 [IDLE - Hot Standby]         │
+                               └─────────────────────────────────────────┘
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>The Operational Overhead of Idle Consumers</h3>
+<p>A widespread misconception is that idle consumers incur zero resource cost:
+- <strong>Continuous Heartbeats:</strong> The background thread of every idle consumer continuously transmits <code>HeartbeatRequest</code> RPCs to the broker's Group Coordinator.
+- <strong>JVM &amp; Network Footprint:</strong> Each standby process holds open TCP sockets, keeps operating system thread pools active, and consumes JVM heap memory.
+- <strong>Rebalance Protocol Participation:</strong> Whenever any member joins or leaves, <strong>every idle consumer</strong> must participate in the <code>JoinGroup</code> and <code>SyncGroup</code> phases, adding network overhead and coordinator computational load.</p>
+<hr />
+<h3>How to Scale Processing Without Adding Partitions</h3>
+<p>If a topic has a fixed partition count (e.g., 4) and consumer lag is mounting, scaling deployment replicas from 4 to 8 achieves nothing. Alternative scaling mechanisms include:</p>
+<ol>
+<li><strong>Alter Partition Count on Brokers:</strong>
+   <code>bash
+   kafka-topics.sh --bootstrap-server localhost:9092 --alter --topic orders --partitions 8</code>
+   <em>Caution:</em> Increasing partition count alters key hashing modulo (<code>murmur2(key) % N</code>), which splits sequential message routing for existing keys across partitions.</li>
+<li><strong>In-JVM Parallelism (Concurrent Worker Pool):</strong>
+   A single consumer instance reads batches from its assigned partition via <code>poll()</code> and offloads records to internal worker threads.</li>
+</ol>
+<hr />
+<h3>Spring Boot 3 Concurrency Configuration</h3>
+<p>In Spring Kafka, <code>concurrency</code> controls the number of consumer threads spawned within a single application instance:</p>
+<pre><code class="language-java">@Configuration
+public class KafkaConsumerConfig {
+
+    @Bean
+    public ConcurrentKafkaListenerContainerFactory&lt;String, String&gt; kafkaListenerContainerFactory(
+            ConsumerFactory&lt;String, String&gt; consumerFactory) {
+        ConcurrentKafkaListenerContainerFactory&lt;String, String&gt; factory = 
+                new ConcurrentKafkaListenerContainerFactory&lt;&gt;();
+        factory.setConsumerFactory(consumerFactory);
+        // Setting concurrency higher than topic partition count creates idle threads!
+        factory.setConcurrency(3); 
+        return factory;
+    }
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Parallelizing Single Partitions: Java 21 Virtual Threads with Key Ordering</h3>
+<p>Offloading records to a standard unconstrained <code>ExecutorService</code> breaks chronological FIFO ordering: Record #2 may finish execution before Record #1.
+To scale processing throughput within a single partition while strictly maintaining per-entity ordering, implement a <strong>Key-Ordered Virtual Thread Dispatcher</strong>:</p>
+<pre><code class="language-java">public class KeyOrderedVirtualThreadDispatcher {
+
+    private final ConcurrentMap&lt;String, BlockingQueue&lt;ConsumerRecord&lt;String, String&gt;&gt;&gt; keyQueues = 
+            new ConcurrentHashMap&lt;&gt;();
+    private final ExecutorService virtualExecutor = Executors.newVirtualThreadPerTaskExecutor();
+
+    public void dispatch(ConsumerRecord&lt;String, String&gt; record) {
+        String key = record.key() != null ? record.key() : &quot;DEFAULT&quot;;
+
+        keyQueues.compute(key, (k, queue) -&gt; {
+            if (queue == null) {
+                BlockingQueue&lt;ConsumerRecord&lt;String, String&gt;&gt; newQueue = new LinkedBlockingQueue&lt;&gt;();
+                newQueue.add(record);
+                // Launch a virtual thread dedicated to processing this entity's serial queue
+                virtualExecutor.submit(() -&gt; processQueue(newQueue));
+                return newQueue;
+            } else {
+                queue.add(record);
+                return queue;
+            }
+        });
+    }
+
+    private void processQueue(BlockingQueue&lt;ConsumerRecord&lt;String, String&gt;&gt; queue) {
+        while (!queue.isEmpty()) {
+            ConsumerRecord&lt;String, String&gt; record = queue.poll();
+            if (record != null) {
+                handleBusinessLogic(record);
+            }
+        }
+    }
+
+    private void handleBusinessLogic(ConsumerRecord&lt;String, String&gt; record) {
+        // Business logic runs strictly sequentially per unique entity key!
+    }
+}
+</code></pre>
+<hr />
+<h3>The Sliding Window Offset Commit Hazard</h3>
+<p>When processing records concurrently across threads inside a single consumer, you cannot commit offsets naively as each task finishes:
+- If task for offset 105 fails while task for offset 106 finishes quickly and commits offset 107, record 105 is <strong>permanently skipped and lost</strong> if the consumer restarts.
+- <strong>Production Standard:</strong> Implement a <strong>Sliding Window Acknowledger</strong>. Offsets must be committed to the broker monotonically as a continuous contiguous prefix (<strong>high watermark</strong>), holding back commits until all preceding offsets in the window have completed.</p>
+<hr />
+<h3>The $N+1$ Hot Standby Architecture in Kubernetes</h3>
+<p>In mission-critical fintech systems, container cold boot times (Docker image pull, JVM JIT warmup, Spring bean instantiation = 30–60 seconds) violate strict SLA recovery targets:
+- SREs deliberately run $N+1$ or $N+2$ replicas (e.g., 6 pods for 4 partitions).
+- 4 pods process live records; 2 pods sit pre-warmed (Spring context loaded, database connection pools established, caches warmed).
+- If an active pod crashes or is evicted by a Kubernetes node migration, the Group Coordinator transfers the orphaned partition to a pre-warmed idle pod in <strong>1–2 seconds</strong>.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. A topic has 4 partitions and 4 consumer pods. A traffic spike increases consumer lag. DevOps doubles Kubernetes Deployment replicas from 4 to 8. What happens to processing throughput and lag?</h3>
+<p><strong>Answer:</strong>
+- Processing throughput <strong>does not increase by a single message per second</strong>, and consumer lag will actually <strong>spike faster initially</strong>:
+- The arrival of 4 new pods triggers a <strong>consumer group rebalance</strong>. Active consumers must coordinate with the broker, pausing or throttling ingestion to integrate the new members.
+- After rebalancing, the partition assignor determines there are only 4 partitions available and assigns 1 partition each to 4 pods. The remaining 4 pods are placed in the <strong>Idle</strong> state.
+- Throughput remains strictly bounded by 4 partitions, while the downtime incurred during the rebalance widens consumer lag.</p>
+<hr />
+<h3>2. How can Java 21 Virtual Threads scale single-partition consumption 100x, and what major architectural risk arises regarding offset commits?</h3>
+<p><strong>Answer:</strong>
+- The consumer loop executes <code>poll()</code>, receives up to 500 records, and spawns a lightweight Java 21 Virtual Thread per record via <code>Executors.newVirtualThreadPerTaskExecutor()</code>. External HTTP and database I/O latencies run concurrently without blocking the main polling loop.
+- <strong>The Offset Gap Hazard:</strong> Kafka stores committed progress as a single scalar offset per partition. If record 102 finishes in 10 ms while record 101 takes 3 seconds, committing offset 103 prematurely means that an unhandled crash during record 101 will cause Kafka to resume from offset 103 upon restart, quietly dropping record 101.
+- <strong>Solution:</strong> A thread-safe sliding window must buffer completed task acknowledgments and only advance the committed offset up to the lowest incomplete sequence point.</p>
+<hr />
+<h3>3. Can a consumer sitting in the Idle state (with 0 assigned partitions) trigger an unexpected rebalance across the entire active group?</h3>
+<p><strong>Answer:</strong>
+- <strong>Yes, absolutely!</strong>
+- Even with zero assigned partitions, an idle consumer remains an active member of the group and must continuously run its event loop to send heartbeats to the coordinator.
+- If the host running an idle consumer experiences a long Stop-the-World Garbage Collection pause or network disconnect exceeding <code>session.timeout.ms</code>, the coordinator marks the idle member dead and triggers a group rebalance.
+- Furthermore, when an idle pod is gracefully terminated during a deployment rollout (SIGTERM), it sends a <code>LeaveGroupRequest</code> to the coordinator, triggering a rebalance among all remaining active consumers.</p>
+<hr />
+<h3>4. Why can total consumer count legitimately exceed the partition count of any individual topic in a multi-topic subscription?</h3>
+<p><strong>Answer:</strong>
+- When a Consumer Group subscribes to multiple topics (e.g., Topic A with 3 partitions and Topic B with 4 partitions), the total partition pool available to the group is $3 + 4 = 7$ partitions.
+- Provisioning 7 consumer instances is completely valid and effective: using <code>RoundRobinAssignor</code> or <code>CooperativeStickyAssignor</code>, each of the 7 consumers is assigned exactly 1 partition (e.g., 3 consumers handle Topic A and 4 consumers handle Topic B). All 7 instances remain 100% active with zero idle pods.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Core Concepts at a Glance</h3>
+<ul>
+<li><strong>Can you have more consumers:</strong> Yes, but excess instances sit in an <strong>Idle</strong> standby state.</li>
+<li><strong>Partition Invariant:</strong> 1 topic partition is consumed by at most 1 member per group at any instant.</li>
+<li><strong>Throughput Reality:</strong> Adding consumers beyond partition count does not increase ingest throughput.</li>
+<li><strong>Idle Overhead:</strong> Standby consumers consume RAM, hold open TCP sockets, transmit heartbeats, and join rebalances.</li>
+<li><strong>Valid Use Case:</strong> $N+1$ Hot Standby to achieve sub-second failover in low-latency environments.</li>
+<li><strong>True Scaling:</strong> Increase topic partitions on the broker or implement internal thread dispatching (Virtual Threads).</li>
+<li><strong>Spring <code>concurrency</code>:</strong> Never configure concurrency higher than the target topic partition count.</li>
+</ul>
+<hr />
+<h3>Active vs. Idle Consumer Comparison</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Dimension</th>
+<th style="text-align: left;">Active Consumer</th>
+<th style="text-align: left;">Idle Consumer (Hot Standby)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Assigned Partitions</strong></td>
+<td style="text-align: left;">$\ge 1$</td>
+<td style="text-align: left;">0</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Message Ingestion</strong></td>
+<td style="text-align: left;">Continuous <code>poll()</code></td>
+<td style="text-align: left;">None</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Heartbeat Activity</strong></td>
+<td style="text-align: left;">Active background pings</td>
+<td style="text-align: left;">Active background pings</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Memory / CPU Usage</strong></td>
+<td style="text-align: left;">High (business processing)</td>
+<td style="text-align: left;">Baseline (JVM runtime + network client)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Participation in Rebalance</strong></td>
+<td style="text-align: left;">Mandatory</td>
+<td style="text-align: left;">Mandatory</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>Red Flags to Avoid</h3>
+<ul>
+<li>❌ <em>"If consumer lag grows, just scale up the Kubernetes deployment replicas regardless of partition count."</em> (Extra pods will sit idle).</li>
+<li>❌ <em>"Extra consumers assist active consumers by reading alternate offsets within the same partition."</em> (Violates Kafka's fundamental single-consumer partition exclusivity).</li>
+<li>❌ <em>"Idle consumers are completely dormant and invisible to the Kafka cluster."</em> (They send heartbeats and trigger rebalances if terminated).</li>
+<li>❌ <em>"Virtual threads allow asynchronous out-of-order offset commits."</em> (Skipped offsets cause silent data loss on restart).</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>What is Consumer Group — Group fundamentals and isolation</li>
+<li>How Does Consumer Balancing Work in a Group — Balancing algorithms and strategies</li>
+<li>What Happens When You Add a New Consumer to the Group — Rebalancing steps</li>
+<li>What is Partition and Why is It Needed — Partitioning and parallelism limits</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-happens-when-you-add-a-new-consumer-to-the-group.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What Happens When You Add a New Consumer to the Group</span><span class="lv m">INT</span></a><a href="what-message-delivery-guarantees-does-kafka-provide.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What Message Delivery Guarantees Does Kafka Provide</span><span class="lv m">INT</span></a><a href="what-is-the-difference-between-at-most-once-at-least-once-and-exactly-once.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is the Difference Between At-Most-Once, At-Least-Once and Exactly-Once</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Microservices &amp; messaging</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Beginner</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

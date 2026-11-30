@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How to Configure Exactly-Once Semantics · Techno</title>
+<meta name="description" content="How to Configure Exactly-Once Semantics — Advanced Microservices &amp; messaging interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-to-configure-exactly-once-semantics" data-track="microservices">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-boxes"/></svg><a href="../topics.html#microservices">Microservices &amp; messaging</a><svg class="i sm"><use href="#i-chev"/></svg><span>Kafka</span></div>
+<h1>How to Configure Exactly-Once Semantics</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Kafka</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>30-Second Summary</h3>
+<p>Configuring <strong>Exactly-Once Semantics (EOS)</strong> in Apache Kafka requires coordinated alignment across all three tiers of the system—<strong>Producer</strong>, <strong>Brokers</strong>, and <strong>Consumer</strong>—combined with the programmatic <strong>Kafka Transaction API</strong>:</p>
+<ol>
+<li><strong>Producer Configuration:</strong>
+   - Define a unique, persistent <code>transactional.id</code>.
+   - Enable <code>enable.idempotence = true</code> (default in Kafka 3.0+).
+   - Enforce durability: <code>acks = all</code> and <code>retries = Integer.MAX_VALUE</code>.</li>
+<li><strong>Broker Configuration:</strong>
+   - Ensure transaction log fault tolerance: <code>transaction.state.log.replication.factor = 3</code> and <code>transaction.state.log.min.isr = 2</code>.</li>
+<li><strong>Consumer Configuration:</strong>
+   - Set the transactional isolation level: <code>isolation.level = read_committed</code>.
+   - Disable automatic commit: <code>enable.auto.commit = false</code>.</li>
+<li><strong>Application Code (Read-Process-Write Pattern):</strong>
+   - Execute consumption, business transformation, writing to output topics, and consumer offset commits inside a <strong>single atomic transaction</strong> via <code>producer.sendOffsetsToTransaction()</code>.</li>
+</ol>
+<hr />
+<h3>Real-World Analogy</h3>
+<p>Think of Exactly-Once Semantics as an <strong>interbank accounting ledger transfer</strong>:
+- You transfer <code>$500</code> between accounts: funds must be debited from Checking Account A and credited to Savings Account B.
+- If Account A is debited but the power fails before Account B is credited, the money vanishes into thin air.
+- If Account B is credited but the server crashes before debiting Account A, duplicate money is created out of nothing.
+- An <strong>atomic transaction</strong> ensures both entries appear in the master ledger simultaneously or both are completely rolled back, returning the system to its initial consistent state.</p>
+<hr />
+<h3>Read-Process-Write Topology</h3>
+<pre><code>[ Input Topic A ] ──► [ Consumer.poll() ]
+                            │
+                            ▼
+                    [ Business Logic ]
+                            │
+                            ▼
+  ┌────────────────────────────────────────────────────────┐
+  │              SINGLE ATOMIC KAFKA TRANSACTION           │
+  │                                                        │
+  │  1. [ Producer.send() ] ──────────► [ Output Topic B ] │
+  │  2. [ sendOffsetsToTransaction() ] ► [ __consumer_offs ]
+  └────────────────────────────────────────────────────────┘
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Pure Java Client Implementation (Read-Process-Write)</h3>
+<p>In native Java applications, consumer offsets are committed directly through the producer's transactional context via <code>producer.sendOffsetsToTransaction()</code>:</p>
+<pre><code class="language-java">Properties producerProps = new Properties();
+producerProps.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, &quot;localhost:9092&quot;);
+producerProps.put(ProducerConfig.TRANSACTIONAL_ID_CONFIG, &quot;order-stream-worker-1&quot;);
+producerProps.put(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, &quot;true&quot;);
+producerProps.put(ProducerConfig.ACKS_CONFIG, &quot;all&quot;);
+
+Properties consumerProps = new Properties();
+consumerProps.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, &quot;localhost:9092&quot;);
+consumerProps.put(ConsumerConfig.GROUP_ID_CONFIG, &quot;order-processing-group&quot;);
+consumerProps.put(ConsumerConfig.ISOLATION_LEVEL_CONFIG, &quot;read_committed&quot;);
+consumerProps.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, &quot;false&quot;);
+
+KafkaProducer&lt;String, String&gt; producer = new KafkaProducer&lt;&gt;(producerProps);
+KafkaConsumer&lt;String, String&gt; consumer = new KafkaConsumer&lt;&gt;(consumerProps);
+
+// 1. One-time transaction initialization (executed once during application bootstrap)
+producer.initTransactions();
+consumer.subscribe(List.of(&quot;raw-orders&quot;));
+
+while (running) {
+    ConsumerRecords&lt;String, String&gt; records = consumer.poll(Duration.ofMillis(200));
+    if (records.isEmpty()) continue;
+
+    try {
+        // 2. Open atomic transaction boundary
+        producer.beginTransaction();
+
+        Map&lt;TopicPartition, OffsetAndMetadata&gt; offsetsToCommit = new HashMap&lt;&gt;();
+
+        for (ConsumerRecord&lt;String, String&gt; record : records) {
+            String enrichedOrder = processOrder(record.value());
+            producer.send(new ProducerRecord&lt;&gt;(&quot;validated-orders&quot;, record.key(), enrichedOrder));
+
+            // Record next unconsumed offset
+            offsetsToCommit.put(
+                new TopicPartition(record.topic(), record.partition()),
+                new OffsetAndMetadata(record.offset() + 1)
+            );
+        }
+
+        // 3. Atomically bundle consumer offsets into this transaction (KIP-447)
+        producer.sendOffsetsToTransaction(offsetsToCommit, consumer.groupMetadata());
+
+        // 4. Two-Phase Commit: commits data records and consumer offsets atomically
+        producer.commitTransaction();
+
+    } catch (ProducerFencedException | InvalidProducerEpochException e) {
+        log.error(&quot;Producer fenced out by newer instance (Zombie). Shutting down.&quot;, e);
+        producer.close();
+        break;
+    } catch (KafkaException e) {
+        log.warn(&quot;Transaction failed due to transient error. Aborting...&quot;, e);
+        // 5. Rollback on failure: coordinator writes ABORT marker to partition logs
+        producer.abortTransaction();
+        resetToLastCommitted(consumer);
+    }
+}
+</code></pre>
+<hr />
+<h3>Spring Boot 3 / Spring Kafka Configuration (<code>KafkaTransactionManager</code>)</h3>
+<p>In Spring Boot, EOS is configured declaratively by exposing a <code>KafkaTransactionManager</code> and annotating listener methods with <code>@Transactional</code>:</p>
+<pre><code class="language-java">@Configuration
+public class KafkaTxConfiguration {
+
+    @Bean
+    public DefaultKafkaProducerFactory&lt;String, Object&gt; producerFactory() {
+        Map&lt;String, Object&gt; props = new HashMap&lt;&gt;();
+        props.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, &quot;localhost:9092&quot;);
+        props.put(ProducerConfig.ACKS_CONFIG, &quot;all&quot;);
+        props.put(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, true);
+
+        DefaultKafkaProducerFactory&lt;String, Object&gt; factory = new DefaultKafkaProducerFactory&lt;&gt;(props);
+        // Defining a transactionIdPrefix automatically enables Kafka transactions
+        factory.setTransactionIdPrefix(&quot;tx-order-&quot;);
+        return factory;
+    }
+
+    @Bean
+    public KafkaTransactionManager&lt;String, Object&gt; kafkaTransactionManager(
+            ProducerFactory&lt;String, Object&gt; producerFactory) {
+        return new KafkaTransactionManager&lt;&gt;(producerFactory);
+    }
+}
+
+@Service
+@RequiredArgsConstructor
+public class TransactionalOrderConsumer {
+
+    private final KafkaTemplate&lt;String, Object&gt; kafkaTemplate;
+
+    @Transactional(&quot;kafkaTransactionManager&quot;)
+    @KafkaListener(topics = &quot;raw-orders&quot;, groupId = &quot;spring-tx-group&quot;,
+                   containerFactory = &quot;kafkaListenerContainerFactory&quot;)
+    public void consume(ConsumerRecord&lt;String, OrderDto&gt; record) {
+        OrderDto order = record.value();
+        ProcessedOrder result = enrich(order);
+
+        // Sent inside the active Kafka transaction
+        kafkaTemplate.send(&quot;validated-orders&quot;, record.key(), result);
+        // Consumer offset is committed atomically to __consumer_offsets when the method exits
+    }
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Zombie Fencing via Producer Epoch</h3>
+<p>In distributed container clusters, a producer pod might freeze during an extended Stop-the-World Garbage Collection pause. Kubernetes assumes the pod is dead and spawns a replacement pod on a different node. If the old pod unfreezes, two producer instances would attempt to publish records with the same identifier (<strong>Split-Brain hazard</strong>).</p>
+<p><strong>How Kafka Prevents Zombie Producers:</strong>
+1. Upon startup, the new producer instance with the same <code>transactional.id</code> calls <code>initTransactions()</code>.
+2. The broker <strong>Transaction Coordinator</strong> increments the internal epoch counter: <code>Producer Epoch = Epoch + 1</code>.
+3. The coordinator forcibly aborts any unresolved transactions left open by the previous epoch.
+4. When the stalled zombie pod revives and attempts to invoke <code>send()</code> or <code>commitTransaction()</code> with its stale epoch, the broker rejects the request with a fatal <code>ProducerFencedException</code>.
+5. The zombie process is forced to terminate immediately without corrupting log segments.</p>
+<hr />
+<h3>Evolution of EOS: KIP-447 (EOS v2 in Kafka 2.5+)</h3>
+<ul>
+<li><strong>EOS v1 (pre-Kafka 2.5):</strong> Required dedicated producer instances tied statically to specific consumer partitions. If a rebalance shifted partition assignments, active transactions hung or required restarting the entire application context.</li>
+<li><strong>EOS v2 (KIP-447):</strong> Introduced <code>producer.sendOffsetsToTransaction(offsets, consumer.groupMetadata())</code>. The method transmits the consumer group's <code>generationId</code>, <code>memberId</code>, and <code>groupInstanceId</code>. The Transaction Coordinator verifies group membership directly with the Group Coordinator, preventing offset commits if the consumer was evicted during a rebalance.</li>
+<li><strong>Kafka Streams:</strong> Enabling EOS requires a single configuration property:
+  <code>properties
+  processing.guarantee=exactly_once_v2</code></li>
+</ul>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why was <code>consumer.groupMetadata()</code> added as an argument to <code>sendOffsetsToTransaction()</code> in Kafka 2.5 (KIP-447), and what critical vulnerability did it resolve?</h3>
+<p><strong>Answer:</strong>
+- In EOS v1, <code>sendOffsetsToTransaction()</code> accepted only the offset map and <code>groupId</code>.
+- <strong>The Vulnerability:</strong> If a consumer thread hung on slow business logic, the Group Coordinator evicted it after <code>max.poll.interval.ms</code> and assigned its partition to a healthy pod. When the hung consumer finally unblocked, its transactional producer proceeded to commit offsets. Because the Transaction Coordinator was unaware that group membership had moved on, it accepted the commit, overwriting the new partition owner's progress and corrupting consumer lag!
+- <code>ConsumerGroupMetadata</code> provides the current <code>generationId</code>, <code>memberId</code>, and <code>groupInstanceId</code>.
+- The Transaction Coordinator verifies these tokens against the Group Coordinator before executing the commit. If the member was fenced or rebalanced away, the transaction aborts with <code>CommitFailedException</code> or <code>FencedInstanceIdException</code>, preserving cluster integrity.</p>
+<hr />
+<h3>2. What happens if the broker configuration <code>transaction.state.log.replication.factor</code> is left at 1, and the node hosting the Transaction Coordinator crashes?</h3>
+<p><strong>Answer:</strong>
+- The internal topic <code>__transaction_state</code> stores all active transaction records, producer PID mappings, and epoch counters.
+- If <code>replication.factor = 1</code>, losing that single broker renders transaction state completely inaccessible.
+- <strong>Catastrophic Impact:</strong>
+  - All producers coordinated by that broker fail immediately with <code>CoordinatorNotAvailableException</code> or <code>TimeoutException</code>.
+  - In-flight transactions cannot be committed or aborted.
+  - Consumers configured with <code>isolation.level = read_committed</code> <strong>freeze indefinitely at the Last Stable Offset (LSO)</strong> on all affected partitions, unable to consume subsequent messages from healthy producers!
+- <strong>Production Requirement:</strong> Always configure <code>transaction.state.log.replication.factor = 3</code> and <code>transaction.state.log.min.isr = 2</code>.</p>
+<hr />
+<h3>3. Why should developers never configure an excessively high <code>transaction.timeout.ms</code> (e.g., 1 hour)?</h3>
+<p><strong>Answer:</strong>
+- Consumers in <code>read_committed</code> mode read records strictly up to the <strong>Last Stable Offset (LSO)</strong>—the offset of the earliest uncommitted transaction.
+- If a transactional producer opens a transaction and suffers an unhandled deadlock or network partition, the broker marks the transaction as <code>ONGOING</code> until <code>transaction.timeout.ms</code> expires.
+- Throughout this entire duration, <strong>the LSO remains completely frozen</strong>. No <code>read_committed</code> consumer in the enterprise can advance past that offset, even if thousands of subsequent transactions from other producers commit successfully.
+- Consumer lag explodes across all downstream systems. In production, configure <code>transaction.timeout.ms = 10000..30000</code> (10–30 seconds) to ensure failed transactions are aborted rapidly.</p>
+<hr />
+<h3>4. Can repeated transaction rollbacks (<code>producer.abortTransaction()</code>) trigger memory leaks or disk bloat on Kafka brokers?</h3>
+<p><strong>Answer:</strong>
+- There is no JVM heap memory leak on the broker, but it causes <strong>disk and network bloat (Log Bloat)</strong>:
+- Kafka uses an append-only log architecture. When <code>abortTransaction()</code> is called, physical messages written to <code>.log</code> segment files <strong>are never removed or wiped</strong>! The broker merely appends an <code>ABORT</code> control marker at the tail of the log.
+- Consumers with <code>read_committed</code> still fetch these aborted blocks across the network; the consumer client library inspects in-memory aborted transaction lists and discards the records client-side, burning network bandwidth and CPU cycles.
+- Aborted data is purged from disk only when the entire segment file ages out according to time (<code>retention.ms</code>) or size (<code>retention.bytes</code>).</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Core Concepts at a Glance</h3>
+<ul>
+<li><strong>Producer Checklist:</strong> <code>transactional.id</code>, <code>enable.idempotence=true</code>, <code>acks=all</code>.</li>
+<li><strong>Consumer Checklist:</strong> <code>isolation.level=read_committed</code>, <code>enable.auto.commit=false</code>.</li>
+<li><strong>Broker Checklist:</strong> <code>transaction.state.log.replication.factor=3</code>, <code>transaction.state.log.min.isr=2</code>.</li>
+<li><strong>Read-Process-Write:</strong> Offset commits must go through <code>producer.sendOffsetsToTransaction(offsets, groupMetadata)</code>.</li>
+<li><strong>Zombie Fencing:</strong> Incrementing <code>Producer Epoch</code> prevents duplicate split-brain writes from revived pods.</li>
+<li><strong>LSO Blocking:</strong> In-flight transactions freeze <code>read_committed</code> consumers until committed or aborted.</li>
+<li><strong>Kafka Streams:</strong> Enable out of the box via <code>processing.guarantee=exactly_once_v2</code>.</li>
+</ul>
+<hr />
+<h3>Idempotent vs. Transactional Producer Comparison</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Attribute</th>
+<th style="text-align: left;">Idempotent Producer</th>
+<th style="text-align: left;">Transactional Producer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Identifier</strong></td>
+<td style="text-align: left;">Ephemeral <code>Producer ID (PID)</code> (reset on reboot)</td>
+<td style="text-align: left;">Persistent, static <code>transactional.id</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Scope</strong></td>
+<td style="text-align: left;">Single partition of a single topic</td>
+<td style="text-align: left;">Multiple topics, partitions, and <code>__consumer_offsets</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Guarantees</strong></td>
+<td style="text-align: left;">De-duplicates network retry packets</td>
+<td style="text-align: left;">Atomic multi-partition commit or rollback</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Zombie Fencing</strong></td>
+<td style="text-align: left;">None</td>
+<td style="text-align: left;">Full fencing via <code>Producer Epoch</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Complexity</strong></td>
+<td style="text-align: left;">Zero configuration (default in Kafka 3.0+)</td>
+<td style="text-align: left;">Requires 2PC coordinator and transaction lifecycle code</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>Red Flags to Avoid</h3>
+<ul>
+<li>❌ <em>"Enabling producer idempotence (<code>enable.idempotence=true</code>) gives full multi-partition Exactly-Once transactions."</em> (Idempotence is single-partition retry protection only; transactions require <code>transactional.id</code>).</li>
+<li>❌ <em>"In a transactional loop, the consumer commits offsets using <code>consumer.commitSync()</code>."</em> (Breaks atomicity; offsets must be committed via <code>producer.sendOffsetsToTransaction()</code>).</li>
+<li>❌ <em>"Calling <code>initTransactions()</code> before every message sent."</em> (Must be invoked strictly once during producer startup).</li>
+<li>❌ <em>"Kafka transactions enable atomic commits to PostgreSQL databases."</em> (Kafka cannot coordinate 2PC with external relational databases).</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>What Message Delivery Guarantees Does Kafka Provide — Delivery guarantee spectrum</li>
+<li>What is the Difference Between At-Most-Once, At-Least-Once and Exactly-Once — Semantic trade-offs</li>
+<li>What is Idempotent Producer — Idempotence mechanics</li>
+<li>What is Producer Acknowledgment and What Modes Exist (acks=0, 1, all) — Durability settings</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-offset-in-kafka.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Offset in Kafka</span><span class="lv j">BEG</span></a><a href="how-does-offset-commit-work.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How Does Offset Commit Work</span><span class="lv m">INT</span></a><a href="what-is-the-difference-between-auto-commit-and-manual-commit.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is the Difference Between Auto Commit and Manual Commit</span><span class="lv j">BEG</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Microservices &amp; messaging</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

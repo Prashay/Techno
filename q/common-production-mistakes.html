@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Common production mistakes · Techno</title>
+<meta name="description" content="Common production mistakes — Intermediate Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="common-production-mistakes" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Hibernate and JPA deep dive</span></div>
+<h1>Common production mistakes</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Hibernate and JPA deep dive</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Most Hibernate incidents come from a short list of mistakes, led by N+1, EAGER, OSIV and long transactions.</p>
+<p><strong>Story:</strong> Most road accidents happen at the same few dangerous turns. Learn the turns, and you avoid most accidents.</p>
+<p><strong>Triage diagram (a slow endpoint):</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart TD
+    A[&quot;Endpoint is slow&quot;] --&gt; B{&quot;Many similar SQL statements?&quot;}
+    B --&gt;|&quot;yes&quot;| C[&quot;N+1: join fetch, entity graph, batch size&quot;]
+    B --&gt;|&quot;no&quot;| D{&quot;One slow SQL?&quot;}
+    D --&gt;|&quot;yes&quot;| E[&quot;EXPLAIN, add index, project fewer columns&quot;]
+    D --&gt;|&quot;no&quot;| F{&quot;Waiting for a connection?&quot;}
+    F --&gt;|&quot;yes&quot;| G[&quot;Long transactions, OSIV, remote calls in tx&quot;]
+    F --&gt;|&quot;no&quot;| H{&quot;High heap or GC?&quot;}
+    H --&gt;|&quot;yes&quot;| I[&quot;Big context or in-memory pagination&quot;]
+</pre></figure>
+<p><strong>The list:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Mistake</th>
+<th>What happens</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>@ManyToOne</code> left EAGER</td>
+<td>Extra selects on every query</td>
+<td><code>fetch = LAZY</code> everywhere</td>
+</tr>
+<tr>
+<td>OSIV left on</td>
+<td>Hidden N+1 and pool exhaustion</td>
+<td><code>spring.jpa.open-in-view=false</code></td>
+</tr>
+<tr>
+<td><code>join fetch</code> + paging on a collection</td>
+<td>All rows loaded into memory</td>
+<td>Two queries: IDs, then fetch</td>
+</tr>
+<tr>
+<td><code>ddl-auto=update</code> in production</td>
+<td>Unreviewed schema changes</td>
+<td>Flyway + <code>validate</code></td>
+</tr>
+<tr>
+<td>IDENTITY with bulk inserts</td>
+<td>One round trip per row</td>
+<td>SEQUENCE or UUID v7 + <code>batch_size</code></td>
+</tr>
+<tr>
+<td>Loading 100,000 entities in one transaction</td>
+<td>OutOfMemoryError, slow flushes</td>
+<td>Paging, <code>flush()</code> + <code>clear()</code>, <code>StatelessSession</code>, JDBC</td>
+</tr>
+<tr>
+<td>HTTP or Kafka calls inside <code>@Transactional</code></td>
+<td>Connection held for seconds, ghost events</td>
+<td>Call outside, use the outbox pattern</td>
+</tr>
+<tr>
+<td>Entities returned from controllers</td>
+<td>Lazy loading in JSON, leaked fields, cycles</td>
+<td>Return DTOs</td>
+</tr>
+<tr>
+<td>Lombok <code>@Data</code> on entities</td>
+<td>Broken <code>hashCode</code>, lazy loads in <code>toString</code></td>
+<td>Write <code>equals</code>/<code>hashCode</code> by hand</td>
+</tr>
+<tr>
+<td><code>List</code> for <code>@ManyToMany</code></td>
+<td>Delete-all-and-reinsert on every change</td>
+<td>Use a <code>Set</code> or a link entity</td>
+</tr>
+<tr>
+<td>Bulk update without clear</td>
+<td>Stale entities overwrite new data</td>
+<td><code>@Modifying(clearAutomatically = true)</code></td>
+</tr>
+<tr>
+<td>No <code>@Version</code> on edited entities</td>
+<td>Lost updates</td>
+<td>Add <code>@Version</code></td>
+</tr>
+<tr>
+<td><code>allocationSize</code> not matching the sequence</td>
+<td>Startup failure or duplicate keys</td>
+<td>Same value in the DB and the entity</td>
+</tr>
+<tr>
+<td><code>show-sql=true</code> in production</td>
+<td>Noisy stdout, slow logs</td>
+<td>Logger levels, tracing, slow query log</td>
+</tr>
+<tr>
+<td>No query count checks in tests</td>
+<td>N+1 found in production</td>
+<td>Assert statement counts in tests</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>The usual problems are N+1, EAGER mappings, Open Session In View and huge persistence contexts.
+Also in-memory pagination, and long transactions with remote calls.
+I set everything LAZY, turn OSIV off, return DTOs, use SEQUENCE IDs with batching, and check SQL counts in tests.
+When an endpoint is slow, I check the number of queries, the slowest query, and pool wait time, in that order.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>How do you see what Hibernate does in production?</strong> Traces with a span per query, the slow query log (<code>hibernate.log_slow_query</code>), and Hikari metrics. See Debugging @Transactional and JPA.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="hibernate-6-and-7-changes-worth-knowing.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Hibernate 6 and 7 changes worth knowing</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

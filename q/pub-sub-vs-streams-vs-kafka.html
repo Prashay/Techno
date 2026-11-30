@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pub/Sub vs Streams vs Kafka · Techno</title>
+<meta name="description" content="Pub/Sub vs Streams vs Kafka — Intermediate Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="pub-sub-vs-streams-vs-kafka" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Redis for backend engineers</span></div>
+<h1>Pub/Sub vs Streams vs Kafka</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Redis for backend engineers</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Redis Pub/Sub is a live radio (miss it and it is gone). Redis Streams is a small stored log with consumer groups. Kafka is a big, durable log on disk for serious event pipelines.</p>
+<p><strong>Story:</strong>
+- <strong>Pub/Sub</strong> is an announcement on the railway station speaker. If you were in the washroom, you missed it. Nothing is recorded.
+- <strong>Streams</strong> is the station's notice book. Every announcement is written down. Each team of porters reads it and ticks what they handled. But the book is small and kept in the station master's drawer (RAM).
+- <strong>Kafka</strong> is the railway's central record office. Huge books on disk, copied to three buildings, kept for days. Any department can read from any page, any time.</p>
+<p><strong>How each one works:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th></th>
+<th>Redis Pub/Sub</th>
+<th>Redis Streams</th>
+<th>Kafka</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Stored?</td>
+<td>No. Only delivered to clients connected now</td>
+<td>Yes, in RAM (and RDB/AOF)</td>
+<td>Yes, on disk, replicated</td>
+</tr>
+<tr>
+<td>Delivery</td>
+<td>Push, at most once</td>
+<td>Pull with consumer groups, at least once (needs <code>XACK</code>)</td>
+<td>Pull with consumer groups, at least once (or exactly-once inside Kafka)</td>
+</tr>
+<tr>
+<td>Replay old messages</td>
+<td>No</td>
+<td>Yes, by id, until trimmed</td>
+<td>Yes, by offset, for days or forever</td>
+</tr>
+<tr>
+<td>Scale</td>
+<td>Fan-out to connected clients</td>
+<td>Limited by one key on one node</td>
+<td>Partitions over many brokers</td>
+</tr>
+<tr>
+<td>Typical use</td>
+<td>Cache invalidation to all pods, live chat typing signals, WebSocket fan-out</td>
+<td>Small job queues, activity feeds, a few thousand events/s</td>
+<td>Order events, CDC, analytics, event-driven microservices</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Diagram (Streams with a consumer group):</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    P[&quot;Order service&quot;] --&gt;|&quot;XADD orders *&quot;| S[&quot;Stream: orders&quot;]
+    S --&gt;|&quot;XREADGROUP&quot;| G[&quot;Consumer group: billing&quot;]
+    G --&gt; W1[&quot;worker-1&quot;]
+    G --&gt; W2[&quot;worker-2&quot;]
+    W1 --&gt;|&quot;XACK when done&quot;| S
+    W2 --&gt;|&quot;XACK when done&quot;| S
+    S --&gt;|&quot;XAUTOCLAIM after 60 s&quot;| W2
+</pre></figure>
+<ul>
+<li>Each message goes to <strong>one</strong> worker in the group. Another group gets its own copy.</li>
+<li>A message read but not acked stays in the <em>pending entries list</em> (PEL). If worker-1 dies, <code>XAUTOCLAIM</code> lets worker-2 take it over.</li>
+<li>Trim old entries with <code>XADD orders MAXLEN ~ 1000000 * ...</code>, or memory grows forever.</li>
+</ul>
+<p><strong>Example:</strong></p>
+<pre><code class="language-bash">XADD orders * orderId 42 amount 999                    # returns id like 1763270000000-0
+XGROUP CREATE orders billing $ MKSTREAM                # group starts at new messages
+XREADGROUP GROUP billing worker-1 COUNT 10 BLOCK 5000 STREAMS orders &gt;
+XACK orders billing 1763270000000-0                    # done, remove from pending
+XAUTOCLAIM orders billing worker-2 60000 0-0 COUNT 10  # take over messages idle 60 s
+SUBSCRIBE cache-invalidation                           # Pub/Sub: live only
+PUBLISH cache-invalidation &quot;product:42&quot;
+</code></pre>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pub/Sub to tell all pods "evict product:42 from your local cache"</td>
+<td>Pub/Sub for orders: a restarting pod loses messages</td>
+</tr>
+<tr>
+<td>Streams for a small queue when you already run Redis</td>
+<td>Streams with no <code>MAXLEN</code>: memory fills up</td>
+</tr>
+<tr>
+<td>Kafka for business events many teams read, replay and keep</td>
+<td>Kafka for a tiny internal job queue in a small app (heavy to run)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>Redis Pub/Sub is fire-and-forget: only connected subscribers get the message, and nothing is stored.
+Streams store messages and add consumer groups with acks, so they work as a small reliable queue, limited by RAM.
+Kafka keeps events on disk with replication, partitions and long retention, so it is the choice for event-driven microservices.
+I use Pub/Sub for cache invalidation signals and Kafka for business events. More on Kafka in kafka.md.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Is Redis Pub/Sub push or pull?</strong> Push. Redis sends the message to subscribers as soon as it is published. Kafka consumers pull when ready.
+- <strong>Pub/Sub in Redis Cluster?</strong> Classic <code>PUBLISH</code> goes to every node in the cluster, which costs bandwidth. Redis 7 added <em>sharded</em> Pub/Sub (<code>SPUBLISH</code>, <code>SSUBSCRIBE</code>), which stays inside one shard.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="persistence-rdb-vs-aof.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Persistence: RDB vs AOF</span><span class="lv m">INT</span></a><a href="replication-and-sentinel.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Replication and Sentinel</span><span class="lv s">ADV</span></a><a href="redis-cluster.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Redis Cluster</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

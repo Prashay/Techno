@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reactive tests: @WebFluxTest, WebTestClient and StepVerifier · Techno</title>
+<meta name="description" content="Reactive tests: @WebFluxTest, WebTestClient and StepVerifier — Advanced Spring &amp; Spring Boot interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="reactive-tests-webfluxtest-webtestclient-and-stepverifier" data-track="spring">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-leaf"/></svg><a href="../topics.html#spring">Spring &amp; Spring Boot</a><svg class="i sm"><use href="#i-chev"/></svg><span>Testing Java and Spring Boot apps</span></div>
+<h1>Reactive tests: @WebFluxTest, WebTestClient and StepVerifier</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Testing Java and Spring Boot apps</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Use <code>StepVerifier</code> to check what a <code>Mono</code> or <code>Flux</code> emits step by step, and <code>WebTestClient</code> with <code>@WebFluxTest</code> to test reactive endpoints.</p>
+<p>Recap from Testing reactive code: <code>StepVerifier</code> subscribes for you and checks each signal; virtual time makes long delays instant. Here is the senior detail.</p>
+<p><strong>Story:</strong> A train inspector stands on the platform with a list: "engine, then coach A, then coach B, then the guard's van."
+If the van comes before coach B, or the train never ends, he reports it.</p>
+<p><strong>How it works:</strong>
+- <code>StepVerifier.create(flux).expectNext(...).verifyComplete()</code>: checks values and the end signal.
+- <code>expectError(Type.class)</code> or <code>expectErrorMatches(...)</code>: checks the error signal.
+- <code>withVirtualTime(...)</code>: a 1-hour <code>delay</code> or <code>retryWhen</code> backoff finishes in milliseconds.
+- <code>verify(Duration.ofSeconds(2))</code>: never hang forever. A missing <code>verify()</code> means <strong>nothing ran</strong>.
+- <code>WebTestClient</code> works with <code>@WebFluxTest</code> (no server) or with a real server.</p>
+<p><strong>Example: retry with backoff, no real waiting</strong></p>
+<pre><code class="language-java">@Test
+void retriesThreeTimesThenGivesUp() {
+    AtomicInteger calls = new AtomicInteger();
+    Mono&lt;String&gt; flaky = Mono.defer(() -&gt; {
+        calls.incrementAndGet();
+        return Mono.&lt;String&gt;error(new IOException(&quot;down&quot;));
+    });
+
+    StepVerifier.withVirtualTime(() -&gt;                 // build the Mono INSIDE the supplier
+            flaky.retryWhen(Retry.backoff(3, Duration.ofSeconds(1))))
+        .thenAwait(Duration.ofMinutes(1))              // fake clock jumps ahead
+        .expectErrorMatches(e -&gt; Exceptions.isRetryExhausted(e))
+        .verify(Duration.ofSeconds(2));                // real-time safety limit
+
+    assertThat(calls).hasValue(4);                     // 1 first try + 3 retries
+}
+</code></pre>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Always end with <code>verify...()</code></td>
+<td>Building the <code>StepVerifier</code> and forgetting <code>verify</code>: the test passes and checks nothing</td>
+</tr>
+<tr>
+<td>Virtual time for delays</td>
+<td>Real <code>Duration.ofSeconds(30)</code> waits in tests</td>
+</tr>
+<tr>
+<td><code>.block()</code> only in tests, never in app code</td>
+<td><code>block()</code> in a WebFlux handler</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>For reactive code I use <code>StepVerifier</code>: it subscribes and checks each <code>onNext</code>, the error or the completion. For retries and delays I use virtual time, so a backoff of minutes runs in milliseconds. For endpoints I use <code>@WebFluxTest</code> with <code>WebTestClient</code> and mock the services with <code>@MockitoBean</code>.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>How do you test hot publishers?</strong> Use <code>TestPublisher</code> to push signals by hand, or subscribe first and then emit.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="mockitobean-and-mockitospybean.html"><svg class="i"><use href="#i-msg-q"/></svg><span>@MockitoBean and @MockitoSpyBean</span><span class="lv m">INT</span></a><a href="full-integration-tests-with-a-real-server.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Full integration tests with a real server</span><span class="lv m">INT</span></a><a href="testcontainers-postgresql-kafka-and-redis.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Testcontainers: PostgreSQL, Kafka and Redis</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Spring &amp; Spring Boot</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

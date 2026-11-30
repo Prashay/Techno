@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JIT compilation · Techno</title>
+<meta name="description" content="JIT compilation — Advanced JVM, memory &amp; GC interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="jit-compilation" data-track="jvm">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cpu"/></svg><a href="../topics.html#jvm">JVM, memory &amp; GC</a><svg class="i sm"><use href="#i-chev"/></svg><span>JVM internals</span></div>
+<h1>JIT compilation</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">JVM internals</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> The JVM starts by interpreting bytecode, watches which methods are hot, and compiles them to fast machine code in tiers: C1 quickly, then C2 with heavy optimizations; if a guess turns out wrong, it <em>deoptimizes</em> back.</p>
+<p><strong>Story:</strong> A new delivery driver first follows the map step by step (interpreter). After a week on the same route, he knows it by heart and drives fast (C1). After a month, he knows the shortcuts and which signals are always green (C2 with profiling). If the city closes a road, he goes back to the map for that route (deoptimization).</p>
+<p><strong>How it works:</strong>
+1. <strong>Tiered compilation</strong> (default since Java 8): tier 0 interpreter, tiers 1–3 C1 (tier 3 adds profiling), tier 4 C2.
+2. In JDK 21 the defaults are about 200 calls for tier 3 and 5,000 for tier 4 (<code>Tier3InvocationThreshold</code>, <code>Tier4InvocationThreshold</code>). Loop back-edges also count.
+3. <strong>OSR</strong> (on-stack replacement): a long loop in <code>main</code> gets compiled while it is running. Shown as <code>%</code> in <code>-XX:+PrintCompilation</code>.
+4. <strong>Inlining:</strong> small methods are copied into the caller (≤ 35 bytes of bytecode always, ≤ 325 bytes if hot: <code>MaxInlineSize</code>, <code>FreqInlineSize</code>). This is the mother of all optimizations: getters cost nothing.
+5. <strong>Escape analysis:</strong> if an object never leaves a method, C2 can skip the heap allocation (<em>scalar replacement</em>) and remove locks on it.
+6. <strong>Speculation and deoptimization:</strong> C2 assumes things from the profile ("this interface call always hits <code>CardPayment</code>"). If a new class shows up, the code is "made not entrant" and the method goes back to the interpreter, then gets recompiled.
+7. Compiled code lives in the <em>code cache</em> (240 MB reserved by default with tiered compilation on JDK 21). If it fills up, the JIT stops and the app gets slower.
+8. <strong>Startup help:</strong> Java 24–25 added an AOT cache (Project Leyden). On Java 25, run a training run once with <code>-XX:AOTCacheOutput=app.aot</code>, then start with <code>-XX:AOTCache=app.aot</code> (Java 24 needed two steps: <code>-XX:AOTMode=record</code> then <code>-XX:AOTMode=create</code>). Classes come pre-loaded and pre-linked (JEP 483, Java 24), and since Java 25 also method profiles from the training run (JEP 515).</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">stateDiagram-v2
+    [*] --&gt; Interpreter
+    Interpreter --&gt; C1_profiled: about 200 calls
+    C1_profiled --&gt; C2: about 5000 calls
+    C2 --&gt; Interpreter: deoptimize, guess was wrong
+    Interpreter --&gt; C1_profiled: hot again
+</pre></figure>
+<p><strong>Example (real output, trimmed, JDK 21):</strong></p>
+<pre><code class="language-bash">java -XX:+PrintCompilation -cp . Hot
+# time id  tier  method
+#   12   11      3  Hot::square (4 bytes)
+#   12   12      4  Hot::square (4 bytes)
+#   13   11      3  Hot::square (4 bytes)   made not entrant   &lt;- C1 copy replaced by C2
+#   13   13 %    3  Hot::main @ 4 (36 bytes)                   &lt;- % = OSR, loop compiled while running
+#   13   15 %    4  Hot::main @ 4 (36 bytes)
+</code></pre>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"HotSpot uses tiered compilation: the interpreter first, then C1 with profiling, then C2 for hot code. C2 inlines small methods, uses escape analysis to avoid allocations and locks, and speculates based on the profile. If an assumption breaks, it deoptimizes and recompiles. That is why we warm up services before measuring, and why microbenchmarks need JMH."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Why use JMH for benchmarks?</strong> The JIT can remove "dead" code, inline across your timing loop, and needs warm-up. JMH handles warm-up, forks and dead-code traps.
+- <strong>GraalVM native image vs JIT?</strong> Native image compiles ahead of time: fast startup, low memory, but lower peak performance without profile-guided optimization and harder reflection setup.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="memory-areas-recap.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Memory areas recap</span><span class="lv m">INT</span></a><a href="gc-algorithms-overview.html"><svg class="i"><use href="#i-msg-q"/></svg><span>GC algorithms overview</span><span class="lv m">INT</span></a><a href="strong-soft-weak-and-phantom-references.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Strong, soft, weak and phantom references</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>JVM, memory &amp; GC</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

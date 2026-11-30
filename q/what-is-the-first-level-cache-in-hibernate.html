@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is the First-Level Cache in Hibernate · Techno</title>
+<meta name="description" content="What is the First-Level Cache in Hibernate — Intermediate Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-the-first-level-cache-in-hibernate" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Hibernate JPA</span></div>
+<h1>What is the First-Level Cache in Hibernate</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Hibernate JPA</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>What is the First-Level Cache and Why Does It Exist?</h3>
+<p>The First-Level Cache is an internal repository of managed entity instances held inside the active <code>EntityManager</code> / <code>Session</code>. When an application requests an entity by its primary key using <code>find()</code>, Hibernate inspects the L1 cache first. Only if the object is absent from the cache does it issue a physical SQL <code>SELECT</code> to the database.</p>
+<pre><code class="language-java">// First read: Entity is NOT in L1 cache -&gt; Executes physical SQL SELECT
+User user1 = entityManager.find(User.class, 1L);
+// Hibernate generates: SELECT id, name, email FROM users WHERE id = 1;
+
+// Second read with the same ID in the same session:
+User user2 = entityManager.find(User.class, 1L);
+// Zero SQL executed! The entity is returned instantly from L1 cache memory.
+
+// Reference Identity Verification:
+assert user1 == user2; // TRUE! Exactly the same Java object reference in the JVM Heap.
+</code></pre>
+<h3>Key Architectural Characteristics</h3>
+<ol>
+<li><strong>Mandatory and Always Enabled:</strong> The L1 cache cannot be disabled via configuration. Hibernate's internal mechanisms (dirty checking, circular reference resolution, write-behind, and cascades) strictly depend on it.</li>
+<li><strong>Session / Transaction Scope:</strong> The L1 cache is instantiated when an <code>EntityManager</code> is opened and discarded when the <code>EntityManager</code> is closed. It is strictly single-threaded and never shared across concurrent threads or separate transactions.</li>
+<li><strong>Identity Guarantee (Identity Map Pattern):</strong> Within a single session, a single database table row with a specific primary key corresponds to <strong>exactly one</strong> Java object instance in JVM heap memory. Comparing two entity references obtained via <code>find()</code> with the <code>==</code> operator always returns <code>true</code>.</li>
+</ol>
+<pre><code>                  FIRST-LEVEL CACHE (L1) ARCHITECTURE
+
+  [ Application Thread ]
+           │
+           ▼
+    [ EntityManager / Session ]
+    ┌───────────────────────────────────────────────┐
+    │             PersistenceContext (L1)           │
+    │                                               │
+    │   entitiesByKey: Map&lt;EntityKey, Object&gt;       │
+    │   ┌───────────────────────────────────────┐   │
+    │   │  EntityKey(User, 1L) ──&gt; User@0x4f12  │   │
+    │   │  EntityKey(User, 2L) ──&gt; User@0x7a31  │   │
+    │   └───────────────────────────────────────┘   │
+    │                                               │
+    │   entityEntries: Map&lt;Object, EntityEntry&gt;     │
+    │   ┌───────────────────────────────────────┐   │
+    │   │  User@0x4f12 ──&gt; [loadedState: Snapshot]  │
+    │   └───────────────────────────────────────┘   │
+    └──────────────────────┬────────────────────────┘
+                           │ (Miss in L1 Cache)
+                           ▼
+                  [ Database (SQL SELECT) ]
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>L1 Cache Behavior with JPQL and Criteria API Queries</h3>
+<p>A widespread misconception among junior developers is: <em>"If an entity with ID=1 resides in the L1 cache, executing a JPQL query like <code>SELECT u FROM User u WHERE u.id = 1</code> will bypass the database and read directly from memory."</em></p>
+<p><strong>This assumption is incorrect:</strong>
+1. JPQL, HQL, and Criteria API queries <strong>always issue a physical SQL <code>SELECT</code> to the database</strong>, bypassing the initial L1 cache lookup. Hibernate cannot know in advance whether arbitrary query filters (<code>WHERE age &gt; 18 AND status = 'ACTIVE'</code>) match un-fetched rows without querying the relational engine.
+2. When the raw JDBC <code>ResultSet</code> returns from the database, Hibernate inspects the primary key (<code>EntityKey</code>) of each returned row against its internal <code>entitiesByKey</code> map.
+3. If an entity with that primary key is <strong>already managed</strong> in the L1 cache, Hibernate <strong>discards the newly retrieved raw database record</strong> and returns the existing managed object reference from the L1 cache!
+4. <strong>Why Hibernate discards DB data:</strong> To preserve uncommitted, in-memory modifications made to the managed entity. Overwriting the managed entity with raw database columns would destroy local business logic changes.</p>
+<pre><code class="language-java">User user = entityManager.find(User.class, 1L);
+user.setName(&quot;Pending In-Memory Update&quot;);
+
+// Execute JPQL query for the exact same entity:
+User userFromJpql = entityManager.createQuery(
+        &quot;SELECT u FROM User u WHERE u.id = :id&quot;, User.class)
+        .setParameter(&quot;id&quot;, 1L)
+        .getSingleResult();
+
+// 1. Physical SQL SELECT executes in the database!
+// 2. But userFromJpql.getName() returns &quot;Pending In-Memory Update&quot;!
+assert user == userFromJpql; // TRUE: Same reference returned from L1
+</code></pre>
+<h3>Programmatic Control of the First-Level Cache</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;"><code>EntityManager</code> Method</th>
+<th style="text-align: left;">L1 Cache Operation</th>
+<th style="text-align: left;">Practical Use Case</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>detach(entity)</code> / <code>evict(entity)</code></td>
+<td style="text-align: left;">Removes a specific entity from L1. Transitions entity to <code>Detached</code>.</td>
+<td style="text-align: left;">Removing large objects from the session to conserve heap memory.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>clear()</code></td>
+<td style="text-align: left;">Completely purges all entities and snapshots from the L1 cache.</td>
+<td style="text-align: left;">Mandatory during batch processing loops to prevent <code>OutOfMemoryError</code>.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>refresh(entity)</code></td>
+<td style="text-align: left;">Overwrites in-memory entity fields with fresh database column values.</td>
+<td style="text-align: left;">Resynchronizing state after database triggers or external JDBC modifications.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>contains(entity)</code></td>
+<td style="text-align: left;">Checks whether the specific entity instance is currently managed in L1.</td>
+<td style="text-align: left;">Verifying <code>Managed</code> status before executing transactional updates.</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Memory Leak Hazard in High-Volume Batch Operations</h3>
+<p>Because the L1 cache maintains strong Java references to all entities loaded or persisted within a session, executing large batch operations within a single transaction will rapidly exhaust heap space and trigger a <code>java.lang.OutOfMemoryError</code>:</p>
+<pre><code class="language-java">// Hazardous Batch Insert: L1 cache retains 100,000 objects + snapshots in RAM
+@Transactional
+public void badBatchInsert() {
+    for (int i = 0; i &lt; 100_000; i++) {
+        User user = new User(&quot;User_&quot; + i);
+        entityManager.persist(user); // Entity and loadedState snapshot retained in L1
+    }
+}
+
+// Recommended Batch Insert: Periodic flush and clear
+@Transactional
+public void correctBatchInsert() {
+    int batchSize = 50;
+    for (int i = 0; i &lt; 100_000; i++) {
+        User user = new User(&quot;User_&quot; + i);
+        entityManager.persist(user);
+
+        if (i &gt; 0 &amp;&amp; i % batchSize == 0) {
+            entityManager.flush(); // Sends accumulated batch INSERTs to JDBC
+            entityManager.clear(); // Evicts all entities from L1, releasing JVM heap!
+        }
+    }
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Internal Architecture: <code>StatefulPersistenceContext</code></h3>
+<p>In Hibernate, <code>SessionImpl</code> delegates all persistence context and L1 cache management to an instance of <code>StatefulPersistenceContext</code>. </p>
+<p>Internally, it maintains several core data structures:</p>
+<pre><code class="language-java">public class StatefulPersistenceContext implements PersistenceContext {
+    // 1. Primary entity lookup map by EntityKey (Class + Primary Key)
+    private Map&lt;EntityKey, Object&gt; entitiesByKey = new HashMap&lt;&gt;();
+
+    // 2. Metadata, entity status, and baseline snapshots for dirty checking
+    private IdentityMap&lt;Object, EntityEntry&gt; entityEntries = IdentityMap.instantiateSequentially();
+
+    // 3. Collection tracking structures (PersistentBag, PersistentSet)
+    private IdentityMap&lt;PersistentCollection&lt;?&gt;, CollectionEntry&gt; collectionEntries;
+}
+</code></pre>
+<h4>What is Stored Inside <code>EntityEntry</code>?</h4>
+<ul>
+<li><strong><code>Status status</code></strong>: Tracks current lifecycle state (<code>MANAGED</code>, <code>READ_ONLY</code>, <code>DELETED</code>, <code>SAVING</code>).</li>
+<li><strong><code>Object[] loadedState</code></strong>: A pristine snapshot array of all entity column values captured when the entity was read from JDBC or initially persisted. During <code>flush()</code>, Hibernate compares the current fields of the entity against this <code>loadedState</code> array to detect changes (Dirty Checking).</li>
+<li><strong><code>Object id</code> and <code>Object version</code></strong>: The entity's primary key identifier and optimistic lock version number (for <code>@Version</code>).</li>
+</ul>
+<h3>Read-Only Optimizations for L1 Cache</h3>
+<p>When transactions process large volumes of read-heavy analytical data without making modifications, creating and maintaining <code>loadedState</code> snapshot arrays for dirty checking is a major waste of CPU and memory.</p>
+<p>Hibernate provides two primary mechanisms to disable dirty checking snapshots:</p>
+<pre><code class="language-java">// Approach 1: JPA Query Hint
+List&lt;User&gt; users = entityManager.createQuery(&quot;SELECT u FROM User u&quot;, User.class)
+    .setHint(org.hibernate.jpa.HibernateHints.HINT_READ_ONLY, true)
+    .getResultList();
+
+// Approach 2: Per-Entity via Hibernate Session
+Session session = entityManager.unwrap(Session.class);
+User user = session.get(User.class, 1L);
+session.setReadOnly(user, true);
+</code></pre>
+<p><strong>Internal Optimization:</strong> For <code>READ_ONLY</code> entities, Hibernate either zeroes out (<code>null</code>) or completely skips populating the <code>loadedState</code> snapshot array in <code>EntityEntry</code>. During <code>flush()</code>, dirty checking skips these entities entirely, saving up to 50% of heap memory per entity and reducing flush overhead to zero.</p>
+<h3>Alternative for Mass Processing: <code>StatelessSession</code></h3>
+<p>For heavy data migrations, ETL jobs, or bulk reporting, Hibernate offers the <code>StatelessSession</code> interface:
+- <strong>No First-Level Cache:</strong> <code>StatelessSession</code> does not maintain a <code>PersistenceContext</code>.
+- <strong>No Dirty Checking:</strong> Updates require an explicit invocation of <code>session.update(entity)</code>.
+- <strong>No Cascading or Lazy Loading:</strong> Associations are not traversed lazily; everything is fetched explicitly.
+- <strong>Direct JDBC Execution:</strong> Bypasses entity lifecycle overhead, snapshot allocations, and event listener chains.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. We load <code>User(id = 1)</code>. Then, via raw <code>jdbcTemplate.update("UPDATE users SET name = 'DB' WHERE id = 1")</code>, we modify the database row directly. What will a subsequent <code>entityManager.find(User.class, 1L)</code> return in the same transaction?</h3>
+<p><strong>Answer:</strong>
+1. <code>entityManager.find(User.class, 1L)</code> will return the <strong>stale, original value</strong> held in the in-memory Java object in the L1 cache!
+2. <strong>Zero SQL is executed:</strong> <code>find()</code> checks whether <code>EntityKey(User, 1L)</code> exists in <code>entitiesByKey</code>. Finding a cache hit, it returns the cached instance immediately without querying the database.
+3. To reload the fresh state modified externally via JDBC, the developer must explicitly invoke <code>entityManager.refresh(user)</code>.</p>
+<h3>2. In a single session, we call <code>entityManager.getReference(User.class, 1L)</code>, and later call <code>entityManager.find(User.class, 1L)</code>. Does <code>find()</code> return the actual entity class or a dynamic proxy?</h3>
+<p><strong>Answer:</strong>
+1. <code>entityManager.find()</code> returns the <strong>exact same ByteBuddy proxy instance</strong> created by <code>getReference()</code>, rather than an unproxied <code>User</code> instance!
+2. <strong>Reason:</strong> The Identity Guarantee of the L1 cache. When <code>getReference()</code> runs, Hibernate registers the uninitialized proxy in <code>entitiesByKey</code>. If <code>find()</code> returned a plain <code>User</code> object, two different object references (<code>userRef != userFind</code>) would represent the same database row in the same session, violating the Identity Map pattern.
+3. Accessing any business getter on the proxy (e.g., <code>userFind.getName()</code>) triggers lazy initialization and populates the target object inside the proxy.</p>
+<h3>3. Why does a defective <code>equals()</code> and <code>hashCode()</code> implementation in a composite primary key (<code>@EmbeddedId</code> / <code>@IdClass</code>) break the First-Level Cache?</h3>
+<p><strong>Answer:</strong>
+1. Keys in the L1 cache map <code>entitiesByKey</code> are instances of <code>EntityKey</code>. The <code>hashCode()</code> and <code>equals()</code> of <code>EntityKey</code> depend directly on the primary key identifier:
+   <code>int hashCode = 37 * entityName.hashCode() + id.hashCode()</code>.
+2. If a composite key class fails to implement symmetric and consistent <code>equals()</code> and <code>hashCode()</code> contracts:
+   - Successive lookups for the logically identical primary key fail to locate the existing entry in <code>entitiesByKey</code>.
+   - Hibernate attempts to load a second instance of the same database row into the persistence context, resulting in a <code>NonUniqueObjectException</code> or corrupting identity mapping guarantees.</p>
+<h3>4. Does <code>entityManager.find()</code> create a <code>loadedState</code> snapshot if the entity is mapped with <code>@org.hibernate.annotations.Immutable</code>?</h3>
+<p><strong>Answer:</strong>
+1. For entities annotated with <code>@Immutable</code>, Hibernate registers the instance in <code>entitiesByKey</code> so that repetitive <code>find()</code> calls by primary key resolve via L1 cache.
+2. However, Hibernate <strong>does not allocate or retain a <code>loadedState</code> snapshot</strong> array in <code>EntityEntry</code>, and sets the entity status to <code>Status.READ_ONLY</code>.
+3. During transaction commit or <code>flush()</code>, the dirty checking mechanism skips the immutable entity completely, preventing unwanted <code>UPDATE</code> statements and conserving heap memory.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Elevator Pitch</h3>
+<blockquote>
+<p>"The First-Level Cache (L1) in Hibernate/JPA is a mandatory, session-scoped in-memory cache implemented as an Identity Map inside <code>EntityManager</code> (<code>StatefulPersistenceContext</code>). It fulfills three core roles: it enforces Java reference equality for identical database rows (<code>user1 == user2</code>), retains baseline column snapshots (<code>loadedState</code>) to power automated Dirty Checking, and eliminates redundant SQL <code>SELECT</code> queries for repeated primary key lookups via <code>find()</code>. Crucially, JPQL queries always execute physical SQL against the database, but hydrate existing L1 managed instances while discarding raw database duplicates. During large batch processing, L1 must be regularly cleared via <code>flush()</code> and <code>clear()</code> to prevent heap memory exhaustion (<code>OutOfMemoryError</code>)."</p>
+</blockquote>
+<h3>Key Production Metrics &amp; Red Flags</h3>
+<ul>
+<li><strong>Session Entity Count (<code>session.getStatistics().getEntityCount()</code>)</strong>: A steadily climbing count of managed entities across requests indicates an L1 memory leak (e.g., un-cleared batch processing or prolonged session lifespan).</li>
+<li><strong>Flush Duration</strong>: A large number of managed entities linearly inflates the time Hibernate spends running dirty checking array comparisons during transaction commit.</li>
+</ul>
+<h3>Red Flags to Avoid</h3>
+<ul>
+<li>❌ <em>"I disabled the First-Level Cache in <code>application.yml</code> via <code>hibernate.cache.use_first_level=false</code>."</em> — L1 cache cannot be disabled; it is the architectural foundation of JPA.</li>
+<li>❌ <em>"The First-Level Cache is shared across multiple concurrent user HTTP requests."</em> — L1 cache is strictly isolated to a single <code>EntityManager</code> and thread.</li>
+<li>❌ <em>"JPQL queries check the First-Level Cache first and skip querying the database."</em> — JPQL always executes a physical SQL <code>SELECT</code> to the database.</li>
+<li>❌ <em>"Calling <code>System.gc()</code> will clear unneeded entities from the L1 cache."</em> — <code>StatefulPersistenceContext</code> holds strong Java references (<code>Map&lt;EntityKey, Object&gt;</code>); entities remain in memory until <code>clear()</code>, <code>detach()</code>, or session close.</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>What Are the Transient, Persistent, Detached, Removed States — Managed state</li>
+<li>What is the Second-Level Cache and When to Use It — L2 Cache architecture</li>
+<li>How to Configure the Second-Level Cache — L2 Cache setup</li>
+<li>What is Dirty Checking in Hibernate — Snapshot comparison mechanics</li>
+<li>Describe the Entity Lifecycle in Hibernate — Persistence context lifecycle</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-the-second-level-cache-and-when-to-use-it.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is the Second-Level Cache and When to Use It</span><span class="lv s">ADV</span></a><a href="how-to-configure-the-second-level-cache.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How to Configure the Second-Level Cache</span><span class="lv s">ADV</span></a><a href="what-is-dirty-checking-in-hibernate.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Dirty Checking in Hibernate</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

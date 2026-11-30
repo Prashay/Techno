@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Database migrations with Flyway or Liquibase · Techno</title>
+<meta name="description" content="Database migrations with Flyway or Liquibase — Intermediate Spring &amp; Spring Boot interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="database-migrations-with-flyway-or-liquibase" data-track="spring">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-leaf"/></svg><a href="../topics.html#spring">Spring &amp; Spring Boot</a><svg class="i sm"><use href="#i-chev"/></svg><span>Spring Data</span></div>
+<h1>Database migrations with Flyway or Liquibase</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Spring Data</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Keep every database change as a numbered script in git, and let a tool run each one exactly once.</p>
+<p><strong>Story:</strong> A building has a renovation logbook. Every change gets a number: "1. build wall", "2. add window".
+Each change is done once, in order. Nobody erases an old line. If a change was wrong, you add a new line to fix it.</p>
+<p><strong>How it works (Flyway):</strong>
+1. Put SQL files in <code>src/main/resources/db/migration</code>: <code>V1__create_orders.sql</code>, <code>V2__add_status.sql</code>.
+2. At startup, Flyway reads its table <code>flyway_schema_history</code> to see which versions already ran.
+3. It runs only the new files, in order. It saves each file's <em>checksum</em> (a fingerprint of the file content).
+4. If someone <strong>edits</strong> an already applied file, the checksum changes, and startup fails. This is on purpose.
+5. Flyway takes a lock, so only one app instance runs migrations at a time.</p>
+<p><strong>Spring Boot 4 note:</strong> add <code>spring-boot-starter-flyway</code> or <code>spring-boot-starter-liquibase</code>. Only adding <code>flyway-core</code> is not enough any more.</p>
+<p><strong>Liquibase</strong> does the same job. Changes are <em>changesets</em> in XML, YAML or SQL. It also has built-in rollback scripts.</p>
+<p><strong>Zero-downtime changes: "expand and contract".</strong> During a rolling deploy, old and new app versions run at the same time. Both must work with the same schema.
+Example: rename <code>name</code> to <code>full_name</code>.
+1. <strong>Expand:</strong> add the new column <code>full_name</code>. It can be null.
+2. Deploy code that writes to <strong>both</strong> columns and still reads <code>name</code>.
+3. <strong>Backfill:</strong> copy old data in small batches (for example 1,000 rows at a time).
+4. Deploy code that reads <code>full_name</code>.
+5. <strong>Contract:</strong> stop writing <code>name</code>. In a later release, drop it.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    A[&quot;Add full_name column&quot;] --&gt; B[&quot;Write both columns&quot;]
+    B --&gt; C[&quot;Backfill old rows&quot;]
+    C --&gt; D[&quot;Read full_name&quot;]
+    D --&gt; E[&quot;Drop old name column&quot;]
+</pre></figure>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A new file for every change, even a fix</td>
+<td>Editing <code>V3__...sql</code> after it ran in production</td>
+</tr>
+<tr>
+<td><code>ddl-auto=validate</code> so Hibernate only checks the schema</td>
+<td><code>ddl-auto=update</code> in production</td>
+</tr>
+<tr>
+<td>Expand and contract for renames and type changes</td>
+<td>Rename a column in one release while old pods still use it</td>
+</tr>
+<tr>
+<td>Build big indexes in a non-blocking way (PostgreSQL: <code>CREATE INDEX CONCURRENTLY</code>)</td>
+<td>A plain index on a 500 GB table that locks writes for an hour</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>I keep schema changes in Flyway scripts in git. Each runs once, in order, and Flyway stores a checksum, so applied scripts are never edited. If something is wrong, I add a new script. For zero downtime I use expand and contract. I add the new column, write to both, backfill, switch reads, and drop the old column in a later release. This works because old and new versions run together during a rolling deploy.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Flyway vs Liquibase?</strong> Flyway is simpler: plain SQL files, numbered. Liquibase supports XML and YAML changesets, many databases from one file, and rollback scripts.
+- <strong>Run migrations at app startup or as a separate step?</strong> Startup is simple and fine for small teams. Big teams often run it as a separate step in the deploy pipeline or a Kubernetes job. Then a failed migration does not crash all pods.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="connection-pooling-with-hikaricp.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Connection pooling with HikariCP</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Spring &amp; Spring Boot</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

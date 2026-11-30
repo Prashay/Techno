@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Handling duplicate events · Techno</title>
+<meta name="description" content="Handling duplicate events — Intermediate Microservices &amp; messaging interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="handling-duplicate-events" data-track="microservices">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-boxes"/></svg><a href="../topics.html#microservices">Microservices &amp; messaging</a><svg class="i sm"><use href="#i-chev"/></svg><span>Apache Kafka</span></div>
+<h1>Handling duplicate events</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Apache Kafka</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Duplicates will happen in Kafka, so make the consumer safe to run twice on the same event.</p>
+<p><strong>Story:</strong> A library gives each book a unique barcode. When a book is returned, the clerk scans it. If the same book is scanned twice by mistake, the system says "already returned" and does nothing. The member is not charged twice. Your consumer needs that same barcode check.</p>
+<p><strong>Why duplicates happen:</strong>
+1. Consumer processes the message, then crashes <strong>before</strong> committing the offset. After restart, it reads the message again.
+2. A rebalance moves the partition before the commit.
+3. The producer app itself sends the same business event twice (for example, a user double-clicks "Pay").
+4. Someone replays a topic by moving offsets back.</p>
+<p><strong>How it works (3 common ways):</strong>
+1. <strong>Processed events table:</strong> Each event has a unique <code>eventId</code>. Save it in a <code>processed_events</code> table with a <strong>unique constraint</strong>. If the insert fails, it is a duplicate. Skip it. Do the insert and the business change in <strong>one DB transaction</strong>.
+2. <strong>Upsert:</strong> Write in a way that gives the same result if run twice. Example: <code>INSERT ... ON CONFLICT (order_id) DO UPDATE</code> (PostgreSQL) or <code>INSERT ... ON DUPLICATE KEY UPDATE</code> (MySQL).
+3. <strong>Natural check:</strong> "Set status = PAID where status = PENDING". The second run changes 0 rows.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart TD
+    A[&quot;Event arrives (eventId=abc)&quot;] --&gt; B{&quot;eventId already in processed_events?&quot;}
+    B -- &quot;Yes&quot; --&gt; C[&quot;Skip, commit offset&quot;]
+    B -- &quot;No&quot; --&gt; D[&quot;One DB transaction: insert eventId + update order&quot;]
+    D --&gt; E[&quot;Commit offset&quot;]
+</pre></figure>
+<p><strong>Example:</strong> Idempotent consumer with Spring Kafka (same code on 3.x and 4.x).</p>
+<pre><code class="language-java">@Component
+public class PaymentConsumer {
+    private final ProcessedEventRepository processed;
+    private final OrderService orders;
+
+    PaymentConsumer(ProcessedEventRepository p, OrderService o) { processed = p; orders = o; }
+
+    @KafkaListener(topics = &quot;payments&quot;, groupId = &quot;order-service&quot;)
+    @Transactional
+    public void onPayment(PaymentEvent event) {
+        if (processed.existsById(event.eventId())) {
+            return; // duplicate: already done, just skip
+        }
+        orders.markPaid(event.orderId());
+        processed.save(new ProcessedEvent(event.eventId())); // PK on event_id = safety net
+    }
+}
+</code></pre>
+<pre><code class="language-sql">CREATE TABLE processed_events (
+  event_id     VARCHAR(64) PRIMARY KEY,   -- unique: second insert fails
+  processed_at TIMESTAMP NOT NULL DEFAULT now()
+);
+</code></pre>
+<ul>
+<li>If two copies run at the same time, both may pass <code>existsById</code>. But the primary key makes the second insert fail. Its transaction rolls back, so the order is not updated twice.</li>
+<li>Clean old rows after some days (for example, older than retention + 7 days).</li>
+</ul>
+<p><strong>Retry topics and DLQ (dead letter queue):</strong> Some messages fail again and again (bad data, a down service). Do not block the whole partition. Spring Kafka <code>@RetryableTopic</code> moves the message to retry topics with a delay. If it still fails, it goes to a <strong>DLT</strong> (dead letter topic, a "parking place" for failed messages).</p>
+<pre><code class="language-java">@RetryableTopic(
+    attempts = &quot;4&quot;,                                   // 1 try + 3 retries
+    backOff = @BackOff(delay = 1000, multiplier = 2), // 1s, 2s, 4s (Spring Kafka 4.x)
+    exclude = InvalidOrderException.class)            // bad data: go straight to DLT
+@KafkaListener(topics = &quot;payments&quot;, groupId = &quot;order-service&quot;)
+public void onPayment(PaymentEvent event) { orders.markPaid(event.orderId()); }
+
+@DltHandler
+public void onDlt(PaymentEvent event) {
+    log.error(&quot;Moved to DLT: {}&quot;, event.eventId()); // alert, fix, replay later
+}
+</code></pre>
+<ul>
+<li>Spring Kafka 4.0 dropped Spring Retry, so the annotation is now Spring Kafka's own <code>@BackOff</code> on the <code>backOff</code> attribute. On 3.x it was <code>backoff = @Backoff(...)</code> from Spring Retry.</li>
+<li>Retry topics are named like <code>payments-retry-0</code>, and the dead letter topic like <code>payments-dlt</code> (default suffixes).</li>
+<li>Note: retry topics <strong>lose ordering</strong> for that message, because it goes to another topic. Use them only when order does not matter for that event.</li>
+</ul>
+<p><strong>Good and bad:</strong>
+| Good | Bad |
+|---|---|
+| Unique constraint is simple and very safe | One extra table and one extra write per event |
+| Upsert needs no extra table | Works only when the operation is naturally "set", not "add" |
+| Retry topics keep the main partition moving | Breaks per-key ordering for retried messages |
+| DLT keeps bad messages for later fixing | Someone must watch the DLT. Add an alert |</p>
+<p><strong>When to use / when not to use:</strong>
+- Use a processed events table for payments, stock, money: anything with "add" or "subtract".
+- Use upsert for "latest state" data, like a profile or order status.
+- Use retry topics for temporary errors. Send bad data straight to the DLT.</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>Kafka is at-least-once in practice, so I always assume duplicates. Every event carries a unique eventId. The consumer saves it in a processed_events table with a unique constraint. This happens in the same DB transaction as the business change. So a second copy fails and is skipped. For failures I use Spring Kafka @RetryableTopic with backoff, and a dead letter topic with an alert for messages that still fail.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Where does eventId come from?</strong> The producer creates it once, for example a UUID, and keeps it the same on every retry. Never create it in the consumer.
+- <strong>Can Redis replace the table?</strong> Yes, with <code>SET eventId NX EX 86400</code>. But Redis and the DB are not in one transaction. If the DB update fails after the Redis set, you skip a real event. The DB table is safer for money.
+- <strong>How do you replay DLT messages?</strong> Fix the bug, then a small job reads the DLT and sends the messages back to the main topic. The idempotent consumer makes replay safe.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="kafka-architecture-brokers-kraft-controllers-and-the-log.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Kafka architecture: brokers, KRaft controllers and the log</span><span class="lv s">ADV</span></a><a href="replication-isr-acks-and-min-insync-replicas.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Replication, ISR, acks and min.insync.replicas</span><span class="lv s">ADV</span></a><a href="retention-and-log-compaction.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Retention and log compaction</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Microservices &amp; messaging</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

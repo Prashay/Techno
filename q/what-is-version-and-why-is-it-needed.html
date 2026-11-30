@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is @Version and Why is It Needed · Techno</title>
+<meta name="description" content="What is @Version and Why is It Needed — Intermediate Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-version-and-why-is-it-needed" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Hibernate JPA</span></div>
+<h1>What is @Version and Why is It Needed</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Hibernate JPA</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>Why <code>@Version</code> is Needed: Preventing Lost Updates</h3>
+<p>Consider a banking or flight reservation system operating without entity versioning:
+1. User A reads an account balance: <code>$100</code>.
+2. User B reads the same account balance concurrently: <code>$100</code>.
+3. User B withdraws <code>$20</code> and saves the new balance: <code>$80</code>.
+4. User A deposits <code>$50</code> and commits their calculation (<code>$100</code> + <code>$50</code> = <code>$150</code>).
+5. <strong>The Disaster:</strong> User A's update completely overwrites User B's withdrawal! The <code>$20</code> deduction vanishes without a trace (the Lost Update anomaly).</p>
+<p>The <code>@Version</code> annotation eliminates this risk at the ORM layer:</p>
+<pre><code class="language-java">@Entity
+@Table(name = &quot;accounts&quot;)
+public class Account {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    private BigDecimal balance;
+
+    @Version
+    private Long version; // Automatically managed and incremented by Hibernate
+}
+</code></pre>
+<h3>How Hibernate Manages the <code>@Version</code> Field</h3>
+<ul>
+<li><strong>On Initial Persist (<code>INSERT</code>):</strong> Hibernate initializes the <code>version</code> column to <code>0</code> (or <code>1</code> depending on the dialect and version).</li>
+<li><strong>On Every Update (<code>UPDATE</code>):</strong> Hibernate automatically increments the version by 1 and includes a verification check in the <code>WHERE</code> clause:
+  <code>sql
+  UPDATE accounts 
+  SET balance = ?, version = version + 1 
+  WHERE id = ? AND version = ?;</code></li>
+<li><strong>On Version Collision:</strong> If another transaction already incremented the version in the database, the SQL statement updates <code>0</code> rows. Hibernate detects this and immediately throws <strong><code>jakarta.persistence.OptimisticLockException</code></strong>.</li>
+</ul>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Supported Data Types for <code>@Version</code></h3>
+<p>The JPA specification strictly defines which Java data types are permitted on properties annotated with <code>@Version</code>:</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Java Type</th>
+<th style="text-align: left;">SQL Column Type</th>
+<th style="text-align: left;">Concurrency Behavior</th>
+<th style="text-align: left;">Recommendation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>long</code> / <code>Long</code></strong></td>
+<td style="text-align: left;"><code>BIGINT</code></td>
+<td style="text-align: left;">Monotonically increments ($0, 1, 2...$). Practically impossible to overflow ($2^{63}-1$).</td>
+<td style="text-align: left;">🏆 <strong>Best Practice Standard</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>int</code> / <code>Integer</code></strong></td>
+<td style="text-align: left;"><code>INTEGER</code></td>
+<td style="text-align: left;">Monotonically increments. Suitable for standard entity lifecycles (up to 2 billion revisions).</td>
+<td style="text-align: left;">✅ Fully Recommended</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>short</code> / <code>Short</code></strong></td>
+<td style="text-align: left;"><code>SMALLINT</code></td>
+<td style="text-align: left;">Limited to 32,767 revisions. Risks overflow exceptions on heavily updated entities.</td>
+<td style="text-align: left;">⚠️ Avoid for hot records</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>java.sql.Timestamp</code></strong> / <strong><code>Instant</code></strong></td>
+<td style="text-align: left;"><code>TIMESTAMP</code></td>
+<td style="text-align: left;">Populates the database or system clock timestamp on each update.</td>
+<td style="text-align: left;">❌ <strong>Dangerous in Production</strong> (millisecond collision risks)</td>
+</tr>
+</tbody>
+</table></div>
+<h3>The Critical Difference Between <code>@Version</code> and <code>@LastModifiedDate</code></h3>
+<p>Developers often confuse optimistic versioning with auditing timestamps:</p>
+<pre><code class="language-java">@Entity
+@EntityListeners(AuditingEntityListener.class)
+public class Document {
+    @Id
+    private Long id;
+
+    // 1. Used strictly for Optimistic Locking and transaction isolation
+    @Version
+    private Long version; 
+
+    // 2. Used strictly for business auditing, analytics, and UI display
+    @LastModifiedDate
+    private Instant updatedAt; 
+}
+</code></pre>
+<ul>
+<li><strong><code>@Version</code></strong>: Reserved strictly for the ORM engine and database concurrency control. Mutating this field manually in business code is <strong>strictly forbidden</strong> (<code>document.setVersion(5)</code> will corrupt Hibernate's change-tracking).</li>
+<li><strong><code>@LastModifiedDate</code></strong>: Managed by Spring Data Auditing. It does not participate in optimistic locking <code>WHERE ... AND version = ?</code> predicates.</li>
+</ul>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Senior Impact: How <code>@Version</code> Governs "New Entity" Detection in Spring Data JPA</h3>
+<p>When entities use manually assigned primary keys (such as natural business codes, tax numbers, or client-generated UUIDs), a classic Spring Data performance issue arises:
+- Spring Data's <code>SimpleJpaRepository.save()</code> checks <code>entityInformation.isNew(entity)</code>.
+- If an entity has <strong>no <code>@Version</code> field</strong>, Spring checks if <code>id == null</code>. Because the assigned ID is already set before persisting, <code>isNew()</code> returns <code>false</code>, causing Spring to call <code>entityManager.merge()</code>. This triggers an unwanted penalty <code>SELECT</code> before every <code>INSERT</code>!
+- <strong>The Senior Insight:</strong> If the entity declares a <code>@Version</code> field using an object wrapper (<code>Long</code> or <code>Integer</code>), Spring Data alters its new-entity detection strategy:
+  <code>java
+  // Inside AbstractEntityInformation:
+  if (versionAttribute != null) {
+      return versionAttribute.get(entity) == null; // If version == null, entity is NEW!
+  }</code>
+  Because newly instantiated objects have <code>version == null</code>, Spring Data accurately identifies the entity as new and invokes the fast, direct <code>entityManager.persist()</code> without issuing any penalty <code>SELECT</code> queries!</p>
+<pre><code>               NEW ENTITY RESOLUTION LOGIC IN SPRING DATA JPA
+
+                                [ save(entity) ]
+                                       │
+                         Is @Version declared on Entity?
+                                      / \
+                               YES   /   \   NO
+                                    /     \
+                Is version == null?         Is id == null?
+                   /        \                  /        \
+             YES  /          \ NO        YES  /          \ NO
+                 ▼            ▼              ▼            ▼
+             persist()     merge()        persist()     merge()
+            (No SELECT)  (With SELECT!) (No SELECT)  (With SELECT!)
+</code></pre>
+<h3><code>@Version</code> and Bulk Operations (<code>@Modifying</code> Queries)</h3>
+<p>A notorious trap for senior backend engineers involves mass DML updates:</p>
+<pre><code class="language-java">// Mass price adjustment via JPQL:
+@Modifying
+@Query(&quot;UPDATE Product p SET p.price = p.price * 1.1 WHERE p.category = :category&quot;)
+int increaseCategoryPrices(@Param(&quot;category&quot;) String category);
+</code></pre>
+<p><strong>Internal Consequences:</strong>
+1. Bulk <code>UPDATE</code> and <code>DELETE</code> queries translate directly into a single SQL statement sent to the database engine.
+2. Hibernate's Dirty Checking and entity lifecycle event listeners are <strong>completely bypassed</strong>.
+3. Hibernate <strong>DOES NOT automatically increment the <code>version</code> column</strong>!
+4. <strong>Architectural Failure:</strong> The <code>version</code> column in the database remains stale. If any of those entities reside in L1/L2 caches, the application will operate on inconsistent, out-of-sync version states.
+5. <strong>The Mandated Rule:</strong> Whenever executing <code>@Modifying</code> queries on versioned entities, you <strong>must explicitly increment the version column inside the query text</strong>:
+   <code>java
+   @Modifying
+   @Query("UPDATE Product p SET p.price = p.price * 1.1, p.version = p.version + 1 WHERE p.category = :category")
+   int increaseCategoryPricesWithVersionIncrement(@Param("category") String category);</code></p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Can you declare two distinct <code>@Version</code> fields in a single JPA entity class (e.g., a numeric version for locking and a timestamp version for time tracking)?</h3>
+<p><strong>Answer:</strong>
+1. <strong>Categorically NO.</strong> The JPA specification (Section <em>4.4.4.2 Optimistic Locking</em>) explicitly forbids declaring more than one <code>@Version</code> field per entity hierarchy.
+2. Attempting to bootstrap an application with multiple <code>@Version</code> annotations will fail during metamodel initialization with:
+   <code>org.hibernate.AnnotationException: A factory cannot support multiple version properties: com.example.Account</code>.
+3. For tracking modification timestamps, use Spring Data's <code>@LastModifiedDate</code> or Hibernate's <code>@UpdateTimestamp</code> without <code>@Version</code>.</p>
+<h3>2. What happens if a detached entity is passed to <code>entityManager.merge()</code>, but the client modified or nulled out the <code>version</code> property (<code>version = null</code>) before submission?</h3>
+<p><strong>Answer:</strong>
+1. If <code>version == null</code>: Hibernate misinterprets the entity as new and attempts an SQL <code>INSERT</code>. If the primary key is already taken, the database engine throws a Unique Key Constraint violation.
+2. If the <code>version</code> was altered to an invalid value (e.g., client sends <code>version = 1</code>, but the database holds <code>version = 2</code>): the <code>merge()</code> method executes an initial <code>SELECT</code>, detects the version mismatch between the detached object and the database row, and immediately throws an <code>OptimisticLockException</code> before executing any mutations.</p>
+<h3>3. Does Hibernate increment the entity's version if the transaction performs only read operations without calling setters, but uses <code>LockModeType.OPTIMISTIC</code>?</h3>
+<p><strong>Answer:</strong>
+1. No. Under <code>LockModeType.OPTIMISTIC</code> (formerly <code>READ</code>), Hibernate <strong>does not increment</strong> the version.
+2. During the pre-commit <code>flush()</code> phase, Hibernate executes an extra verification query: <code>SELECT version FROM table WHERE id = ?</code>.
+3. If the database version still matches the version read at the start of the transaction, the commit succeeds and the version remains unchanged.
+4. To force an increment on read without mutating scalar fields, you must explicitly specify <code>LockModeType.OPTIMISTIC_FORCE_INCREMENT</code>.</p>
+<h3>4. Why doesn't the <code>@Version</code> field prevent duplicate processing of the same incoming event from Kafka in a microservices cluster if idempotency is missing?</h3>
+<p><strong>Answer:</strong>
+1. If two microservice instances consume duplicate creation events concurrently, both entities initially possess <code>version == null</code> (or <code>0</code> on insert).
+2. Optimistic locking guards <strong>only SQL <code>UPDATE</code> operations</strong> via the <code>WHERE version = ?</code> predicate.
+3. During concurrent <code>INSERT</code> operations, both transactions attempt to insert a new row with the same business key. The <code>@Version</code> field provides zero protection against duplicate inserts; only a database-level <strong><code>UNIQUE</code> constraint</strong> on the business key can prevent duplicate records.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Elevator Pitch</h3>
+<blockquote>
+<p>"The <code>@Version</code> annotation in JPA activates Optimistic Locking to eliminate the Lost Update anomaly without physical database row locks. It should be placed on a numeric field (<code>Long</code> or <code>Integer</code>). On every <code>UPDATE</code>, Hibernate increments the version and validates <code>WHERE id = ? AND version = ?</code>. If another transaction modified the row first, 0 rows are updated and Hibernate throws <code>OptimisticLockException</code>. In Spring Data JPA, an object-typed <code>@Version</code> (<code>Long</code>) also solves the assigned ID problem: if <code>version == null</code>, Spring recognizes the entity as new and calls fast <code>persist()</code> instead of <code>merge()</code>. For bulk <code>@Modifying</code> queries, the version must be incremented manually in the JPQL query."</p>
+</blockquote>
+<h3>Key Production Metrics &amp; Health Checks</h3>
+<ul>
+<li><strong>OptimisticLockException Frequency</strong>: Identifies hot entities experiencing high write contention across microservice instances.</li>
+<li><strong>Entity Revision Ceilings</strong>: Abnormally high version numbers on individual rows indicate hot-spot entities undergoing excessive write churn.</li>
+</ul>
+<h3>Red Flags to Avoid</h3>
+<ul>
+<li>❌ <em>"I use Timestamp for <code>@Version</code> because it tells me when the record was updated."</em> — High-concurrency millisecond collisions make timestamps unreliable; always use <code>Long</code> or <code>Integer</code>.</li>
+<li>❌ <em>"I write <code>entity.setVersion(v + 1)</code> in business service logic."</em> — Application code must never manually alter version numbers.</li>
+<li>❌ <em>"Bulk <code>@Modifying</code> update queries automatically increment <code>@Version</code>."</em> — Bulk queries bypass the persistence context; you must increment the version explicitly in JPQL.</li>
+<li>❌ <em>"An entity can have two <code>@Version</code> annotations."</em> — Prohibited by JPA; fails at bootstrap with <code>AnnotationException</code>.</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>How to Implement Optimistic Locking in JPA — Implementation patterns</li>
+<li>How to Implement Pessimistic Locking in JPA — Locking comparisons</li>
+<li>How Does the Flush Mechanism Work in Hibernate — Flush and updates</li>
+<li>What Does the refresh() Method Do — Version synchronization</li>
+<li>What is the Difference Between persist() and merge() — New entity detection</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="how-do-cascade-operations-work.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How Do Cascade Operations Work</span><span class="lv m">INT</span></a><a href="what-cascade-types-exist.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What Cascade Types Exist</span><span class="lv m">INT</span></a><a href="what-is-orphan-removal.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Orphan Removal</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

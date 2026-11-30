@@ -1,0 +1,691 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Design URL shortener (TinyURL) · Techno</title>
+<meta name="description" content="Design URL shortener (TinyURL) — Advanced System design interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="design-url-shortener-tinyurl" data-track="system-design">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-network"/></svg><a href="../topics.html#system-design">System design</a><svg class="i sm"><use href="#i-chev"/></svg><span>HLD case studies</span></div>
+<h1>Design URL shortener (TinyURL)</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">HLD case studies</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p>← System design basics · ← Main README</p>
+<p><strong>In one line:</strong> Give every long link a short code, and send anyone who opens the code to the long link, fast.</p>
+<p><strong>Story:</strong> At a railway cloakroom you hand over a big, heavy bag.
+The clerk gives you a small token: "A-417".
+Later you show the token and get your bag back in seconds.
+A URL shortener is that clerk: the long URL is the bag, the short code is the token.
+The hard parts are the same too. Never give two people the same token. Find the bag fast when the queue is long.</p>
+<hr />
+<h2>1. How the interviewer asks it</h2>
+<p>Common wordings:</p>
+<ul>
+<li>"Design a URL shortener like TinyURL or Bitly."</li>
+<li>"Design a service that turns long links into short links and counts clicks."</li>
+<li>"Design a content-sharing service that gives each item a unique short URL."</li>
+</ul>
+<p>Where it is asked: candidates report it at Google (it is on Exponent's list of Google prompts). A 2025 Glassdoor report from Microsoft describes a "content-sharing service with unique URLs". It is often a warm-up or a mid-level question.</p>
+<p><strong>What they are really testing:</strong></p>
+<ul>
+<li>Can you make <strong>unique short codes</strong> on many servers without a clash?</li>
+<li>Can you design a <strong>read-heavy</strong> system: caching, hot links, and a fast redirect?</li>
+<li>Do you keep slow work (analytics) <strong>off the redirect path</strong>?</li>
+</ul>
+<hr />
+<h2>2. Questions to ask (with assumed answers)</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Why it matters</th>
+<th>What we assume</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>How many new links per day?</td>
+<td>Decides write load and storage</td>
+<td>100 million a day</td>
+</tr>
+<tr>
+<td>How many clicks per link?</td>
+<td>Decides read load and caching</td>
+<td>100 reads for every 1 write</td>
+</tr>
+<tr>
+<td>Can users pick their own code (custom alias)?</td>
+<td>Needs a "taken or free" check</td>
+<td>Yes, optional</td>
+</tr>
+<tr>
+<td>Do links expire?</td>
+<td>Needs cleanup and an expiry check</td>
+<td>Optional expiry. Default is never.</td>
+</tr>
+<tr>
+<td>Do we need click analytics?</td>
+<td>301 vs 302, and an event pipeline</td>
+<td>Yes: click count per day, country, device</td>
+</tr>
+<tr>
+<td>How short must the code be?</td>
+<td>Decides code length and the ID method</td>
+<td>7 characters is fine</td>
+</tr>
+<tr>
+<td>Same long URL twice: same code?</td>
+<td>Needs a lookup by long URL</td>
+<td>No. A new code each time. Simpler.</td>
+</tr>
+<tr>
+<td>Can a link be edited or deleted?</td>
+<td>Cache must be cleared</td>
+<td>Delete yes, edit no</td>
+</tr>
+<tr>
+<td>Must codes be hard to guess?</td>
+<td>Plain counters are guessable</td>
+<td>Yes, codes should not be in order</td>
+</tr>
+<tr>
+<td>Logged-in users only?</td>
+<td>Abuse, spam links</td>
+<td>Anyone can create, with rate limits</td>
+</tr>
+<tr>
+<td>One region or global?</td>
+<td>Latency and replication</td>
+<td>Global users, one main write region</td>
+</tr>
+</tbody>
+</table></div>
+<p>Say it out loud: "I will focus on create and redirect. Analytics is basic. Editing links, QR codes and billing are out of scope."</p>
+<hr />
+<h2>3. Assumptions</h2>
+<ol>
+<li>100M new links a day. Reads are 100x writes.</li>
+<li>Codes are 7 characters from <code>[a-z A-Z 0-9]</code> (base62).</li>
+<li>Custom alias is optional. Expiry is optional.</li>
+<li>Redirect must be fast: under 20 ms at our server for 99% of requests (p99).</li>
+<li>Links are kept for 5 years.</li>
+<li>Basic analytics, a few minutes late is fine.</li>
+</ol>
+<hr />
+<h2>4. Requirements</h2>
+<p><strong>Functional (what it does):</strong></p>
+<ul>
+<li>Create a short link from a long URL. Optional custom alias and expiry date.</li>
+<li>Open a short link → redirect to the long URL.</li>
+<li>Show click counts for a link.</li>
+<li>Delete a link.</li>
+</ul>
+<p><strong>Non-functional (how well):</strong></p>
+<ul>
+<li><strong>Never give the same code to two links.</strong></li>
+<li>Redirect is very fast and very available (99.99%). A broken redirect is a broken link on someone's poster.</li>
+<li>Create can be a bit slower (under 200 ms).</li>
+<li>Analytics can be late by a few minutes (<em>eventual consistency</em>, see strong vs eventual).</li>
+</ul>
+<hr />
+<h2>5. Numbers</h2>
+<p>Method: Capacity estimation. We use 1 day ≈ 100,000 seconds.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Math</th>
+<th>Result</th>
+<th>Decision it drives</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Writes</td>
+<td>100M ÷ 100,000 s</td>
+<td>~1,000/s, ~2,000/s at peak</td>
+<td>One DB primary can take this</td>
+</tr>
+<tr>
+<td>Reads</td>
+<td>1,000 × 100</td>
+<td>~100,000/s, ~200,000/s at peak</td>
+<td>DB alone cannot. <strong>We need a cache.</strong></td>
+</tr>
+<tr>
+<td>Links in 5 years</td>
+<td>100M × 365 × 5</td>
+<td>~180 billion</td>
+<td>Too many rows for one DB. <strong>Shard it.</strong></td>
+</tr>
+<tr>
+<td>Storage</td>
+<td>180B × ~500 bytes</td>
+<td>~90 TB</td>
+<td>Key-value store or sharded SQL</td>
+</tr>
+<tr>
+<td>Codes with 7 chars</td>
+<td>62^7</td>
+<td>~3.5 trillion</td>
+<td>Enough: we use only ~5% in 5 years</td>
+</tr>
+<tr>
+<td>Codes with 6 chars</td>
+<td>62^6</td>
+<td>~57 billion</td>
+<td>Not enough for 180B. <strong>So 7 chars.</strong></td>
+</tr>
+<tr>
+<td>Hot set</td>
+<td>top 10M links × 500 bytes</td>
+<td>~5 GB</td>
+<td>Fits in Redis memory easily</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Read servers:</strong> one Redirect Service instance can do about 5,000 simple requests/s (a guess, confirm with a load test).
+200,000 ÷ 5,000 = 40 instances, plus spare ones across zones.</p>
+<hr />
+<h2>6. APIs</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>API</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST /api/v1/urls</code></td>
+<td>Create a short link</td>
+</tr>
+<tr>
+<td><code>GET /{code}</code></td>
+<td>Redirect to the long URL</td>
+</tr>
+<tr>
+<td><code>GET /api/v1/urls/{code}/stats</code></td>
+<td>Click counts</td>
+</tr>
+<tr>
+<td><code>DELETE /api/v1/urls/{code}</code></td>
+<td>Delete a link (owner only)</td>
+</tr>
+</tbody>
+</table></div>
+<p>Create:</p>
+<pre><code class="language-http">POST /api/v1/urls
+{ &quot;longUrl&quot;: &quot;https://www.example.com/products/very/long/path?id=42&quot;,
+  &quot;customAlias&quot;: &quot;diwali-sale&quot;,
+  &quot;expiresAt&quot;: &quot;2026-12-31T23:59:59Z&quot; }
+</code></pre>
+<pre><code class="language-json">{ &quot;code&quot;: &quot;diwali-sale&quot;, &quot;shortUrl&quot;: &quot;https://sho.rt/diwali-sale&quot;, &quot;expiresAt&quot;: &quot;2026-12-31T23:59:59Z&quot; }
+</code></pre>
+<ul>
+<li><code>409 Conflict</code> if the custom alias is taken.</li>
+<li><code>400</code> if the long URL is not a valid <code>http</code>/<code>https</code> URL.</li>
+</ul>
+<p>Redirect:</p>
+<pre><code class="language-http">GET /aZ3kP9q
+
+HTTP/1.1 302 Found
+Location: https://www.example.com/products/very/long/path?id=42
+Cache-Control: private, max-age=0
+</code></pre>
+<ul>
+<li><code>404</code> if the code does not exist. <code>410 Gone</code> if it expired.</li>
+<li>Why 302 and not 301? See deep dive 11.3.</li>
+</ul>
+<hr />
+<h2>7. Data model</h2>
+<p><strong>Main table <code>urls</code></strong> (one row per short link):</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Column</th>
+<th>Example</th>
+<th>Note</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>code</code> (primary key)</td>
+<td><code>aZ3kP9q</code></td>
+<td>Lookup key for every redirect</td>
+</tr>
+<tr>
+<td><code>long_url</code></td>
+<td><code>https://...</code></td>
+<td>Up to ~2 KB</td>
+</tr>
+<tr>
+<td><code>user_id</code></td>
+<td><code>u_881</code></td>
+<td>Null for anonymous</td>
+</tr>
+<tr>
+<td><code>is_custom</code></td>
+<td><code>true</code></td>
+<td>Custom alias or generated</td>
+</tr>
+<tr>
+<td><code>created_at</code></td>
+<td>timestamp</td>
+<td></td>
+</tr>
+<tr>
+<td><code>expires_at</code></td>
+<td>timestamp or null</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Click events</strong> go to a separate analytics store (see v2): <code>code</code>, <code>clicked_at</code>, <code>country</code>, <code>device</code>, <code>referrer</code>.</p>
+<p><strong>Which database and why:</strong></p>
+<ul>
+<li>The main query is "get row by <code>code</code>". There are no joins. This is a perfect <strong>key-value</strong> access pattern.</li>
+<li><strong>Start (v1):</strong> PostgreSQL. <code>code</code> is the primary key. Easy, and the unique constraint handles custom aliases.</li>
+<li><strong>At 90 TB (v2):</strong> a key-value store like DynamoDB or Cassandra, partitioned by <code>code</code>. Or PostgreSQL sharded by <code>code</code>. See SQL vs NoSQL and Partitioning and sharding.</li>
+<li><strong>Uniqueness in a key-value store:</strong> use "insert only if not exists" (DynamoDB conditional write, Cassandra <code>IF NOT EXISTS</code>).</li>
+<li><strong>Analytics:</strong> a column store like ClickHouse. It is built for "count clicks grouped by day and country" over billions of rows.</li>
+</ul>
+<hr />
+<h2>8. Architecture, version 1 (simple)</h2>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    U[&quot;Browser / App&quot;] --&gt; LB[&quot;Load Balancer&quot;]
+    LB --&gt; S[&quot;URL Service&quot;]
+    S --&gt; R[&quot;Redis cache&quot;]
+    S --&gt; DB[&quot;PostgreSQL&quot;]
+    S --&gt; K[&quot;Key range table (in DB)&quot;]
+</pre></figure>
+<ul>
+<li><strong>URL Service:</strong> a stateless Spring Boot app (no user data in memory). It does both create and redirect.</li>
+<li><strong>Redis cache:</strong> <code>code → long_url</code>. Cache-aside: read Redis first, on a miss read the DB and fill Redis. See Caching.</li>
+<li><strong>Key range table:</strong> hands out blocks of numbers to each server for code generation (deep dive 11.1).</li>
+<li>This works up to a few thousand reads per second.</li>
+</ul>
+<hr />
+<h2>9. Architecture, version 2 (at scale)</h2>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    U[&quot;Browser / App&quot;] --&gt; CDN[&quot;CDN / edge&quot;]
+    CDN --&gt; LB[&quot;Load Balancer&quot;]
+    LB --&gt; RS[&quot;Redirect Service&quot;]
+    LB --&gt; CS[&quot;Create Service&quot;]
+    RS --&gt; LC[&quot;Local in-memory cache&quot;]
+    RS --&gt; RC[&quot;Redis cluster&quot;]
+    RS --&gt; KV[&quot;Key-value DB, sharded by code&quot;]
+    CS --&gt; KV
+    CS --&gt; KR[&quot;Key range allocator&quot;]
+    RS --&gt; KF[&quot;Kafka: click events&quot;]
+    KF --&gt; AN[&quot;Analytics consumer&quot;]
+    AN --&gt; CH[&quot;ClickHouse&quot;]
+    J[&quot;Expiry cleanup job&quot;] --&gt; KV
+</pre></figure>
+<p><strong>What changed and why:</strong></p>
+<ul>
+<li><strong>Split Redirect and Create services.</strong> Reads are 100x writes. We scale them apart.</li>
+<li><strong>Local cache + Redis cluster.</strong> A small in-memory cache (like Caffeine) in each Redirect instance holds the hottest links. Redis holds the hot set (~5 GB).</li>
+<li><strong>CDN / edge.</strong> For very hot links, the edge answers without reaching us. See CDN.</li>
+<li><strong>Key-value DB, sharded by code.</strong> 90 TB does not fit one machine. Sharding by <code>code</code> means every redirect hits one shard.</li>
+<li><strong>Kafka for clicks.</strong> The redirect only sends a small event. It never writes to the DB on the click path. See Message queues.</li>
+<li><strong>Key range allocator.</strong> A small service (or ZooKeeper) gives each Create instance a block of 1M numbers.</li>
+<li><strong>Expiry cleanup job.</strong> Deletes expired rows in the background.</li>
+</ul>
+<hr />
+<h2>10. Step-by-step flows</h2>
+<p><strong>Create a link:</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant App
+    participant Shortener
+    participant Allocator
+    participant DB
+    App-&gt;&gt;Shortener: POST /urls (longUrl)
+    Shortener-&gt;&gt;Shortener: validate URL, check blocklist
+    alt local number block is empty
+        Shortener-&gt;&gt;Allocator: give me a new block
+        Allocator--&gt;&gt;Shortener: numbers 5,000,000 to 5,999,999
+    end
+    Shortener-&gt;&gt;Shortener: next number, shuffle, base62 encode
+    Shortener-&gt;&gt;DB: insert code if not exists
+    DB--&gt;&gt;Shortener: ok
+    Shortener--&gt;&gt;App: 201 shortUrl
+</pre></figure>
+<p><strong>Redirect (with cache miss and expired link):</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Browser
+    participant Redirect
+    participant Redis
+    participant DB
+    participant Kafka
+    Browser-&gt;&gt;Redirect: GET /aZ3kP9q
+    Redirect-&gt;&gt;Redis: GET aZ3kP9q
+    alt cache hit
+        Redis--&gt;&gt;Redirect: long URL
+    else cache miss
+        Redis--&gt;&gt;Redirect: null
+        Redirect-&gt;&gt;DB: select by code
+        DB--&gt;&gt;Redirect: row
+        Redirect-&gt;&gt;Redis: SET with TTL 24h
+    end
+    alt link expired
+        Redirect--&gt;&gt;Browser: 410 Gone
+    else link valid
+        Redirect--&gt;&gt;Browser: 302 Location long URL
+        Redirect--)Kafka: click event (async, fire and forget)
+    end
+</pre></figure>
+<hr />
+<h2>11. Deep dives</h2>
+<h3>11.1 Making the short code</h3>
+<p>We need 7 characters that never repeat, made by many servers at the same time.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Option</th>
+<th>How it works</th>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Hash the URL</strong></td>
+<td>MD5 of the long URL, take the first 7 base62 chars</td>
+<td>No coordination</td>
+<td>Collisions. Must check the DB and retry. Gets worse as the table fills.</td>
+</tr>
+<tr>
+<td><strong>Counter + base62</strong></td>
+<td>A unique number → convert to base62</td>
+<td>Never collides. Short.</td>
+<td>Needs a shared counter. Plain counters are guessable.</td>
+</tr>
+<tr>
+<td><strong>Pre-generated keys</strong></td>
+<td>A Key Service makes random codes ahead of time, stores them as "unused"</td>
+<td>Fast create, random codes</td>
+<td>One more service and DB. Must mark keys used safely.</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Our choice: counter + base62, with number ranges.</strong></p>
+<ol>
+<li>A <strong>key range table</strong> has one row: <code>next_start</code>.</li>
+<li>A Create instance asks for a block: <code>UPDATE key_range SET next_start = next_start + 1000000 RETURNING next_start</code>. This is atomic.</li>
+<li>The instance hands out numbers from its block, in memory. No network call per link.</li>
+<li>If the instance crashes, the rest of its block is lost. That is fine: we have 3.5 trillion codes.</li>
+<li><strong>Not guessable:</strong> before encoding, we mix the number with a fixed secret shuffle (a reversible bit mix). Number 5,000,001 and 5,000,002 give codes that look unrelated. Still no clash, because the mix is one-to-one.</li>
+</ol>
+<p>This is the "ticket server" idea. See Unique ID generation.</p>
+<pre><code class="language-java">public final class Base62 {
+    private static final String CHARS =
+        &quot;0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ&quot;;
+
+    public static String encode(long n) {
+        var sb = new StringBuilder();
+        do {
+            sb.append(CHARS.charAt((int) (n % 62))); // last digit in base 62
+            n /= 62;
+        } while (n &gt; 0);
+        while (sb.length() &lt; 7) sb.append('0');       // pad to 7 chars
+        return sb.reverse().toString();
+    }
+}
+</code></pre>
+<p><strong>If they push on hashing:</strong> "Hashing is fine if I check for a collision on insert. On a clash, I add a salt and hash again. But collisions grow as the table fills, so a counter is simpler."</p>
+<h3>11.2 Fast reads and hot links</h3>
+<p>Reads are 100x writes. The redirect is the product.</p>
+<ul>
+<li><strong>Layer 1, CDN / edge:</strong> can cache the redirect for a short time (for example 60 s). Takes the biggest spikes.</li>
+<li><strong>Layer 2, local cache in each instance:</strong> holds the top few thousand links. No network call.</li>
+<li><strong>Layer 3, Redis cluster:</strong> holds the hot set. About 1 ms per lookup.</li>
+<li><strong>Layer 4, the DB:</strong> only on a miss.</li>
+</ul>
+<p><strong>Hot link (a cricket star tweets a link):</strong></p>
+<ul>
+<li>1M clicks in a few minutes, all on one code. One Redis node would get all of them (a <em>hot key</em>).</li>
+<li>The local cache and the CDN absorb this. Redis and the DB barely notice.</li>
+</ul>
+<p><strong>Codes that do not exist (bots trying random codes):</strong></p>
+<ul>
+<li>Every miss goes to the DB. That is wasted work.</li>
+<li>Cache "not found" for a short time (<em>negative caching</em>, for example 5 minutes).</li>
+<li>Or keep a Bloom filter of all codes. "Definitely not present" means skip the DB.</li>
+</ul>
+<p><strong>Cache TTL:</strong> 24 hours, refreshed on read. On delete, we delete the Redis key too. The local cache uses a short TTL (60 s), so a deleted link stops working within a minute.</p>
+<h3>11.3 301 vs 302, and analytics</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th></th>
+<th>301 Moved Permanently</th>
+<th>302 Found (temporary)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Browser caches it?</td>
+<td>Yes, often for a long time</td>
+<td>No (we also send <code>Cache-Control: private, max-age=0</code>)</td>
+</tr>
+<tr>
+<td>Next click reaches us?</td>
+<td>Often no</td>
+<td>Yes, every time</td>
+</tr>
+<tr>
+<td>Analytics</td>
+<td>Undercounts clicks</td>
+<td>Every click counted</td>
+</tr>
+<tr>
+<td>Our server load</td>
+<td>Lower</td>
+<td>Higher</td>
+</tr>
+<tr>
+<td>Can we change or expire the link?</td>
+<td>Hard: browsers remember</td>
+<td>Easy</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Our choice: 302</strong>, because we need click counts and expiry.
+If a customer does not want analytics, a 301 saves load.</p>
+<p><strong>Keep analytics off the redirect path:</strong></p>
+<ol>
+<li>Redirect Service sends a click event to Kafka, async. It does not wait.</li>
+<li>If Kafka is slow, we drop the event (or buffer it in memory). We never slow the redirect.</li>
+<li>An analytics consumer reads events in batches and writes to ClickHouse.</li>
+<li>Stats API reads ClickHouse. Counts are a few minutes late. That was our assumption.</li>
+</ol>
+<p>If the CDN answers some clicks, its access logs also go into the same pipeline.</p>
+<h3>11.4 Custom aliases and expiry</h3>
+<p><strong>Custom alias:</strong></p>
+<ul>
+<li>Insert with "only if not exists" (unique key on <code>code</code>). If it fails → <code>409 Conflict</code>.</li>
+<li>Never "check, then insert" in two steps. Two users can both see "free" at the same time.</li>
+<li><strong>Clash with generated codes:</strong> a user takes <code>aZ3kP9q</code>, and later our counter makes the same code.</li>
+<li>Simple fix: generated codes are exactly 7 characters. Custom aliases must be 8 or more, or contain a <code>-</code>.</li>
+<li>Safety net: generated inserts also use "only if not exists". On a clash, take the next number.</li>
+<li>Block reserved words (<code>api</code>, <code>admin</code>, <code>login</code>) and bad words.</li>
+</ul>
+<p><strong>Expiry:</strong></p>
+<ul>
+<li>On read: if <code>expires_at &lt; now</code>, return <code>410 Gone</code>. This is <em>lazy</em> expiry.</li>
+<li>Redis TTL is never longer than the link's own expiry.</li>
+<li>A cleanup job deletes old rows every night. DynamoDB and Cassandra can also delete rows by TTL.</li>
+<li><strong>Do not reuse expired codes.</strong> Old links live on posters and in chats. A reused code would send people to someone else's page.</li>
+</ul>
+<hr />
+<h2>12. Follow-up questions interviewers ask</h2>
+<ul>
+<li><strong>Two servers make the same code?</strong> Not with ranges. Each server owns a separate block of numbers. The unique key in the DB is a second safety net.</li>
+<li><strong>The range allocator dies?</strong> Servers still have numbers left in their blocks. Run the allocator with a standby. A block of 1M lasts a server many minutes.</li>
+<li><strong>Same long URL, same code?</strong> We said no. If needed: add an index on a hash of <code>long_url</code> per user and return the old code.</li>
+<li><strong>How do you stop spam and phishing links?</strong> Rate limit create by user and IP (see rate-limiter.md). Check URLs against a blocklist (for example Google Safe Browsing). Allow takedown of codes.</li>
+<li><strong>Why not UUIDs?</strong> 128 bits is about 22 base62 characters. Too long for a short link.</li>
+<li><strong>Multi-region?</strong> Redirect Service and a read replica in each region. Creates go to one home region. Or give each region its own number range, so regions can create alone.</li>
+<li><strong>How do you delete a link everywhere?</strong> Delete the DB row and the Redis key. Local caches and the CDN expire in 60 s. For urgent takedowns, purge the CDN by URL.</li>
+<li><strong>How big is Bitly in real life?</strong> Bitly says it creates about 256M links and QR codes a month. This is a vendor claim (<a href="https://bitly.com/pages/home">bitly.com</a>). That is ~8M a day. Our 100M a day is a big interview number on purpose.</li>
+</ul>
+<hr />
+<h2>13. What can go wrong</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>What we do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Redis is down</td>
+<td>Redirect reads the DB directly. Slower, so the local cache matters more. Add DB read replicas.</td>
+</tr>
+<tr>
+<td>A DB shard is down</td>
+<td>Links on that shard fail. Each shard has a replica that takes over (see replication).</td>
+</tr>
+<tr>
+<td>Kafka is down</td>
+<td>Redirects still work. We lose some click events. Analytics shows a small gap.</td>
+</tr>
+<tr>
+<td>A celebrity link gets 1M clicks a minute</td>
+<td>CDN + local cache. The hot key never reaches Redis many times.</td>
+</tr>
+<tr>
+<td>Bots scan random codes</td>
+<td>Rate limit by IP, negative cache, Bloom filter. Random-looking codes make scanning useless.</td>
+</tr>
+<tr>
+<td>Create instance crashes mid-block</td>
+<td>Those numbers are never used. No harm.</td>
+</tr>
+<tr>
+<td>Someone shortens a malware link</td>
+<td>Blocklist check on create, scan in the background, takedown API.</td>
+</tr>
+<tr>
+<td>Clock or config mistake gives two servers the same block</td>
+<td>Unique key on insert catches it. Alert on any clash.</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>14. Trade-offs</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>We chose</th>
+<th>We get</th>
+<th>We give up</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Counter ranges + base62</td>
+<td>No collisions, short codes</td>
+<td>A small allocator service; some numbers wasted on crash</td>
+</tr>
+<tr>
+<td>Secret shuffle of the number</td>
+<td>Codes are not guessable</td>
+<td>A little more code</td>
+</tr>
+<tr>
+<td>302 redirect</td>
+<td>Every click counted, links can expire</td>
+<td>More traffic to our servers</td>
+</tr>
+<tr>
+<td>Async click events</td>
+<td>Redirect stays fast</td>
+<td>Analytics a few minutes late; a few events lost in failures</td>
+</tr>
+<tr>
+<td>Key-value DB sharded by code</td>
+<td>Each redirect hits one shard; scales to 90 TB</td>
+<td>"All links of one user" needs a secondary index</td>
+</tr>
+<tr>
+<td>New code for the same long URL</td>
+<td>Simple, no extra lookup</td>
+<td>A few duplicate rows</td>
+</tr>
+<tr>
+<td>Never reuse codes</td>
+<td>Old links never point to the wrong page</td>
+<td>We use a little more code space</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>15. Say this in the interview</h2>
+<blockquote>
+<p>"This is a read-heavy system. 100M new links a day is about 1,000 writes per second, and 100,000 redirects per second.
+I use 7-character base62 codes, which gives 3.5 trillion codes. That is enough for 5 years.
+To make codes unique, each Create server takes a block of 1 million numbers from an allocator. It shuffles each number and encodes it in base62. No collisions, and codes are not guessable.
+For redirects, I use a CDN, a local cache and a Redis cluster. Behind them is a key-value store sharded by code.
+I return 302, so every click reaches us. The click is sent to Kafka asynchronously, and ClickHouse builds the stats.
+Custom aliases use an insert-if-not-exists, and return 409 if taken. Expired links return 410, and we never reuse codes."</p>
+</blockquote>
+<hr />
+<h2>16. Mid vs senior vs staff</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Mid</th>
+<th>Senior</th>
+<th>Staff</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Working create and redirect APIs and a table</td>
+<td>Picks a code method and defends it (ranges vs hash vs key pool)</td>
+<td>Discusses guessable codes, abuse, phishing and takedowns</td>
+</tr>
+<tr>
+<td>Base62 and 7-char math</td>
+<td>Cache layers, hot keys, negative caching</td>
+<td>Multi-region: number ranges per region, failover of the allocator</td>
+</tr>
+<tr>
+<td>Adds a cache</td>
+<td>301 vs 302 and its effect on analytics</td>
+<td>Cost: CDN caching vs click accuracy, storage growth over 5 years</td>
+</tr>
+<tr>
+<td>Mentions sharding</td>
+<td>Async click pipeline, never write on the redirect path</td>
+<td>Data retention, privacy of click data (IP, location)</td>
+</tr>
+<tr>
+<td></td>
+<td>Custom alias race and expiry</td>
+<td>Leads the talk, picks the deep dives without being asked</td>
+</tr>
+</tbody>
+</table></div></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="url-shortener-tinyurl-making-the-short-code.html"><svg class="i"><use href="#i-msg-q"/></svg><span>URL shortener (TinyURL): Making the short code</span><span class="lv s">ADV</span></a><a href="url-shortener-tinyurl-fast-reads-and-hot-links.html"><svg class="i"><use href="#i-msg-q"/></svg><span>URL shortener (TinyURL): Fast reads and hot links</span><span class="lv s">ADV</span></a><a href="url-shortener-tinyurl-301-vs-302-and-analytics.html"><svg class="i"><use href="#i-msg-q"/></svg><span>URL shortener (TinyURL): 301 vs 302, and analytics</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>System design</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Redis Cluster · Techno</title>
+<meta name="description" content="Redis Cluster — Intermediate Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="redis-cluster" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Redis for backend engineers</span></div>
+<h1>Redis Cluster</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Redis for backend engineers</span></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-git"/></svg>This question has 3 versions</span><div class="vpanel" style="padding:10px;border:1px solid var(--line);border-radius:12px"><a class="vrow cur" href="redis-cluster.html"><b>Version 1</b><span class="vt">Redis Cluster<small>Databases &amp; persistence · Redis for backend engineers · full answer</small></span><span class="lv m">INT</span></a><a class="vrow" href="redis-cluster-2.html"><b>Version 2</b><span class="vt">Redis Cluster<small>Databases &amp; persistence · Questions from the README list · full answer</small></span><span class="lv m">INT</span></a><a class="vrow" href="redis-cluster-3.html"><b>Version 3</b><span class="vt">Redis Cluster<small>Microservices &amp; messaging · Redis · question only</small></span><span class="lv m">INT</span></a></div></div>
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Redis Cluster splits keys across many primaries using 16,384 hash slots, with built-in failover. So you can grow beyond one machine.</p>
+<p><strong>Story:</strong> A big post office with 16,384 pigeonholes.
+Every letter goes to a pigeonhole by a fixed rule on its address (CRC16 of the key, mod 16,384).
+Three clerks share the pigeonholes: clerk A has 0–5460, B has 5461–10922, C has 10923–16383.
+If you ask the wrong clerk, he says "not mine, go to clerk B" (MOVED).
+If a pigeonhole is being carried from A to B right now, A says "just this once, ask B" (ASK).</p>
+<p><strong>How it works:</strong>
+1. <code>slot = CRC16(key) mod 16384</code>. Each primary owns a range of slots. Minimum 3 primaries, usually each with 1 replica.
+2. <strong>Smart clients</strong> (Lettuce, Jedis, Redisson) keep a slot → node map and send each command to the right node directly.
+3. <strong>MOVED:</strong> the slot now lives elsewhere for good. The client updates its map and retries.
+4. <strong>ASK:</strong> the slot is being migrated. The client sends <code>ASKING</code> and retries on the new node for this one command, but keeps its map.
+5. <strong>Hash tags:</strong> only the part inside <code>{}</code> is hashed. <code>cart:{user:7}</code> and <code>orders:{user:7}</code> land in the same slot.
+6. <strong>Multi-key commands</strong> (<code>MGET</code>, <code>MULTI</code>, Lua) work only when all keys are in one slot. Otherwise: <code>CROSSSLOT</code> error.
+7. Nodes talk on a <em>cluster bus</em> (port + 10000) with gossip. If a primary fails, its replica is promoted. No Sentinel needed.
+8. Only database 0 exists in Redis Cluster. <code>SELECT 1</code> does not work. (Valkey 9.0 added numbered databases in cluster mode.)</p>
+<p><strong>Diagram (routing and MOVED):</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Client
+    participant NodeA
+    participant NodeB
+    Client-&gt;&gt;NodeA: GET cart:{user:7} (old slot map)
+    NodeA--&gt;&gt;Client: MOVED 3999 10.0.0.2:6379
+    Client-&gt;&gt;Client: update slot map
+    Client-&gt;&gt;NodeB: GET cart:{user:7}
+    NodeB--&gt;&gt;Client: value
+</pre></figure>
+<p><strong>Diagram (layout):</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    C[&quot;Smart client (Lettuce)&quot;] --&gt; A[&quot;Primary A: slots 0-5460&quot;]
+    C --&gt; B[&quot;Primary B: slots 5461-10922&quot;]
+    C --&gt; D[&quot;Primary C: slots 10923-16383&quot;]
+    A --&gt; A2[&quot;Replica A&quot;]
+    B --&gt; B2[&quot;Replica B&quot;]
+    D --&gt; D2[&quot;Replica C&quot;]
+</pre></figure>
+<p><strong>Example:</strong></p>
+<pre><code class="language-bash">CLUSTER KEYSLOT &quot;cart:{user:7}&quot;     # same slot as...
+CLUSTER KEYSLOT &quot;orders:{user:7}&quot;   # ...this one, because only &quot;user:7&quot; is hashed
+MGET a b                            # CROSSSLOT error if a and b are in different slots
+redis-cli --cluster check 10.0.0.1:6379
+</code></pre>
+<p><strong>Why 16,384 slots?</strong> Nodes send their slot ownership as a bitmap in every gossip message. 16,384 bits is 2 KB, small enough. And clusters rarely go above about 1,000 primaries.</p>
+<p><strong>Cluster vs Sentinel:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th></th>
+<th>Sentinel</th>
+<th>Cluster</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Data size</td>
+<td>Fits on one machine</td>
+<td>More than one machine</td>
+</tr>
+<tr>
+<td>Write scale</td>
+<td>One primary</td>
+<td>Many primaries</td>
+</tr>
+<tr>
+<td>Multi-key ops</td>
+<td>Any keys</td>
+<td>Same slot only (use hash tags)</td>
+</tr>
+<tr>
+<td>Failover</td>
+<td>Sentinel processes</td>
+<td>Built in</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Hash tags for keys used together (<code>{user:7}</code>)</td>
+<td>One hash tag for everything (<code>{app}</code>): all data in one slot</td>
+</tr>
+<tr>
+<td>Client with topology refresh turned on</td>
+<td>A client that ignores MOVED and keeps failing</td>
+</tr>
+<tr>
+<td>Plan for no cross-slot transactions</td>
+<td>Porting a single-node app that uses <code>MULTI</code> on random keys</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>Redis Cluster splits keys into 16,384 hash slots with CRC16, and each primary owns a range, with replicas for failover.
+Smart clients route each key to the right node; MOVED means the slot moved for good, ASK means it is moving right now.
+Multi-key commands need all keys in one slot, so I use hash tags like <code>{user:7}</code>, but carefully, so one slot does not get hot.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Is it consistent hashing?</strong> Similar idea, but with fixed slots instead of a ring. Moving slots between nodes is like moving ranges on a consistent hashing ring.
+- <strong>Can Cluster lose writes?</strong> Yes. Replication is async, so a write acked by a primary that dies before replicating is lost.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="redis-vs-memcached.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Redis vs Memcached</span><span class="lv m">INT</span></a><a href="licensing-forks-and-managed-services.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Licensing, forks and managed services</span><span class="lv m">INT</span></a><a href="using-redis-from-java-and-spring-boot.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Using Redis from Java and Spring Boot</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>3</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

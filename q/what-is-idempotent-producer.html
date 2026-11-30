@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is Idempotent Producer · Techno</title>
+<meta name="description" content="What is Idempotent Producer — Advanced Microservices &amp; messaging interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-idempotent-producer" data-track="microservices">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-boxes"/></svg><a href="../topics.html#microservices">Microservices &amp; messaging</a><svg class="i sm"><use href="#i-chev"/></svg><span>Kafka</span></div>
+<h1>What is Idempotent Producer</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Kafka</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>What is an Idempotent Producer in Simple Terms?</h3>
+<p>An <strong>Idempotent Producer</strong> in Apache Kafka is a client operational mode that mathematically guarantees that <strong>each message is written to a topic partition exactly once (exactly-once write per partition)</strong>, even if network disruptions cause the producer to issue automatic retry attempts (<code>retries</code>).</p>
+<p>In distributed systems, transient network packet drops are routine. Without idempotence, network retries lead to duplicate records in the log:</p>
+<pre><code>Scenario WITHOUT Idempotence:
+1. Producer ──send(Message A)──&gt; Broker (Appends to partition at Offset 42)
+2. Broker   ──ACK (TCP)──X (Network timeout / packet dropped)
+3. Producer (Retry timeout) ──retry(Message A)──&gt; Broker (Appends duplicate at Offset 43)
+Result: Message A is persisted twice! Causes duplicate financial charges or duplicate orders.
+
+Scenario WITH Idempotence (enable.idempotence = true):
+1. Producer ──send(PID=101, Seq=0, Message A)──&gt; Broker (Appends at Offset 42, remembers Seq=0)
+2. Broker   ──ACK (TCP)──X (Network drop / timeout)
+3. Producer (Retry timeout) ──retry(PID=101, Seq=0, Message A)──&gt; Broker
+4. Broker detects: Record with PID=101 and Seq=0 is ALREADY COMMITTED!
+   -&gt; Broker drops duplicate disk write, but returns SUCCESS ACK with original Offset 42!
+Result: Exactly one record in the log. Zero duplicates!
+</code></pre>
+<hr />
+<h3>Enabling Idempotence in Java</h3>
+<p>Starting with <strong>Kafka 3.0</strong>, producer idempotence is <strong>enabled by default</strong> (<code>enable.idempotence = true</code>). For legacy Kafka 0.11–2.8 clients, it can be declared explicitly:</p>
+<pre><code class="language-java">Properties props = new Properties();
+props.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, &quot;kafka-broker1:9092,kafka-broker2:9092&quot;);
+props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
+props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
+
+// Explicitly enable idempotence (Default in Kafka 3.0+)
+props.put(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, &quot;true&quot;);
+
+KafkaProducer&lt;String, String&gt; producer = new KafkaProducer&lt;&gt;(props);
+</code></pre>
+<hr />
+<h3>Core Identifiers</h3>
+<p>Producer deduplication is powered by two lightweight metadata fields automatically attached to batch headers:
+1. <strong>Producer ID (PID):</strong> A unique 64-bit integer allocated to the client by the broker upon initialization.
+2. <strong>Sequence Number (SeqNum):</strong> A monotonic 32-bit counter ($0, 1, 2, \dots$) maintained per <code>(PID, TopicPartition)</code> pair.</p>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Enforced Safety Invariants</h3>
+<p>When <code>enable.idempotence</code> is set to <code>true</code>, the Kafka client automatically validates and enforces three critical configuration invariants:</p>
+<ol>
+<li><strong><code>acks = all</code> (<code>acks = -1</code>):</strong>
+   Requires acknowledgment from the Leader and all active ISR members. If <code>acks=1</code> were allowed, an un-replicated write on a failed Leader would destroy sequence ordering on the promoted follower.</li>
+<li><strong><code>retries = Integer.MAX_VALUE</code>:</strong>
+   Enables effectively infinite retry attempts (bounded only by <code>delivery.timeout.ms</code>). Network retries are completely safe since duplicates are rejected by design.</li>
+<li><strong><code>max.in.flight.requests.per.connection &lt;= 5</code>:</strong>
+   Bounds the number of unacknowledged TCP requests simultaneously in flight to a broker. Modern Kafka brokers can track and reorder up to 5 concurrent in-flight batches per partition without violating sequence order.</li>
+</ol>
+<blockquote>
+<p>[!WARNING]
+If a developer configures <code>enable.idempotence=true</code> while explicitly setting <code>acks=1</code> or <code>max.in.flight.requests.per.connection=10</code>, the <code>KafkaProducer</code> constructor will fail immediately with a <code>ConfigException</code>:
+<code>org.apache.kafka.common.config.ConfigException: Must set acks to all when enable.idempotence is true</code>.</p>
+</blockquote>
+<hr />
+<h3>Delivery Guarantees Comparison</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Producer Mode</th>
+<th style="text-align: left;">Configuration</th>
+<th style="text-align: left;">Delivery Guarantee</th>
+<th style="text-align: left;">Network Failure Behavior</th>
+<th style="text-align: left;">Duplicate Risk</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>At-Most-Once</strong></td>
+<td style="text-align: left;"><code>acks=0</code> or <code>retries=0</code></td>
+<td style="text-align: left;">Fire-and-forget; delivery at most once</td>
+<td style="text-align: left;">Message dropped permanently</td>
+<td style="text-align: left;">Zero (no retries)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>At-Least-Once</strong></td>
+<td style="text-align: left;"><code>acks=1/all</code>, <code>retries&gt;0</code>, <code>idempotence=false</code></td>
+<td style="text-align: left;">Delivered at least once</td>
+<td style="text-align: left;">Retries introduce duplicates</td>
+<td style="text-align: left;"><strong>High</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Idempotent</strong></td>
+<td style="text-align: left;"><code>enable.idempotence=true</code></td>
+<td style="text-align: left;">Exactly once per partition</td>
+<td style="text-align: left;">Retries deduplicated by broker</td>
+<td style="text-align: left;"><strong>Zero</strong> (within session)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Transactional (EOS)</strong></td>
+<td style="text-align: left;">Idempotence + <code>transactional.id</code></td>
+<td style="text-align: left;">Atomic multi-partition / multi-topic writes</td>
+<td style="text-align: left;">Transactions abort or commit atomically</td>
+<td style="text-align: left;"><strong>Zero</strong> (end-to-end)</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>Boundaries and Limitations of the Idempotent Producer</h3>
+<p>While the Idempotent Producer eliminates network retry duplicates, it has strict architectural boundaries:
+1. <strong>Single-Partition Scope:</strong> Sequence numbers are tracked strictly per <code>TopicPartition</code>. Deduplication across different partitions or topics is <strong>not supported</strong>.
+2. <strong>Session-Scoped (Ephemeral Lifecycle):</strong> The PID lives exclusively in producer client memory. If a producer process crashes, restarts, or redeploys, it is assigned a <strong>brand new PID</strong>. Any in-flight duplicate generated across the crash boundary will not be detected by the broker.
+3. <strong>Application-Level Duplicates:</strong> If a user double-clicks "Submit Order" in a web interface and the backend triggers two distinct <code>producer.send()</code> calls with new object instances, Kafka treats them as two distinct messages with different sequence numbers.</p>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Broker Architectural Internals: KIP-98 and <code>ProducerStateManager</code></h3>
+<p>On the Kafka broker, idempotence validation is managed inside <code>kafka.log.ProducerStateManager</code>:</p>
+<pre><code>                 Producer RecordBatch (PID: 5042, Epoch: 0, BaseSeq: 10, LastSeq: 14)
+                                              │
+                                              ▼
+                              Broker: Partition Leader Replica
+                                              │
+                                              ▼
+                                    ProducerStateManager
+          ┌────────────────────────────────────────────────────────────────────────┐
+          │ In-Memory State Cache: Map&lt;Long, ProducerStateEntry&gt;                   │
+          │ Key: PID (5042)                                                        │
+          │ Value:                                                                 │
+          │   - ProducerEpoch: 0                                                   │
+          │   - LastSequence: 9 (Expected Next: 10)                                │
+          │   - Sliding Queue of Last 5 Batches: [Seq 5, Seq 6, Seq 7, Seq 8, Seq 9] │
+          │   - LastUpdatedTimestamp: 1711456000000                                │
+          └────────────────────────────────────────────────────────────────────────┘
+                                              │
+                   ┌──────────────────────────┴──────────────────────────┐
+                   ▼                                                     ▼
+      BaseSeq == LastSequence + 1 (10 == 9 + 1)             BaseSeq &lt;= LastSequence (10 &lt;= 9)
+                   │                                                     │
+                   ▼                                                     ▼
+           [VALID NEW BATCH]                                     [DUPLICATE DETECTED]
+   - Appended to Active Segment (.log)                  - DISK WRITE SKIPPED
+   - Update LastSequence = 14                           - Returns SUCCESS ACK
+   - State checkpointed to *.snapshot file              with original baseOffset
+</code></pre>
+<h4>Client Bootstrap: <code>InitProducerIdRequest</code></h4>
+<p>When the producer initializes:
+1. It dispatches an <code>InitProducerIdRequest</code> to the broker acting as Transaction Coordinator.
+2. The coordinator allocates a monotonically increasing 64-bit <code>ProducerId</code> (PID) and sets <code>ProducerEpoch</code> to <code>0</code>.
+3. The client attaches this PID and Epoch to every outgoing <code>RecordBatch</code>.</p>
+<h4>Batch Header Structure (KIP-98)</h4>
+<p>Each <code>RecordBatch</code> contains:
+- <code>ProducerId</code> (int64)
+- <code>ProducerEpoch</code> (int16)
+- <code>BaseSequence</code> (int32) — Sequence number of the first record in the batch.</p>
+<p>Individual records inside the batch do not store absolute 64-bit offsets; they store lightweight relative offsets (<code>offsetDelta</code>) and <code>sequenceDelta</code> ($0, 1, \dots, N-1$), minimizing wire framing overhead.</p>
+<h4>Broker Sequence Verification Logic</h4>
+<p>When a batch arrives at the partition Leader, <code>ProducerStateManager</code> validates <code>BaseSequence</code> against the cached <code>LastSequence</code>:
+1. <strong>$BaseSequence = LastSequence + 1$ (Sequential):</strong> The batch is valid. The broker appends the records to the active <code>.log</code> segment, sets <code>LastSequence = BaseSequence + recordCount - 1</code>, and returns <code>RecordMetadata</code>.
+2. <strong>$BaseSequence \le LastSequence$ (Duplicate):</strong> The batch was already persisted. The broker <strong>skips disk I/O</strong>, locates the original starting offset, and sends an immediate success <code>ProduceResponse</code>.
+3. <strong>$BaseSequence &gt; LastSequence + 1$ (Gap / Missing Data):</strong> The broker detects a sequence gap (e.g., expected Seq 10, received Seq 12). A preceding batch was lost. The broker rejects the write with a fatal <code>OutOfOrderSequenceException</code>.</p>
+<hr />
+<h3>Sliding Window Mechanics: Why <code>max.in.flight.requests &lt;= 5</code></h3>
+<p>In Kafka 0.11, idempotence required <code>max.in.flight.requests.per.connection = 1</code>. If two requests ($R_1, R_2$) were dispatched concurrently and $R_1$ failed while $R_2$ succeeded, records committed out of order on disk.</p>
+<p>Introduced in <strong>Kafka 1.1 (KIP-180)</strong>, the broker maintains a <strong>sliding window of the last 5 in-flight batches</strong>:
+- If request $R_2$ (Seq 5–9) arrives at the broker before the retry of request $R_1$ (Seq 0–4) completes, the broker buffers $R_2$ in memory.
+- As soon as $R_1$ arrives and appends, $R_2$ is immediately appended in correct order without throwing <code>OutOfOrderSequenceException</code>.
+- Because the broker's sliding queue tracks up to 5 entries, setting <code>max.in.flight &gt; 5</code> exceeds buffer capacity, leading to configuration rejection.</p>
+<hr />
+<h3>State Snapshots and Failover Resilience: <code>.snapshot</code> Files</h3>
+<p>How does Kafka survive broker restarts and leader elections without losing sequence history?
+1. Alongside log segments (<code>.log</code>) and sparse index files (<code>.index</code>), Kafka persists state snapshots: <code>00000000000000010000.snapshot</code>.
+2. The snapshot contains the serialized state of <code>ProducerStateManager</code> (active PIDs, epochs, and the last 5 sequence numbers) captured at segment rollover.
+3. Follower replicas replicate <code>RecordBatch</code> headers intact (including PID and SeqNum) and maintain their own local <code>ProducerStateManager</code>.
+4. During Leader failover, the newly elected Leader already possesses identical sequence state and seamlessly deduplicates incoming retries.
+5. Inactive PIDs are purged after <code>producer.id.expiration.ms</code> (default: 7 days).</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Can a <code>producer.send()</code> call with <code>enable.idempotence=true</code> ever fail with a <code>DuplicateSequenceException</code> on the client?</h3>
+<p><strong>Answer:</strong>
+<strong>No. The Kafka client will never throw <code>DuplicateSequenceException</code> to the application layer.</strong>
+When the broker detects a duplicate batch ($BaseSequence \le LastSequence$), it classifies it as a normal network retry following a dropped ACK. The broker discards the duplicate payload from disk, retrieves the original assigned offset, and returns a standard success <code>ProduceResponse</code>. The application's <code>callback.onCompletion(metadata, null)</code> or <code>future.get()</code> resolves cleanly and successfully.</p>
+<hr />
+<h3>2. Why does a Pod restart in Kubernetes break the idempotence guarantee, and how do you achieve deduplication across restarts?</h3>
+<p><strong>Answer:</strong>
+1. When a Kubernetes pod restarts (OOM, rolling deployment, node drain), the JVM process terminates and the <code>KafkaProducer</code> instance is destroyed.
+2. The newly instantiated producer issues a fresh <code>InitProducerIdRequest</code> and is assigned a <strong>brand new random PID</strong>.
+3. The broker associates this new PID with a starting sequence number of <code>0</code> and has no knowledge of its predecessor.
+4. If the crashed process pushed a batch to Kafka before dying but crashed before saving progress locally, the new process will re-emit the message under the new PID, causing a duplicate record.
+5. <strong>Architectural Remedy:</strong> To survive process restarts, use a <strong>Transactional Producer</strong> by assigning a stable <code>transactional.id</code> (e.g., <code>props.put(ProducerConfig.TRANSACTIONAL_ID_CONFIG, "order-service-pod-0")</code>). The broker coordinator recognizes the existing <code>transactional.id</code>, maps it to the existing PID, increments <code>ProducerEpoch</code> (fencing zombie pods with <code>ProducerFencedException</code>), and maintains continuous deduplication.</p>
+<hr />
+<h3>3. What happens if a producer attempts to publish with <code>max.in.flight.requests.per.connection = 7</code> with idempotence enabled?</h3>
+<p><strong>Answer:</strong>
+In modern Kafka clients (2.0+), initializing a producer with <code>enable.idempotence = true</code> and <code>max.in.flight.requests.per.connection &gt; 5</code> immediately fails during client construction with:
+<code>ConfigException: Must set max.in.flight.requests.per.connection to at most 5 to use the idempotent producer</code>.
+This constraint exists because the broker's <code>ProducerStateManager</code> allocates memory for a fixed 5-slot sliding window per PID. Exceeding 5 would cause false-positive <code>OutOfOrderSequenceException</code> errors under network reordering.</p>
+<hr />
+<h3>4. Why is <code>acks=all</code> mathematically mandatory for idempotence rather than <code>acks=1</code>?</h3>
+<p><strong>Answer:</strong>
+Consider what happens under <code>acks=1</code>:
+1. Producer sends batch (PID 100, Seq 1) to Leader Broker A.
+2. Leader A writes locally and confirms success with an ACK without waiting for follower replication.
+3. Producer advances its counter to Seq 2.
+4. Leader A immediately crashes. Follower Broker B is elected the new Leader, but it <strong>never received</strong> Seq 1; its <code>ProducerStateManager</code> only knows up to Seq 0.
+5. Producer publishes the next batch (PID 100, Seq 2).
+6. New Leader B inspects the request: $BaseSequence (2) &gt; LastSequence (0) + 1$.
+7. Leader B detects a sequence gap and aborts with a fatal <code>OutOfOrderSequenceException</code>. The producer is permanently blocked from writing to that partition without restarting.
+8. Therefore, <code>acks=all</code> is mathematically necessary to guarantee that sequence state is replicated across the entire ISR before acknowledgment.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Core Concepts</h3>
+<ul>
+<li><strong>Definition:</strong> Eliminates duplicate messages within a partition caused by producer network retries.</li>
+<li><strong>Key Identifiers:</strong> <code>ProducerId</code> (64-bit PID) assigned by broker, plus monotonic <code>SequenceNumber</code> per partition.</li>
+<li><strong>Default Status:</strong> Enabled by default in Apache Kafka 3.0+.</li>
+<li><strong>Automatic Invariants:</strong> Forces <code>acks = all</code>, <code>retries = Integer.MAX_VALUE</code>, and <code>max.in.flight &lt;= 5</code>.</li>
+<li><strong>Deduplication Behavior:</strong> Duplicates are discarded silently on the broker; the producer receives a standard success ACK.</li>
+</ul>
+<h3>Production Monitoring Metrics</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">JMX Metric</th>
+<th style="text-align: left;">Production Meaning</th>
+<th style="text-align: left;">Healthy Target</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>record-error-rate</code></strong></td>
+<td style="text-align: left;">Rate of record failures dispatched by client</td>
+<td style="text-align: left;">Strictly 0</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>record-retry-rate</code></strong></td>
+<td style="text-align: left;">Frequency of network retry attempts</td>
+<td style="text-align: left;">Non-zero during transient drops; idempotence handles cleanly</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>ErrorsPerSec (OutOfOrderSequenceException)</code></strong></td>
+<td style="text-align: left;">Sequence mismatch errors on broker</td>
+<td style="text-align: left;">Strictly 0; non-zero indicates client state corruption</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Red Flags to Avoid</h3>
+<ul>
+<li>❌ <em>"Idempotent Producer eliminates duplicates across the entire cluster and all services."</em> (Deduplication operates strictly per partition within a single producer session).</li>
+<li>❌ <em>"If a microservice pod restarts in Kubernetes, the idempotent producer will prevent duplicates."</em> (A new process receives a new PID; cross-restart deduplication requires <code>transactional.id</code>).</li>
+<li>❌ <em>"Idempotent Producer requires <code>max.in.flight.requests = 1</code>, making it slow."</em> (Kafka 1.1+ supports <code>max.in.flight = 5</code> with high throughput).</li>
+<li>❌ <em>"When the broker detects a duplicate, it throws an exception to the producer."</em> (The broker silently discards the duplicate and returns a success ACK).</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>How to Configure Exactly-Once Semantics — Transactional EOS</li>
+<li>What Message Delivery Guarantees Does Kafka Provide — Delivery semantics</li>
+<li>What is Producer Acknowledgment and What Modes Exist (acks=0, 1, all) — Producer ACKs</li>
+<li>What is Batch in Kafka Producer — Batch accumulation</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="how-to-handle-errors-when-reading-messages.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How to Handle Errors When Reading Messages</span><span class="lv m">INT</span></a><a href="what-is-dlq-dead-letter-queue.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is DLQ (Dead Letter Queue)</span><span class="lv j">BEG</span></a><a href="how-to-monitor-consumer-lag.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How to Monitor Consumer Lag</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Microservices &amp; messaging</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

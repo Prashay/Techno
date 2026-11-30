@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>N+1: recap and all the fixes · Techno</title>
+<meta name="description" content="N+1: recap and all the fixes — Advanced Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="n-1-recap-and-all-the-fixes" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Hibernate and JPA deep dive</span></div>
+<h1>N+1: recap and all the fixes</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Hibernate and JPA deep dive</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> One query loads a list, then one more query runs per row; fetch the relation up front or in batches.</p>
+<p><strong>Recap:</strong> The full story and basic fixes are in The N+1 problem and how to fix it. How to detect it in logs and tests is in Detecting N+1.
+Here is the senior-level comparison.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant App
+    participant DB
+    App-&gt;&gt;DB: select orders (1 query, 100 rows)
+    loop for each of 100 orders
+        App-&gt;&gt;DB: select items where order_id = ?
+    end
+    Note over App,DB: 101 queries. With join fetch: 1. With batch size 50: 3.
+</pre></figure>
+<p><strong>All the fixes:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Fix</th>
+<th>Queries for 100 orders</th>
+<th>Good for</th>
+<th>Watch out</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>join fetch</code> in JPQL</td>
+<td>1</td>
+<td>One known use case</td>
+<td>Duplicate parent rows (Hibernate 6+ removes them for you). Breaks paging</td>
+</tr>
+<tr>
+<td><code>@EntityGraph(attributePaths = ...)</code></td>
+<td>1</td>
+<td>Same, on a repository method</td>
+<td>Same paging issue</td>
+</tr>
+<tr>
+<td><code>@BatchSize(size = 50)</code> or <code>hibernate.default_batch_fetch_size=50</code></td>
+<td>1 + 2</td>
+<td>A global safety net</td>
+<td>Still more than one query</td>
+</tr>
+<tr>
+<td><code>@Fetch(FetchMode.SUBSELECT)</code></td>
+<td>2</td>
+<td>Load all children of the first query's parents</td>
+<td>Re-runs the parent query as a subquery</td>
+</tr>
+<tr>
+<td>DTO projection</td>
+<td>1</td>
+<td>List screens and APIs</td>
+<td>Read-only data</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Example:</strong></p>
+<pre><code class="language-java">public interface OrderRepository extends JpaRepository&lt;Order, Long&gt; {
+
+    @Query(&quot;select o from Order o join fetch o.items where o.customer.id = :cid&quot;)
+    List&lt;Order&gt; findWithItems(long cid);                  // 1 query with a join
+
+    @EntityGraph(attributePaths = {&quot;items&quot;, &quot;customer&quot;})  // same, no JPQL
+    List&lt;Order&gt; findByStatus(Status status);
+}
+</code></pre>
+<p><strong>Two collections at once:</strong> <code>join fetch o.items join fetch o.payments</code> with two <code>List</code>s throws <code>MultipleBagFetchException</code>.
+Even with <code>Set</code>s it builds a <em>Cartesian product</em>: 50 items x 20 payments = 1,000 rows for one order.
+Fix: fetch one collection in the query and let batch fetching load the other. Or run two queries.</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>N+1 is one query for the parents plus one per parent for a lazy relation.
+For one known use case I use join fetch or an entity graph. As a global safety net I set default_batch_fetch_size, which turns N queries into N divided by the batch size.
+For list screens I use DTO projections. I never join fetch two collections at once, because it creates a Cartesian product.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Does Hibernate 6 still need <code>distinct</code> with join fetch?</strong> No. Hibernate 6 and 7 remove duplicate parents in memory automatically.
+- <strong>What does batch fetching send?</strong> <code>select ... where order_id in (?, ?, ..., ?)</code> with up to 50 IDs.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="pagination-with-fetch-join-the-in-memory-trap.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Pagination with fetch join: the in-memory trap</span><span class="lv m">INT</span></a><a href="cascade-types-and-orphanremoval.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Cascade types and orphanRemoval</span><span class="lv m">INT</span></a><a href="equals-and-hashcode-for-entities.html"><svg class="i"><use href="#i-msg-q"/></svg><span>equals and hashCode for entities</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Capacity estimation · Techno</title>
+<meta name="description" content="Capacity estimation — Intermediate System design interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="capacity-estimation" data-track="system-design">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-network"/></svg><a href="../topics.html#system-design">System design</a><svg class="i sm"><use href="#i-chev"/></svg><span>System design: the basics</span></div>
+<h1>Capacity estimation</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">System design: the basics</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Rough math to find how big the system must be: requests per second, storage, bandwidth, and number of servers.</p>
+<p><strong>Story:</strong> A sweet shop owner is getting ready for Diwali.
+He thinks: "Normal day, 200 boxes. Diwali week, maybe 5 times more. So 1,000 boxes a day."
+"Each box needs half a kg of sweets. So 500 kg a day. I need 2 more cooks and a bigger fridge."
+He does not need exact numbers. He needs to know: "Is it 50 kg or 500 kg?"
+Capacity estimation is the same. We want the right size, not the exact number.</p>
+<p><strong>The 4 tricks to remember:</strong>
+1. <strong>One day ≈ 100,000 seconds.</strong> (Exact: 86,400. Rounding up makes math easy.)
+2. <strong>Peak = 2–3 times the average.</strong> For sale days or big events, 10 times or more.
+3. <strong>Storage = items per day × size of one item × days.</strong> Then add extra for indexes and copies.
+4. <strong>Bandwidth = requests per second × size of one response.</strong></p>
+<p><strong>Diagram:</strong> the math always goes in the same order. The top row finds the servers. The bottom row finds the storage. The numbers are from the worked example below.</p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    U[&quot;Requests per day: 1 million orders&quot;] --&gt;|&quot;divide by 100,000&quot;| AVG[&quot;Average per second: about 12&quot;]
+    AVG --&gt;|&quot;x 10 for a sale day&quot;| PK[&quot;Peak writes: about 120 per second&quot;]
+    PK --&gt;|&quot;add reads: 10 per write&quot;| TOT[&quot;Total peak: about 1,300 per second&quot;]
+    TOT --&gt;|&quot;divide by 280 per server&quot;| SRV[&quot;Servers: 5, then 9 for 3 zones&quot;]
+    U --&gt;|&quot;x 2 KB per order&quot;| SD[&quot;Storage per day: 2 GB&quot;]
+    SD --&gt;|&quot;x 365, plus indexes and 3 copies&quot;| SY[&quot;Storage per year: about 3.3 TB&quot;]
+</pre></figure>
+<p><strong>Quick conversions:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Per day</th>
+<th>Per second (average)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 million</td>
+<td>~12</td>
+</tr>
+<tr>
+<td>10 million</td>
+<td>~120</td>
+</tr>
+<tr>
+<td>100 million</td>
+<td>~1,200</td>
+</tr>
+<tr>
+<td>1 billion</td>
+<td>~12,000</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Cheat table: sizes and powers of 10</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Number</th>
+<th>Name</th>
+<th>Size</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>10^3</td>
+<td>Thousand</td>
+<td>1 KB</td>
+</tr>
+<tr>
+<td>10^6</td>
+<td>Million</td>
+<td>1 MB</td>
+</tr>
+<tr>
+<td>10^9</td>
+<td>Billion</td>
+<td>1 GB</td>
+</tr>
+<tr>
+<td>10^12</td>
+<td>Trillion</td>
+<td>1 TB</td>
+</tr>
+<tr>
+<td>10^15</td>
+<td>Quadrillion</td>
+<td>1 PB</td>
+</tr>
+</tbody>
+</table></div>
+<p>Useful sizes (rough):
+- A number (long) or a timestamp: 8 bytes.
+- A UUID (unique id): 16 bytes as binary, 36 bytes as text.
+- A short text row, like an order or a tweet: 0.5–2 KB.
+- A photo: 200 KB – 2 MB.
+- 1 MB per second = 8 megabits per second (Mbps).</p>
+<p><strong>Cheat table: time and availability</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Thing</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Seconds in a day</td>
+<td>86,400 ≈ 10^5</td>
+</tr>
+<tr>
+<td>Seconds in a month</td>
+<td>~2.6 million</td>
+</tr>
+<tr>
+<td>Seconds in a year</td>
+<td>~31.5 million ≈ 3 × 10^7</td>
+</tr>
+<tr>
+<td>99.9% uptime</td>
+<td>~8.8 hours down per year (~44 min per month)</td>
+</tr>
+<tr>
+<td>99.99% uptime</td>
+<td>~53 minutes down per year</td>
+</tr>
+<tr>
+<td>99.999% uptime</td>
+<td>~5 minutes down per year</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Cheat table: latency numbers (rough, to compare)</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Read from RAM</td>
+<td>~100 nanoseconds</td>
+</tr>
+<tr>
+<td>Read 4 KB at random from SSD</td>
+<td>~0.1 ms</td>
+</tr>
+<tr>
+<td>Network round trip inside one data center</td>
+<td>~0.5 ms</td>
+</tr>
+<tr>
+<td>Redis GET (same data center)</td>
+<td>~0.5–1 ms</td>
+</tr>
+<tr>
+<td>Simple database query using an index</td>
+<td>~1–5 ms</td>
+</tr>
+<tr>
+<td>Read from a hard disk (seek)</td>
+<td>~10 ms</td>
+</tr>
+<tr>
+<td>Round trip Mumbai ↔ US East</td>
+<td>~200 ms</td>
+</tr>
+</tbody>
+</table></div>
+<p>The lesson: <strong>memory is fast, disk is slower, network across the world is slowest.</strong> This is why we use caches and CDNs.</p>
+<p><strong>Rough limits of one machine (very rough, always load-test):</strong>
+- One Spring Boot instance (2 vCPU): a few hundred to a few thousand simple requests per second.
+- One PostgreSQL or MySQL server: a few thousand simple writes per second, more for simple reads.
+- One Redis node: around 100,000 simple operations per second.</p>
+<p><strong>Worked example: 1 million orders per day</strong></p>
+<p>Assumptions (say these out loud):
+- 1 million orders per day.
+- Each order is read about 10 times (order page, status check, tracking, admin, emails).
+- One order with its items is about 2 KB.
+- Normal peak is 3× average. A big sale day is 10× average.</p>
+<p><strong>Step 1: Average writes per second</strong>
+- 1,000,000 ÷ 100,000 = <strong>~10 orders per second.</strong> (Exact: 1,000,000 ÷ 86,400 = 11.6.)
+- Let's use 12.</p>
+<p><strong>Step 2: Peak writes per second</strong>
+- Normal peak: 12 × 3 = <strong>~36 orders per second.</strong>
+- Sale day: 12 × 10 = <strong>~120 orders per second.</strong>
+- We design for the sale day: 120 writes per second.</p>
+<p><strong>Step 3: Reads per second</strong>
+- 10 reads for each write.
+- Sale-day peak: 120 × 10 = <strong>~1,200 reads per second.</strong>
+- Total at peak: 120 + 1,200 = <strong>~1,300 requests per second.</strong>
+- This is a read-heavy system. A cache will help a lot.</p>
+<p><strong>Step 4: Storage</strong>
+- Per day: 1,000,000 × 2 KB = 2 GB.
+- Per year: 2 GB × 365 = <strong>~730 GB.</strong>
+- Add indexes (about 50% more): ~1.1 TB.
+- Keep 3 copies (1 leader + 2 replicas): <strong>~3.3 TB of disk per year.</strong>
+- After 2 years, move old orders to cheap storage (archive).</p>
+<p><strong>Step 5: Bandwidth</strong>
+- One read response is about 5 KB.
+- 1,200 reads × 5 KB = 6 MB per second ≈ <strong>48 Mbps.</strong>
+- This is small. Bandwidth is not a problem here.</p>
+<p><strong>Step 6: How many service instances?</strong></p>
+<p>First, find how much <strong>one instance</strong> can handle. Look at two limits.</p>
+<p><em>Limit 1: threads.</em>
+- Tomcat has 200 threads by default.
+- One request takes about 50 ms (0.05 s), mostly waiting for the database.
+- One thread does 1 ÷ 0.05 = 20 requests per second.
+- 200 threads × 20 = 4,000 requests per second.
+- (This is Little's law in simple words: requests in progress = requests per second × time per request.)</p>
+<p><em>Limit 2: CPU.</em>
+- Each request uses about 5 ms of real CPU work.
+- One CPU core does 1,000 ÷ 5 = 200 requests per second.
+- 2 cores = 400 requests per second.</p>
+<p><em>The smaller limit wins:</em> 400 requests per second. CPU is the limit here, not threads.</p>
+<p><em>Keep headroom:</em> never run at 100% CPU. Target 70%.
+- 400 × 0.7 = <strong>~280 requests per second per instance.</strong>
+- Check this with a real load test. The math only gives a starting guess.</p>
+<p>Now the count:
+- Peak load ÷ one instance: 1,300 ÷ 280 = 4.6 → <strong>5 instances.</strong>
+- <strong>N+1:</strong> add one spare, in case one instance crashes → 6.
+- <strong>N+2:</strong> add two spares if you also want room for a deploy (one instance restarting) plus one crash → 7.</p>
+<p><em>Now think about zones.</em> A zone is one data center in a cloud region. We use 3 zones.
+- If one zone dies, the other 2 zones must carry the full 1,300 requests per second.
+- We need 5 instances in 2 zones → 3 per zone (round up 2.5).
+- 3 per zone × 3 zones = <strong>9 instances on sale day.</strong></p>
+<p><em>Normal day:</em>
+- Normal peak is about 36 writes + 360 reads ≈ 400 requests per second.
+- 400 ÷ 280 = 1.4 → 2 instances.
+- Zone rule: if one zone dies, the other 2 zones need 2 instances. So 1 per zone is enough → <strong>3 instances.</strong>
+- Use <strong>autoscaling</strong> (the cloud adds and removes instances based on CPU). Minimum 3, maximum 12.</p>
+<p><strong>Step 7: What do the numbers tell us?</strong>
+- 120 writes per second is easy for one PostgreSQL leader. <strong>No sharding needed.</strong>
+- 1,200 reads per second: add a Redis cache and 1–2 read replicas.
+- 3.3 TB per year fits on normal database disks. Plan an archive after 1–2 years.
+- This is the real value of the math: it stops you from over-building.</p>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Say assumptions out loud</td>
+<td>Silent math the interviewer cannot follow</td>
+</tr>
+<tr>
+<td>Round numbers (86,400 → 100,000)</td>
+<td>Exact math with a calculator</td>
+</tr>
+<tr>
+<td>Use the numbers to make choices ("no sharding needed")</td>
+<td>Do math and then ignore it</td>
+</tr>
+<tr>
+<td>Plan for peak and for one zone failure</td>
+<td>Plan only for the average day</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"1 million orders a day is about 12 per second on average.
+With a 10× sale peak, that is 120 writes and about 1,200 reads per second.
+One instance safely handles about 280 requests per second, so we need 5.
+To survive one zone failure, we run 9 across 3 zones.
+One PostgreSQL leader can handle 120 writes per second, so we do not need sharding yet."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Why is average traffic not enough?</strong> Users don't come evenly. Lunch time, evenings and sales bring 3–10× more. If you design for average, you crash at peak.
+- <strong>How do you find what one instance can handle?</strong> Load test it (with tools like JMeter, Gatling or k6). Increase traffic until latency goes up. Use about 70% of that number.
+- <strong>Would virtual threads (Java 21) change the math?</strong> They remove the thread limit for waiting work. But CPU, database connections and memory are still limits. Here CPU was already the limit.
+- <strong>What about database connections?</strong> 9 instances × 20 connections each = 180 connections. PostgreSQL handles this, but watch it. Use a pool like HikariCP, or a proxy like PgBouncer.</p></div></div>
+
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>System design</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

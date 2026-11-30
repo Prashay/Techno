@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mocking: vi.fn, vi.mock and spies · Techno</title>
+<meta name="description" content="Mocking: vi.fn, vi.mock and spies — Intermediate Frontend interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="mocking-vi-fn-vi-mock-and-spies" data-track="frontend">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layout"/></svg><a href="../topics.html#frontend">Frontend</a><svg class="i sm"><use href="#i-chev"/></svg><span>Testing JavaScript, TypeScript, React and Node.js</span></div>
+<h1>Mocking: vi.fn, vi.mock and spies</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Testing JavaScript, TypeScript, React and Node.js</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Replace only the slow or outside things (network, email, payment, clock) with fakes, and keep your own code real.</p>
+<p><strong>Story:</strong> A flight simulator fakes the sky, the weather and the airport.
+It does not fake the pilot's hands or the cockpit buttons. Those are what you are testing.
+Mock the world outside your code, not the parts inside it.</p>
+<p><strong>How it works:</strong>
+1. <strong><code>vi.fn()</code></strong> makes a fake function. It records calls and can return what you tell it: <code>mockResolvedValue</code>, <code>mockRejectedValueOnce</code>, <code>mockImplementation</code>.
+2. <strong><code>vi.spyOn(obj, 'method')</code></strong> wraps a real method. It records calls. Add <code>.mockImplementation()</code> to replace it too. Restore it after the test (<code>restoreMocks: true</code> does this).
+3. <strong><code>vi.mock('./module', factory)</code></strong> replaces a whole module. Vitest moves (hoists) it above the imports. In Vitest 5 it must be at the top level of the file.
+4. <strong>Reset rules:</strong> <code>mockClear</code> wipes call history. <code>mockReset</code> also removes fake behavior. <code>mockRestore</code> puts the original back. In Vitest 5, <code>clearMocks</code> is on by default.
+5. <strong>Mock at the boundary:</strong> HTTP (use MSW), email/SMS/payment clients, the clock, random IDs. Do not mock your own hooks, reducers or child components.
+6. <strong>Prefer injection:</strong> pass the dependency in (<code>buildApp(repo)</code>). Then the test passes a fake and no module mocking is needed.</p>
+<p><strong>Diagram (where to put the fake):</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    T[&quot;Test&quot;] --&gt; UI[&quot;Component (real)&quot;]
+    UI --&gt; H[&quot;Hooks + state (real)&quot;]
+    H --&gt; C[&quot;API client (real)&quot;]
+    C --&gt; NET[&quot;Network: fake with MSW&quot;]
+    H --&gt; CLK[&quot;Clock: fake timers&quot;]
+    S[&quot;Service code (real)&quot;] --&gt; EM[&quot;Email SDK: vi.mock&quot;]
+</pre></figure>
+<p><strong>Example (module mock + spy, run with Vitest 5.1):</strong></p>
+<pre><code class="language-ts">import { vi, it, expect } from 'vitest';
+import { placeOrder } from './orderService';
+import { sendEmail } from './emailClient';
+
+vi.mock('./emailClient', () =&gt; ({ sendEmail: vi.fn() })); // hoisted above imports
+
+it('sends one confirmation email', async () =&gt; {
+  const log = vi.spyOn(console, 'info').mockImplementation(() =&gt; {}); // spy + silence
+
+  const result = await placeOrder({ id: 'o-1', email: 'a@x.com', total: 500 });
+
+  expect(result.status).toBe('PLACED');
+  expect(sendEmail).toHaveBeenCalledWith('a@x.com', 'Order o-1 confirmed');
+  expect(log).toHaveBeenCalledOnce();
+});
+
+it('does not email for an empty order', async () =&gt; {
+  await expect(placeOrder({ id: 'o-2', email: 'a@x.com', total: 0 })).rejects.toThrow('empty');
+  expect(sendEmail).not.toHaveBeenCalled(); // clean because mocks are cleared before each test
+});
+</code></pre>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Fake the email SDK, check it was called with the right data</td>
+<td>Fake <code>placeOrder</code> itself, then test the fake</td>
+</tr>
+<tr>
+<td>MSW for HTTP</td>
+<td><code>vi.mock('axios')</code> in 200 files</td>
+</tr>
+<tr>
+<td>Pass dependencies in, fake them in the test</td>
+<td>Mock 6 modules to test 10 lines</td>
+</tr>
+<tr>
+<td>Assert on results first, calls second</td>
+<td>Only <code>toHaveBeenCalled</code> checks, no result checks</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>I mock boundaries, not internals. The network, email, payment and the clock get fakes. My own components, hooks and services stay real.
+If I need many mocks to test one function, the design is the problem, so I inject the dependency instead.
+Too many mocks give green tests while production is broken, because the mocks drift away from reality.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>"<code>vi.mock</code> vs <code>vi.spyOn</code>?"</strong> <code>vi.mock</code> replaces a whole module for the file. <code>spyOn</code> wraps one method on one object and can be restored.
+- <strong>"<code>vi.hoisted</code>?"</strong> Use it to create variables that a <code>vi.mock</code> factory needs, because the factory runs before normal code.
+- <strong>"Mock vs stub vs fake?"</strong> Stub returns canned data. Mock also checks how it was called. Fake is a small working version, like an in-memory repo.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="react-testing-library-test-like-a-user.html"><svg class="i"><use href="#i-msg-q"/></svg><span>React Testing Library: test like a user</span><span class="lv m">INT</span></a><a href="user-event-and-testing-forms.html"><svg class="i"><use href="#i-msg-q"/></svg><span>user-event and testing forms</span><span class="lv m">INT</span></a><a href="async-ui-findby-waitfor-and-act-warnings.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Async UI: findBy, waitFor and act() warnings</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Frontend</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

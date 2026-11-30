@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Slow query checklist · Techno</title>
+<meta name="description" content="Slow query checklist — Intermediate Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="slow-query-checklist" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>SQL and relational databases</span></div>
+<h1>Slow query checklist</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">SQL and relational databases</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Find the slow query, read its real plan, fix the biggest waste, and prove the fix with numbers.</p>
+<p><strong>Story:</strong> A doctor does not give medicine first. She checks the temperature, asks questions, runs a test, then treats. A slow query needs the same order: measure, find the cause, then fix.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart TD
+    A[&quot;Find it: pg_stat_statements or slow query log&quot;] --&gt; B[&quot;Run EXPLAIN (ANALYZE, BUFFERS)&quot;]
+    B --&gt; C{&quot;Estimated rows close to actual?&quot;}
+    C --&gt;|&quot;no&quot;| D[&quot;ANALYZE the table, check data skew&quot;]
+    C --&gt;|&quot;yes&quot;| E{&quot;Seq scan on a big table?&quot;}
+    E --&gt;|&quot;yes&quot;| F[&quot;Add or fix an index, keep column naked&quot;]
+    E --&gt;|&quot;no&quot;| G{&quot;Waiting, not working?&quot;}
+    G --&gt;|&quot;yes&quot;| H[&quot;Check locks and long transactions&quot;]
+    G --&gt;|&quot;no&quot;| I[&quot;Rewrite: fewer rows, fewer columns, keyset paging&quot;]
+    D --&gt; J[&quot;Measure again and compare&quot;]
+    F --&gt; J
+    H --&gt; J
+    I --&gt; J
+</pre></figure>
+<p><strong>The checklist:</strong>
+1. <strong>Is it one query or many?</strong> 1 query of 2 seconds, or 500 queries of 4 ms (an N+1 problem)? See the N+1 problem.
+2. <strong>Find it:</strong> <code>pg_stat_statements</code> sorted by <code>total_exec_time</code>. Fix the query with the most total time first, not the slowest single run.
+3. <strong>Read the plan:</strong> <code>EXPLAIN (ANALYZE, BUFFERS)</code> with real parameter values.
+4. <strong>Estimates vs actual:</strong> off by 10x or more? Run <code>ANALYZE</code>. For related columns, PostgreSQL has <code>CREATE STATISTICS</code>.
+5. <strong>Seq scan on a big table with a small result?</strong> Add the right index. Check the column is not wrapped in a function.
+6. <strong>Is it waiting?</strong> Check <code>pg_stat_activity</code> for <code>wait_event_type = 'Lock'</code>. A long open transaction may hold a lock.
+7. <strong>Too much data?</strong> Select only needed columns (no <code>SELECT *</code>). Use <code>LIMIT</code> and keyset paging.
+8. <strong>Sort or hash spilling to disk?</strong> Look for "external merge" or "Batches: 8". Use an index for order, or more <code>work_mem</code>.
+9. <strong>Table bloat?</strong> Many dead rows make scans slow. Check autovacuum (see <a href="#mvcc-and-vacuum-in-postgresql">MVCC and VACUUM</a>).
+10. <strong>Still slow?</strong> Cache the result, precompute with a materialized view, or move reads to a replica.</p>
+<p><strong>Example:</strong></p>
+<pre><code class="language-sql">-- Top 5 queries by total time (needs the pg_stat_statements extension)
+SELECT query, calls, round(total_exec_time) AS total_ms,
+       round(mean_exec_time::numeric, 1) AS mean_ms   -- round(x, 1) needs numeric, not double
+FROM pg_stat_statements
+ORDER BY total_exec_time DESC
+LIMIT 5;
+
+-- Who is blocked right now, and by whom
+SELECT pid, wait_event_type, state, pg_blocking_pids(pid) AS blocked_by, left(query, 60)
+FROM pg_stat_activity
+WHERE wait_event_type = 'Lock';
+</code></pre>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>First I find the query with the most total time in pg_stat_statements. Then I run EXPLAIN ANALYZE with real values, compare estimated and actual rows, and look for big seq scans, sorts on disk and lock waits.
+I fix one thing at a time and measure again. If the query is fine but called 500 times, it is an N+1 problem in the code, not a database problem.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>The query is fast in psql but slow from the app. Why?</strong> Different parameter values, a generic prepared plan, a type mismatch from the driver, or the app waits for a pool connection. Check the pool metrics too.
+- <strong>How do you test an index on production without risk?</strong> Build it with <code>CONCURRENTLY</code>, check the plan, and drop it if it does not help. Test on a copy with production-size data first.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="normalization-1nf-2nf-3nf-and-when-to-denormalize.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Normalization: 1NF, 2NF, 3NF and when to denormalize</span><span class="lv m">INT</span></a><a href="keys-and-constraints.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Keys and constraints</span><span class="lv m">INT</span></a><a href="acid-recap.html"><svg class="i"><use href="#i-msg-q"/></svg><span>ACID recap</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Deploying Node: PM2, Docker and Kubernetes · Techno</title>
+<meta name="description" content="Deploying Node: PM2, Docker and Kubernetes — Intermediate Frontend interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="deploying-node-pm2-docker-and-kubernetes" data-track="frontend">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layout"/></svg><a href="../topics.html#frontend">Frontend</a><svg class="i sm"><use href="#i-chev"/></svg><span>Node.js for backend engineers</span></div>
+<h1>Deploying Node: PM2, Docker and Kubernetes</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Node.js for backend engineers</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> PM2 on a plain VM; on Kubernetes, one <code>node</code> process per small, non-root container, with probes and graceful shutdown.</p>
+<p>The full Dockerfile walk-through is in docker-kubernetes.md (sections "A Dockerfile for Node.js", "Liveness, readiness and startup probes" and "Graceful shutdown in Kubernetes"). Node's shutdown code is in <a href="#graceful-shutdown">Graceful shutdown</a>.</p>
+<p><strong>Story:</strong> Two ways to run food stalls. On your own land (a VM), you hire a manager (PM2) who opens one counter per helper and replaces a helper who faints. In a food court (Kubernetes), the food court management does that for you. You just bring one standard counter (a container) and they decide how many copies to open.</p>
+<p><strong>How it works:</strong>
+1. <strong>PM2 (7.x) on a VM:</strong> <code>pm2 start dist/server.js -i max</code> runs one process per core in cluster mode, restarts on crash, rotates logs, and <code>pm2 reload</code> restarts processes one by one with no downtime. <code>pm2 startup</code> survives server reboots.
+2. <strong>Containers:</strong> one Node process per container. Kubernetes restarts it, scales it and balances traffic. No PM2 or cluster inside the container (it would hide crashes from Kubernetes).
+3. <strong>Docker image rules:</strong>
+   - <strong>Multi-stage build:</strong> build stage has dev dependencies and TypeScript; final stage has only <code>dist/</code> and production <code>node_modules</code>.
+   - <strong><code>npm ci</code></strong> (exact lockfile versions), <code>--omit=dev</code> for the runtime stage.
+   - <strong><code>ENV NODE_ENV=production</code>.</strong>
+   - <strong><code>USER node</code>:</strong> the official image has a non-root <code>node</code> user.
+   - <strong><code>CMD ["node", "dist/server.js"]</code></strong> in exec form, not <code>npm start</code>, so SIGTERM reaches Node.
+   - <strong>Base image:</strong> <code>node:24-slim</code> (Debian) is the safe default. Alpine is smaller but uses musl, so some native modules need rebuilds. Distroless is smallest, with no shell.
+   - <strong><code>.dockerignore</code></strong> for <code>node_modules</code>, <code>.env</code>, <code>.git</code>.
+4. <strong>Memory:</strong> set <code>--max-old-space-size</code> to about 75% of the container memory limit, so V8 collects garbage before the kernel kills the pod (<code>OOMKilled</code>).
+5. <strong>Probes:</strong>
+   - <strong>Liveness</strong> <code>/live</code>: "is the process stuck?" Keep it trivial; do <strong>not</strong> check the DB here, or a DB outage restarts every pod.
+   - <strong>Readiness</strong> <code>/ready</code>: "can I take traffic?" Return 503 during start-up and shutdown, and when critical dependencies are down.
+   - <strong>Startup probe:</strong> for slow starts (migrations, cache warm-up), so liveness does not kill the pod too early.
+6. <strong>Graceful shutdown:</strong> handle SIGTERM, fail readiness, wait, <code>server.close()</code>, close DB and consumers. Add a <code>preStop</code> sleep of a few seconds. Fit everything in <code>terminationGracePeriodSeconds</code> (30 s default).
+7. <strong>Resources:</strong> request about 1 CPU per pod (one JS thread), and a memory limit with headroom. Autoscale on CPU or, better, latency or event loop lag.</p>
+<p><strong>Diagram: a rolling deploy of a Node pod.</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant K8s
+    participant NewPod
+    participant OldPod
+    participant LB
+    K8s-&gt;&gt;NewPod: start container (node dist/server.js)
+    K8s-&gt;&gt;NewPod: startup probe, then readiness /ready
+    NewPod--&gt;&gt;K8s: 200 ready
+    K8s-&gt;&gt;LB: add NewPod
+    K8s-&gt;&gt;OldPod: preStop sleep, then SIGTERM
+    K8s-&gt;&gt;LB: remove OldPod
+    OldPod-&gt;&gt;OldPod: readiness 503, server.close(), finish requests
+    OldPod-&gt;&gt;OldPod: close DB pool and consumers
+    OldPod--&gt;&gt;K8s: exit 0 (before 30 s, else SIGKILL)
+</pre></figure>
+<p><strong>Example: the Node parts of a Deployment.</strong></p>
+<pre><code class="language-yaml">containers:
+  - name: order-api
+    image: registry.example.com/order-api:1.4.2       # immutable tag, not :latest
+    env:
+      - { name: NODE_OPTIONS, value: &quot;--max-old-space-size=384&quot; } # about 75% of 512Mi
+    resources:
+      requests: { cpu: &quot;500m&quot;, memory: &quot;512Mi&quot; }
+      limits: { memory: &quot;512Mi&quot; }                    # no CPU limit avoids throttling the one JS thread
+    startupProbe:   { httpGet: { path: /live, port: 3000 }, failureThreshold: 30, periodSeconds: 2 }
+    livenessProbe:  { httpGet: { path: /live, port: 3000 }, periodSeconds: 10 }
+    readinessProbe: { httpGet: { path: /ready, port: 3000 }, periodSeconds: 5 }
+    lifecycle:
+      preStop: { sleep: { seconds: 5 } }             # let the LB stop sending traffic first
+terminationGracePeriodSeconds: 30
+</code></pre>
+<p>The <code>sleep</code> preStop action is built into Kubernetes (beta and on by default since 1.30, stable now). On older clusters use <code>exec: { command: ["sleep", "5"] }</code>, which needs a <code>sleep</code> binary in the image.</p>
+<p><strong>PM2 vs containers:</strong>
+| | PM2 on a VM | Containers on Kubernetes |
+|---|---|---|
+| Use all cores | <code>-i max</code> (cluster mode) | More pods |
+| Restart on crash | PM2 | Kubernetes |
+| Zero-downtime reload | <code>pm2 reload</code> | Rolling update with readiness |
+| Logs | PM2 log files (rotate them) | stdout, collected by the platform |
+| Best for | Small setups, one or two servers | Teams already on Kubernetes or a container platform |</p>
+<p><strong>Good and bad:</strong>
+| Good | Bad |
+|---|---|
+| Small images start in about a second; scale out fast | Wrong <code>CMD</code> (npm start) loses SIGTERM: requests fail on every deploy |
+| One process per container gives clear metrics and restarts | Heavy liveness checks (DB) cause restart storms |
+| PM2 is simple on VMs | PM2 or cluster inside a container hides crashes and confuses metrics |</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"On a VM I run Node with PM2 in cluster mode, one process per core, with pm2 reload for zero-downtime deploys. In containers I run one node process per container. The image is multi-stage, built with npm ci, with NODE_ENV production. It runs as the non-root node user, with CMD node in exec form so SIGTERM arrives. I set max-old-space-size to about 75% of the memory limit. Liveness stays trivial, readiness turns 503 during shutdown, and a preStop sleep plus graceful shutdown means no failed requests during rolling deploys."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Why no CPU limit?</strong> Node's main thread is one thread; CPU throttling under a limit causes latency spikes and event loop lag. Many teams set a CPU request and only a memory limit. Measure in your cluster.
+- <strong>How do you run DB migrations on deploy?</strong> A separate Kubernetes Job or a pipeline step before the rollout, not in every pod's start-up (many pods would race).
+- <strong>Serverless (Lambda) for Node?</strong> Good for spiky, event-driven work. Watch cold starts, DB connection storms (use a proxy like RDS Proxy), and the time limit.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="testing-node-services.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Testing Node services</span><span class="lv m">INT</span></a><a href="security-in-node.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Security in Node</span><span class="lv m">INT</span></a><a href="node-vs-java-spring-how-to-choose.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Node vs Java/Spring: how to choose</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Frontend</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

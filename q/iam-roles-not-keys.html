@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IAM: roles, not keys · Techno</title>
+<meta name="description" content="IAM: roles, not keys — Intermediate DevOps &amp; cloud interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="iam-roles-not-keys" data-track="devops">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cloud"/></svg><a href="../topics.html#devops">DevOps &amp; cloud</a><svg class="i sm"><use href="#i-chev"/></svg><span>Cloud services for backend engineers (AWS, GCP, Azure)</span></div>
+<h1>IAM: roles, not keys</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Cloud services for backend engineers (AWS, GCP, Azure)</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Give every person and every app its own identity with only the permissions it needs, and use short-lived role credentials instead of long-lived access keys.</p>
+<p><strong>Story:</strong> A hotel key card.
+- At check-in you get a card that opens only your room and the gym, and only until checkout. That is a <strong>role with temporary credentials</strong>.
+- A <strong>long-lived access key</strong> is like a metal master key. If someone copies it, it works forever on every door, until you change all locks.
+- <strong>Least privilege</strong> means the cleaner's card opens rooms on floor 3 only, not the safe.</p>
+<p><strong>Diagram (how a pod gets AWS credentials with IRSA):</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Pod
+    participant EKS
+    participant STS
+    participant S3
+    EKS-&gt;&gt;Pod: mount signed service account token (JWT)
+    Pod-&gt;&gt;STS: AssumeRoleWithWebIdentity(token, role ARN)
+    STS-&gt;&gt;STS: check token issuer and role trust policy
+    STS--&gt;&gt;Pod: temporary keys (valid about 1 hour)
+    Pod-&gt;&gt;S3: GetObject with temporary keys
+    S3--&gt;&gt;Pod: file
+</pre></figure>
+<p><strong>How it works:</strong>
+- <strong>Principal:</strong> who is asking: a user, a group, a role, or a service account.
+- <strong>Policy:</strong> a JSON (AWS) or binding (GCP, Azure) that says <em>allow action X on resource Y</em>. Default is deny.
+- <strong>Role:</strong> an identity with permissions but no password. Someone or something <em>assumes</em> it and gets temporary credentials from STS (Security Token Service).
+- <strong>People:</strong> log in with SSO (IAM Identity Center, Google accounts, Entra ID). No IAM users with passwords for humans.
+- <strong>Apps:</strong> never put access keys in code, env vars or images. The platform gives the app an identity:</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Where the app runs</th>
+<th>AWS</th>
+<th>GCP</th>
+<th>Azure</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>VM</td>
+<td>Instance profile (role on EC2)</td>
+<td>Attached service account</td>
+<td>Managed identity</td>
+</tr>
+<tr>
+<td>Kubernetes pod</td>
+<td>IRSA or EKS Pod Identity</td>
+<td>Workload Identity Federation for GKE</td>
+<td>Microsoft Entra Workload ID</td>
+</tr>
+<tr>
+<td>Serverless</td>
+<td>Lambda execution role, ECS task role</td>
+<td>Cloud Run service account</td>
+<td>Managed identity on Container Apps / Functions</td>
+</tr>
+<tr>
+<td>CI/CD (GitHub Actions)</td>
+<td>OIDC federation to a role</td>
+<td>Workload Identity Federation</td>
+<td>Workload identity federation (federated credentials)</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>The SDK finds credentials automatically.</strong> The AWS SDK for Java, Spring Cloud AWS, the Google client libraries and Azure <code>DefaultAzureCredential</code> all pick up the role. Your code has no secret.</li>
+</ul>
+<p><strong>Example (least-privilege IAM policy for the order service):</strong></p>
+<pre><code class="language-json">{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [&quot;s3:GetObject&quot;, &quot;s3:PutObject&quot;],
+      &quot;Resource&quot;: &quot;arn:aws:s3:::shop-invoices/orders/*&quot;
+    },
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [&quot;sqs:SendMessage&quot;],
+      &quot;Resource&quot;: &quot;arn:aws:sqs:ap-south-1:123456789012:order-placed&quot;
+    }
+  ]
+}
+</code></pre>
+<p>Only two actions, only on one bucket path and one queue. No <code>s3:*</code>, no <code>"Resource": "*"</code>.</p>
+<p><strong>Example (Kubernetes service account linked to that role with IRSA):</strong></p>
+<pre><code class="language-yaml">apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: order-service
+  namespace: shop
+  annotations:
+    # IRSA: pods using this service account get this IAM role
+    eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/order-service
+</code></pre>
+<p>With <strong>EKS Pod Identity</strong> (newer and simpler) you skip the annotation and create a "pod identity association" between the service account and the role with the AWS API or Terraform.</p>
+<p><strong>Good and bad:</strong>
+| Good | Bad |
+|---|---|
+| One role per service, scoped to its own resources | One "app-role" with <code>AdministratorAccess</code> for all services |
+| SSO for humans, MFA on, no root use | Access keys in <code>application.yml</code> or a Docker image |
+| GitHub Actions uses OIDC to assume a role | A long-lived CI key that never rotates |
+| CloudTrail / Cloud Audit Logs / Activity Log turned on | No record of who deleted the bucket |</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"Every service gets its own role with least privilege, and it gets temporary credentials from the platform: IRSA or Pod Identity on EKS, Workload Identity on GKE, managed identity on Azure. No access keys anywhere, not even in CI; GitHub Actions uses OIDC federation. Humans log in with SSO and MFA. And audit logs record every API call."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>What is a trust policy?</strong> The part of an AWS role that says <em>who</em> may assume it, for example "only the service account <code>shop/order-service</code> from this EKS cluster".
+- <strong>Role vs policy?</strong> A policy is a list of permissions. A role is an identity you attach policies to.
+- <strong>How do you find too-broad permissions?</strong> IAM Access Analyzer on AWS, IAM Recommender on GCP, and Entra ID access reviews / Defender for Cloud on Azure. They show unused permissions.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="secrets-and-encryption-keys.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Secrets and encryption keys</span><span class="lv m">INT</span></a><a href="storage-object-block-file-classes-and-lifecycle.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Storage: object, block, file, classes and lifecycle</span><span class="lv m">INT</span></a><a href="managed-databases-rds-vs-aurora-multi-az-vs-read-replicas.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Managed databases: RDS vs Aurora, multi-AZ vs read replicas</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>DevOps &amp; cloud</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

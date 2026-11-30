@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Where did this property value come from? · Techno</title>
+<meta name="description" content="Where did this property value come from? — Intermediate Spring &amp; Spring Boot interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="where-did-this-property-value-come-from" data-track="spring">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-leaf"/></svg><a href="../topics.html#spring">Spring &amp; Spring Boot</a><svg class="i sm"><use href="#i-chev"/></svg><span>Debugging Spring Boot from the inside</span></div>
+<h1>Where did this property value come from?</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Debugging Spring Boot from the inside</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Spring reads properties from many sources in a fixed order, and the highest source wins; <code>/actuator/env</code> shows which source won.</p>
+<p><strong>Story:</strong> Your mother, father and grandmother all tell you what time to come home.
+The house rule is: grandmother wins over father, father wins over mother.
+If you come home at the wrong time, you ask: "Who told me this time?"
+<code>/actuator/env</code> answers "who told me".</p>
+<p><strong>How it works (simplified order, highest wins):</strong>
+1. Test properties (<code>@TestPropertySource</code>, <code>@SpringBootTest(properties=...)</code>, <code>@DynamicPropertySource</code>).
+2. <strong>Command-line arguments</strong> (<code>--server.port=9090</code>).
+3. <code>SPRING_APPLICATION_JSON</code> (properties as one JSON string).
+4. <strong>Java system properties</strong> (<code>-Dserver.port=9090</code>).
+5. <strong>OS environment variables</strong> (<code>SERVER_PORT=9090</code>). This is what Kubernetes and Docker set.
+6. <strong>Config files</strong>, in this order (highest first):
+   - profile file outside the jar (<code>config/application-prod.yml</code>)
+   - normal file outside the jar
+   - profile file inside the jar (<code>application-prod.yml</code>)
+   - normal file inside the jar (<code>application.yml</code>)
+7. <code>@PropertySource</code> on a <code>@Configuration</code> class.
+8. Default properties (<code>SpringApplication.setDefaultProperties</code>).</p>
+<p>Simple rule: <strong>outside beats inside, profile beats normal, env var beats file, command line beats env var.</strong></p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    C[&quot;Command line&quot;] --&gt;|&quot;beats&quot;| S[&quot;System properties&quot;]
+    S --&gt;|&quot;beats&quot;| E[&quot;Env variables&quot;]
+    E --&gt;|&quot;beats&quot;| P[&quot;application-prod.yml&quot;]
+    P --&gt;|&quot;beats&quot;| A[&quot;application.yml&quot;]
+    A --&gt;|&quot;beats&quot;| D[&quot;Defaults&quot;]
+</pre></figure>
+<h3>/actuator/env and /actuator/configprops</h3>
+<ul>
+<li><code>GET /actuator/env</code> lists <strong>all property sources in order</strong> and the values in each.</li>
+<li><code>GET /actuator/env/server.port</code> shows the <strong>final value</strong> and every source that set it. The first one wins.</li>
+<li><code>GET /actuator/configprops</code> shows each <code>@ConfigurationProperties</code> bean and the values bound to it, with their origin (for example <code>class path resource [application.yml] - 12:5</code>).</li>
+<li>Since Boot 3.0, values are hidden as <code>******</code> by default. Control it with <code>management.endpoint.env.show-values</code> (<code>never</code> is default, <code>when-authorized</code>, <code>always</code>). Same for <code>configprops</code>.</li>
+</ul>
+<pre><code class="language-bash">curl -s localhost:8080/actuator/env/spring.datasource.url | jq
+# &quot;property&quot;: { &quot;source&quot;: &quot;systemEnvironment&quot;, &quot;value&quot;: &quot;******&quot; }   &lt;- the env var won
+</code></pre>
+<h3>@ConfigurationProperties binding errors</h3>
+<pre><code class="language-java">@ConfigurationProperties(prefix = &quot;payment&quot;)
+@Validated                                    // check values at startup, fail fast
+record PaymentProperties(
+        @NotBlank String baseUrl,
+        Duration timeout,                     // &quot;2s&quot;, &quot;500ms&quot; or &quot;PT2S&quot; all work
+        int maxRetries) {}
+</code></pre>
+<ul>
+<li>A bad value fails at startup: <code>Failed to bind properties under 'payment.timeout' to java.time.Duration</code>. The report shows the value and the file it came from.</li>
+<li>A typo in the key (<code>payment.time-out</code> vs <code>payment.timeout</code>) does <strong>not</strong> fail. The value just stays <code>null</code>. Add <code>@Validated</code> and <code>@NotNull</code> to catch this.</li>
+<li>Add <code>spring-boot-configuration-processor</code> so the IDE warns about unknown keys while you type.</li>
+</ul>
+<h3>Relaxed binding</h3>
+<p>Spring accepts many spellings for one property. All of these bind to <code>maxPoolSize</code>:</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Where</th>
+<th>Spelling</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>application.yml</code> (recommended)</td>
+<td><code>spring.datasource.hikari.maximum-pool-size</code> (kebab case)</td>
+</tr>
+<tr>
+<td>Env var</td>
+<td><code>SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE</code> (upper case, dots become <code>_</code>, dashes removed)</td>
+</tr>
+<tr>
+<td>List item in env var</td>
+<td><code>MY_APP_SERVERS_0_HOST</code> for <code>my-app.servers[0].host</code></td>
+</tr>
+</tbody>
+</table></div>
+<h3>Env vars in Kubernetes</h3>
+<ul>
+<li>Values often come from a ConfigMap or Secret as env vars. Check them inside the pod: <code>kubectl exec &lt;pod&gt; -- env | grep SPRING</code>.</li>
+<li><strong>Trap:</strong> Kubernetes adds env vars for every Service in the namespace (<em>service links</em>). A Service called <code>server</code> creates <code>SERVER_PORT=tcp://10.0.0.5:8080</code>. Spring reads it as <code>server.port</code>, and startup fails. Fix: rename the Service, or set <code>enableServiceLinks: false</code> in the pod spec.</li>
+<li>A changed ConfigMap does not change env vars in a running pod. You need a restart.</li>
+</ul>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Use <code>@ConfigurationProperties</code> + <code>@Validated</code></td>
+<td>Use 40 <code>@Value("${...}")</code> with no checks</td>
+</tr>
+<tr>
+<td>Check <code>/actuator/env/&lt;key&gt;</code> to see the winner</td>
+<td>Read <code>application.yml</code> and assume that is the value</td>
+</tr>
+<tr>
+<td>Keep <code>show-values</code> at <code>never</code> or <code>when-authorized</code></td>
+<td><code>show-values=always</code> on a public endpoint (leaks passwords)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>Spring Boot has a fixed property order. Command line beats system properties, which beat env vars, which beat config files. Profile files beat normal files, and files outside the jar beat files inside.
+To see which value really won, I call /actuator/env with the key. It shows every source and the winner.
+I bind config with @ConfigurationProperties and @Validated, so a wrong value fails at startup and not at 2 a.m.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Why is my env var ignored?</strong> Usually a spelling issue (dashes must be removed) or a higher source (command line, system property) overrides it.
+- <strong><code>@Value</code> vs <code>@ConfigurationProperties</code>?</strong> <code>@Value</code> is one value with no validation. <code>@ConfigurationProperties</code> groups values, supports relaxed binding and validation, and shows in <code>/actuator/configprops</code>.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="debugging-checklist-one-page.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Debugging checklist (one page)</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Spring &amp; Spring Boot</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

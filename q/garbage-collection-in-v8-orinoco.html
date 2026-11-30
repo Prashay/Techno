@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Garbage collection in V8 (Orinoco) · Techno</title>
+<meta name="description" content="Garbage collection in V8 (Orinoco) — Intermediate Frontend interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="garbage-collection-in-v8-orinoco" data-track="frontend">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layout"/></svg><a href="../topics.html#frontend">Frontend</a><svg class="i sm"><use href="#i-chev"/></svg><span>Inside the JavaScript engine (V8)</span></div>
+<h1>Garbage collection in V8 (Orinoco)</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Inside the JavaScript engine (V8)</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>How it works:</strong>
+1. Most objects die young (a temp array inside a function). V8 uses this fact: it splits the heap into a <strong>young generation</strong> and an <strong>old generation</strong>.
+2. <strong>Minor GC (Scavenger):</strong> cleans the small young generation often. It copies the live objects out and frees the rest in one go. Very fast.
+3. Objects that survive two minor GCs are moved to the old generation.
+4. <strong>Major GC (Mark-Compact):</strong> walks from the roots, marks what is reachable, sweeps the rest, and compacts (moves objects together to fill the gaps).
+5. <strong>Orinoco</strong> is the name of V8's GC project. It does much of this work <strong>in parallel</strong> (many helper threads) and <strong>concurrently</strong> (while your JavaScript keeps running), so pauses stay short.</p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    NEW[&quot;New object&quot;] --&gt; YG[&quot;Young generation&quot;]
+    YG --&gt;|&quot;Scavenger: most objects die here&quot;| FREE[&quot;Memory freed&quot;]
+    YG --&gt;|&quot;survived 2 minor GCs&quot;| OG[&quot;Old generation&quot;]
+    OG --&gt;|&quot;Mark-Compact: unreachable objects&quot;| FREE
+</pre></figure>
+<p>This is the same generational idea as Java's G1 (see JVM memory basics).
+Leaks, heap snapshots and cleanup are in <a href="#memory-and-performance-in-the-browser">Memory and performance in the browser</a> and Node.js memory.</p>
+<p><strong>Practical tips for seniors:</strong>
+- Write normal, clear code first. V8 is very good at plain code. Measure before you tune.
+- Keep hot functions <strong>monomorphic</strong>: same argument types, same object shapes.
+- Do not mix types in arrays used in hot loops.
+- Avoid <code>delete</code> on objects that are read a lot. Prefer <code>Map</code> when keys are added and removed often.
+- Avoid huge functions that do everything. Small functions are easier to inline.
+- Create fewer short-lived objects in very hot paths (60 frames a second, millions of rows). Less GC work.
+- Tools: Chrome DevTools Performance and Memory tabs, <code>node --cpu-prof</code>, <code>node --inspect</code>, <code>--trace-opt</code>, <code>--trace-deopt</code>.
+- In Node.js, <code>--max-old-space-size=4096</code> raises the old-generation limit (in MB) if a big job really needs it. Fix leaks first.</p>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Same keys, same order, set in the constructor</td>
+<td>Adding keys in random order in different places</td>
+</tr>
+<tr>
+<td>One type per variable and per array</td>
+<td>A field that is sometimes a number, sometimes a string</td>
+</tr>
+<tr>
+<td><code>Map</code> for dynamic keys</td>
+<td><code>delete obj.key</code> in a hot loop</td>
+</tr>
+<tr>
+<td>Profile with DevTools before tuning</td>
+<td>Micro-tuning code that runs once</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>V8 is the engine; the browser or Node.js is the runtime that adds APIs like timers, fetch or fs and the event loop.
+V8 parses code into an AST, Ignition turns it into bytecode and runs it, and hot code is compiled by JIT tiers like Sparkplug, Maglev and TurboFan.
+The fast code is based on guesses about types and shapes. If a guess breaks, V8 deoptimizes back to bytecode.
+So I keep object shapes and types stable in hot code, and I let the generational garbage collector do its job by not holding references I do not need.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Is JavaScript interpreted or compiled?</strong> Both. It starts in an interpreter and hot code is JIT-compiled to machine code.
+- <strong>What is a hidden class?</strong> V8's internal record of an object's keys and their order. Objects with the same shape share one, which makes property access fast.
+- <strong>Why is <code>delete</code> slow?</strong> It can change the object's shape or move it to dictionary mode. Inline caches then miss.
+- <strong>What is deoptimization?</strong> Throwing away optimized code when its type guess is wrong, and going back to bytecode.
+- <strong>Where does the event loop live, in V8?</strong> No. In the runtime: the browser, or libuv in Node.js.
+- <strong>Young vs old generation?</strong> New objects go young and are cleaned often and fast. Survivors move to old space, which is cleaned less often by Mark-Compact.</p>
+<hr /></div></div>
+
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Frontend</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

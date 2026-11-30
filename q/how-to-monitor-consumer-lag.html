@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How to Monitor Consumer Lag · Techno</title>
+<meta name="description" content="How to Monitor Consumer Lag — Intermediate Microservices &amp; messaging interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-to-monitor-consumer-lag" data-track="microservices">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-boxes"/></svg><a href="../topics.html#microservices">Microservices &amp; messaging</a><svg class="i sm"><use href="#i-chev"/></svg><span>Kafka</span></div>
+<h1>How to Monitor Consumer Lag</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Kafka</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>What is Consumer Lag in Simple Terms?</h3>
+<p><strong>Consumer Lag</strong> is the numerical difference between the latest message persisted to a partition by producers (<strong>Log End Offset - LEO</strong>) and the latest message successfully processed and committed by a consumer group (<strong>Committed Offset</strong>).</p>
+<p>Lag represents the real-time backlog of unread records awaiting processing:</p>
+<pre><code>Partition Log on Broker:
+[0] ... [800: Committed] ─── (Lag: 200 messages) ───► [1000: Log End Offset]
+              ▲                                                    ▲
+              │                                                    │
+     Committed Offset (Consumer)                          Log End Offset (Producer)
+</code></pre>
+<p>$$\text{Consumer Lag} = \text{Log End Offset (LEO)} - \text{Committed Offset}$$</p>
+<ul>
+<li><strong>Log End Offset (LEO):</strong> The offset assigned to the next record to be written into the partition log by the Leader broker.</li>
+<li><strong>Committed Offset:</strong> The offset recorded by the consumer group in the internal <code>__consumer_offsets</code> topic.</li>
+<li><strong>Lag = 0:</strong> The consumer is operating in lockstep with producers in real time with zero backlog.</li>
+<li><strong>Lag Increasing:</strong> The producer is publishing faster than the consumer can process (indicating bottlenecks in downstream databases, external APIs, or CPU capacity).</li>
+</ul>
+<hr />
+<h3>Inspecting Lag via Kafka CLI</h3>
+<p>The standard <code>kafka-consumer-groups.sh</code> utility provides an instant snapshot of group lag across all topic partitions:</p>
+<pre><code class="language-bash">kafka-consumer-groups.sh --bootstrap-server localhost:9092 \
+  --describe --group order-processing-group
+</code></pre>
+<p><em>Sample Output:</em></p>
+<pre><code class="language-text">GROUP                  TOPIC    PARTITION  CURRENT-OFFSET  LOG-END-OFFSET  LAG   CONSUMER-ID     HOST
+order-processing-group orders   0          145000          150000          5000  consumer-1-abc  /10.0.1.15
+order-processing-group orders   1          148000          148050          50    consumer-2-def  /10.0.1.16
+order-processing-group orders   2          120000          120000          0     consumer-3-ghi  /10.0.1.17
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Programmatic Lag Calculation via Java <code>AdminClient</code></h3>
+<p>Applications can query and calculate their own lag directly using Kafka's official <code>AdminClient</code> without external scripts:</p>
+<pre><code class="language-java">public class KafkaLagChecker {
+
+    public static Map&lt;TopicPartition, Long&gt; getConsumerGroupLag(
+            String bootstrapServers, 
+            String groupId, 
+            String topic) throws ExecutionException, InterruptedException {
+
+        Properties props = new Properties();
+        props.put(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers);
+
+        try (AdminClient adminClient = AdminClient.create(props)) {
+            // 1. Fetch current committed offsets for the target consumer group
+            Map&lt;TopicPartition, OffsetAndMetadata&gt; committedOffsets = adminClient
+                    .listConsumerGroupOffsets(groupId)
+                    .partitionsToOffsetAndMetadata()
+                    .get();
+
+            // 2. Query the broker for the current Log End Offset (Latest Offset) per partition
+            Map&lt;TopicPartition, OffsetSpec&gt; requestLatestOffsets = committedOffsets.keySet().stream()
+                    .filter(tp -&gt; tp.topic().equals(topic))
+                    .collect(Collectors.toMap(Function.identity(), tp -&gt; OffsetSpec.latest()));
+
+            Map&lt;TopicPartition, ListOffsetsResult.ListOffsetsResultInfo&gt; endOffsets = adminClient
+                    .listOffsets(requestLatestOffsets)
+                    .all()
+                    .get();
+
+            // 3. Calculate Lag per partition: LEO - CommittedOffset
+            Map&lt;TopicPartition, Long&gt; lagMap = new HashMap&lt;&gt;();
+            for (Map.Entry&lt;TopicPartition, OffsetSpec&gt; entry : requestLatestOffsets.entrySet()) {
+                TopicPartition tp = entry.getKey();
+                long currentOffset = committedOffsets.get(tp).offset();
+                long logEndOffset = endOffsets.get(tp).offset();
+                lagMap.put(tp, Math.max(0, logEndOffset - currentOffset));
+            }
+
+            return lagMap;
+        }
+    }
+}
+</code></pre>
+<hr />
+<h3>Enterprise Production Monitoring Architecture</h3>
+<p>In high-throughput environments, running periodic CLI or <code>AdminClient</code> requests creates excessive broker RPC overhead. Production systems rely on an asynchronous <strong>Prometheus + Grafana</strong> observability pipeline:</p>
+<pre><code>[Kafka Cluster] ──JMX Exporter──► [Prometheus] ──PromQL──► [Grafana Dashboard]
+       │                                                         │
+[kafka-exporter] ───────────────────────┘                         ▼
+                                                            [Alertmanager]
+                                                       (Slack / PagerDuty / OpsGenie)
+</code></pre>
+<ol>
+<li><strong><code>kafka-exporter</code> (Go-based daemon):</strong>
+   Polls brokers periodically using lightweight protocol frames and exposes native Prometheus metrics:
+   - <code>kafka_consumergroup_lag{group="...",topic="...",partition="..."}</code>
+   - <code>kafka_consumergroup_lag_sum{group="...",topic="..."}</code> (aggregated topic lag)</li>
+<li><strong>Client-Side JMX Metrics (<code>org.apache.kafka.clients.consumer</code>):</strong>
+   - <code>records-lag-max</code>: The highest lag observed among all partitions currently assigned to this specific consumer instance.
+   - <code>records-lead-min</code>: Distance to the oldest available record in the partition (<strong>Log Start Offset</strong>), indicating how close data is to being deleted by log retention before the consumer can reach it!</li>
+</ol>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Under the Hood: LEO vs. HW vs. Last Stable Offset (LSO)</h3>
+<p>While the formula $\text{Lag} = \text{LEO} - \text{CommittedOffset}$ is standard, enterprise systems with transactions involve three distinct offset boundaries:</p>
+<pre><code>                            PARTITION LOG ON BROKER
+Offset:  ... 100 ──── 101 ──── 102 ──── 103 ──── 104 ──── 105 ──── 106
+                      ▲                 ▲                          ▲
+                      │                 │                          │
+                     LSO                HW                        LEO
+              (Last Stable Offset) (High Watermark)         (Log End Offset)
+</code></pre>
+<ol>
+<li><strong>Log End Offset (LEO):</strong> The next physical write position on the partition Leader. Includes un-replicated and uncommitted transactional records.</li>
+<li><strong>High Watermark (HW):</strong> The highest offset replicated across all active ISR members. Non-transactional consumers (<code>read_uncommitted</code>) can read up to HW.</li>
+<li><strong>Last Stable Offset (LSO):</strong> The offset of the earliest uncommitted transaction. Consumers configured with <code>isolation.level = read_committed</code> <strong>cannot read beyond LSO</strong>, even if records are replicated across the ISR.</li>
+</ol>
+<blockquote>
+<p>[!WARNING]
+<strong>The Stalled Transaction Trap:</strong>
+If a producer initiates a transaction and hangs without committing or aborting (e.g., due to an unhandled exception or missing <code>commitTransaction()</code>), LSO freezes. Consumers reading committed records stall completely at LSO. Monitoring based solely on LEO will report growing consumer lag, but the root cause is a hung producer transaction rather than slow consumers!</p>
+</blockquote>
+<hr />
+<h3>Time-Based Lag vs. Record Count Lag</h3>
+<p>Monitoring lag solely in terms of message count is an operational anti-pattern:
+- A lag of 50,000 records in a clickstream topic running at 200,000 RPS represents just 250 milliseconds of latency (healthy).
+- A lag of 50 records in a heavy batch generation topic processing 1 report every 5 minutes represents an unacceptable 4-hour backlog (critical outage).</p>
+<p>High-maturity organizations monitor <strong>Time Lag (Elapsed Backlog Age in Seconds)</strong>:
+$$\text{Time Lag} = \text{Current Timestamp} - \text{Timestamp of Last Committed Record}$$</p>
+<p>Tools like <strong>LinkedIn Burrow</strong> or Lightbend Kafka Lag Exporter monitor log timestamps (<code>CreateTime</code> / <code>LogAppendTime</code>) to evaluate consumer group health:
+- <strong><code>OK</code>:</strong> Lag is stable or decreasing.
+- <strong><code>WARN</code>:</strong> Lag has failed to decrease across several consecutive evaluation intervals.
+- <strong><code>ERROR</code>:</strong> Lag is monotonically climbing; production throughput exceeds consumption capacity.
+- <strong><code>STOP</code>:</strong> The consumer has stopped committing offsets completely (thread hung or crashed).</p>
+<hr />
+<h3>Cloud-Native Autoscaling with KEDA in Kubernetes</h3>
+<p>In Kubernetes environments, consumers can autoscale dynamically using <strong>KEDA (Kubernetes Event-driven Autoscaling)</strong> based directly on real-time Consumer Lag:</p>
+<pre><code class="language-yaml">apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: order-consumer-scaler
+spec:
+  scaleTargetRef:
+    name: order-consumer-deployment
+  minReplicaCount: 2
+  maxReplicaCount: 16 # Cannot exceed total partition count of the topic!
+  triggers:
+    - type: kafka
+      metadata:
+        bootstrapServers: kafka-cluster-kafka-bootstrap:9092
+        consumerGroup: order-processing-group
+        topic: orders
+        lagThreshold: &quot;1000&quot; # Adds 1 pod for every 1,000 messages of accumulated lag
+        activationLagThreshold: &quot;100&quot;
+</code></pre>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why might monitoring dashboards display <code>Lag = 0</code> when the consumer application is actually completely dead or crashed?</h3>
+<p><strong>Answer:</strong>
+Lag is computed as a mathematical difference: $\text{LEO} - \text{CommittedOffset}$.
+1. If producers stop writing to the topic (e.g., during off-peak hours or maintenance), the partition LEO stops advancing.
+2. If the consumer processed all preceding messages, committed offset 50,000, and then crashed with an <code>OutOfMemoryError</code>, the committed offset in <code>__consumer_offsets</code> remains frozen at 50,000.
+3. The calculation yields: $\text{Lag} = 50,000 - 50,000 = 0$.
+4. Standard dashboards report zero lag, hiding the outage.
+5. <strong>Remediation:</strong> Always monitor Consumer Lag <strong>in conjunction with group membership health</strong>:
+   - <code>kafka_consumergroup_members</code> (active pods in group).
+   - <code>last-heartbeat-seconds-ago</code> (alert when heartbeats cease). If no active members exist, the group state must transition to <code>EMPTY</code> or <code>DEAD</code>.</p>
+<hr />
+<h3>2. In a 16-partition topic, total lag is 100,000 messages. 15 partitions have <code>Lag = 0</code>, but Partition 4 has <code>Lag = 100,000</code>. What causes this "Lag Skew", and how do you resolve it?</h3>
+<p><strong>Answer:</strong>
+This is the classic symptom of a <strong>Hot Key Partitioning Skew</strong> or a single-partition <strong>Poison Pill</strong>:
+1. <strong>Hot Key:</strong> The producer emits messages with an unbalanced key (e.g., all events for a major enterprise client share <code>key = "ENTERPRISE_CLIENT_1"</code>). Under <code>murmur2(key) % 16</code>, 100% of these records land in Partition 4. The single consumer assigned to Partition 4 is saturated, while the other 15 sit idle.
+   - <em>Fix:</em> Salt the key with a random suffix (<code>"ENTERPRISE_CLIENT_1_" + random(1..4)</code>) to distribute records across multiple partitions.
+2. <strong>Poison Pill:</strong> Partition 4 encountered an unparseable record, and the consumer thread is deadlocked in an infinite in-memory retry loop.
+   - <em>Fix:</em> Configure an <code>ErrorHandlingDeserializer</code> and route unparseable messages to a Dead Letter Queue (DLQ).</p>
+<hr />
+<h3>3. What is the difference between <code>Committed Offset Lag</code> and <code>Processing Lag</code> in a multithreaded consumer?</h3>
+<p><strong>Answer:</strong>
+In architectures where the main <code>poll()</code> thread decouples message ingestion from processing by passing record batches to a worker thread pool (<code>ExecutorService</code> or Virtual Threads):
+1. <strong>Processing Lag:</strong> Measures records currently sitting in application memory queues awaiting worker execution.
+2. <strong>Committed Offset Lag:</strong> Measures records that have not yet had their offsets committed to the broker.
+3. External broker tools (Prometheus, CLI, Burrow) only have visibility into <strong>Committed Offsets</strong> on the broker.
+4. If the consumer commits offsets in periodic 10-second batches or asynchronously via <code>commitAsync()</code>, external lag metrics will display a jagged "sawtooth" pattern of thousands of records, even though internal workers are processing without delay. Precise internal visibility requires exporting application-level Micrometer metrics tracking worker completion.</p>
+<hr />
+<h3>4. What is the <code>records-lead-min</code> metric, and why is it sometimes even more critical than <code>records-lag-max</code>?</h3>
+<p><strong>Answer:</strong>
+- <code>records-lag-max</code> measures the distance forward to the end of the log (<strong>Log End Offset</strong>)—indicating how far the consumer is behind live data.
+- <code>records-lead-min</code> measures the distance backward to the beginning of the log (<strong>Log Start Offset</strong>)—indicating how many messages separate the consumer's current position from the broker's data deletion boundary.
+- <strong>The Imminent Loss Danger:</strong> If a topic has an aggressive retention policy (e.g., 2 hours) and a stalled consumer falls 1 hour and 55 minutes behind, <code>records-lead-min</code> approaches zero. The instant lead hits zero, the broker's retention cleaner physically deletes log segments containing offsets the consumer has not yet read. On the next fetch, the consumer crashes with <code>OffsetOutOfRangeException</code>, suffering irreversible data loss.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Core Concepts</h3>
+<ul>
+<li><strong>Definition:</strong> The volume of unread records in a partition ($\text{LEO} - \text{CommittedOffset}$).</li>
+<li><strong>Partition-Level Granularity:</strong> Always monitor lag per partition (<code>Lag per partition</code>) to detect key hotspots and isolated poison pills.</li>
+<li><strong>Observability Stack:</strong> Deploy <code>kafka-exporter</code> with <strong>Prometheus + Grafana</strong> for production monitoring.</li>
+<li><strong>Time Lag over Count:</strong> Evaluate backlog age in seconds (<code>Time Lag</code>) rather than raw record counts.</li>
+<li><strong>Zero Lag Fallacy:</strong> <code>Lag = 0</code> does not guarantee health if the consumer is dead and producers are idle.</li>
+</ul>
+<h3>Production Monitoring Metrics</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">JMX / Prometheus Metric</th>
+<th style="text-align: left;">Production Meaning</th>
+<th style="text-align: left;">Alert Threshold</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>kafka_consumergroup_lag_sum</code></strong></td>
+<td style="text-align: left;">Aggregated group lag across all partitions of a topic</td>
+<td style="text-align: left;">Monotonically rising indicates capacity shortage</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>kafka_consumergroup_lag</code></strong></td>
+<td style="text-align: left;">Lag on an individual partition</td>
+<td style="text-align: left;">Identifies hot key partition skew</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>deriv(kafka_consumergroup_lag[5m])</code></strong></td>
+<td style="text-align: left;">Rate of lag growth</td>
+<td style="text-align: left;">$&gt; 0$ means consumption cannot keep pace with production</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>kafka_consumergroup_members</code></strong></td>
+<td style="text-align: left;">Number of active pods in the consumer group</td>
+<td style="text-align: left;">$&lt; \text{Expected Pod Count}$ triggers rebalance investigation</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>records-lead-min</code></strong></td>
+<td style="text-align: left;">Headroom to the oldest un-purged log offset</td>
+<td style="text-align: left;">Low values indicate imminent retention data loss!</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Red Flags to Avoid</h3>
+<ul>
+<li>❌ <em>"If Consumer Lag is 0, the consumer is guaranteed to be working perfectly."</em> (If producers are idle, a crashed consumer will still show Lag = 0).</li>
+<li>❌ <em>"Monitoring only the total sum of topic lag is sufficient."</em> (Total lag masks single-partition poison pill deadlocks).</li>
+<li>❌ <em>"When lag grows, just scale consumer pods to 100 instances."</em> (Consumer count is strictly bounded by partition count; excess consumers sit completely idle).</li>
+<li>❌ <em>"Lag is always simply LEO minus committed offset."</em> (Under <code>read_committed</code>, consumers cannot read past the Last Stable Offset (LSO); open transactions freeze lag).</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>What is Offset in Kafka — Offset landmarks (HW, LEO, LSO)</li>
+<li>How Does Offset Commit Work — Commit mechanics</li>
+<li>How to Handle Errors When Reading Messages — Poison pill mitigation</li>
+<li>Can You Have More Consumers Than Partitions — Consumer group scalability boundaries</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-retention-policy.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Retention Policy</span><span class="lv j">BEG</span></a><a href="how-are-old-messages-deleted-from-a-topic.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How are Old Messages Deleted from a Topic</span><span class="lv m">INT</span></a><a href="can-you-read-messages-from-a-specific-partition.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Can You Read Messages from a Specific Partition</span><span class="lv j">BEG</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Microservices &amp; messaging</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

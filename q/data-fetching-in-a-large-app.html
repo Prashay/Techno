@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Data fetching in a large app · Techno</title>
+<meta name="description" content="Data fetching in a large app — Intermediate Frontend interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="data-fetching-in-a-large-app" data-track="frontend">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layout"/></svg><a href="../topics.html#frontend">Frontend</a><svg class="i sm"><use href="#i-chev"/></svg><span>React for senior engineers</span></div>
+<h1>Data fetching in a large app</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">React for senior engineers</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Treat server data as a cache. Use one typed API client, query hooks per feature and stable query keys. Let TanStack Query handle caching, deduplication and invalidation.</p>
+<p><strong>Story:</strong> Think of a library in an office.
+When someone needs a book, the librarian checks the shelf first. If two people ask for the same book at the same time, she orders it once.
+When a new edition arrives, she removes the old one so nobody reads outdated pages.
+TanStack Query is that librarian. The API is the publisher.</p>
+<p><strong>Why not just <code>useEffect</code> + <code>fetch</code>?</strong>
+- No cache. Each component fetches again.
+- No deduplication. Two components = two requests.
+- Race conditions when the user types fast.
+- You write loading, error and retry logic again in every component.
+- Part 1 explains effects: <a href="#useeffect-syncing-with-outside-systems">useEffect: syncing with outside systems</a>.</p>
+<p><strong>How it works (TanStack Query v5):</strong>
+1. <strong>One API client</strong> in <code>shared/lib/apiClient.ts</code>. It handles the base URL, auth headers or cookies, JSON and errors in one place.
+2. <strong>Query hooks per feature</strong>, in <code>features/users/api/</code>. Components call <code>useUser(id)</code>. They never call <code>fetch</code> directly.
+3. <strong>Query keys</strong> are arrays that name the data: <code>["users", "detail", 42]</code>. Same key = same cache entry.
+4. <strong>Caching.</strong> Data is stored by key. When a component asks again, it gets cached data at once.
+5. <strong><code>staleTime</code> vs <code>gcTime</code></strong> (see the table below).
+6. <strong>Invalidation.</strong> After a change (mutation), mark related keys as old: <code>invalidateQueries({ queryKey: ["users"] })</code>. Active screens refetch.
+7. <strong>Deduplication.</strong> Two components ask for the same key at the same time → one request.
+8. <strong>States.</strong> <code>isPending</code> (no data yet), <code>isError</code>, empty data, and success. Design all four.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Meaning</th>
+<th>Default</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>staleTime</code></td>
+<td>How long data counts as <strong>fresh</strong>. Fresh data is not refetched.</td>
+<td><code>0</code> (stale at once)</td>
+<td><code>60_000</code>: user profile is fresh for 1 minute</td>
+</tr>
+<tr>
+<td><code>gcTime</code></td>
+<td>How long <strong>unused</strong> data stays in memory after the last component using it unmounts.</td>
+<td>5 minutes</td>
+<td>Go back to a page within 5 minutes → instant</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>In v4 <code>gcTime</code> was called <code>cacheTime</code>. In v5 <code>isLoading</code> for "no data yet" became <code>isPending</code>.</li>
+<li>Stale data is still shown. It is refetched in the background on mount, window focus or reconnect.</li>
+</ul>
+<p><strong>Example (API client + query hooks for one feature):</strong></p>
+<pre><code class="language-ts">// features/users/api/users.ts
+import { queryOptions, useQuery } from &quot;@tanstack/react-query&quot;;
+import { apiClient } from &quot;@/shared/lib/apiClient&quot;;
+
+export const userKeys = {
+  all: [&quot;users&quot;] as const,
+  list: (filters: UserFilters) =&gt; [&quot;users&quot;, &quot;list&quot;, filters] as const,
+  detail: (id: string) =&gt; [&quot;users&quot;, &quot;detail&quot;, id] as const,
+};
+
+export const userQuery = (id: string) =&gt;
+  queryOptions({
+    queryKey: userKeys.detail(id),              // same key = same cache entry
+    queryFn: () =&gt; apiClient.get&lt;User&gt;(`/users/${id}`),
+    staleTime: 60_000,                          // fresh for 1 minute, no refetch
+  });
+
+export const useUser = (id: string) =&gt; useQuery(userQuery(id));
+</code></pre>
+<p><strong>What happens if two components request the same user?</strong> The <code>Header</code> and the <code>ProfilePage</code> both call <code>useUser("42")</code>.</p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Header
+    participant Profile
+    participant Cache
+    participant API
+    Header-&gt;&gt;Cache: useUser 42
+    Cache-&gt;&gt;API: GET /users/42
+    Profile-&gt;&gt;Cache: useUser 42
+    Note over Cache: same key and request in flight, no second call
+    API--&gt;&gt;Cache: user 42
+    Cache--&gt;&gt;Header: data
+    Cache--&gt;&gt;Profile: data
+    Note over Cache: fresh for staleTime, kept for gcTime after unmount
+</pre></figure>
+<p><strong>Example (the idea behind deduplication, plain JS):</strong></p>
+<pre><code class="language-js">// dedupe.mjs - run with: node dedupe.mjs
+const inFlight = new Map();
+let calls = 0;
+
+async function fetchUserFromApi(id) {
+  calls++;
+  await new Promise((r) =&gt; setTimeout(r, 50)); // pretend network
+  return { id, name: &quot;Asha&quot; };
+}
+
+function getUser(id) {
+  const key = `user:${id}`;
+  if (!inFlight.has(key)) {
+    // first caller starts the request, later callers reuse the same promise
+    inFlight.set(key, fetchUserFromApi(id).finally(() =&gt; inFlight.delete(key)));
+  }
+  return inFlight.get(key);
+}
+
+const [a, b] = await Promise.all([getUser(42), getUser(42)]);
+console.log(a === b, calls); // true 1
+</code></pre>
+<p><strong>Example (loading, error and empty states):</strong></p>
+<pre><code class="language-tsx">function OrdersPage({ filters }: { filters: OrderFilters }) {
+  const { data, isPending, isError, error, refetch } = useOrders(filters);
+
+  if (isPending) return &lt;OrdersSkeleton /&gt;;            // no data yet
+  if (isError) return &lt;ErrorState message={error.message} onRetry={refetch} /&gt;;
+  if (data.items.length === 0) return &lt;EmptyState title=&quot;No orders yet&quot; /&gt;;
+  return &lt;OrdersTable orders={data.items} /&gt;;
+}
+</code></pre>
+<ul>
+<li>Use a skeleton (grey placeholder shapes), not a spinner, for big areas. The page does not jump.</li>
+<li>The empty state tells the user what to do next ("Create your first order").</li>
+<li>An error boundary catches render errors. Query errors can also go to the nearest boundary with <code>throwOnError</code>.</li>
+</ul>
+<p><strong>Example (invalidation after a mutation):</strong></p>
+<pre><code class="language-ts">export function useUpdateUser() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (u: User) =&gt; apiClient.put&lt;User&gt;(`/users/${u.id}`, u),
+    onSuccess: (saved) =&gt; {
+      qc.setQueryData(userKeys.detail(saved.id), saved);   // update detail at once
+      qc.invalidateQueries({ queryKey: userKeys.all });     // lists refetch in background
+    },
+  });
+}
+</code></pre>
+<p><strong>Optimistic updates with rollback:</strong>
+<em>Optimistic</em> means "show the result before the server says yes". It makes the app feel instant. If the server says no, you roll back.</p>
+<pre><code class="language-ts">export function useToggleTodo() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (todo: Todo) =&gt; apiClient.patch(`/todos/${todo.id}`, { done: !todo.done }),
+    onMutate: async (todo) =&gt; {
+      await qc.cancelQueries({ queryKey: [&quot;todos&quot;] });     // stop a refetch overwriting us
+      const previous = qc.getQueryData&lt;Todo[]&gt;([&quot;todos&quot;]); // snapshot for rollback
+      qc.setQueryData&lt;Todo[]&gt;([&quot;todos&quot;], (old = []) =&gt;
+        old.map((t) =&gt; (t.id === todo.id ? { ...t, done: !t.done } : t)));
+      return { previous };
+    },
+    onError: (_err, _todo, result) =&gt; {
+      qc.setQueryData([&quot;todos&quot;], result?.previous);        // rollback + show a toast
+    },
+    onSettled: () =&gt; qc.invalidateQueries({ queryKey: [&quot;todos&quot;] }), // sync with server truth
+  });
+}
+</code></pre>
+<ul>
+<li>The third argument of <code>onError</code> is what <code>onMutate</code> returned. Recent v5 docs name it <code>onMutateResult</code>. They also pass a 4th <code>context</code> argument with <code>client</code>.</li>
+<li>A simpler way: show the pending item from <code>mutation.variables</code> while <code>isPending</code> is true. No cache editing needed.</li>
+<li>React 19 also has <code>useOptimistic</code> for forms and actions.</li>
+<li>Use optimistic updates for likes, toggles and reordering. Avoid them for payments or anything the server often rejects.</li>
+</ul>
+<p><strong>Pagination and infinite lists:</strong></p>
+<pre><code class="language-ts">const orders = useInfiniteQuery({
+  queryKey: [&quot;orders&quot;, &quot;infinite&quot;, status],
+  queryFn: ({ pageParam }) =&gt; apiClient.get&lt;OrderPage&gt;(`/orders?status=${status}&amp;cursor=${pageParam ?? &quot;&quot;}`),
+  initialPageParam: null as string | null,                     // required in v5
+  getNextPageParam: (lastPage) =&gt; lastPage.nextCursor ?? undefined, // undefined = no more pages
+});
+// orders.data.pages is an array of pages; call orders.fetchNextPage() on scroll
+</code></pre>
+<ul>
+<li>For page numbers, put the page in the query key: <code>["orders", { page: 2 }]</code>.</li>
+<li>Use <code>placeholderData: keepPreviousData</code> so the old page stays visible while the next one loads.</li>
+<li>Prefer <em>cursor</em> pagination (a "start after this item" token) for big, changing lists. Offsets skip or repeat rows when new rows arrive.</li>
+</ul>
+<p><strong>Prefetching:</strong> load data before the user needs it.
+- On hover over a link: <code>onMouseEnter={() =&gt; qc.prefetchQuery(userQuery(id))}</code>.
+- In a route loader: <code>await qc.ensureQueryData(userQuery(id))</code>. The page opens with data ready.</p>
+<p><strong>Server Components and Next.js:</strong>
+- With Next.js App Router, much data fetching moves to the server in Server Components. The browser gets ready HTML.
+- TanStack Query is still useful in Client Components: live updates, infinite scroll, optimistic updates.
+- You can prefetch on the server and <em>hydrate</em> the cache in the browser (pass the data, so the browser does not fetch it again).
+- Details: Next.js architecture and Server Components.</p>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>One API client, query hooks per feature</td>
+<td><code>fetch</code> inside 300 components</td>
+</tr>
+<tr>
+<td>Query key factory per feature</td>
+<td>Hand-written key strings that don't match</td>
+</tr>
+<tr>
+<td>Invalidate related keys after mutations</td>
+<td>Manually refetch 5 things after a save</td>
+</tr>
+<tr>
+<td>Design pending, error, empty and success</td>
+<td>Only the happy path</td>
+</tr>
+<tr>
+<td>Optimistic update with rollback</td>
+<td>Optimistic update that never rolls back</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>I treat server data as a cache, not as app state. API calls go through one typed client, and each feature exposes query hooks like <code>useUser(id)</code>.
+TanStack Query caches by key, so two components asking for the same user share one request.
+After a mutation I invalidate the related keys, and for fast actions I do optimistic updates with rollback.
+I always design the loading, error and empty states, not just the happy path.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>"Where do API calls live?"</strong> In <code>features/&lt;name&gt;/api/</code>, using the shared <code>apiClient</code>. Components only use hooks.
+- <strong>"How do you handle auth errors (401)?"</strong> In the API client: try a token refresh once, else redirect to login. Not in every component.
+- <strong>"How do you show server validation errors?"</strong> Map the backend error (for example a Spring <code>ProblemDetail</code>) to form fields. See Global error handling with ProblemDetail.
+- <strong>"How do you avoid race conditions in search?"</strong> Put the search text in the query key. TanStack Query ignores old responses for old keys and can cancel them with the <code>signal</code>.
+- <strong>"Real-time data?"</strong> WebSocket or server-sent events, then <code>setQueryData</code> or <code>invalidateQueries</code> when a message arrives.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="routing-and-code-splitting.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Routing and code splitting</span><span class="lv m">INT</span></a><a href="forms.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Forms</span><span class="lv m">INT</span></a><a href="testing-a-react-app.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Testing a React app</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Frontend</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How to cancel CompletableFuture execution · Techno</title>
+<meta name="description" content="How to cancel CompletableFuture execution — Intermediate Concurrency interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-to-cancel-completablefuture-execution" data-track="concurrency">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-git"/></svg><a href="../topics.html#concurrency">Concurrency</a><svg class="i sm"><use href="#i-chev"/></svg><span>CompletableFuture and Asynchrony</span></div>
+<h1>How to cancel CompletableFuture execution</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">CompletableFuture and Asynchrony</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p>To cancel a computation in <code>CompletableFuture</code>, invoke the <strong><code>cancel(boolean mayInterruptIfRunning)</code></strong> method inherited from the <code>Future&lt;T&gt;</code> interface.</p>
+<pre><code class="language-java">CompletableFuture&lt;String&gt; future = CompletableFuture.supplyAsync(() -&gt; {
+    try {
+        Thread.sleep(5000); // Simulates long-running task
+    } catch (InterruptedException e) {
+        System.out.println(&quot;Interrupted!&quot;);
+    }
+    return &quot;Finished&quot;;
+});
+
+// Cancel the future:
+boolean cancelled = future.cancel(true);
+
+System.out.println(&quot;isCancelled: &quot; + future.isCancelled()); // true
+System.out.println(&quot;isDone: &quot; + future.isDone());           // true
+</code></pre>
+<blockquote>
+<p>[!WARNING]
+The primary trap of <code>CompletableFuture</code>: invoking <code>cancel(true)</code> <strong>DOES NOT INTERRUPT</strong> the underlying worker thread executing the task! The runtime completely ignores the <code>mayInterruptIfRunning</code> parameter.</p>
+</blockquote>
+<p>Attempting to retrieve the result of a cancelled future via <code>.get()</code> or <code>.join()</code> throws <strong><code>java.util.concurrent.CancellationException</code></strong>.</p>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Why <code>cancel()</code> Does Not Interrupt the Thread</h3>
+<p>In the legacy Java 5 <code>FutureTask</code>, calling <code>cancel(true)</code> captures the executing thread reference and invokes <code>thread.interrupt()</code>.</p>
+<p>In <code>CompletableFuture</code>, the architecture is fundamentally different:
+1. <code>CompletableFuture</code> is not a task (<code>Runnable</code>), but a <strong>completion promise (state descriptor)</strong>. It can be completed by a network I/O callback, a timer, or an external event loop rather than an executor thread.
+2. In the JDK source code:
+   <code>java
+   public boolean cancel(boolean mayInterruptIfRunning) {
+       boolean cancelled = (result == null) &amp;&amp;
+           internalComplete(new AltResult(new CancellationException()));
+       postComplete();
+       return cancelled || isCancelled();
+   }</code>
+   The <code>mayInterruptIfRunning</code> argument is <strong>completely unused</strong>. The method merely performs an atomic CAS transition setting <code>result</code> to <code>AltResult(CancellationException)</code>.
+3. The background worker thread continues executing its loop or socket read to natural completion, consuming CPU and memory.</p>
+<h3>Cooperative Cancellation Token Pattern</h3>
+<p>To stop a background task upon cancellation, implement a cooperative cancellation token:</p>
+<pre><code class="language-java">public class CancellableWorker {
+    private final AtomicBoolean isCancelled = new AtomicBoolean(false);
+
+    public CompletableFuture&lt;Void&gt; doWorkAsync() {
+        return CompletableFuture.runAsync(() -&gt; {
+            while (!isCancelled.get() &amp;&amp; !Thread.currentThread().isInterrupted()) {
+                processBatch();
+            }
+            if (isCancelled.get()) {
+                System.out.println(&quot;Worker detected cancellation signal and exited gracefully.&quot;);
+            }
+        });
+    }
+
+    public void cancel() {
+        isCancelled.set(true);
+    }
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Cancellation Propagation Direction (Downstream vs Upstream)</h3>
+<p>In a <code>CompletableFuture</code> Directed Acyclic Graph (DAG), cancellation propagates <strong>strictly downstream</strong> and <strong>never flows upstream</strong>:</p>
+<pre><code class="language-java">CompletableFuture&lt;String&gt; source = CompletableFuture.supplyAsync(() -&gt; fetchFromDb());
+CompletableFuture&lt;String&gt; step1 = source.thenApply(s -&gt; transform(s));
+CompletableFuture&lt;Void&gt; step2 = step1.thenAccept(s -&gt; save(s));
+
+// Scenario 1: Cancelling the parent (Upstream)
+source.cancel(true);
+// Result: source, step1, and step2 ALL transition to CancellationException.
+// Cancellation cascades downstream through the entire dependent tree!
+
+// Scenario 2: Cancelling the leaf stage (Downstream)
+step2.cancel(true);
+// Result: ONLY step2 transitions to CancellationException.
+// Antecedent stages 'source' and 'step1' CONTINUE EXECUTING to normal completion!
+</code></pre>
+<blockquote>
+<p>[!IMPORTANT]
+If a client cancels an HTTP request at the controller layer (<code>step2.cancel()</code>), the database query (<code>source</code>) <strong>is not cancelled</strong>, continuing to consume database connection pool capacity unless reverse cancellation is manually wired!</p>
+</blockquote>
+<h3>Interaction with <code>whenComplete</code> and <code>handle</code></h3>
+<p>Cancellation transitions the future to an exceptionally completed state (<code>isCompletedExceptionally() == true</code>).
+Consequently, <code>whenComplete</code> and <code>handle</code> stages <strong>are guaranteed to execute upon cancellation</strong>, receiving an instance of <code>CancellationException</code> in their <code>Throwable</code> parameter:</p>
+<pre><code class="language-java">CompletableFuture&lt;Resource&gt; resourceFuture = acquireResourceAsync();
+
+resourceFuture.whenComplete((resource, ex) -&gt; {
+    if (ex instanceof CancellationException) {
+        log.warn(&quot;Task was cancelled! Releasing acquired native resources...&quot;);
+    }
+    closeSilently(resource);
+});
+
+// Triggers cleanup logic in whenComplete:
+resourceFuture.cancel(true);
+</code></pre>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Does invoking <code>future.cancel(true)</code> interrupt the worker thread running a <code>CompletableFuture.supplyAsync</code> task?</h3>
+<p><strong>Answer:</strong>
+<strong>No, absolutely not.</strong>
+In <code>CompletableFuture.cancel(boolean mayInterruptIfRunning)</code>, the boolean flag <code>mayInterruptIfRunning</code> is <strong>completely ignored</strong>. The method simply sets the future's internal state to <code>AltResult(CancellationException)</code>. No <code>Thread.currentThread().interrupt()</code> signal is dispatched to the executing worker thread. The thread will continue executing the supplier lambda until natural termination.</p>
+<h3>2. What exceptions are thrown when calling <code>.join()</code> vs <code>.get()</code> on a cancelled <code>CompletableFuture</code>? Are they wrapped?</h3>
+<p><strong>Answer:</strong>
+Both <code>.join()</code> and <code>.get()</code> throw <strong><code>java.util.concurrent.CancellationException</code> directly without wrapping</strong>.
+It is <strong>NOT</strong> wrapped in <code>ExecutionException</code> (for <code>get()</code>) or <code>CompletionException</code> (for <code>join()</code>). This is an explicit requirement of the <code>Future</code> specification: cancellation is treated as a top-level lifecycle event rather than an execution failure.</p>
+<h3>3. In a 3-stage pipeline <code>f1.thenApply(...).thenApply(...)</code>, if <code>cancel(true)</code> is invoked on the final 3rd stage, do stages 1 and 2 abort?</h3>
+<p><strong>Answer:</strong>
+<strong>No, stages 1 and 2 do not abort.</strong>
+<code>CompletableFuture</code> does not support upstream back-propagation of cancellation. Stages 1 and 2 will execute to normal completion on their respective worker threads, and only the 3rd stage will record a <code>CancellationException</code>. To cancel the entire pipeline, the application must retain a reference to the root stage (<code>f1</code>) and invoke <code>cancel()</code> on the root.</p>
+<h3>4. Can <code>cf.complete(val)</code> return <code>true</code> if <code>cf</code> was already cancelled via <code>cf.cancel(true)</code>?</h3>
+<p><strong>Answer:</strong>
+<strong>No, <code>complete(val)</code> will return <code>false</code>.</strong>
+The <code>cancel()</code> method transitions the internal <code>result</code> field to <code>AltResult(CancellationException)</code> via an atomic CAS operation. Any subsequent call to <code>complete(val)</code> or <code>completeExceptionally(ex)</code> observes that <code>result != null</code>, fails the CAS operation, and returns <code>false</code> without modifying the future's state.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Summary in 60 Seconds</h3>
+<ul>
+<li><code>cancel(boolean mayInterruptIfRunning)</code> marks the future as cancelled, but <strong>does not interrupt</strong> the worker thread (the boolean flag is ignored).</li>
+<li>Calling <code>.get()</code> or <code>.join()</code> on a cancelled future throws <code>CancellationException</code> directly without wrapping.</li>
+<li>Cancellation propagates <strong>only downstream</strong>: cancelling a root stage cancels all children, but cancelling a child stage leaves parent stages running.</li>
+<li><code>whenComplete</code> and <code>handle</code> execute upon cancellation and receive <code>CancellationException</code>.</li>
+<li>To actually abort executing background tasks, use cooperative cancellation tokens (<code>AtomicBoolean</code> polling).</li>
+</ul>
+<h3>Common Interview Mistakes</h3>
+<ul>
+<li>Believing <code>cancel(true)</code> interrupts threads via <code>Thread.interrupt()</code>.</li>
+<li>Assuming cancelling a downstream stage aborts upstream database or HTTP operations.</li>
+<li>Forgetting that <code>whenComplete</code> runs even when a task is cancelled.</li>
+</ul>
+<h3>Related Questions</h3>
+<ul>
+<li>What happens if an exception occurs in CompletableFuture chain</li>
+<li>How to implement timeout for CompletableFuture</li>
+<li>Can you manually complete a CompletableFuture with a result</li>
+<li>What is the Difference Between handle(), exceptionally() and whenComplete()</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-happens-if-an-exception-occurs-in-completablefuture-chain.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What happens if an exception occurs in CompletableFuture chain</span><span class="lv m">INT</span></a><a href="can-you-reuse-a-single-completablefuture-in-multiple-chains.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Can you reuse a single CompletableFuture in multiple chains</span><span class="lv j">BEG</span></a><a href="how-to-implement-timeout-for-completablefuture.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How to implement timeout for CompletableFuture</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Concurrency</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

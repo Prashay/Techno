@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How to Implement Builder Pattern for an Immutable Class · Techno</title>
+<meta name="description" content="How to Implement Builder Pattern for an Immutable Class — Intermediate Core Java interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-to-implement-builder-pattern-for-an-immutable-class" data-track="core-java">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cup"/></svg><a href="../topics.html#core-java">Core Java</a><svg class="i sm"><use href="#i-chev"/></svg><span>Immutability</span></div>
+<h1>How to Implement Builder Pattern for an Immutable Class</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Immutability</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>30-Second Summary</h3>
+<p>The <strong>Builder Pattern</strong> is a creational design pattern that separates the step-by-step construction of a complex object from its final representation.</p>
+<p>For immutable classes, the Builder pattern resolves two primary challenges:
+1. <strong>Eliminates the Telescoping Constructor Anti-Pattern:</strong> Avoids overloading numerous constructors with varying parameter counts, where arguments of identical types (e.g. <code>String name, String email, String role</code>) can easily be swapped by mistake.
+2. <strong>Preserves Strict Immutability:</strong> The <strong>Builder instance is mutable</strong> (accumulating state via a fluent chaining API), while the final <strong><code>build()</code> invocation returns a strictly immutable object</strong> with <code>private final</code> fields and no mutators.</p>
+<hr />
+<h3>Code Example: Telescoping Constructor Anti-Pattern vs. Builder</h3>
+<pre><code class="language-java">// ❌ TELESCOPING CONSTRUCTOR ANTI-PATTERN: Which boolean flag means what?
+User user = new User(&quot;John&quot;, &quot;Doe&quot;, 30, true, false, true, &quot;john@test.com&quot;, null);
+
+// ✅ WITH IMMUTABLE BUILDER PATTERN: Readable, self-documenting, and type-safe
+User user = new User.Builder(&quot;John&quot;, &quot;Doe&quot;) // Mandatory parameters
+    .age(30)                                // Optional parameters
+    .email(&quot;john@test.com&quot;)
+    .emailVerified(true)
+    .build();                               // Returns strictly immutable User
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>The Canonical Implementation Blueprint (Effective Java, Item 2)</h3>
+<pre><code class="language-java">import java.util.Objects;
+
+public final class ServerConfig {
+    // 1. All fields are strictly private and final:
+    private final String host;
+    private final int port;
+    private final int timeoutMs;
+    private final boolean sslEnabled;
+
+    // 2. Private constructor: Enforces creation exclusively via the Builder:
+    private ServerConfig(Builder builder) {
+        this.host = builder.host;
+        this.port = builder.port;
+        this.timeoutMs = builder.timeoutMs;
+        this.sslEnabled = builder.sslEnabled;
+    }
+
+    // 3. Expose only getters; zero setters:
+    public String getHost() { return host; }
+    public int getPort() { return port; }
+    public int getTimeoutMs() { return timeoutMs; }
+    public boolean isSslEnabled() { return sslEnabled; }
+
+    // 4. Static nested Builder:
+    public static class Builder {
+        // Mandatory fields:
+        private final String host;
+        private final int port;
+
+        // Optional fields with production defaults:
+        private int timeoutMs = 5000;
+        private boolean sslEnabled = false;
+
+        public Builder(String host, int port) {
+            this.host = Objects.requireNonNull(host, &quot;Host cannot be null&quot;);
+            if (port &lt;= 0 || port &gt; 65535) {
+                throw new IllegalArgumentException(&quot;Invalid port number: &quot; + port);
+            }
+            this.port = port;
+        }
+
+        public Builder timeoutMs(int timeoutMs) {
+            this.timeoutMs = timeoutMs;
+            return this; // Enables fluent method chaining
+        }
+
+        public Builder sslEnabled(boolean sslEnabled) {
+            this.sslEnabled = sslEnabled;
+            return this;
+        }
+
+        public ServerConfig build() {
+            // Complex cross-field validation before instantiation:
+            if (sslEnabled &amp;&amp; port == 80) {
+                throw new IllegalStateException(&quot;Port 80 cannot be configured with SSL&quot;);
+            }
+            return new ServerConfig(this);
+        }
+    }
+}
+</code></pre>
+<hr />
+<h3>Non-Destructive Mutations via <code>toBuilder()</code></h3>
+<p>To easily derive modified copies of an existing immutable instance, provide a <code>toBuilder()</code> method:</p>
+<pre><code class="language-java">public Builder toBuilder() {
+    return new Builder(this.host, this.port)
+        .timeoutMs(this.timeoutMs)
+        .sslEnabled(this.sslEnabled);
+}
+
+// Usage:
+ServerConfig prodConfig = devConfig.toBuilder().port(443).sslEnabled(true).build();
+</code></pre>
+<hr />
+<h3>Lombok Integration: <code>@Value</code>, <code>@Builder</code>, and <code>@Singular</code></h3>
+<p>In production Spring Boot microservices, boilerplate is often reduced via Project Lombok:</p>
+<pre><code class="language-java">@Value // Generates final class, private final fields, getters, equals/hashCode/toString
+@Builder(toBuilder = true)
+public class Order {
+    String orderId;
+
+    // @Singular generates item(String item) methods and wraps collection in List.copyOf() on build()
+    @Singular 
+    List&lt;String&gt; items;
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Defending Against the Builder Reuse Exploit</h3>
+<p>If a Builder accumulates elements in a mutable collection (<code>List&lt;String&gt; items</code>), the immutable class must defend itself against post-construction mutations on the builder:</p>
+<pre><code class="language-java">// ❌ VULNERABLE IMPLEMENTATION:
+public Order build() {
+    return new Order(this.orderId, this.items); // Direct reference leak!
+}
+
+// Exploit workflow:
+Order.Builder builder = Order.builder().orderId(&quot;ORD-1&quot;).addItem(&quot;Shoes&quot;);
+Order order = builder.build();
+builder.addItem(&quot;Hacked Item&quot;); // 💥 Mutates the previously published immutable order!
+</code></pre>
+<pre><code class="language-java">// ✅ BULLETPROOF IMPLEMENTATION:
+private Order(Builder builder) {
+    this.orderId = builder.orderId;
+    // Defensive copy inside target constructor neutralizes builder reuse leaks:
+    this.items = (builder.items == null) ? List.of() : List.copyOf(builder.items);
+}
+</code></pre>
+<hr />
+<h3>Step Builder Pattern (Compile-Time Enforced Sequence)</h3>
+<p>When multiple <strong>mandatory parameters</strong> must be provided in a strict sequence, use the <strong>Step Builder (Staged Builder) Pattern</strong> using nested interfaces:</p>
+<pre><code class="language-java">public class UserRegistration {
+    public interface NameStep { EmailStep withName(String name); }
+    public interface EmailStep { PasswordStep withEmail(String email); }
+    public interface PasswordStep { BuildStep withPassword(String password); }
+    public interface BuildStep {
+        BuildStep withAge(int age); // Optional parameter
+        UserRegistration build();
+    }
+
+    public static NameStep builder() {
+        return new Steps();
+    }
+
+    private static class Steps implements NameStep, EmailStep, PasswordStep, BuildStep {
+        private String name, email, password;
+        private int age;
+
+        public EmailStep withName(String name) { this.name = name; return this; }
+        public PasswordStep withEmail(String email) { this.email = email; return this; }
+        public BuildStep withPassword(String pwd) { this.password = pwd; return this; }
+        public BuildStep withAge(int age) { this.age = age; return this; }
+        public UserRegistration build() { return new UserRegistration(this); }
+    }
+}
+</code></pre>
+<p><em>Architectural Win:</em> The Java compiler forbids invoking <code>.build()</code> until all mandatory step methods have been called in exact order.</p>
+<hr />
+<h3>Builders for Java Records</h3>
+<p>While Java records offer concise canonical constructors, declaring a static builder for records with 6+ components and optional defaults is a recognized enterprise practice:</p>
+<pre><code class="language-java">public record UserDTO(String id, String name, String email, int roleLevel, boolean active) {
+    public static class Builder {
+        private String id;
+        private String name;
+        private String email = &quot;unspecified@domain.com&quot;;
+        private int roleLevel = 1;
+        private boolean active = true;
+
+        public Builder(String id, String name) {
+            this.id = id;
+            this.name = name;
+        }
+
+        public Builder email(String email) { this.email = email; return this; }
+        public Builder roleLevel(int roleLevel) { this.roleLevel = roleLevel; return this; }
+        public Builder active(boolean active) { this.active = active; return this; }
+
+        public UserDTO build() {
+            return new UserDTO(id, name, email, roleLevel, active);
+        }
+    }
+}
+</code></pre>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. What vulnerability arises if <code>build()</code> passes the builder's internal <code>ArrayList</code> directly into the private constructor of the immutable class?</h3>
+<p><strong>Answer:</strong>
+This introduces a <strong>mutable state leak via builder reuse</strong>.
+If the calling code preserves a reference to the <code>builder</code> instance after calling <code>Order order = builder.build()</code>, and subsequently invokes <code>builder.addItem("New Item")</code>, the underlying list inside <code>order</code> is mutated in place. This breaks the immutability invariant and introduces concurrency data races.
+To maintain strict immutability, either <code>build()</code> must pass <code>List.copyOf(this.items)</code>, or the target class constructor must take an unmodifiable defensive snapshot.</p>
+<hr />
+<h3>2. How does the Step Builder (Staged Builder) pattern guarantee mandatory fields at compile time?</h3>
+<p><strong>Answer:</strong>
+The Step Builder defines a sequence of separate single-method interfaces (<code>NameStep</code>, <code>EmailStep</code>, <code>BuildStep</code>). Each step method returns the interface corresponding to the next required step, while the terminal <code>build()</code> method is exposed only on the final step interface.
+The IDE auto-complete and <code>javac</code> compiler will fail compilation if <code>.build()</code> is called prematurely, eliminating runtime validation exceptions for missing mandatory parameters.</p>
+<hr />
+<h3>3. Where should cross-field business validation be performed: in builder setters, in <code>build()</code>, or in the constructor of the target class?</h3>
+<p><strong>Answer:</strong>
+- Simple single-field checks (<code>Objects.requireNonNull</code>, numeric bounds) should be evaluated immediately in the builder's setter methods for early <strong>Fail-Fast</strong> behavior.
+- <strong>Cross-field validation</strong> (e.g. <code>startDate.isBefore(endDate)</code>) <strong>must be executed inside the target class's private constructor</strong> after defensive copies are extracted. Placing complex checks only in <code>build()</code> leaves an opening if other factory methods, deserializers, or internal mechanisms invoke the constructor directly. The target class constructor is the ultimate guardian of class invariants.</p>
+<hr />
+<h3>4. Is creating a Builder for a Java <code>record</code> an architectural anti-pattern?</h3>
+<p><strong>Answer:</strong>
+No, it is not an anti-pattern when a <code>record</code> contains 5 or more components, particularly when several have identical types (<code>String</code>, <code>boolean</code>) or default fallback values.
+The canonical constructor of a record forces callers to supply all arguments in exact positional sequence. Swapping adjacent string or boolean values is a frequent source of defects in large records. An external Builder provides readable, named fluent methods and default assignments, delegating final instantiation safely to the record's canonical constructor.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Key Takeaways</h3>
+<ul>
+<li><strong>Core Purpose:</strong> Safe, fluent, step-by-step construction of complex immutable objects (4+ properties).</li>
+<li><strong>Architecture:</strong> Mutable <code>static class Builder</code> gathers inputs $\to$ target <code>private</code> constructor freezes fields into <code>private final</code> instance state.</li>
+<li><strong>Defensive Snapshot:</strong> Always take defensive copies of collections (<code>List.copyOf()</code>) inside the constructor to defend against builder reuse leaks.</li>
+<li><strong>Object Evolution:</strong> Implement <code>toBuilder()</code> to permit non-destructive derived copies.</li>
+<li><strong>Lombok Ecosystem:</strong> <code>@Value</code> + <code>@Builder(toBuilder = true)</code> + <code>@Singular</code> automates the entire boilerplate stack.</li>
+</ul>
+<hr />
+<h3>Construction Strategy Comparison</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Approach</th>
+<th style="text-align: left;">Readability</th>
+<th style="text-align: left;">Argument Reversal Defense</th>
+<th style="text-align: left;">Immutability Support</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Telescoping Constructors</strong></td>
+<td style="text-align: left;">🔴 Poor</td>
+<td style="text-align: left;">❌ High risk with identical types</td>
+<td style="text-align: left;">✅ Supported</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>JavaBeans (Setters)</strong></td>
+<td style="text-align: left;">🟡 Fair</td>
+<td style="text-align: left;">❌ Temporarily invalid states</td>
+<td style="text-align: left;">❌ <strong>Incompatible</strong> (Mutable)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Builder Pattern</strong></td>
+<td style="text-align: left;">🟢 Optimal</td>
+<td style="text-align: left;">🟢 Zero risk (Named methods)</td>
+<td style="text-align: left;">🟢 <strong>Ideal</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Record Canonical Constructor</strong></td>
+<td style="text-align: left;">🟡 Moderate (6+ fields)</td>
+<td style="text-align: left;">❌ High risk if same types</td>
+<td style="text-align: left;">🟢 Ideal</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>Red Flags to Avoid</h3>
+<ul>
+<li>❌ <em>"The Builder class must also be immutable."</em> (False; the Builder is a transient mutable accumulator; the generated target class is immutable).</li>
+<li>❌ <em>"Passing the Builder's ArrayList directly into the constructor is safe."</em> (False; continuing to mutate the builder afterwards corrupts the immutable instance).</li>
+<li>❌ <em>"Use a Builder for every class, even with 1–2 fields."</em> (Over-engineering; use static factories or standard records for small classes).</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>How to Create an Immutable Class in Java — Fundamental immutability rules</li>
+<li>What is Record and How Does It Help Create Immutable Classes — Records vs. Builders</li>
+<li>Are There Disadvantages to Immutable Objects — Allocation trade-offs</li>
+<li>How to Properly Work with Collections in Immutable Classes — Defensive collection strategies</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="can-you-use-immutable-objects-as-keys-in-hashmap.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Can You Use Immutable Objects as Keys in HashMap</span><span class="lv j">BEG</span></a><a href="what-happens-if-you-modify-a-mutable-key-in-hashmap.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What Happens If You Modify a Mutable Key in HashMap</span><span class="lv m">INT</span></a><a href="how-to-properly-work-with-collections-in-immutable-classes.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How to Properly Work with Collections in Immutable Classes</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Core Java</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

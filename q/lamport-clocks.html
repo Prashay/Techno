@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lamport clocks · Techno</title>
+<meta name="description" content="Lamport clocks — Intermediate System design interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="lamport-clocks" data-track="system-design">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-network"/></svg><a href="../topics.html#system-design">System design</a><svg class="i sm"><use href="#i-chev"/></svg><span>Distributed systems fundamentals</span></div>
+<h1>Lamport clocks</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Distributed systems fundamentals</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> A Lamport clock is a counter on each node that gives events an order that respects cause and effect, without real time.</p>
+<p><strong>Story:</strong> In a cricket match scorebook, nobody writes the clock time. They write "over 12, ball 3".
+Every event has a number, and if one ball caused a run, the run has a bigger number.
+Leslie Lamport described this idea in 1978.</p>
+<p><strong>How it works:</strong>
+1. Each node keeps a counter <code>C</code>, starting at 0.
+2. Before each local event, <code>C = C + 1</code>.
+3. When sending a message, attach <code>C</code>.
+4. When receiving a message with counter <code>m</code>, set <code>C = max(C, m) + 1</code>.
+5. Rule: if A happened before B (A caused B), then <code>L(A) &lt; L(B)</code>.
+6. The reverse is not true. <code>L(A) &lt; L(B)</code> does not prove A caused B. They may be unrelated (concurrent).
+7. For a total order, break ties with the node id: <code>(counter, nodeId)</code>.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant A as NodeA
+    participant B as NodeB
+    participant C as NodeC
+    Note over A: send event, C=1
+    A-&gt;&gt;B: message, C=1
+    Note over B: receive, max(0,1)+1 = 2
+    Note over B: send event, C=3
+    B-&gt;&gt;C: message, C=3
+    Note over C: receive, max(0,3)+1 = 4
+    Note over A: local event, C=2 (concurrent with B and C)
+</pre></figure>
+<p><strong>Example:</strong></p>
+<pre><code class="language-java">final class LamportClock {
+    private long time = 0;
+    synchronized long tick() { return ++time; }                  // local event or send
+    synchronized long onReceive(long remote) {
+        time = Math.max(time, remote) + 1;                       // the key rule
+        return time;
+    }
+}
+</code></pre>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tiny: one number per message</td>
+<td>Cannot detect concurrent (conflicting) writes</td>
+</tr>
+<tr>
+<td>Total order with a node-id tie break</td>
+<td>Order has nothing to do with real time</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>A Lamport clock is a counter: increment on each event, and on receive take the max plus one.
+It guarantees that if A caused B, A has a smaller number.
+It cannot tell me if two events were concurrent; for that I need vector clocks.</p>
+</blockquote>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="vector-clocks.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Vector clocks</span><span class="lv m">INT</span></a><a href="hybrid-logical-clocks.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Hybrid logical clocks</span><span class="lv m">INT</span></a><a href="why-last-write-wins-loses-data.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Why &quot;last write wins&quot; loses data</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>System design</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

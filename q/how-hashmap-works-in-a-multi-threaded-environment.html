@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How HashMap Works in a Multi-threaded Environment · Techno</title>
+<meta name="description" content="How HashMap Works in a Multi-threaded Environment — Advanced Collections &amp; HashMap interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-hashmap-works-in-a-multi-threaded-environment" data-track="collections">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layers"/></svg><a href="../topics.html#collections">Collections &amp; HashMap</a><svg class="i sm"><use href="#i-chev"/></svg><span>HashMap equals hashCode</span></div>
+<h1>How HashMap Works in a Multi-threaded Environment</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">HashMap equals hashCode</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>Short Interview Answer (30 seconds)</h3>
+<p><code>HashMap</code> is <strong>not thread-safe</strong>. It was engineered for maximum performance in single-threaded contexts and contains zero synchronization (<code>synchronized</code>), atomic operations (<code>CAS</code>), or memory visibility barriers (<code>volatile</code>).</p>
+<p>If multiple threads concurrently read and mutate a <code>HashMap</code>, the application enters an <strong>Undefined Behavior</strong> state:
+1. <strong>Silent Lost Updates:</strong> Two threads writing to the same bucket can overwrite each other's nodes without warning.
+2. <strong>Corrupted Size Counter:</strong> The <code>size</code> counter is incremented non-atomically (<code>++size</code>), causing <code>map.size()</code> to fall out of sync with actual bucket contents.
+3. <strong>Phantom <code>null</code> Reads:</strong> <code>map.get(key)</code> can return <code>null</code> for a key that definitely exists due to CPU cache lag or concurrent table resizing.
+4. <strong><code>ConcurrentModificationException</code>:</strong> Fail-fast iterators detect structural changes and crash immediately.</p>
+<hr />
+<h3>Concurrency Bug Demonstration in Java 21</h3>
+<pre><code class="language-java">import java.util.HashMap;
+import java.util.Map;
+
+public class ConcurrencyBugDemo {
+    public static void main(String[] args) throws InterruptedException {
+        Map&lt;Integer, Integer&gt; map = new HashMap&lt;&gt;();
+
+        // Launch two concurrent worker threads inserting data:
+        Thread t1 = new Thread(() -&gt; {
+            for (int i = 0; i &lt; 10_000; i++) map.put(i, i);
+        });
+        Thread t2 = new Thread(() -&gt; {
+            for (int i = 10_000; i &lt; 20_000; i++) map.put(i, i);
+        });
+
+        t1.start();
+        t2.start();
+        t1.join();
+        t2.join();
+
+        // Expected 20,000 entries, but actual size is unpredictable (e.g. 18,432)!
+        System.out.println(&quot;Actual map size: &quot; + map.size());
+    }
+}
+</code></pre>
+<blockquote>
+<p><strong>Real-World Analogy:</strong> A <code>HashMap</code> is like a shared blackboard in a classroom without rules. If two people try to write chalk notes in the exact same spot at the same time, they write over each other's letters, leaving behind an illegible mess.</p>
+</blockquote>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Anatomy of Multi-Threaded Race Conditions</h3>
+<h4>1. Race Condition During Empty Bucket Insertion</h4>
+<p>Inside <code>putVal()</code>, the bucket null-check and node assignment are non-atomic:</p>
+<pre><code class="language-java">if ((p = tab[i = (n - 1) &amp; hash]) == null)
+    tab[i] = newNode(hash, key, value, null); // 💥 DATA RACE!
+</code></pre>
+<p>If Thread 1 and Thread 2 access empty bucket <code>tab[i]</code> simultaneously:
+1. Both threads observe <code>tab[i] == null</code>.
+2. Thread 1 instantiates its node and assigns it to <code>tab[i]</code>.
+3. Thread 2 immediately overwrites <code>tab[i]</code> with its own node.
+4. <strong>Outcome:</strong> Thread 1's node is wiped out without error and collected as garbage.</p>
+<h4>2. Table Structural Corruption During Concurrent <code>resize()</code></h4>
+<p>When concurrent threads exceed <code>threshold</code> simultaneously:
+- Both threads trigger <code>resize()</code>, independently allocating two separate <code>newTab</code> arrays.
+- Nodes are concurrently re-linked across the two arrays.
+- The <code>table</code> reference is updated to one array, while the other is abandoned, losing thousands of records.</p>
+<hr />
+<h3>Thread-Safe Alternatives Compared</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Collection</th>
+<th style="text-align: left;">Synchronization Mechanism</th>
+<th style="text-align: left;">Scalability</th>
+<th style="text-align: left;">Recommended Use Case</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>ConcurrentHashMap</code></strong></td>
+<td style="text-align: left;">Lock-free reads, CAS for empty bins, synchronized head locks</td>
+<td style="text-align: left;"><strong>Extremely High</strong></td>
+<td style="text-align: left;"><strong>Industry standard</strong> for multi-threaded applications</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>Collections.synchronizedMap(map)</code></strong></td>
+<td style="text-align: left;">Coarse-grained wrapper mutex on the whole map</td>
+<td style="text-align: left;">Low (threads queue up)</td>
+<td style="text-align: left;">Simple legacy code with low contention</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>Hashtable</code></strong></td>
+<td style="text-align: left;"><code>synchronized</code> keyword on every method</td>
+<td style="text-align: left;">Low (deprecated)</td>
+<td style="text-align: left;">Do not use in modern codebases</td>
+</tr>
+</tbody>
+</table></div>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>The Java 7 Catastrophe: Circular Links and 100% CPU</h3>
+<p>In Java 7, <code>HashMap</code> resized buckets using <strong>Head Insertion</strong> in the <code>transfer()</code> method, reversing element order:</p>
+<pre><code class="language-java">// Java 7 transfer() method:
+void transfer(Entry[] newTable, boolean rehash) {
+    int newCapacity = newTable.length;
+    for (Entry&lt;K,V&gt; e : table) {
+        while(null != e) {
+            Entry&lt;K,V&gt; next = e.next; // Thread 1 paused here!
+            int i = indexFor(e.hash, newCapacity);
+            e.next = newTable[i];
+            newTable[i] = e;
+            e = next;
+        }
+    }
+}
+</code></pre>
+<p><strong>Hang Scenario:</strong>
+1. A bucket contains <code>[A] -&gt; [B] -&gt; null</code>.
+2. Thread 1 captures <code>e = A</code>, <code>next = B</code>, then the OS pauses Thread 1.
+3. Thread 2 completes resizing, reversing the list: <code>[B] -&gt; [A] -&gt; null</code>.
+4. Thread 1 wakes up with stale references and links <code>A.next = newTable[i]</code>, and in the next step links <code>B.next = A</code>.
+5. <strong>Outcome:</strong> A circular link forms: <code>[A] &lt;-&gt; [B]</code>.
+6. Subsequent <code>get()</code> calls on that bucket enter an infinite loop (<code>while (e != null) e = e.next</code>), pinning CPU cores at <strong>100% utilization</strong>.</p>
+<hr />
+<h3>The Java 8+ Myth: Is 100% CPU Truly Solved?</h3>
+<p>In Java 8+, linked list resizing switched to <strong>Tail Insertion</strong> (preserving node sequence), eliminating circular loops in standard linked list chains.</p>
+<p><strong>However, the claim that <code>HashMap</code> can never hang in Java 8+ is false:</strong>
+- When a bucket exceeds 8 elements and converts to a Red-Black tree (<code>TreeNode</code>).
+- Concurrent unsynchronized writes modify tree pointers (<code>parent</code>, <code>left</code>, <code>right</code>) during rebalancing (<code>balanceInsertion</code>).
+- Race conditions corrupt pointer relationships, creating cyclical tree structures (<code>node.parent.left == node</code>).
+- Subsequent <code>root()</code>, <code>find()</code>, or <code>get()</code> calls get trapped traversing the corrupt tree, <strong>still pinning CPU cores at 100%</strong>!</p>
+<hr />
+<h3>Java Memory Model (JMM) and Safe Publication</h3>
+<p>In <code>HashMap</code>, critical fields are explicitly non-volatile:</p>
+<pre><code class="language-java">transient Node&lt;K,V&gt;[] table;
+transient int size;
+transient int modCount;
+</code></pre>
+<p>Under the Java Memory Model:
+- Writes performed by one thread establish no <strong>Happens-Before</strong> relationship with reads in other threads.
+- Processors and JIT compilers are permitted to reorder instructions.
+- Threads can read stale data indefinitely from L1/L2 core caches or observe partially constructed objects.</p>
+<h4>Safe Publication Pattern for Read-Only Maps:</h4>
+<p>A standard <code>HashMap</code> can be safely read concurrently <strong>without locks</strong> if populated beforehand and published safely:</p>
+<pre><code class="language-java">public class ImmutableConfigRegistry {
+    // 1. Immutable final field guarantees JMM freeze semantics:
+    private final Map&lt;String, String&gt; config;
+
+    public ImmutableConfigRegistry(Map&lt;String, String&gt; rawData) {
+        Map&lt;String, String&gt; temp = new HashMap&lt;&gt;(rawData);
+        // Wrap with unmodifiable view to prevent accidental writes:
+        this.config = Collections.unmodifiableMap(temp);
+    }
+
+    public String get(String key) {
+        return config.get(key); // 100% thread-safe without locks
+    }
+}
+</code></pre>
+<hr /></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>1. 30-Second Elevator Pitch</h3>
+<p><code>HashMap</code> is not thread-safe: it lacks synchronization, volatile fields, and CAS operations. Concurrent modifications cause lost updates, corrupted <code>size</code>, and phantom <code>null</code> reads. While Java 8+ tail-insertion eliminated circular loops in linked lists, concurrent writes to treeified buckets (<code>TreeNode</code>) can still corrupt tree pointers and trigger 100% CPU infinite loops. Always use <code>ConcurrentHashMap</code> for concurrent write workloads.</p>
+<hr />
+<h3>2. 4 Tricky Interview Questions with Deep Answers</h3>
+<h4>Question 1: Is the 100% CPU infinite loop bug completely gone in Java 8+?</h4>
+<p><strong>Answer:</strong>
+<strong>No, it is not.</strong>
+While Java 8+ eliminated circular linked list loops via tail-insertion, it introduced Red-Black trees (<code>TreeNode</code>). Under concurrent unsynchronized writes, tree balancing algorithms concurrently mutate <code>parent</code>, <code>left</code>, and <code>right</code> references. This causes cyclical tree structures where a node becomes its own ancestor. Subsequent calls to <code>get()</code>, <code>find()</code>, or iterators enter an infinite loop traversing the tree, still pegging CPU cores at 100%.</p>
+<h4>Question 2: Does <code>Collections.synchronizedMap(map)</code> prevent <code>ConcurrentModificationException</code> during a for-each loop?</h4>
+<p><strong>Answer:</strong>
+<strong>No, it does not.</strong>
+<code>Collections.synchronizedMap</code> synchronizes individual method calls (<code>get</code>, <code>put</code>, <code>remove</code>). However, a <code>for-each</code> loop compiles into multiple sequential calls to <code>iterator.hasNext()</code> and <code>iterator.next()</code>. The map lock is released between iterations. If another thread mutates the map between those calls, <code>modCount</code> increments and the iterator throws <code>ConcurrentModificationException</code>. To iterate safely, developers must manually synchronize on the wrapper map:</p>
+<pre><code class="language-java">synchronized (syncMap) {
+    for (Map.Entry&lt;K, V&gt; e : syncMap.entrySet()) { /* Safe */ }
+}
+</code></pre>
+<h4>Question 3: Does the fail-fast mechanism guarantee detecting all concurrent modifications in <code>HashMap</code>?</h4>
+<p><strong>Answer:</strong>
+<strong>No, it does not.</strong>
+The JDK specification explicitly states that fail-fast behavior is provided on a <em>best-effort basis</em>. The <code>modCount</code> field is not declared <code>volatile</code>. An increment to <code>modCount</code> by one thread can remain buffered in that CPU core's L1 cache and not immediately propagate to the thread running the iterator. The iterator may read corrupted data instead of throwing the exception.</p>
+<h4>Question 4: Why is <code>private Map&lt;String, Object&gt; cache = new HashMap&lt;&gt;()</code> inside a Spring <code>@Service</code> a critical production bug?</h4>
+<p><strong>Answer:</strong>
+Spring beans default to <strong>Singleton</strong> scope (one instance shared across the entire application). Web servers (Tomcat, Jetty) process incoming HTTP requests across a thread pool. Consequently, hundreds of concurrent request threads execute the service methods simultaneously, mutating the shared <code>HashMap</code>. This leads to lost updates, broken bucket chains, memory leaks, and production CPU freezes. A <code>ConcurrentHashMap</code> or a dedicated cache (Caffeine) must be used.</p>
+<hr />
+<h3>3. Common Pitfalls &amp; Red Flags</h3>
+<ul>
+<li>
+<p>❌ <em>"HashMap is thread-safe as long as threads write to different keys."</em><br />
+<em>Correction:</em> Concurrent writes triggering <code>resize()</code> corrupt the entire table structure regardless of the keys being written.</p>
+</li>
+<li>
+<p>❌ <em>"Fail-fast iterators make HashMap safe for multi-threaded reads."</em><br />
+<em>Correction:</em> Fail-fast is a debugging aid, not a thread-safety mechanism. <code>modCount</code> is not volatile.</p>
+</li>
+<li>
+<p>❌ <em>"Java 8 completely fixed the 100% CPU bug in HashMap."</em><br />
+<em>Correction:</em> Tail-insertion fixed linked lists, but concurrent modifications in <code>TreeNode</code> trees still produce cyclical loops and 100% CPU lockups.</p>
+</li>
+<li>
+<p>❌ <em>"Collections.synchronizedMap provides the same performance as ConcurrentHashMap."</em><br />
+<em>Correction:</em> <code>synchronizedMap</code> locks the entire collection on every operation, creating a global contention bottleneck.</p>
+</li>
+</ul>
+<hr />
+<h3>4. Related Topics</h3>
+<ul>
+<li>What is ConcurrentHashMap and How Does It Differ from HashMap — Concurrent collection architecture</li>
+<li>What Happens During Rehashing — Resize mechanics</li>
+<li>What is the Difference Between HashMap and Hashtable — Legacy synchronized tables</li>
+<li>What is race condition — Race conditions and concurrency basics</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-concurrenthashmap-and-how-does-it-differ-from-hashmap.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is ConcurrentHashMap and How Does It Differ from HashMap</span><span class="lv s">ADV</span></a><a href="can-hashmap-store-a-null-key.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Can HashMap Store a null Key</span><span class="lv m">INT</span></a><a href="can-hashmap-store-a-null-value.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Can HashMap Store a null Value</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Collections &amp; HashMap</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

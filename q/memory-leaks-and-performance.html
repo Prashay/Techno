@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Memory leaks and performance · Techno</title>
+<meta name="description" content="Memory leaks and performance — Advanced Frontend interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="memory-leaks-and-performance" data-track="frontend">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layout"/></svg><a href="../topics.html#frontend">Frontend</a><svg class="i sm"><use href="#i-chev"/></svg><span>Node.js for backend engineers</span></div>
+<h1>Memory leaks and performance</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Node.js for backend engineers</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> A memory leak is memory your app keeps reachable by mistake; find it by comparing heap snapshots over time.</p>
+<p><strong>Story:</strong> A hotel locker room gives a key to every guest. Guests leave but nobody takes the keys back. Lockers stay "in use". After a month, no lockers are free, and the hotel turns new guests away. The garbage collector is the cleaner who only empties lockers with no key holder.</p>
+<p><strong>How it works (GC basics):</strong>
+1. V8 stores JS objects in the <em>heap</em>.
+2. <strong>New space (young generation):</strong> new objects. Cleaned often with a fast copy step (<em>scavenge</em>). Most objects die young.
+3. <strong>Old space (old generation):</strong> objects that survived. Cleaned less often with <em>mark-sweep-compact</em> (find live objects from the roots, free the rest).
+4. The GC frees only <strong>unreachable</strong> objects. If a global <code>Map</code> still points to an object, it is live forever. That is a leak.
+5. When the heap reaches its limit, Node crashes: <code>FATAL ERROR: ... JavaScript heap out of memory</code>.
+6. <strong><code>--max-old-space-size=&lt;MB&gt;</code></strong> sets the old space limit. In a container, set it to about 75% of the memory limit, so there is room for buffers and native memory. Newer releases also have <code>--max-old-space-size-percentage</code>.</p>
+<p><strong>Common leaks:</strong>
+| Leak | Example | Fix |
+|---|---|---|
+| Global cache with no limit | <code>const cache = new Map()</code> that only grows | LRU with a max size and TTL |
+| Event listeners | <code>emitter.on('data', ...)</code> added per request, never removed | <code>once</code>, <code>off</code>, or <code>AbortSignal</code> to remove; watch the <code>MaxListenersExceededWarning</code> |
+| Closures | A long-lived callback holds a big request object | Keep only the fields you need |
+| Timers | <code>setInterval</code> per user, never cleared | <code>clearInterval</code> on cleanup |
+| Unbounded queues | Pushing to an array faster than you process | Backpressure, max length |
+| Per-request data in module scope | <code>let currentUser</code> at the top of a file | <code>AsyncLocalStorage</code> or function arguments |</p>
+<p><strong>Example: a leaking server (run with Node 24).</strong></p>
+<pre><code class="language-javascript">const http = require('node:http');
+
+const cache = new Map();                          // global, no limit, no expiry
+http.createServer((req, res) =&gt; {
+  const id = Math.random().toString(36);
+  cache.set(id, { url: req.url, data: new Array(1000).fill(id) }); // ~8 KB, never removed
+  res.end('ok');
+}).listen(3400);
+
+setInterval(() =&gt; {
+  const mb = (process.memoryUsage().heapUsed / 1e6).toFixed(0);
+  console.log(`entries=${cache.size} heapUsed=${mb} MB`);
+}, 1000).unref();
+</code></pre>
+<p>After 6,000 requests it printed <code>entries=6000 heapUsed=61 MB</code>. It never goes down. At 100 requests per second, that is about 1 GB in 20 minutes.</p>
+<p><strong>Diagram: diagnose a leak.</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart TD
+    A[&quot;Alert: memory grows, pods restart (OOMKilled)&quot;] --&gt; B[&quot;Confirm: heapUsed grows after GC, not just RSS&quot;]
+    B --&gt; C[&quot;Reproduce with load in staging&quot;]
+    C --&gt; D[&quot;Heap snapshot 1 (warm-up done)&quot;]
+    D --&gt; E[&quot;Run load for a few minutes&quot;]
+    E --&gt; F[&quot;Heap snapshot 2&quot;]
+    F --&gt; G[&quot;DevTools: Comparison view, sort by size delta&quot;]
+    G --&gt; H[&quot;Follow retainers to the root (Map, listener, closure)&quot;]
+    H --&gt; I[&quot;Fix, then load test again&quot;]
+</pre></figure>
+<p><strong>Steps to diagnose a leak:</strong>
+1. <strong>Check the graph.</strong> RSS (total process memory) and <code>heapUsed</code> over hours. A leak is a saw-tooth that keeps climbing after each GC.
+2. <strong>Reproduce</strong> with load (autocannon, k6) in staging. Use the same Node version and flags.
+3. <strong>Take heap snapshots:</strong>
+   - Local: <code>node --inspect app.js</code>, open <code>chrome://inspect</code>, Memory tab, "Take heap snapshot".
+   - Server: <code>node --heapsnapshot-signal=SIGUSR2 app.js</code>, then <code>kill -USR2 &lt;pid&gt;</code>. Or call <code>v8.writeHeapSnapshot()</code> from an admin endpoint.
+   - Before a crash: <code>--heapsnapshot-near-heap-limit=2</code> writes snapshots when the heap is close to the limit.
+4. <strong>Compare</strong> two snapshots in DevTools (Comparison view). Sort by "Size Delta".
+5. <strong>Follow the retainers</strong> of the growing objects. They lead to the <code>Map</code>, listener or closure that keeps them alive.
+6. <strong>Fix and verify</strong> with the same load test.</p>
+<p>Warning: a heap snapshot pauses the process and can need as much memory as the heap again. Take it from one pod that is out of the load balancer.</p>
+<p><strong>Performance tips:</strong>
+- CPU profile first, then optimize. Do not guess.
+- Avoid sync APIs in request paths.
+- Reuse HTTP connections (keep-alive agents; Node 19+ enables keep-alive in the global agent by default).
+- Use Fastify's response schemas or avoid huge <code>JSON.stringify</code> calls.
+- Cache hot data, paginate big queries, and fix N+1 queries (see spring-ecosystem.md, same idea).</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"A leak in Node is almost always something still reachable: an unbounded Map, listeners added per request, or timers never cleared. First I confirm the heap grows after GC, not just RSS. Then I reproduce with load and take two heap snapshots. I compare them in DevTools and follow the retainers to the root. In containers I set max-old-space-size to about 75% of the memory limit."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>RSS vs heapUsed?</strong> RSS is all memory of the process. <code>heapUsed</code> is JS objects only. Buffers live outside the heap (<code>external</code>, <code>arrayBuffers</code>).
+- <strong>Can a leak be outside JS?</strong> Yes: native addons, many open file descriptors, or Buffers. Then heap snapshots look fine but RSS grows.
+- <strong>What does <code>WeakMap</code> help with?</strong> Its keys do not keep objects alive. Good for attaching data to objects you do not own.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="graceful-shutdown.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Graceful shutdown</span><span class="lv m">INT</span></a><a href="deploying-node-pm2-docker-and-kubernetes.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Deploying Node: PM2, Docker and Kubernetes</span><span class="lv m">INT</span></a><a href="testing-node-services.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Testing Node services</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Frontend</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

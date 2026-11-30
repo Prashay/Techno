@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Why &quot;last write wins&quot; loses data · Techno</title>
+<meta name="description" content="Why &quot;last write wins&quot; loses data — Intermediate System design interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="why-last-write-wins-loses-data" data-track="system-design">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-network"/></svg><a href="../topics.html#system-design">System design</a><svg class="i sm"><use href="#i-chev"/></svg><span>Distributed systems fundamentals</span></div>
+<h1>Why &quot;last write wins&quot; loses data</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Distributed systems fundamentals</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Last write wins (LWW) keeps the write with the biggest timestamp and silently drops the others, even if they were newer in real life.</p>
+<p><strong>Story:</strong> Two clerks update the same customer address on paper.
+The manager keeps the paper with the later time stamp. But one clerk's stamp machine was 1 minute fast.
+The newer, correct address goes in the bin, and nobody is told.</p>
+<p><strong>How it works:</strong>
+1. Two replicas accept writes to the same key at about the same time.
+2. Each write gets a wall-clock timestamp from its node.
+3. On merge, the bigger timestamp wins. The other write is dropped.
+4. Problems:
+   - Clock skew: a node with a fast clock wins even when its write was older.
+   - Concurrent writes: both were valid (two items added to a cart); one is lost.
+   - Silent: no error, no log, no conflict for the app to see.
+5. Cassandra uses LWW per column by default. It is fine when each key is written once, or when losing a concurrent write is OK.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant U1 as UserOne
+    participant R1 as ReplicaA
+    participant R2 as ReplicaB
+    participant U2 as UserTwo
+    U1-&gt;&gt;R1: cart = milk (ts 10:00:05, fast clock)
+    U2-&gt;&gt;R2: cart = eggs (ts 10:00:03, real time later)
+    R1-&gt;&gt;R2: sync
+    Note over R1,R2: LWW keeps milk, eggs is lost silently
+</pre></figure>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Immutable keys (write once, new id per event)</td>
+<td>LWW on a shared counter or cart</td>
+</tr>
+<tr>
+<td>CRDTs or version checks when merging matters</td>
+<td>Trusting timestamps from many machines</td>
+</tr>
+<tr>
+<td>Optimistic locking with a version column</td>
+<td>"Update if timestamp is newer" across regions</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>Last write wins picks the write with the highest timestamp and drops the rest without telling anyone.
+With clock skew, the dropped write may be the newer one.
+I use it only for write-once data; otherwise I use version checks, vector clocks or CRDTs.</p>
+</blockquote>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="fencing-tokens.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Fencing tokens</span><span class="lv m">INT</span></a><a href="consensus-why-we-need-it.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Consensus: why we need it</span><span class="lv s">ADV</span></a><a href="raft-in-simple-words.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Raft in simple words</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>System design</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

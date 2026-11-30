@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is Retry pattern and how to use it correctly · Techno</title>
+<meta name="description" content="What is Retry pattern and how to use it correctly — Beginner Microservices &amp; messaging interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-retry-pattern-and-how-to-use-it-correctly" data-track="microservices">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-boxes"/></svg><a href="../topics.html#microservices">Microservices &amp; messaging</a><svg class="i sm"><use href="#i-chev"/></svg><span>Microservices</span></div>
+<h1>What is Retry pattern and how to use it correctly</h1>
+<div class="qmeta"><span class="lv j">BEGINNER</span><span class="tag">Microservices</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p>The <strong>Retry Pattern</strong> is an architectural resilience mechanism that automatically re-executes a failed remote operation, assuming that the failure was caused by a <strong>transient, self-resolving glitch</strong> (e.g., momentary packet loss, cloud router rebalancing, or brief thread saturation):</p>
+<pre><code>Transient Network Blip (Transient Fault):
+[Client] ──1. Request──► [Payment Service] ──(Temporary network glitch: Connection Timeout ❌)
+[Client] ──(Pause 500ms Backoff)
+[Client] ──2. Retry────► [Payment Service] ──(Network recovered: HTTP 200 OK ✅)
+</code></pre>
+<h3>When Retry is Appropriate:</h3>
+<ul>
+<li><strong>Temporary Network Drops:</strong> Packet loss, TCP socket timeouts, or transient DNS blips.</li>
+<li><strong>Rolling Deployments:</strong> A pod behind a load balancer is restarting; the subsequent retry is transparently rerouted to a healthy instance.</li>
+<li><strong>Transient Concurrency Collisions:</strong> Optimistic locking collisions in the database (<code>OptimisticLockException</code>).</li>
+</ul>
+<h3>The Double-Edged Sword:</h3>
+<p>Retry is a dangerous pattern if applied naively. If a downstream service is struggling under heavy load, thousands of clients retrying failed requests simultaneously will multiply inbound traffic $3\times$ or $4\times$, triggering a <strong>Retry Storm</strong> that drives the struggling service into total collapse.</p>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>1. The Golden Rule: Mandatory Idempotency</h3>
+<blockquote>
+<p><strong>CRITICAL ARCHITECTURAL AXIOM:</strong> Never apply the Retry pattern to non-idempotent operations without an explicit uniqueness guarantee!</p>
+</blockquote>
+<ul>
+<li><strong>Safe to Retry (Idempotent):</strong> <code>GET /api/v1/orders/10</code> or <code>PUT /api/v1/users/42/status</code> (read operations and state-replacement updates).</li>
+<li><strong>Extremely Dangerous to Retry (Non-Idempotent):</strong> <code>POST /api/v1/payments/charge</code>. If a socket timeout occurs, the client cannot know whether:
+  1. The packet was lost before reaching the bank (no charge occurred).
+  2. The bank processed the charge, but the response packet was lost on the return path.</li>
+</ul>
+<p>If the client retries blindly without an <strong><code>Idempotency-Key</code></strong>, the customer's credit card will be charged twice:</p>
+<pre><code class="language-java">@Service
+@RequiredArgsConstructor
+public class PaymentClient {
+
+    private final RestClient restClient;
+    private final RetryRegistry retryRegistry;
+
+    public PaymentResponse chargeWithRetry(PaymentRequest request) {
+        // Unique idempotency key shared across all retry attempts for this business transaction
+        String idempotencyKey = UUID.randomUUID().toString();
+
+        return retryRegistry.retry(&quot;paymentRetry&quot;).executeSupplier(() -&gt;
+            restClient.post()
+                .uri(&quot;/api/v1/payments/charge&quot;)
+                .header(&quot;X-Idempotency-Key&quot;, idempotencyKey)
+                .body(request)
+                .retrieve()
+                .body(PaymentResponse.class)
+        );
+    }
+}
+</code></pre>
+<h3>2. Error Classification: Retryable vs Non-Retryable</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Error Category</th>
+<th style="text-align: left;">Exceptions / HTTP Codes</th>
+<th style="text-align: left;">Retry?</th>
+<th style="text-align: left;">Technical Rationale</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Network &amp; Socket Drops</strong></td>
+<td style="text-align: left;"><code>ConnectException</code>, <code>SocketTimeoutException</code></td>
+<td style="text-align: left;"><strong>YES</strong></td>
+<td style="text-align: left;">Temporary routing blip or brief packet drop; likely to succeed on next try.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Server Overload</strong></td>
+<td style="text-align: left;"><code>HTTP 503 Service Unavailable</code>, <code>HTTP 429 Too Many Requests</code></td>
+<td style="text-align: left;"><strong>YES</strong> (with Backoff)</td>
+<td style="text-align: left;">Downstream is temporarily saturated; retry after pause (respect <code>Retry-After</code>).</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Client Syntax Errors</strong></td>
+<td style="text-align: left;"><code>HTTP 400 Bad Request</code>, <code>HTTP 404 Not Found</code>, <code>HTTP 422</code></td>
+<td style="text-align: left;"><strong>NO ❌</strong></td>
+<td style="text-align: left;">Deterministic error. A malformed payload will never succeed upon retry.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Security Failures</strong></td>
+<td style="text-align: left;"><code>HTTP 401 Unauthorized</code>, <code>HTTP 403 Forbidden</code></td>
+<td style="text-align: left;"><strong>NO ❌</strong></td>
+<td style="text-align: left;">Expired tokens or missing RBAC permissions cannot be healed by retrying.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Domain Business Errors</strong></td>
+<td style="text-align: left;"><code>InsufficientFundsException</code>, <code>ProductOutOfStockException</code></td>
+<td style="text-align: left;"><strong>NO ❌</strong></td>
+<td style="text-align: left;">Business rule violation. An empty bank account will not have money in 500 ms.</td>
+</tr>
+</tbody>
+</table></div>
+<h3>3. Production Configuration with Resilience4j</h3>
+<pre><code class="language-yaml">resilience4j:
+  retry:
+    instances:
+      inventoryRetry:
+        max-attempts: 3
+        wait-duration: 500ms
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        enable-random-wait: true
+        randomized-wait-factor: 0.5      # Full jitter: wait duration randomized between 50% and 150%
+        retry-exceptions:
+          - java.io.IOException
+          - java.net.SocketTimeoutException
+          - org.springframework.web.client.HttpServerErrorException.ServiceUnavailable
+        ignore-exceptions:
+          - org.springframework.web.client.HttpClientErrorException.BadRequest
+          - org.springframework.web.client.HttpClientErrorException.NotFound
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>1. The Retry Storm Disaster and Retry Budgets</h3>
+<p>When a downstream database slows down, thousands of client requests fail simultaneously. If each client executes 3 immediate retries, traffic explodes:</p>
+<pre><code>Normal Operation: 1,000 RPS ──► [Order Service] (Healthy)
+Outage Ingestion: 1,000 RPS ──(Initial Fail)──► [Each client executes 3 retries!]
+Resulting Load:   4,000 RPS ──► [Order Service] (Total server collapse 💥)
+</code></pre>
+<h4>Enterprise Defenses Against Retry Storms:</h4>
+<ol>
+<li><strong>Exponential Backoff with Full Jitter:</strong> Instead of retrying on synchronized ticks ($1.0\text{s}, 2.0\text{s}$), randomize intervals ($t = \text{random}(0, \text{base} \times 2^{\text{attempt}})$) to disperse traffic peaks across a broad time window.</li>
+<li><strong>Retry Budgets (Envoy / Finagle):</strong> Client-side load balancers track request metrics across a sliding window. Retries are permitted <strong>only if they account for less than 10% of total outbound requests</strong>. If overall error rates exceed 10%, retries are disabled globally, converting the client into immediate Fail-Fast mode.</li>
+<li><strong>Circuit Breaker Coordination:</strong> When a downstream service enters an <code>OPEN</code> circuit breaker state, all calls fail fast in 0 ms, preventing the retry pipeline from ever executing.</li>
+</ol>
+<h3>2. End-to-End Deadline Propagation</h3>
+<p>A critical production trap is <strong>Useless Retries</strong> that outlive the client's end-to-end deadline:
+- An API Gateway enforces an end-to-end client timeout of <strong>3.0 seconds</strong>.
+- Microservice C fails on attempt #1 and schedules attempt #2 with an exponential backoff pause of <strong>4.0 seconds</strong>.
+- While Microservice C is sleeping, the API Gateway <strong>terminates the client connection</strong> and returns <code>HTTP 504 Gateway Timeout</code>.
+- Microservice C eventually wakes up, retries, and executes heavy database mutations—wasting compute, network, and lock resources for an operation whose caller has already disconnected!</p>
+<pre><code>[Mobile Client] ──► [API Gateway: 3s Deadline] ──► [Service A] ──► [Service B] ──► [Service C]
+                            │                                                              │
+                     (3.0s Deadline Expires)                                         (Sleeps 4.0s for Retry)
+                            ▼                                                              ▼
+                  [Returns HTTP 504 to User]                                       [Executes useless retry 💥]
+</code></pre>
+<p><em>Solution:</em> <strong>Deadline Propagation (gRPC Deadlines or HTTP <code>X-Request-Deadline</code> headers)</strong>. Every downstream service calculates remaining deadline time:
+$$\text{Remaining Time} = \text{Deadline} - \text{Current Time}$$
+If $\text{Remaining Time} \le \text{Backoff Duration}$, the retry is aborted immediately.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why does Spring Retry's <code>@Retryable</code> fail to work when invoked from another method within the same class (<code>this.method()</code>)?</h3>
+<p><strong>Answer:</strong>
+Spring Retry relies on <strong>Spring AOP Dynamic Proxies</strong>. When another bean calls a method via dependency injection, it invokes the method on the generated CGLIB/JDK dynamic proxy, which intercepts the call and applies retry logic.
+If method <code>methodA()</code> calls <code>methodB()</code> within the same class instance (<code>this.methodB()</code>), the invocation bypasses the Spring proxy completely and executes directly on the underlying target instance. Consequently, <code>@Retryable</code> and <code>@Recover</code> annotations on <code>methodB()</code> are completely ignored.
+<em>Solution:</em> Move <code>methodB()</code> to a separate Spring <code>@Service</code> component, or inject self-referential beans via <code>ApplicationContext</code>.</p>
+<h3>2. What catastrophic bug occurs when <code>@Transactional</code> is placed outside <code>@Retryable</code>?</h3>
+<p><strong>Answer:</strong>
+If <code>@Transactional</code> wraps <code>@Retryable</code>:</p>
+<pre><code class="language-java">// CRITICAL BUG!
+@Transactional
+@Retryable(retryFor = TransientDataAccessException.class)
+public void processOrder() { ... }
+</code></pre>
+<p>When the first attempt throws a database exception, Spring's transaction manager marks the underlying Hibernate session / JDBC transaction as <strong><code>Rollback-Only</code></strong>, and the <code>EntityManager</code> enters a corrupted state.
+When the subsequent retry executes, it runs inside the <strong>same tainted transaction</strong>. When the method attempts to commit, Spring throws <code>UnexpectedRollbackException: Transaction silently rolled back because it has been marked as rollback-only</code>, causing the retry to fail even if the database issue was resolved!
+<em>Rule:</em> <code>@Retryable</code> <strong>must always be on the outside</strong> of <code>@Transactional</code>. Each retry attempt must open a completely fresh database transaction (<code>BEGIN</code> ... <code>COMMIT</code>):</p>
+<pre><code class="language-java">// CORRECT ORDER
+@Retryable(retryFor = TransientDataAccessException.class)
+@Transactional(propagation = Propagation.REQUIRES_NEW)
+public void processOrder() { ... }
+</code></pre>
+<h3>3. How must an enterprise HTTP client handle an <code>HTTP 429 Too Many Requests</code> response during retries?</h3>
+<p><strong>Answer:</strong>
+A client must not apply naive exponential backoff to <code>HTTP 429</code>. 
+The upstream server or API Gateway returns a specific instruction indicating when it will accept new traffic via the <strong><code>Retry-After</code> HTTP header</strong>:
+- <code>Retry-After: 120</code> (delay in seconds).
+- <code>Retry-After: Wed, 21 Oct 2026 07:28:00 GMT</code> (specific HTTP-date timestamp).</p>
+<p>The client must parse the <code>Retry-After</code> header and suspend the retrying worker thread until that exact timestamp has elapsed. If the client retries earlier using local backoff timers, upstream security firewalls (Cloudflare, AWS WAF) will flag the IP address as malicious and impose an extended IP ban.</p>
+<h3>4. What is the difference between Full Jitter and Equal Jitter (based on AWS Architecture research)?</h3>
+<p><strong>Answer:</strong>
+Given base delay $T$ and attempt number $k$, where $V = T \times 2^k$:
+- <strong>No Jitter:</strong> $\text{delay} = V$ (all retrying clients wake up simultaneously, generating massive synchronized traffic spikes).
+- <strong>Equal Jitter:</strong> $\text{delay} = \frac{V}{2} + \text{random}\left(0, \frac{V}{2}\right)$ (keeps half the interval deterministic while randomizing the remaining half; dampens spike amplitude but maintains rhythmic waves).
+- <strong>Full Jitter:</strong> $\text{delay} = \text{random}(0, V)$ (the delay is fully randomized between 0 and the exponential maximum).
+AWS Architecture research proved that <strong>Full Jitter minimizes total completion time and maximizes client dispersion</strong>, eliminating resonant spikes and allowing struggling servers to recover the fastest.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Must Know:</h3>
+<ul>
+<li><strong>Retry:</strong> Automatically re-executes calls that failed due to temporary, transient faults (connection drops, 503, 429).</li>
+<li><strong>Mandatory Idempotency:</strong> Never retry mutating requests (<code>POST</code>) without an <strong><code>Idempotency-Key</code></strong> to prevent duplicate billing or record duplication.</li>
+<li><strong>Never Retry:</strong> Client errors (4xx), security errors (401/403), or domain business violations (insufficient balance).</li>
+<li><strong>Retry Storms:</strong> Unconstrained retries multiply failure traffic. Prevent them using <strong>Exponential Backoff</strong>, <strong>Full Jitter</strong>, and <strong>Retry Budgets</strong> (max 10% of total traffic).</li>
+<li><strong>Spring AOP Rule:</strong> <code>@Retryable</code> must wrap outside <code>@Transactional</code>, never inside, to ensure clean database transactions per attempt.</li>
+<li><strong>Deadline Propagation:</strong> Abort pending retries if remaining gateway deadline is shorter than backoff duration.</li>
+</ul>
+<h3>Common Follow-up Questions:</h3>
+<ul>
+<li><em>"What is a Retry Budget?"</em> → A threshold (typically 10%) enforced by client proxies like Envoy that blocks retries if total retries exceed 10% of normal traffic, preventing self-inflicted DDoS.</li>
+<li><em>"How many retry attempts are standard?"</em> → 3 attempts maximum (1 initial + 2 retries). Anything beyond 3 attempts rarely succeeds and drastically inflates latency.</li>
+</ul>
+<h3>Red Flags (DO NOT Say):</h3>
+<ul>
+<li>❌ <em>"Retry every failed request 10 times immediately without any backoff."</em> (Triggers instant server collapse via Retry Storms).</li>
+<li>❌ <em>"Retry <code>HTTP 404 Not Found</code> because the server might find the resource on the second try."</em> (404 is a deterministic client error).</li>
+<li>❌ <em>"Place <code>@Transactional</code> outside <code>@Retryable</code> so all retries share the same transaction."</em> (Corrupts the transaction with Rollback-Only errors).</li>
+</ul>
+<h3>Related Topics:</h3>
+<ul>
+<li>What is exponential backoff — Backoff algorithms and jitter math</li>
+<li>How to ensure fault tolerance of microservices — Resilience defense pipeline</li>
+<li>What is Circuit Breaker Pattern — Fast-failure protection</li>
+<li>What are Compensating Transactions — Saga rollback mechanisms</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-exponential-backoff.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is exponential backoff</span><span class="lv j">BEG</span></a><a href="how-to-monitor-a-distributed-microservices-system.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How to monitor a distributed microservices system</span><span class="lv s">ADV</span></a><a href="what-is-distributed-tracing.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is distributed tracing</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Microservices &amp; messaging</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Beginner</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

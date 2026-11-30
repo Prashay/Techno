@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Partitioning and sharding · Techno</title>
+<meta name="description" content="Partitioning and sharding — Advanced System design interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="partitioning-and-sharding" data-track="system-design">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-network"/></svg><a href="../topics.html#system-design">System design</a><svg class="i sm"><use href="#i-chev"/></svg><span>Building blocks</span></div>
+<h1>Partitioning and sharding</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Building blocks</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Partitioning splits one big table into smaller parts. Sharding is partitioning where the parts live on <strong>different machines</strong>. So every shard is a partition, but not every partition is a shard.</p>
+<p><strong>Story:</strong> A big university exam has 50,000 students.
+First, the college splits the students into rooms inside <strong>one building</strong>: room 1 for roll numbers 1–10,000, room 2 for the next 10,000. That is <strong>partitioning</strong>. Still one building, one gate, one office.
+Later, even the building is too small. So the college uses <strong>five buildings</strong> across the city. Each student knows which building to go to from the roll number. That is <strong>sharding</strong>.
+The roll number is the <strong>partition key</strong> (also called the <strong>shard key</strong>).</p>
+<p><strong>Words first:</strong>
+- <strong>Partition:</strong> one part of a big table. The rule that decides the part is the <strong>partition key</strong>.
+- <strong>Partitioning:</strong> splitting a table into parts. Usually on <strong>one machine</strong> (like PostgreSQL table partitions by month).
+- <strong>Sharding:</strong> the parts live on <strong>different machines</strong>. Each part is a <strong>shard</strong>. Same idea as partitioning, but across machines.
+- Some databases use the word "partition" for shards too. Cassandra, DynamoDB and Kafka all say "partition" for data spread across machines.</p>
+<h4>Part 1: Partitioning (one machine)</h4>
+<p><strong>Two ways to split a table:</strong>
+- <strong>Horizontal partitioning:</strong> split by <strong>rows</strong>. Orders of January in one part, February in another. All parts have the same columns. This is what people usually mean by "partitioning".
+- <strong>Vertical partitioning:</strong> split by <strong>columns</strong>. Keep small, hot columns (<code>id</code>, <code>name</code>, <code>price</code>) in one table, and big, rarely read columns (<code>description</code>, <code>image_blob</code>) in another table with the same <code>id</code>. Rows get smaller, so more fit in memory.</p>
+<figure class="mmd"><pre class="mermaid">flowchart TD
+    T[&quot;orders table (500 million rows)&quot;] --&gt; H[&quot;Horizontal: split by rows&quot;]
+    T --&gt; V[&quot;Vertical: split by columns&quot;]
+    H --&gt; H1[&quot;orders_2026_01&quot;]
+    H --&gt; H2[&quot;orders_2026_02&quot;]
+    H --&gt; H3[&quot;orders_2026_03&quot;]
+    V --&gt; V1[&quot;orders_core: id, customer_id, total, status&quot;]
+    V --&gt; V2[&quot;orders_details: id, notes, gift_message&quot;]
+</pre></figure>
+<p><strong>Partition rules (same three as sharding):</strong>
+- <strong>Range:</strong> by date or number range. Most common: one partition per month.
+- <strong>List:</strong> by fixed values, like <code>region IN ('north', 'south')</code>.
+- <strong>Hash:</strong> spread rows evenly by a hash of a key, like <code>customer_id</code>.</p>
+<p><strong>Why partition a table on one machine?</strong>
+- <strong>Partition pruning:</strong> <code>WHERE created_at &gt;= '2026-03-01' AND created_at &lt; '2026-04-01'</code> reads only the March partition, not the whole table.
+- <strong>Fast clean-up:</strong> delete old data by dropping a whole partition (<code>DROP TABLE orders_2024_01</code>). This is instant. A big <code>DELETE</code> is slow and leaves dead rows.
+- <strong>Smaller indexes per partition</strong>, so index upkeep and <code>VACUUM</code> are lighter.</p>
+<p><strong>Limits:</strong>
+- All partitions still share <strong>one machine</strong>: same CPU, disk and write limit. Partitioning does <strong>not</strong> give more write capacity.
+- Queries that do not filter on the partition key must scan <strong>every</strong> partition.
+- In PostgreSQL, a primary key or unique constraint must include the partition key.</p>
+<pre><code class="language-sql">CREATE TABLE orders (
+    id          bigint      NOT NULL,
+    customer_id bigint      NOT NULL,
+    created_at  timestamptz NOT NULL,
+    total       numeric(12,2),
+    PRIMARY KEY (id, created_at)          -- must include the partition key
+) PARTITION BY RANGE (created_at);
+
+CREATE TABLE orders_2026_03 PARTITION OF orders
+    FOR VALUES FROM ('2026-03-01') TO ('2026-04-01');
+</code></pre>
+<p>More detail (MySQL, <code>pg_partman</code>, default partitions): SQL partitioning.</p>
+<p><strong>Partitioning vs sharding:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th></th>
+<th>Partitioning</th>
+<th>Sharding</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Where the parts live</td>
+<td>One database server</td>
+<td>Many database servers</td>
+</tr>
+<tr>
+<td>Who routes queries</td>
+<td>The database does it for you</td>
+<td>The app, or a proxy like Vitess or Citus</td>
+</tr>
+<tr>
+<td>Fixes</td>
+<td>Big tables, slow scans, slow clean-up of old data</td>
+<td>Too many writes or too much data for one machine</td>
+</tr>
+<tr>
+<td>Joins and transactions</td>
+<td>Work as normal</td>
+<td>Hard across shards</td>
+</tr>
+<tr>
+<td>Cost to run</td>
+<td>Low</td>
+<td>High: more machines, resharding, monitoring</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Rule of thumb:</strong> partition first. Shard only when one machine cannot take the writes or hold the data.</p>
+<h4>Part 2: Sharding (many machines)</h4>
+<p><strong>How it works:</strong>
+1. Pick a <strong>shard key</strong>, like <code>customer_id</code>.
+2. A rule maps each key to a shard.
+   - <strong>Hash:</strong> <code>hash(customer_id) % 4</code> → shard 0, 1, 2 or 3. Spreads data evenly.
+   - <strong>Range:</strong> IDs 1–1M → shard 1, 1M–2M → shard 2. Good for range queries, but new data can pile on one shard.
+   - <strong>Directory / lookup table:</strong> a small table says "customer 42 → shard 3". Flexible, but one more lookup.
+3. The app (or a proxy like Vitess or Citus) sends each query to the right shard.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    APP[&quot;Order service&quot;] --&gt; R[&quot;Router: hash of customer_id&quot;]
+    R --&gt; S0[&quot;Shard 0&quot;]
+    R --&gt; S1[&quot;Shard 1&quot;]
+    R --&gt; S2[&quot;Shard 2&quot;]
+    R --&gt; S3[&quot;Shard 3&quot;]
+</pre></figure>
+<p><strong>Where it fits:</strong> in a real system, we use many small logical shards placed on a few machines. Each machine also has its own replica, like any normal database.</p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    APP[&quot;Order service&quot;] --&gt; R[&quot;Router: customer_id to logical shard 0 to 1023&quot;]
+    R --&gt; M1[&quot;Machine 1: logical shards 0 to 511&quot;]
+    R --&gt; M2[&quot;Machine 2: logical shards 512 to 1023&quot;]
+    M1 --&gt;|&quot;copy&quot;| M1R[&quot;Machine 1 replica&quot;]
+    M2 --&gt;|&quot;copy&quot;| M2R[&quot;Machine 2 replica&quot;]
+    M2 -.-&gt;|&quot;later: move shards 768 to 1023&quot;| M3[&quot;New machine 3&quot;]
+</pre></figure>
+<p><strong>How to pick a shard key:</strong>
+- <strong>Many different values</strong> (high cardinality). <code>customer_id</code> is good. <code>country</code> is bad (few values, India alone may be huge).
+- <strong>Spreads load evenly.</strong> No single value gets most of the traffic.
+- <strong>Matches your main query.</strong> If you mostly ask "orders of customer X", shard by <code>customer_id</code>. Then one query hits one shard.
+- <strong>Bad keys:</strong> <code>created_date</code> (all of today's writes go to one shard), <code>status</code> (few values).</p>
+<p><strong>Example:</strong></p>
+<pre><code class="language-java">int shardFor(long customerId, int shardCount) {
+    // floorMod avoids negative results for negative hash codes
+    return Math.floorMod(Long.hashCode(customerId), shardCount);
+}
+// customerId 1001 with 4 shards → shard 1. All of this customer's orders live there.
+</code></pre>
+<p><strong>Problems:</strong>
+- <strong>Hot shard:</strong> one shard gets far more traffic. Example: a big seller with 1 million orders a day on one shard. Fix: split that key further, like <code>seller_id + bucket(0..9)</code>, or give the big seller its own shard.
+- <strong>Cross-shard queries:</strong> "top 10 products across all orders" must ask every shard and merge. Slow. Use a separate analytics store for this.
+- <strong>Cross-shard transactions:</strong> a transfer between two customers on different shards needs a saga or 2-phase commit. Hard.
+- <strong>Resharding:</strong> going from 4 to 8 shards. With <code>hash % N</code>, changing N moves most keys.</p>
+<p><strong>How to reshard with less pain:</strong>
+- Start with many <strong>logical shards</strong> (like 1,024) placed on a few machines (like 4). To grow, move some logical shards to new machines. The key → logical shard rule never changes.
+- Or use <strong>consistent hashing</strong> (next topic).
+- Move data online: copy data to the new shard, write to both, check, then switch reads, then stop the old writes.</p>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Write capacity grows with each shard</td>
+<td>Joins and transactions across shards are hard</td>
+</tr>
+<tr>
+<td>Each shard is smaller, so queries and backups are faster</td>
+<td>Resharding is a big project</td>
+</tr>
+<tr>
+<td>A shard failure affects only part of the users</td>
+<td>More machines to run and watch</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>When to use / when not to use:</strong>
+- Use when one leader cannot take the <strong>writes</strong>, or the data does not fit one machine (many TB).
+- Don't shard early. First try: bigger machine, indexes, cache, read replicas, archiving old data.</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"At this scale, one database is enough, so I would not shard yet.
+If the orders table gets very big, I first partition it by month on the same server. Queries for recent orders read one partition, and I drop old partitions to remove old data.
+If writes grow beyond one machine, I shard by customer_id, because most queries are per customer.
+I start with 1,024 logical shards on a few machines, so I can move shards later without rehashing all the data."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>How do you get unique IDs across shards?</strong> Use UUIDs, or a Snowflake-style ID (time + machine id + counter). Don't use auto-increment per shard.
+- <strong>How do you query by another field, like order_id?</strong> Put the shard key inside the order ID. Or keep a small lookup table <code>order_id → customer_id</code>.
+- <strong>Sharding vs partitioning in PostgreSQL?</strong> PostgreSQL partitioning splits a table on one server. For many servers, use Citus or do it in the app.
+- <strong>Does partitioning help with write load?</strong> Not much. All partitions are still on one machine, with the same CPU and disk. It helps with big scans and clean-up. For more write capacity you need sharding.
+- <strong>Can you use both?</strong> Yes. A common setup: shard by <code>customer_id</code> across machines, and inside each shard, partition the orders table by month.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="part-1-partitioning-one-machine.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Part 1: Partitioning (one machine)</span><span class="lv m">INT</span></a><a href="part-2-sharding-many-machines.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Part 2: Sharding (many machines)</span><span class="lv s">ADV</span></a><a href="consistent-hashing.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Consistent hashing</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>System design</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

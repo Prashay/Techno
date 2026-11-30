@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>try-with-resources and suppressed exceptions · Techno</title>
+<meta name="description" content="try-with-resources and suppressed exceptions — Intermediate Core Java interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="try-with-resources-and-suppressed-exceptions" data-track="core-java">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cup"/></svg><a href="../topics.html#core-java">Core Java</a><svg class="i sm"><use href="#i-chev"/></svg><span>Exceptions</span></div>
+<h1>try-with-resources and suppressed exceptions</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Exceptions</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> <code>try (Resource r = ...)</code> closes every <code>AutoCloseable</code> for you in reverse order, even on errors, and keeps close errors as <em>suppressed</em> exceptions instead of losing the main one.</p>
+<p><strong>Story:</strong> You borrow three library books for a project. When the project is done (or cancelled), the library robot returns them in reverse order. If one return fails, it writes a note on the main report ("also: book 2 return failed") instead of throwing the report away.</p>
+<p><strong>How it works:</strong>
+1. Resources open left to right and close right to left.
+2. They close <em>before</em> any <code>catch</code> or <code>finally</code> block runs.
+3. If the body throws and <code>close()</code> also throws, the body's exception wins. The close exception is attached with <code>addSuppressed</code> and read with <code>getSuppressed()</code>.
+4. Before Java 7, people wrote <code>finally { r.close(); }</code>. If <code>close</code> threw, it <strong>replaced</strong> the real error, and that was the bug everyone hit.
+5. Java 9+: you can use an existing effectively final variable: <code>try (conn) { ... }</code>.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Body
+    participant File
+    participant Db
+    participant Catch
+    Body-&gt;&gt;Body: throw &quot;body failed&quot;
+    Body-&gt;&gt;File: close() throws
+    Note over Body,File: added as suppressed #1
+    Body-&gt;&gt;Db: close() throws
+    Note over Body,Db: added as suppressed #2
+    Body-&gt;&gt;Catch: &quot;body failed&quot; with 2 suppressed
+</pre></figure>
+<p><strong>Example (real output):</strong></p>
+<pre><code class="language-java">public class Twr {
+    record Res(String name) implements AutoCloseable {
+        Res { System.out.println(&quot;open &quot; + name); }
+        @Override public void close() {
+            System.out.println(&quot;close &quot; + name);
+            throw new IllegalStateException(&quot;close failed: &quot; + name);
+        }
+    }
+    public static void main(String[] args) {
+        try (Res db = new Res(&quot;db&quot;); Res file = new Res(&quot;file&quot;)) {
+            throw new RuntimeException(&quot;body failed&quot;);          // the main error
+        } catch (RuntimeException e) {
+            System.out.println(&quot;caught: &quot; + e.getMessage());
+            for (Throwable s : e.getSuppressed()) {
+                System.out.println(&quot;  suppressed: &quot; + s.getMessage()); // close errors kept here
+            }
+        } finally {
+            System.out.println(&quot;finally runs last&quot;);
+        }
+    }
+}
+// open db / open file / close file / close db / caught: body failed
+//   suppressed: close failed: file
+//   suppressed: close failed: db
+// finally runs last
+</code></pre>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"try-with-resources closes resources in reverse order before catch and finally run. If both the body and close throw, the body's exception is kept and the close exception is added as suppressed, so the real cause is never lost. I use it for JDBC, streams, Files.lines and locks wrapped as AutoCloseable."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong><code>AutoCloseable</code> vs <code>Closeable</code>?</strong> <code>Closeable</code> (from <code>java.io</code>) throws <code>IOException</code> and must be idempotent (safe to call twice). <code>AutoCloseable</code> is the general parent and throws <code>Exception</code>.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="finally-edge-cases.html"><svg class="i"><use href="#i-msg-q"/></svg><span>finally edge cases</span><span class="lv m">INT</span></a><a href="custom-exceptions-and-chaining.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Custom exceptions and chaining</span><span class="lv m">INT</span></a><a href="exception-best-practices.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Exception best practices</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Core Java</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

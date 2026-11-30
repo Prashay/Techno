@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Authentication and authorization in Node APIs · Techno</title>
+<meta name="description" content="Authentication and authorization in Node APIs — Intermediate Frontend interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="authentication-and-authorization-in-node-apis" data-track="frontend">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layout"/></svg><a href="../topics.html#frontend">Frontend</a><svg class="i sm"><use href="#i-chev"/></svg><span>Node.js for backend engineers</span></div>
+<h1>Authentication and authorization in Node APIs</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Node.js for backend engineers</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Authentication proves who you are (session or JWT); authorization decides what you may do, on every request.</p>
+<p><strong>Story:</strong> A company office.
+- <strong>Session:</strong> at the gate you show your ID. The guard writes your name in a register and gives you a visitor slip with a number. Each time, the guard looks up the number in the register. He can cancel your slip any time.
+- <strong>JWT:</strong> the guard gives you a sealed, signed badge with your name, team and "valid until 6 PM". Any door can check the seal without calling the gate. But if you are fired at 2 PM, the badge still opens doors until 6 PM.
+- <strong>Authorization:</strong> even with a valid badge, only finance people enter the finance room.</p>
+<p>The same ideas for Spring are in Spring Security, Authentication vs authorization and JWT and OAuth2 resource server.</p>
+<p><strong>How it works:</strong>
+1. <strong>Passwords:</strong> store only a slow, salted hash. <strong>argon2id</strong> first choice (npm <code>argon2</code>; Node 24.7+ also has <code>crypto.argon2</code>), <strong>bcrypt</strong> is still fine. Never SHA-256 alone; it is too fast to brute force.
+2. <strong>Sessions:</strong> after login, create a random session id, store <code>{ userId, roles }</code> in Redis, send the id as a cookie: <code>HttpOnly</code>, <code>Secure</code>, <code>SameSite=Lax</code>. Logout = delete the Redis key. Libraries: <code>express-session</code> with a Redis store, <code>@fastify/session</code>.
+3. <strong>JWT access tokens:</strong> a signed JSON token (<code>header.payload.signature</code>). The API verifies the signature and claims (<code>exp</code>, <code>iss</code>, <code>aud</code>) with no DB call. Keep them short-lived (5-15 minutes). Library: <code>jose</code>.
+4. <strong>Refresh tokens:</strong> a long-lived, random, <strong>opaque</strong> token stored server-side (hashed). Used only to get a new access token. <strong>Rotate</strong> it on every use; if an old one is reused, someone stole it: revoke the whole family.
+5. <strong>Where to keep tokens in a browser:</strong> prefer an <code>HttpOnly</code> cookie (JS cannot read it, so XSS cannot steal it). Add CSRF protection (<code>SameSite</code> plus a CSRF token for cookie-based APIs). <code>localStorage</code> is readable by any injected script.
+6. <strong>OAuth2 / OIDC ("Login with Google", company SSO):</strong> use a library, not your own code.
+   - <strong>Passport:</strong> strategy-based middleware for Express. Old but still common.
+   - <strong>Auth.js</strong> (formerly NextAuth.js): now maintained by the Better Auth team, mainly security fixes.
+   - <strong>Better Auth:</strong> a newer, full auth framework for TypeScript.
+   - A hosted identity provider: Keycloak, Auth0, Cognito, Entra ID.
+7. <strong>Authorization:</strong> check on the server, every request. <strong>RBAC</strong> (role-based: <code>admin</code>, <code>support</code>) in middleware; <strong>ownership</strong> checks (<code>order.userId === req.user.id</code>) in the service. Missing ownership checks cause <em>IDOR</em> (insecure direct object reference: user A reads <code>/orders/123</code> of user B).</p>
+<p><strong>Diagram: sessions vs JWT.</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    subgraph S[&quot;Session (stateful)&quot;]
+        B1[&quot;Browser: cookie sid=abc&quot;] --&gt; A1[&quot;API&quot;]
+        A1 --&gt;|&quot;lookup sid&quot;| R1[&quot;Redis: abc = user 42, roles&quot;]
+    end
+    subgraph J[&quot;JWT (stateless)&quot;]
+        B2[&quot;Client: Bearer eyJ...&quot;] --&gt; A2[&quot;API&quot;]
+        A2 --&gt;|&quot;verify signature and exp, no lookup&quot;| K2[&quot;Public key or secret&quot;]
+    end
+</pre></figure>
+<p><strong>Diagram: refresh token rotation.</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Client
+    participant API
+    participant Store
+    Client-&gt;&gt;API: POST /login (email, password)
+    API-&gt;&gt;Store: save hash of refresh token R1
+    API--&gt;&gt;Client: access token (15 min) + R1 in HttpOnly cookie
+    Client-&gt;&gt;API: GET /orders with access token
+    API--&gt;&gt;Client: 200 (verified signature, no DB call)
+    Client-&gt;&gt;API: POST /refresh with R1 (access token expired)
+    API-&gt;&gt;Store: R1 valid? mark used, save R2
+    API--&gt;&gt;Client: new access token + R2
+    Note over API,Store: R1 used again later? Theft. Revoke the whole family.
+</pre></figure>
+<p><strong>Example: hash, verify JWT, RBAC middleware (logic run with Node 24, <code>argon2</code> and <code>jose</code>).</strong></p>
+<pre><code class="language-javascript">import argon2 from 'argon2';
+import { jwtVerify } from 'jose';
+
+export const hashPassword = (pw) =&gt; argon2.hash(pw);           // argon2id + random salt by default
+export const checkPassword = (hash, pw) =&gt; argon2.verify(hash, pw);
+
+export function authenticate(key) {
+  return async (req, res, next) =&gt; {
+    try {
+      const token = (req.headers.authorization ?? '').replace(/^Bearer /, '');
+      const { payload } = await jwtVerify(token, key, {
+        algorithms: ['HS256'], issuer: 'shop-api', audience: 'shop-web', // pin alg, iss, aud
+      });
+      req.user = { id: payload.sub, roles: payload.roles ?? [] };
+      next();
+    } catch { res.status(401).json({ title: 'Unauthorized', status: 401 }); }
+  };
+}
+
+export const requireRole = (...roles) =&gt; (req, res, next) =&gt;
+  roles.some((r) =&gt; req.user.roles.includes(r))
+    ? next()
+    : res.status(403).json({ title: 'Forbidden', status: 403 });  // 403: known user, no permission
+
+// app.delete('/orders/:id', authenticate(key), requireRole('admin'), deleteOrder);
+</code></pre>
+<p>Real run: the hash looked like <code>$argon2id$v=19$m=65536,t=3,p=4$...</code>, the right password verified <code>true</code> and a wrong one <code>false</code>, a <code>support</code> user got 403 on an <code>admin</code> route.</p>
+<p><strong>Sessions vs JWT:</strong>
+| | Server session (cookie + Redis) | JWT access token |
+|---|---|---|
+| Logout / ban right now | Easy: delete the key | Hard: wait for <code>exp</code>, or keep a deny list |
+| Lookup per request | Yes (Redis, about 1 ms) | No |
+| Good for | Web apps on one domain | Service-to-service, mobile apps, many APIs trusting one issuer |
+| Size | Small cookie | Grows with claims (sent on every request) |
+| Common mistake | No <code>HttpOnly</code>/<code>Secure</code> on the cookie | Long <code>exp</code>, secrets in the payload, not checking <code>alg</code> |</p>
+<p><strong>Good and bad:</strong>
+| Good | Bad |
+|---|---|
+| Short access tokens + rotating refresh tokens limit damage | More moving parts than a simple session |
+| argon2id/bcrypt make leaked hashes slow to crack | Hashing is CPU work: it uses the libuv pool; big login spikes need care |
+| Hosted IdP or Passport/Better Auth avoid home-made OAuth bugs | Rolling your own JWT or OAuth code is a classic source of bugs |</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"Authentication proves who the user is, authorization decides what they can do. For a web app on one domain I like server sessions in Redis with an HttpOnly, Secure, SameSite cookie, because logout and bans work at once. For APIs and mobile I use short-lived JWT access tokens, verified with pinned algorithm, issuer and audience, plus rotating refresh tokens stored hashed on the server. Passwords are hashed with argon2id or bcrypt. Authorization runs on every request: role checks in middleware and ownership checks in the service, to avoid IDOR."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>How do you revoke a JWT?</strong> Keep access tokens short, revoke the refresh token, and for urgent cases keep a small deny list of token ids (<code>jti</code>) in Redis until they expire.
+- <strong>HS256 vs RS256?</strong> HS256 uses one shared secret: everyone who verifies can also sign. RS256/ES256 use a private key to sign and a public key (JWKS URL) to verify. Use asymmetric keys when many services verify.
+- <strong>401 vs 403?</strong> 401: we do not know who you are (missing or bad token). 403: we know you, but you are not allowed.
+- <strong>Where does bcrypt run?</strong> The async <code>bcrypt</code>/<code>argon2</code> npm functions run on a native thread (the libuv pool), not the event loop. The <code>*Sync</code> versions block the loop.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="databases-from-node.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Databases from Node</span><span class="lv m">INT</span></a><a href="caching-and-redis-from-node.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Caching and Redis from Node</span><span class="lv m">INT</span></a><a href="files-and-uploads.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Files and uploads</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Frontend</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

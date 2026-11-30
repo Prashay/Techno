@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How to implement retry logic with CompletableFuture · Techno</title>
+<meta name="description" content="How to implement retry logic with CompletableFuture — Intermediate Concurrency interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-to-implement-retry-logic-with-completablefuture" data-track="concurrency">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-git"/></svg><a href="../topics.html#concurrency">Concurrency</a><svg class="i sm"><use href="#i-chev"/></svg><span>CompletableFuture and Asynchrony</span></div>
+<h1>How to implement retry logic with CompletableFuture</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">CompletableFuture and Asynchrony</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p><strong>Retry</strong> is a fault-tolerance pattern that re-executes an asynchronous operation after a failure (such as a temporary network glitch or upstream microservice unavailability).</p>
+<p>In <code>CompletableFuture</code>, retry is achieved by handling failures and re-triggering the asynchronous task supplier. Starting in <strong>Java 12</strong>, <code>CompletableFuture</code> provides the non-blocking <strong><code>exceptionallyCompose()</code></strong> method, which accepts the thrown exception and returns a new <code>CompletableFuture</code>:</p>
+<pre><code class="language-java">public &lt;T&gt; CompletableFuture&lt;T&gt; withRetry(Supplier&lt;CompletableFuture&lt;T&gt;&gt; action, int retriesLeft) {
+    return action.get()
+        .exceptionallyCompose(throwable -&gt; {
+            if (retriesLeft &gt; 0) {
+                log.warn(&quot;Operation failed, retrying... Remaining attempts: {}&quot;, retriesLeft);
+                return withRetry(action, retriesLeft - 1); // Asynchronous re-trigger
+            }
+            // Retries exhausted — propagate original exception:
+            return CompletableFuture.failedFuture(throwable);
+        });
+}
+
+// Example usage:
+withRetry(() -&gt; paymentClient.chargeAsync(orderId), 3)
+    .thenAccept(receipt -&gt; log.info(&quot;Payment success: {}&quot;, receipt));
+</code></pre>
+<h3>Golden Rule</h3>
+<p>Never block thread pool workers with <code>Thread.sleep()</code> inside a <code>CompletableFuture</code> pipeline. Retries must be scheduled asynchronously to avoid worker thread exhaustion.</p>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>1. Adding Non-Blocking Backoff Delays</h3>
+<p>In distributed systems, immediate retries are counterproductive because a struggling downstream service needs time to recover. A delay between attempts is required.</p>
+<p>In <strong>Java 9+</strong>, use <strong><code>CompletableFuture.delayedExecutor()</code></strong>:</p>
+<pre><code class="language-java">public &lt;T&gt; CompletableFuture&lt;T&gt; withRetryAndDelay(
+    Supplier&lt;CompletableFuture&lt;T&gt;&gt; action,
+    int retriesLeft,
+    long delayMillis,
+    ScheduledExecutorService scheduler
+) {
+    return action.get()
+        .exceptionallyCompose(throwable -&gt; {
+            if (retriesLeft &lt;= 0) {
+                return CompletableFuture.failedFuture(throwable);
+            }
+
+            // Create a delayed executor that triggers the task after delayMillis:
+            Executor delayedExecutor = CompletableFuture.delayedExecutor(
+                delayMillis, TimeUnit.MILLISECONDS, scheduler
+            );
+
+            // Schedule the retry asynchronously without blocking:
+            return CompletableFuture.supplyAsync(action, delayedExecutor)
+                .thenCompose(Function.identity()) // Flatten CompletableFuture&lt;CompletableFuture&lt;T&gt;&gt;
+                .exceptionallyCompose(ex -&gt; 
+                    withRetryAndDelay(action, retriesLeft - 1, delayMillis * 2, scheduler)
+                );
+        });
+}
+</code></pre>
+<h3>2. Error Classification and Idempotency</h3>
+<p>Only <strong>transient errors</strong> on <strong>idempotent operations</strong> should be retried:
+- <strong>Retryable</strong>: Connection drops (<code>ConnectException</code>), read timeouts (<code>SocketTimeoutException</code>), HTTP 503 (Service Unavailable), HTTP 429 (Too Many Requests).
+- <strong>Non-retryable</strong>: HTTP 400 (Bad Request), 401/403 (Security), 404 (Not Found), 422 (Unprocessable Entity), or non-idempotent operations lacking an idempotency key.</p>
+<pre><code class="language-java">public boolean isRetryable(Throwable throwable) {
+    Throwable cause = (throwable instanceof CompletionException) 
+        ? throwable.getCause() 
+        : throwable;
+
+    return cause instanceof TimeoutException 
+        || cause instanceof SocketException
+        || (cause instanceof HttpResponseException http &amp;&amp; http.getStatusCode() == 503);
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>1. Thundering Herd and Full Jitter</h3>
+<p>If a dependency fails while serving 10,000 concurrent clients, and all clients apply rigid exponential backoff ($1\text{s}, 2\text{s}, 4\text{s}$), all 10,000 clients will retry simultaneously in periodic synchronized waves (<strong>Retry Storm</strong> or <strong>Thundering Herd problem</strong>).</p>
+<p>To prevent synchronized waves, introduce randomized delay: <strong>Full Jitter</strong>:</p>
+<p>$$\text{sleep} = \text{random_between}(0, \; \min(\text{max_backoff}, \; \text{base_delay} \times 2^{\text{attempt}}))$$</p>
+<pre><code class="language-java">public class BackoffUtil {
+    public static long calculateFullJitterDelay(int attempt, long baseDelayMs, long maxDelayMs) {
+        long exponentialLimit = Math.min(maxDelayMs, baseDelayMs * (1L &lt;&lt; attempt));
+        return ThreadLocalRandom.current().nextLong(0, exponentialLimit + 1);
+    }
+}
+</code></pre>
+<h3>2. Production-Grade Non-Blocking Retry Utility</h3>
+<p>A robust non-blocking implementation for Java 12+:</p>
+<pre><code class="language-java">public final class AsyncRetry {
+
+    private AsyncRetry() {}
+
+    public static &lt;T&gt; CompletableFuture&lt;T&gt; retry(
+        Supplier&lt;CompletableFuture&lt;T&gt;&gt; taskSupplier,
+        int maxAttempts,
+        Duration initialBackoff,
+        Duration maxBackoff,
+        Predicate&lt;Throwable&gt; retryPredicate,
+        ScheduledExecutorService scheduler
+    ) {
+        return executeAttempt(taskSupplier, 0, maxAttempts, initialBackoff.toMillis(), 
+                              maxBackoff.toMillis(), retryPredicate, scheduler);
+    }
+
+    private static &lt;T&gt; CompletableFuture&lt;T&gt; executeAttempt(
+        Supplier&lt;CompletableFuture&lt;T&gt;&gt; taskSupplier,
+        int currentAttempt,
+        int maxAttempts,
+        long baseDelayMs,
+        long maxDelayMs,
+        Predicate&lt;Throwable&gt; retryPredicate,
+        ScheduledExecutorService scheduler
+    ) {
+        return taskSupplier.get()
+            .exceptionallyCompose(ex -&gt; {
+                int nextAttempt = currentAttempt + 1;
+                if (nextAttempt &gt;= maxAttempts || !retryPredicate.test(ex)) {
+                    return CompletableFuture.failedFuture(ex);
+                }
+
+                long delayMs = BackoffUtil.calculateFullJitterDelay(currentAttempt, baseDelayMs, maxDelayMs);
+
+                CompletableFuture&lt;T&gt; delayedPromise = new CompletableFuture&lt;&gt;();
+                scheduler.schedule(() -&gt; {
+                    executeAttempt(taskSupplier, nextAttempt, maxAttempts, baseDelayMs, maxDelayMs, retryPredicate, scheduler)
+                        .whenComplete((res, error) -&gt; {
+                            if (error != null) delayedPromise.completeExceptionally(error);
+                            else delayedPromise.complete(res);
+                        });
+                }, delayMs, TimeUnit.MILLISECONDS);
+
+                return delayedPromise;
+            });
+    }
+}
+</code></pre>
+<h3>3. Enterprise Integration: Resilience4j</h3>
+<p>In production enterprise architectures, teams typically employ <strong>Resilience4j</strong>, combining <code>Retry</code>, <code>CircuitBreaker</code>, and <code>TimeLimiter</code> over <code>CompletionStage</code>:</p>
+<pre><code class="language-java">RetryConfig config = RetryConfig.custom()
+    .maxAttempts(3)
+    .waitDuration(Duration.ofMillis(500))
+    .intervalFunction(IntervalFunction.ofExponentialRandomBackoff(500, 2.0, 0.5)) // Exponential + Jitter
+    .retryExceptions(SocketTimeoutException.class, IOException.class)
+    .ignoreExceptions(IllegalArgumentException.class)
+    .build();
+
+Retry retry = RetryRegistry.ofDefaults().retry(&quot;paymentRetry&quot;, config);
+ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
+
+// Decorate the asynchronous stage:
+Supplier&lt;CompletionStage&lt;PaymentResult&gt;&gt; decorated = Retry.decorateCompletionStage(
+    retry, 
+    scheduler, 
+    () -&gt; paymentClient.chargeAsync(orderId)
+);
+
+CompletableFuture&lt;PaymentResult&gt; future = decorated.get().toCompletableFuture();
+</code></pre>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Does the recursive call in asynchronous <code>withRetry</code> cause a <code>StackOverflowError</code>?</h3>
+<p><strong>Answer:</strong>
+<strong>No, it does not.</strong>
+Stack frames accumulate only in synchronous recursion where method invocations nest on the same thread stack. In asynchronous retry, each recursive iteration executes <strong>inside a deferred callback</strong> (<code>exceptionallyCompose</code> or <code>scheduler.schedule</code>).
+By the time the callback fires, the preceding <code>withRetry</code> execution has already returned and its stack frame has been popped from the OS thread stack. Execution is dispersed across time and threads, keeping thread call stack depth constant ($O(1)$).</p>
+<h3>2. Why is <code>Thread.sleep(delay)</code> inside <code>exceptionally()</code> a severe anti-pattern, and what is the proper alternative?</h3>
+<p><strong>Answer:</strong>
+The <code>exceptionally()</code> lambda executes on a worker thread from the pool that finished the previous stage (often <code>ForkJoinPool.commonPool()</code> or Netty event-loop I/O threads).
+Calling <code>Thread.sleep(delay)</code> <strong>blocks that worker thread</strong>. If dozens or hundreds of requests encounter transient failures and sleep for 1–2 seconds, all worker threads become blocked. This induces system-wide thread starvation, cascading request delays, and full outage. The non-blocking solution is scheduling delays via <code>ScheduledExecutorService</code> or <code>CompletableFuture.delayedExecutor()</code>.</p>
+<h3>3. What is Full Jitter, and why is pure exponential backoff dangerous in distributed systems?</h3>
+<p><strong>Answer:</strong>
+When an upstream service or database recovers from an outage, hundreds of clients receive errors at roughly time $T_0$. Under pure exponential backoff, all clients wait exactly 1000 ms and resend requests simultaneously at $T_0 + 1000\text{ms}$. If rejected again, they all retry together at $T_0 + 3000\text{ms}$.
+This is a <strong>Retry Storm</strong> (or Thundering Herd). <strong>Full Jitter</strong> randomizes intervals uniformly: <code>random(0, exponentialDelay)</code>. This spreads retry spikes evenly across time, allowing the recovering service to warm up caches and absorb load gracefully.</p>
+<h3>4. How can asynchronous retry be implemented in Java 8 without <code>exceptionallyCompose</code>?</h3>
+<p><strong>Answer:</strong>
+Java 8's <code>exceptionally()</code> takes a <code>Function&lt;Throwable, ? extends T&gt;</code> and can only return a direct value $T$, not a nested <code>CompletableFuture&lt;T&gt;</code>.
+In Java 8, asynchronous retry is built using <code>whenComplete</code> and a manual promise:</p>
+<pre><code class="language-java">public static &lt;T&gt; CompletableFuture&lt;T&gt; retryJava8(
+    Supplier&lt;CompletableFuture&lt;T&gt;&gt; action, int retries, ScheduledExecutorService scheduler
+) {
+    CompletableFuture&lt;T&gt; promise = new CompletableFuture&lt;&gt;();
+    attemptJava8(action, retries, promise, scheduler);
+    return promise;
+}
+
+private static &lt;T&gt; void attemptJava8(
+    Supplier&lt;CompletableFuture&lt;T&gt;&gt; action, int retries, 
+    CompletableFuture&lt;T&gt; promise, ScheduledExecutorService scheduler
+) {
+    action.get().whenComplete((val, ex) -&gt; {
+        if (ex == null) {
+            promise.complete(val);
+        } else if (retries &gt; 0) {
+            scheduler.schedule(() -&gt; attemptJava8(action, retries - 1, promise, scheduler), 1, TimeUnit.SECONDS);
+        } else {
+            promise.completeExceptionally(ex);
+        }
+    });
+}
+</code></pre>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Summary in 60 Seconds</h3>
+<ul>
+<li>In Java 12+, implement asynchronous retries non-blockingly using <code>.exceptionallyCompose()</code>.</li>
+<li>In Java 9+, use <code>CompletableFuture.delayedExecutor()</code> for non-blocking backoff delays.</li>
+<li>In Java 8, use <code>whenComplete()</code> with a manual <code>promise</code> and <code>ScheduledExecutorService</code>.</li>
+<li>For enterprise services, use <strong>Resilience4j</strong> (<code>Retry.decorateCompletionStage</code>).</li>
+<li><strong>Never use <code>Thread.sleep()</code></strong> inside asynchronous callbacks.</li>
+<li>Always apply <strong>Full Jitter</strong> to exponential backoff to eliminate Thundering Herd retry storms.</li>
+<li>Only retry transient network errors (timeouts, 503, 429) on idempotent requests.</li>
+</ul>
+<h3>Common Interview Traps</h3>
+<ul>
+<li>Using <code>Thread.sleep()</code> in <code>exceptionally</code> or <code>handle</code>, freezing worker threads.</li>
+<li>Unbounded retries without a maximum attempt cap.</li>
+<li>Retrying non-idempotent operations without an idempotency key, causing duplicate charges.</li>
+</ul>
+<h3>Related Questions</h3>
+<ul>
+<li>How to handle exceptions in CompletableFuture chain</li>
+<li>What is the difference between handle(), exceptionally() and whenComplete()</li>
+<li>How to implement timeout for CompletableFuture</li>
+<li>How to properly execute multiple parallel requests to microservices</li>
+</ul></div></div>
+
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Concurrency</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

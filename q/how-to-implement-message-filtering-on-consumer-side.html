@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How to Implement Message Filtering on Consumer Side · Techno</title>
+<meta name="description" content="How to Implement Message Filtering on Consumer Side — Intermediate Microservices &amp; messaging interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-to-implement-message-filtering-on-consumer-side" data-track="microservices">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-boxes"/></svg><a href="../topics.html#microservices">Microservices &amp; messaging</a><svg class="i sm"><use href="#i-chev"/></svg><span>Kafka</span></div>
+<h1>How to Implement Message Filtering on Consumer Side</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Kafka</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>Why Filtering Occurs on the Consumer Side</h3>
+<p>In Apache Kafka, <strong>brokers do not filter message payloads or headers on the server side</strong>. Kafka is architected under the "Dumb Broker, Smart Client" philosophy: the broker acts as a high-performance, sequential append-only log of raw bytes. It remains completely agnostic of message schemas (JSON, Avro, Protobuf) and application business rules.</p>
+<p>All messages within subscribed partitions are transmitted across the network to the consumer, and the decision to process or discard a record is made <strong>entirely on the consumer side</strong>:</p>
+<pre><code>[Producer] ──(Orders: $10, $500, $20, $1500)──&gt; [Kafka Broker (Topic: orders)]
+                                                              │
+                                                              ▼ (Network: ALL records streamed)
+                                                    [Consumer (Java Client)]
+                                                              │
+                                          ┌───────────────────┴───────────────────┐
+                                          ▼                                       ▼
+                              Amount &gt; $100: PROCESS                   Amount &lt;= $100: DISCARD
+                              (Persist to DB, invoke API)              (Offset is STILL committed!)
+</code></pre>
+<h3>Basic Java Consumer Filtering Pattern</h3>
+<pre><code class="language-java">Properties props = new Properties();
+props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, &quot;localhost:9092&quot;);
+props.put(ConsumerConfig.GROUP_ID_CONFIG, &quot;order-processing-service&quot;);
+props.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class.getName());
+props.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class.getName());
+props.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, &quot;false&quot;);
+
+KafkaConsumer&lt;String, String&gt; consumer = new KafkaConsumer&lt;&gt;(props);
+consumer.subscribe(List.of(&quot;orders&quot;));
+
+while (running) {
+    ConsumerRecords&lt;String, String&gt; records = consumer.poll(Duration.ofMillis(100));
+
+    for (ConsumerRecord&lt;String, String&gt; record : records) {
+        // Consumer-side business filter
+        if (isEligibleOrder(record.value())) {
+            processOrder(record);
+        }
+        // Filtered records are skipped, but their offsets are included in the batch progress!
+    }
+
+    // Commit batch offsets: discarded records will NOT be reprocessed upon restart
+    consumer.commitSync();
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Spring Kafka Declarative Filtering: <code>RecordFilterStrategy</code></h3>
+<p>In Spring Boot microservices, embedding procedural <code>if-else</code> filter checks inside listener methods is an anti-pattern. Spring Kafka provides a clean declarative abstraction: <strong><code>RecordFilterStrategy</code></strong>.</p>
+<pre><code class="language-java">@Configuration
+public class KafkaConsumerConfig {
+
+    @Bean
+    public ConcurrentKafkaListenerContainerFactory&lt;String, OrderDto&gt; vipOrderListenerFactory(
+            ConsumerFactory&lt;String, OrderDto&gt; consumerFactory) {
+
+        ConcurrentKafkaListenerContainerFactory&lt;String, OrderDto&gt; factory = 
+                new ConcurrentKafkaListenerContainerFactory&lt;&gt;();
+        factory.setConsumerFactory(consumerFactory);
+
+        // Filter predicate: return TRUE to DISCARD the record; return FALSE to PROCESS
+        factory.setRecordFilterStrategy(record -&gt; {
+            OrderDto order = record.value();
+            return order == null || order.amount() &lt; 1000.0; // Discard non-VIP orders
+        });
+
+        // Acknowledge discarded records so offsets advance automatically
+        factory.setAckDiscarded(true);
+
+        return factory;
+    }
+}
+</code></pre>
+<p>Application listener usage:</p>
+<pre><code class="language-java">@Service
+public class VipOrderProcessor {
+
+    // Receives ONLY pre-filtered VIP orders with amount &gt;= 1000.0
+    @KafkaListener(topics = &quot;orders&quot;, containerFactory = &quot;vipOrderListenerFactory&quot;)
+    public void handleVipOrder(OrderDto order) {
+        log.info(&quot;Processing VIP order: {}&quot;, order.id());
+    }
+}
+</code></pre>
+<h3>Pre-Deserialization Header-Based Filtering</h3>
+<p>Deserializing heavyweight JSON or XML payloads into Java objects consumes substantial CPU cycles and generates heavy Garbage Collector allocations.
+If a consumer discards 80–90% of incoming records, deserializing every <code>record.value()</code> is an expensive waste of compute.</p>
+<p><strong>Production Solution:</strong> Producers inject routing metadata into <strong>Kafka Record Headers</strong>, allowing the consumer to filter before deserializing the payload:</p>
+<pre><code class="language-java">// Inspect header bytes WITHOUT deserializing the JSON payload
+Header typeHeader = record.headers().lastHeader(&quot;eventType&quot;);
+
+if (typeHeader != null &amp;&amp; &quot;VIP_PAYMENT&quot;.equals(new String(typeHeader.value(), StandardCharsets.UTF_8))) {
+    // Deserialize expensive payload only for matching events
+    OrderDto order = objectMapper.readValue(record.value(), OrderDto.class);
+    process(order);
+} else {
+    // Fast-path bypass: zero JSON parsing, zero object allocations
+    log.trace(&quot;Skipping non-VIP event offset {}&quot;, record.offset());
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Why Kafka Rejects Server-Side Message Filtering</h3>
+<p>In traditional message brokers (ActiveMQ JMS SQL-92 selectors, RabbitMQ topic exchanges), brokers filter messages before placing them on consumer queues. Kafka intentionally avoids this:</p>
+<ol>
+<li><strong>Zero-Copy Preservation (<code>sendfile</code>):</strong>
+   The Kafka broker streams compressed <code>RecordBatch</code> chunks directly from the Linux Page Cache to the network socket without copying data into JVM User Space memory. Server-side filtering would require the broker to decompress batches, parse record headers/bodies into the JVM heap, and evaluate expressions—destroying Zero-Copy efficiency and reducing broker throughput by up to 95%.</li>
+<li><strong>Shared Immutable Log Model:</strong>
+   In Kafka, multiple heterogeneous consumer groups read from the exact same partition log:
+   - Fulfillment service (needs physical delivery orders).
+   - Digital licensing service (needs digital gift-card orders).
+   - Accounting service (needs all orders for financial auditing).
+   If brokers performed filtering, they would need separate index caches and per-consumer storage allocations, breaking the simplicity of append-only commit logs.</li>
+</ol>
+<h3>The "High-Ratio Consumer Filtering" Architectural Anti-Pattern</h3>
+<p>When a consumer reads 100,000 records/sec from a topic but discards 99,000 records/sec (99% filter discard ratio), it represents a <strong>serious architectural anti-pattern</strong>:</p>
+<pre><code>ANTI-PATTERN (Consumer-side 99% Discard):
+[Producer] ──100K msg/sec──&gt; [Topic: all-events] ──Network: 100 MB/sec──&gt; [Consumer (Filters 99%)]
+                                                                           (Wasted network &amp; CPU)
+
+RECOMMENDED (Producer Content-Based Routing):
+                             ┌───&gt; [Topic: telemetry-events] ─────────&gt; [Telemetry Consumer]
+[Producer] ──Route by type───┼───&gt; [Topic: billing-events]   ─────────&gt; [Billing Consumer]
+                             └───&gt; [Topic: audit-events]     ─────────&gt; [Audit Consumer]
+</code></pre>
+<h4>Hidden Costs of High-Ratio Client Filtering:</h4>
+<ul>
+<li><strong>Cloud Network Inter-AZ Egress Costs:</strong> In cloud providers (AWS, GCP, Azure), cross-Availability-Zone data transfer incurs significant financial costs. Transferring gigabytes of unwanted records to discard 99% of them causes unnecessary cloud bills.</li>
+<li><strong>Consumer Lag Skew:</strong> Consumers spend network I/O and CPU time transferring millions of discarded records, causing artificial lag spikes and false monitoring alerts.</li>
+</ul>
+<h3>Pre-Filtering Topologies (Kafka Streams &amp; ksqlDB)</h3>
+<p>When producer code cannot be modified to split events across topics, insert an upstream <strong>Kafka Streams filter topology</strong> to split the stream before microservices consume it:</p>
+<pre><code class="language-java">StreamsBuilder builder = new StreamsBuilder();
+KStream&lt;String, OrderDto&gt; sourceStream = builder.stream(&quot;orders&quot;);
+
+// Stream topology filters records and emits matching subsets to dedicated clean sub-topics
+sourceStream
+    .filter((key, order) -&gt; order.isVip())
+    .to(&quot;orders-vip&quot;, Produced.with(Serdes.String(), new JsonSerde&lt;&gt;(OrderDto.class)));
+
+// Microservices subscribe directly to the clean &quot;orders-vip&quot; topic with zero filtering overhead
+</code></pre>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why doesn't Kafka provide server-side message selectors like JMS or RabbitMQ?</h3>
+<p><strong>Answer:</strong>
+1. <strong>Zero-Copy Network Throughput:</strong> Kafka brokers transfer compressed record batches directly from the Linux OS page cache to network interface cards via <code>sendfile(2)</code>. Server-side inspection would force the broker to decompress batches, allocate objects in JVM heap, and evaluate predicates, converting an I/O-bound broker into a CPU-bound bottleneck.
+2. <strong>Immutable Partition Sharing:</strong> Traditional message queues maintain individual destination queues per subscriber. In Kafka, all consumer groups share a single, immutable, ordered partition log. Server-side filtering would undermine the universal validity of contiguous numerical offsets (<code>offset</code>) across independent consumer groups.</p>
+<h3>2. What happens if a consumer filters out an entire batch of messages without committing offsets?</h3>
+<p><strong>Answer:</strong>
+This triggers an <strong>infinite replay loop (Replay Poison Trap)</strong>:
+1. If a consumer receives a poll batch containing only discarded messages (e.g., offsets 300 to 400), and <code>commitSync()</code> is placed exclusively inside the business processing block, no commit executes for offset 400.
+2. If the application restarts, crashes, or undergoes a rebalance, the consumer re-reads offsets 300 to 400.
+3. The consumer filters them out again, skips the commit again, and remains trapped in a persistent reprocessing cycle.
+4. <strong>Rule:</strong> Offsets must be committed for <strong>all polled records</strong>, regardless of whether they were processed by business logic or discarded by a filter.</p>
+<h3>3. How does <code>setAckDiscarded(true)</code> operate inside Spring Kafka's <code>ConcurrentKafkaListenerContainerFactory</code>?</h3>
+<p><strong>Answer:</strong>
+<code>setAckDiscarded</code> controls offset acknowledgment behavior when a record is rejected by <code>RecordFilterStrategy</code>:
+- <code>setAckDiscarded = true</code> (Default): The filtered record is discarded before invoking <code>@KafkaListener</code>, and its offset is immediately acknowledged in the container's <code>Acknowledgment</code> coordinator. The offset commits normally during the container commit cycle.
+- <code>setAckDiscarded = false</code>: The discarded record's offset is not acknowledged by the filter interceptor. This setting should only be used when manual out-of-band acknowledgment strategies (<code>AckMode.MANUAL_IMMEDIATE</code>) manage offset progression explicitly; otherwise, unacknowledged gaps cause partition stalling.</p>
+<h3>4. How can you implement event-type filtering with near-zero consumer CPU and memory overhead?</h3>
+<p><strong>Answer:</strong>
+By performing <strong>Header-Based Byte Inspection before payload deserialization</strong>:
+1. Producers tag records with byte headers: <code>record.headers().add("type", "PAYMENT".getBytes(StandardCharsets.UTF_8))</code>.
+2. Configure the consumer with <code>ByteArrayDeserializer</code> for the value payload.
+3. In the consumer loop, inspect <code>record.headers().lastHeader("type")</code> directly as raw byte arrays.
+4. If the header does not match, immediately discard the record without deserializing JSON/Avro/Protobuf bytes into the JVM heap.
+5. This eliminates garbage collection churn and reduces CPU utilization by 10x to 20x compared to full-payload deserialization.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Elevator Pitch</h3>
+<blockquote>
+<p>"Kafka performs message filtering strictly on the <strong>Consumer side</strong>, adhering to the 'Dumb Broker, Smart Consumer' design that preserves broker Zero-Copy (<code>sendfile</code>) line-rate throughput. In Spring Boot, filtering is configured declaratively using <strong><code>RecordFilterStrategy</code></strong> with automatic offset progression via <code>ackDiscarded=true</code>. To optimize CPU and memory, filter on <strong>Kafka Record Headers</strong> prior to payload deserialization. Discarded records must always have their offsets committed to prevent infinite replay loops. If a consumer consistently filters out $&gt;80\%$ of records, it is an architectural anti-pattern that should be resolved via producer content-based routing or an upstream Kafka Streams filter topology."</p>
+</blockquote>
+<h3>Key Production Monitoring Metrics</h3>
+<ul>
+<li><code>kafka_consumer_records_consumed_total</code>: Total records fetched from the broker.</li>
+<li><code>kafka_consumer_records_filtered_total</code>: Records rejected by the consumer filter.</li>
+<li><code>filter_discard_ratio = records_filtered / records_consumed</code>: If persistently $&gt; 0.8$, topics should be split to eliminate wasted network bandwidth and cloud egress fees.</li>
+</ul>
+<h3>Red Flags (DO NOT Say)</h3>
+<ul>
+<li>❌ <em>"Kafka brokers can filter messages by SQL WHERE clauses before sending them to consumers."</em> (Brokers stream raw compressed bytes; filtering is strictly client-side).</li>
+<li>❌ <em>"Discarded messages should not have their offsets committed."</em> (Failing to commit discarded offsets causes infinite reprocessing loops upon consumer restart).</li>
+<li>❌ <em>"Filtering 99% of messages in a microservice consumer is standard architectural practice."</em> (It is a costly anti-pattern generating high cloud inter-AZ egress fees and network saturation).</li>
+<li>❌ <em>"You must always deserialize the entire payload into a Java DTO before evaluating a filter."</em> (Filtering on Record Headers avoids payload deserialization entirely).</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>What is Topic in Kafka — Topic architecture and append-only logs</li>
+<li>How to Handle Errors When Reading Messages — Error handlers and filters</li>
+<li>What is Batch in Kafka Producer — Batching and Zero-Copy</li>
+<li>Can You Read Messages from a Specific Partition — Targeted consumption</li>
+</ul></div></div>
+
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Microservices &amp; messaging</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

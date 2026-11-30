@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Idempotency · Techno</title>
+<meta name="description" content="Idempotency — Advanced Microservices &amp; messaging interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="idempotency" data-track="microservices">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-boxes"/></svg><a href="../topics.html#microservices">Microservices &amp; messaging</a><svg class="i sm"><use href="#i-chev"/></svg><span>Microservices patterns</span></div>
+<h1>Idempotency</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Microservices patterns</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> An operation is <em>idempotent</em> if doing it 2 or 10 times gives the same result as doing it once.</p>
+<p><strong>Story:</strong> You press "Pay 2,000 rupees" on a slow phone network. The screen spins. You press again.
+- Without idempotency: you pay 4,000 rupees.
+- With idempotency: the shop says "I already have payment request #A12. Here is the same receipt." You pay 2,000 rupees once.</p>
+<p>The lift button is the same. Pressing it 5 times does not call 5 lifts.</p>
+<p><strong>How it works:</strong>
+1. The client makes a unique id for each <em>intended</em> action, for example a UUID. It sends it in the <code>Idempotency-Key</code> header. Stripe and many payment APIs use this pattern.
+2. On a retry, the client sends the <strong>same</strong> key.
+3. The server stores each key in a table with a <strong>unique constraint</strong>. The database refuses a second row with the same key.
+4. If the key is new: do the work, save the result with the key.
+5. If the key already exists: do not do the work again. Return the saved result.
+6. If the same key comes with a different body: return an error (409 or 422).</p>
+<p>Why we need it: retries, timeouts and at-least-once delivery from Kafka all create duplicates. You cannot stop duplicates, so you make them harmless.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant C as Mobile app
+    participant P as Payment Service
+    participant DB as idempotency_keys table
+    C-&gt;&gt;P: POST /payments (Key: A12)
+    P-&gt;&gt;DB: insert A12 (new)
+    P--&gt;&gt;C: timeout, network lost
+    C-&gt;&gt;P: POST /payments (Key: A12) retry
+    P-&gt;&gt;DB: insert A12 fails (duplicate)
+    P--&gt;&gt;C: 200 OK, same saved receipt
+</pre></figure>
+<p><strong>Architecture:</strong> Idempotency lives in two places: the Payment API (key from the client) and the Kafka consumer (event id).</p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    APP[&quot;Mobile app (makes key A12 once)&quot;] --&gt;|&quot;POST /payments, Idempotency-Key: A12&quot;| PAY[&quot;Payment Service&quot;]
+    subgraph payDb[&quot;Payment DB (one transaction)&quot;]
+        KEYS[&quot;idempotency_keys (unique key)&quot;]
+        PAYT[&quot;payments table&quot;]
+    end
+    PAY --&gt; KEYS
+    PAY --&gt; PAYT
+    PAY --&gt;|&quot;same key A12&quot;| BANK[&quot;Bank / card gateway&quot;]
+    K[&quot;Kafka: order-events&quot;] --&gt;|&quot;may deliver twice&quot;| CON[&quot;Inventory Service consumer&quot;]
+    subgraph invDb[&quot;Inventory DB (one transaction)&quot;]
+        PE[&quot;processed_events (unique eventId)&quot;]
+        STOCK[&quot;stock table&quot;]
+    end
+    CON --&gt; PE
+    CON --&gt; STOCK
+</pre></figure>
+<p><strong>Example:</strong></p>
+<pre><code class="language-sql">CREATE TABLE idempotency_keys (
+  idem_key     VARCHAR(64) PRIMARY KEY,  -- unique: a second insert fails
+  request_hash CHAR(64)    NOT NULL,
+  status       VARCHAR(20) NOT NULL,     -- IN_PROGRESS or DONE
+  response     JSONB,
+  created_at   TIMESTAMP   NOT NULL
+);
+</code></pre>
+<pre><code class="language-java">@PostMapping(&quot;/payments&quot;)
+public PaymentResponse pay(@RequestHeader(&quot;Idempotency-Key&quot;) String key,
+                           @RequestBody PaymentRequest req) {
+    try {
+        keys.insertInProgress(key, hash(req)); // INSERT; fails if the key exists
+    } catch (DuplicateKeyException e) {
+        var row = keys.find(key);
+        if (!row.requestHash().equals(hash(req))) throw new ConflictException(&quot;Key reused&quot;);
+        if (row.isDone()) return row.response();  // replay: same answer, no new charge
+        throw new ConflictException(&quot;Still processing, retry later&quot;);
+    }
+    var response = gateway.charge(req, key);      // pass the key to the bank too
+    keys.markDone(key, response);
+    return response;
+}
+</code></pre>
+<p>For Kafka consumers, the idea is the same. Save the <code>eventId</code> in a <code>processed_events</code> table in the same transaction as the business change.</p>
+<p><strong>Good and bad:</strong>
+| Good | Bad |
+|---|---|
+| Retries become safe | One extra DB write per request |
+| No double charges or double emails | Keys table grows, so delete keys after 24 hours to 7 days |
+| Works with at-least-once Kafka | Client must send a good key (one per action, not one per click) |</p>
+<p><strong>When to use / when not to use:</strong>
+- Must have: payments, order creation, money transfer, any Kafka consumer that changes data.
+- Free already: <code>GET</code>, <code>PUT</code> (set to a value) and <code>DELETE</code> are idempotent by HTTP rules. <code>POST</code> is not.
+- Not worth it: actions where a duplicate does not matter, like "mark notification as read".</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"Networks fail, so clients retry and Kafka can deliver twice. I make every write idempotent. For payments the client sends an Idempotency-Key header. I store it in a table with a unique constraint and return the saved response on a repeat. For Kafka consumers I keep a processed-events table, written in the same transaction as the change."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Why a unique constraint and not "check, then insert"?</strong> Two requests can check at the same moment and both see "not found". The unique constraint lets only one win.
+- <strong>Redis or database for keys?</strong> Database if the key must be in the same transaction as the business data. Redis <code>SET key value NX EX 86400</code> is fine for a fast first filter.
+- <strong>Is <code>PUT</code> always idempotent?</strong> <code>PUT /orders/1 {status: PAID}</code> is. <code>PUT /account/1/add-100</code> is not; that is a bad API design.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="retry-with-exponential-backoff-and-jitter.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Retry with exponential backoff and jitter</span><span class="lv m">INT</span></a><a href="timeouts.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Timeouts</span><span class="lv m">INT</span></a><a href="circuit-breaker.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Circuit breaker</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Microservices &amp; messaging</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Testing custom hooks with renderHook · Techno</title>
+<meta name="description" content="Testing custom hooks with renderHook — Intermediate Frontend interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="testing-custom-hooks-with-renderhook" data-track="frontend">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layout"/></svg><a href="../topics.html#frontend">Frontend</a><svg class="i sm"><use href="#i-chev"/></svg><span>Testing JavaScript, TypeScript, React and Node.js</span></div>
+<h1>Testing custom hooks with renderHook</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Testing JavaScript, TypeScript, React and Node.js</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> <code>renderHook</code> runs a hook inside a tiny test component, so you can test a reusable hook without building a fake screen.</p>
+<p><strong>Story:</strong> You test a new car engine on a test stand before putting it in a car.
+<code>renderHook</code> is the test stand. It is good for engines you will put in many cars (generic hooks). For an engine built for one car, test it inside that car (the component).</p>
+<p><strong>How it works:</strong>
+1. <code>const { result, rerender, unmount } = renderHook(() =&gt; useMyHook(args), { wrapper })</code>.
+2. Read values from <code>result.current</code>. Read it fresh after each change. Do not save it in a variable early.
+3. Wrap calls that change state in <code>act(() =&gt; result.current.inc())</code>.
+4. Hooks that need context (React Query, Redux, router, theme) need a <code>wrapper</code> with the provider.
+5. For async hooks, wait with <code>await waitFor(() =&gt; expect(result.current.isSuccess).toBe(true))</code>.
+6. <code>renderHook</code> is in <code>@testing-library/react</code>. The old <code>@testing-library/react-hooks</code> package is not needed any more.</p>
+<p><strong>Example (sync hook, run with Vitest 5.1):</strong></p>
+<pre><code class="language-ts">import { renderHook, act } from '@testing-library/react';
+import { useCounter } from './useCounter';
+
+test('stops at max', () =&gt; {
+  const { result } = renderHook(() =&gt; useCounter(9, 10));
+  act(() =&gt; result.current.inc());       // state change: wrap in act
+  act(() =&gt; result.current.inc());
+  expect(result.current.count).toBe(10); // always read result.current fresh
+});
+</code></pre>
+<p><strong>Example (data hook with TanStack Query + MSW, run with Vitest 5.1):</strong></p>
+<pre><code class="language-tsx">import { renderHook, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useUser } from './useUser';
+
+function wrapper({ children }: { children: React.ReactNode }) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } }, // fail fast in tests
+  });
+  return &lt;QueryClientProvider client={client}&gt;{children}&lt;/QueryClientProvider&gt;;
+}
+
+test('loads the user through the real hook and MSW', async () =&gt; {
+  const { result } = renderHook(() =&gt; useUser('42'), { wrapper });
+  await waitFor(() =&gt; expect(result.current.isSuccess).toBe(true));
+  expect(result.current.data).toEqual({ id: '42', name: 'Asha' });
+});
+</code></pre>
+<p>A new <code>QueryClient</code> per test stops cached data leaking from one test to the next.</p>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>renderHook</code> for shared hooks (<code>useDebounce</code>, <code>useLocalStorage</code>)</td>
+<td><code>renderHook</code> for every hook in a feature</td>
+</tr>
+<tr>
+<td>New <code>QueryClient</code> per test, <code>retry: false</code></td>
+<td>One global client: tests share cache</td>
+</tr>
+<tr>
+<td>Read <code>result.current</code> after each change</td>
+<td><code>const { count } = result.current</code> once, then check it later</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>I use renderHook for generic, reusable hooks. I wrap state changes in act and always read result.current fresh.
+Feature hooks I test through the component that uses them, because that is how users meet them.
+For data hooks I use a wrapper with a fresh QueryClient and retry turned off, and MSW for the network.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>"How do you change hook props?"</strong> <code>renderHook((props) =&gt; useThing(props.id), { initialProps: { id: '1' } })</code>, then <code>rerender({ id: '2' })</code>.
+- <strong>"How do you test cleanup?"</strong> Call <code>unmount()</code> and check the listener or timer was removed.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="msw-mock-the-network-not-your-code.html"><svg class="i"><use href="#i-msg-q"/></svg><span>MSW: mock the network, not your code</span><span class="lv m">INT</span></a><a href="testing-state-redux-zustand-and-tanstack-query.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Testing state: Redux, Zustand and TanStack Query</span><span class="lv m">INT</span></a><a href="snapshot-tests-when-they-help-and-when-they-hurt.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Snapshot tests: when they help and when they hurt</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Frontend</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

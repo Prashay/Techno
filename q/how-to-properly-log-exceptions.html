@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How to properly log exceptions · Techno</title>
+<meta name="description" content="How to properly log exceptions — Intermediate Core Java interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-to-properly-log-exceptions" data-track="core-java">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cup"/></svg><a href="../topics.html#core-java">Core Java</a><svg class="i sm"><use href="#i-chev"/></svg><span>Exceptions</span></div>
+<h1>How to properly log exceptions</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Exceptions</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>Short Interview Answer (30 seconds)</h3>
+<p>Proper exception logging in enterprise Java relies on three core tenets:
+1. <strong>Use a logging facade (SLF4J)</strong> paired with a production engine (Logback or Log4j2), never raw <code>e.printStackTrace()</code> or <code>System.err</code>.
+2. <strong>Pass the exception as the unparameterized final argument</strong> (<code>log.error("Failed for orderId={}", orderId, e);</code>). In SLF4J, you do <strong>not</strong> provide a <code>{}</code> placeholder for the <code>Throwable</code>; the logging framework automatically discovers it as the trailing argument and formats the complete stack trace and causal chain.
+3. <strong>Follow the "Log OR Throw, Never Both" invariant</strong>: either handle and log the exception at the current layer, or wrap and rethrow it to the caller. Logging and rethrowing at every layer floods logging aggregators (ELK, Loki) with redundant, identical stack traces for a single failure.</p>
+<hr />
+<h3>Canonical SLF4J Example in Java 21</h3>
+<pre><code class="language-java">import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+public class OrderProcessingService {
+    private static final Logger log = LoggerFactory.getLogger(OrderProcessingService.class);
+
+    public void processPayment(String orderId, double amount) {
+        try {
+            executeGatewayCharge(orderId, amount);
+        } catch (PaymentGatewayException e) {
+            // ✅ Pass exception as the trailing argument WITHOUT an additional {} placeholder:
+            log.error(&quot;Failed to charge credit card for orderId={}, amount={}&quot;, orderId, amount, e);
+            // ✅ Either handle and log, OR wrap and rethrow (never both in real production pipelines):
+            throw new OrderBusinessException(&quot;Payment processing failed for order: &quot; + orderId, e);
+        }
+    }
+
+    private void executeGatewayCharge(String id, double amount) throws PaymentGatewayException {
+        // Interacting with external payment gateway
+    }
+}
+</code></pre>
+<hr />
+<h3>Exception Severity Logging Matrix</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Level</th>
+<th style="text-align: left;">When to Use for Exceptions</th>
+<th style="text-align: left;">Production Example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>ERROR</code></strong></td>
+<td style="text-align: left;">Unexpected system crashes, infrastructure outages, data corruption risks, or unrecoverable bugs that require on-call engineer intervention.</td>
+<td style="text-align: left;"><code>DatabaseConnectionException</code>, <code>NullPointerException</code>, Kafka broker partition offline</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>WARN</code></strong></td>
+<td style="text-align: left;">Recoverable transient failures, retried operations, circuit breaker tripping, fallback invocations, or rate-limit saturation.</td>
+<td style="text-align: left;">Third-party REST API timeout during retry 1 of 3; degraded cache fallback</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>INFO</code> / <code>DEBUG</code></strong></td>
+<td style="text-align: left;">Anticipated client errors or normal domain control flow that are not application bugs.</td>
+<td style="text-align: left;">Invalid password submission (401), missing resource (404), client request cancelled</td>
+</tr>
+</tbody>
+</table></div>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>The SLF4J Formatting Trap: Placeholders vs. Trailing Throwables</h3>
+<p>A classic technical interview question explores how SLF4J inspects its argument array:</p>
+<pre><code class="language-java">// ❌ DISASTROUS BUG: Stack trace is completely LOST!
+// SLF4J binds 'e' to the single '{}' placeholder, invoking e.toString() -&gt; prints only class name + message!
+log.error(&quot;Error occurred: {}&quot;, e);
+
+// ❌ CODE SMELL: Manually converts to string; drops stack trace, line numbers, and root causes!
+log.error(&quot;Error: &quot; + e.getMessage());
+
+// ❌ REDUNDANT: Causes double-printing of the message and wasted string allocation
+log.error(&quot;Error: &quot; + e.getMessage(), e);
+
+// ✅ CORRECT: SLF4J prints the message AND extracts the complete stack trace from 'e'
+log.error(&quot;Error occurred during transaction execution&quot;, e);
+
+// ✅ CORRECT WITH CONTEXT: Each {} consumes a domain parameter; trailing 'e' prints the stack trace
+log.error(&quot;Failed processing orderId={} for userId={}&quot;, orderId, userId, e);
+</code></pre>
+<hr />
+<h3>The "Log and Throw" Anti-Pattern</h3>
+<p>When multiple architectural layers catch, log, and rethrow the same exception, log aggregators are overwhelmed with cascading duplicate stack traces for a single root incident:</p>
+<pre><code>┌────────────────────────────────────────────────────────────────────────────────────────┐
+│                        THE &quot;LOG AND THROW&quot; ANTI-PATTERN CASCADE                        │
+├────────────────────────────────────────────────────────────────────────────────────────┤
+│ 1. DAO Layer:        catch (SQLException e)        -&gt; log.error(...) -&gt; throw ReposEx │
+│                                    ↓                                                   │
+│ 2. Service Layer:    catch (RepositoryException e) -&gt; log.error(...) -&gt; throw ServEx  │
+│                                    ↓                                                   │
+│ 3. Controller Layer: catch (ServiceException e)    -&gt; log.error(...) -&gt; return 500    │
+│                                    ↓                                                   │
+│ Result: 3 identical 80-line stack traces generated for ONE database timeout!           │
+└────────────────────────────────────────────────────────────────────────────────────────┘
+</code></pre>
+<h4>Production Architecture Fix</h4>
+<ul>
+<li><strong>Lower Layers (DAO / Client / Service)</strong>: Only wrap and rethrow with domain-specific context (<code>throw new OrderProcessingException("Failed order " + id, e);</code>). Do not log!</li>
+<li><strong>Topmost Layer (Spring <code>@RestControllerAdvice</code> or Job Runner)</strong>: Catch the exception once, log it with full MDC context, and map it to an RFC 9457 <code>ProblemDetail</code> or client error response.</li>
+</ul>
+<hr />
+<h3>MDC (Mapped Diagnostic Context) &amp; Distributed Tracing</h3>
+<p>In modern distributed microservices, a stack trace is ineffective without correlation identifiers (<code>traceId</code>, <code>spanId</code>, <code>tenantId</code>, <code>userId</code>):</p>
+<pre><code class="language-java">import org.slf4j.MDC;
+
+public class TracingFilter {
+    public void doFilter(HttpRequest request, HttpResponse response, FilterChain chain) {
+        String traceId = request.getHeader(&quot;X-Trace-Id&quot;);
+        if (traceId == null) {
+            traceId = UUID.randomUUID().toString();
+        }
+
+        MDC.put(&quot;traceId&quot;, traceId);
+        MDC.put(&quot;userId&quot;, request.getHeader(&quot;X-User-Id&quot;));
+        try {
+            chain.doFilter(request, response);
+        } finally {
+            // ⚠️ CRITICAL: Web server threads (Tomcat/Jetty) are recycled from a pool!
+            // Failing to clear MDC leaks user data and trace IDs to subsequent requests!
+            MDC.clear();
+        }
+    }
+}
+</code></pre>
+<hr />
+<h3>Structured JSON Logging (ECS / Logstash Layout)</h3>
+<p>To enable fast filtering, indexing, and visualization in Elasticsearch, Datadog, or Grafana Loki, logs should be emitted in structured JSON format rather than plain strings:</p>
+<pre><code class="language-json">{
+  &quot;@timestamp&quot;: &quot;2026-09-27T08:33:00.123Z&quot;,
+  &quot;log.level&quot;: &quot;ERROR&quot;,
+  &quot;message&quot;: &quot;Failed to charge credit card for orderId=ORD-99182, amount=149.99&quot;,
+  &quot;service.name&quot;: &quot;billing-service&quot;,
+  &quot;trace.id&quot;: &quot;4bf92f3577b34da6a3ce929d0e0e4736&quot;,
+  &quot;transaction.id&quot;: &quot;00f067aa0ba902b7&quot;,
+  &quot;error.type&quot;: &quot;com.example.PaymentGatewayException&quot;,
+  &quot;error.message&quot;: &quot;Connection timed out connecting to stripe-api.internal:443&quot;,
+  &quot;error.stack_trace&quot;: &quot;com.example.PaymentGatewayException: Connection timed out...\n\tat com.example.StripeClient.charge(StripeClient.java:84)&quot;
+}
+</code></pre>
+<p>Structured JSON ensures that log search engines can filter directly on <code>error.type</code> or <code>trace.id</code> without requiring fragile regular expression parsing.</p>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>High-Throughput Highload Defense: Log Flooding Mitigation</h3>
+<p>In highload environments (e.g., 50,000 RPS), an infrastructure collapse (such as a database outage) can trigger thousands of error logs per second, exhausting disk I/O, filling container storage, and crashing the host (Disk Full Outage).</p>
+<h4>Engineering Mitigations:</h4>
+<ol>
+<li><strong>Asynchronous Ring Buffers (Log4j2 Disruptor / Logback AsyncAppender)</strong>:
+   Worker threads hand log events off to a lock-free LMAX Disruptor ring buffer. Logging I/O executes asynchronously on a dedicated background thread:
+   <code>xml
+   &lt;appender name="ASYNC" class="ch.qos.logback.classic.AsyncAppender"&gt;
+       &lt;appender-ref ref="JSON_CONSOLE" /&gt;
+       &lt;queueSize&gt;8192&lt;/queueSize&gt;
+       &lt;!-- Drop TRACE, DEBUG, and INFO if buffer is more than 80% full --&gt;
+       &lt;discardingThreshold&gt;20&lt;/discardingThreshold&gt;
+       &lt;neverBlock&gt;true&lt;/neverBlock&gt;
+   &lt;/appender&gt;</code></li>
+<li><strong>Duplicate Message Filtering</strong>:
+   Logback's <code>DuplicateMessageFilter</code> suppresses identical stack traces occurring in rapid succession, replacing them with a counter summary (e.g., <em>"Repeated 452 times in the last 5 seconds"</em>).</li>
+</ol>
+<hr />
+<h3>Security: Log Scrubbing and PII Protection (GDPR / PCI-DSS)</h3>
+<p>Logging unmasked credit card numbers, passwords, authorization tokens, or medical records violates international data protection regulations (PCI-DSS requirement 3.4, GDPR article 32, HIPAA).</p>
+<pre><code class="language-java">// ❌ CRITICAL SECURITY VULNERABILITY: Leaking raw authentication credentials
+log.error(&quot;Authentication failed for token: {}&quot;, bearerToken, ex);
+
+// ✅ SAFE: Log public identifiers or truncated hashes
+log.error(&quot;Authentication failed for principalId: {}&quot;, principalId, ex);
+</code></pre>
+<p>Enterprise logging configurations utilize custom <strong>Masking Message Converters</strong> or OpenTelemetry log processors that apply regex replacement pipelines before flushing bytes to disk:</p>
+<pre><code class="language-xml">&lt;!-- Example pattern scrubbing 16-digit credit cards --&gt;
+&lt;pattern&gt;%replace(%msg){'(?:\d{4}[ -]?){3}\d{4}', 'XXXX-XXXX-XXXX-XXXX'}%n&lt;/pattern&gt;
+</code></pre>
+<hr />
+<h3>Virtual Threads (Java 21) &amp; Logging Context</h3>
+<p>The traditional MDC architecture depends on <code>ThreadLocal</code>. With Java 21 Virtual Threads (Project Loom), where an application may spawn 500,000 concurrent virtual threads:
+- Heavy <code>ThreadLocal</code> allocations increase heap overhead and garbage collection cycles.
+- Child virtual threads do not automatically inherit parent MDC without explicit context-propagation wrappers.
+- <strong>Java 21 Scoped Values (<code>ScopedValue&lt;T&gt;</code> - JEP 446)</strong> provide an immutable, lightweight alternative designed specifically for virtual thread pools, allowing zero-cost context inheritance without <code>ThreadLocal</code> memory leaks.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. In SLF4J, what happens if you write <code>log.error("Failed for id: {}, cause: {}", id, e)</code> vs <code>log.error("Failed for id: {}", id, e)</code>?</h3>
+<p><strong>Answer:</strong>
+- In <code>log.error("Failed for id: {}, cause: {}", id, e)</code>: There are two <code>{}</code> placeholders and two arguments (<code>id</code> and <code>e</code>). SLF4J binds <code>id</code> to the first placeholder and <code>e</code> to the second placeholder via <code>e.toString()</code>. Because <code>e</code> was consumed by a placeholder, <strong>SLF4J does NOT treat it as a trailing throwable, and the stack trace is NOT printed!</strong>
+- In <code>log.error("Failed for id: {}", id, e)</code>: There is one placeholder and two arguments. <code>id</code> consumes the <code>{}</code>. The remaining argument <code>e</code> is an unconsumed <code>Throwable</code> at the end of the argument list. SLF4J extracts <code>e</code> and prints the full stack trace.</p>
+<hr />
+<h3>2. Why does <code>MDC.clear()</code> in a <code>finally</code> block fail to clean up context when delegating work to <code>CompletableFuture.supplyAsync()</code>?</h3>
+<p><strong>Answer:</strong> <code>CompletableFuture.supplyAsync()</code> schedules work on the <code>ForkJoinPool.commonPool()</code> (or another executor). Because MDC relies on <code>ThreadLocal</code>, the worker thread in the <code>ForkJoinPool</code> starts with an empty MDC unless explicitly copied. </p>
+<p>Furthermore, if a developer manually copies MDC into the worker thread, <code>MDC.clear()</code> executed in the parent request thread's <code>finally</code> block runs immediately after dispatching the asynchronous task, while the background thread continues executing. If the background thread fails to invoke <code>MDC.clear()</code> in its own <code>finally</code> block, the worker thread in <code>ForkJoinPool</code> is returned to the pool polluted with the previous request's context.</p>
+<hr />
+<h3>3. What is the difference between <code>%ex</code> and <code>%rEx</code> in Logback layout patterns?</h3>
+<p><strong>Answer:</strong>
+- <code>%ex</code> (or <code>%exception</code>) prints the standard Java stack trace format: the outermost enclosing exception is printed first, followed by nested causes via <code>Caused by: ...</code>.
+- <code>%rEx</code> (Root Cause First Exception Converter) inverts the causal order: it prints the <strong>root cause first</strong>, followed by the intermediate wrapping exceptions. In deep enterprise applications where an exception is wrapped through 5 layers, <code>%rEx</code> displays the actual root cause at the very top of the log entry, saving engineers from scrolling past hundreds of lines of wrapper frames.</p>
+<hr />
+<h3>4. What happens if an exception's <code>getMessage()</code> throws an unchecked exception during logging?</h3>
+<p><strong>Answer:</strong> If an exception overrides <code>getMessage()</code> or <code>toString()</code> with faulty logic that throws a <code>NullPointerException</code> or <code>RuntimeException</code>, the call to <code>log.error(...)</code> will fail abruptly with that new runtime exception. </p>
+<p>This causes the <code>catch</code> block itself to crash, aborting any recovery logic or subsequent error responses. For this reason, custom exception classes must never perform complex logic, network I/O, or unsanitized dereferencing inside <code>getMessage()</code> or <code>toString()</code>.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Core Concepts Matrix</h3>
+<pre><code>┌───────────────────────────┬──────────────────────────────────────┬──────────────────────────────────────────┐
+│ Principle                 │ ❌ Incorrect Practice                │ ✅ Correct Enterprise Practice           │
+├───────────────────────────┼──────────────────────────────────────┼──────────────────────────────────────────┤
+│ Logger Invocation         │ log.error(&quot;Err: {}&quot;, e)              │ log.error(&quot;Err for id={}&quot;, id, e)        │
+│ Architectural Flow        │ Log in catch AND rethrow             │ Wrap &amp; rethrow OR log &amp; handle (once)    │
+│ Correlation Metadata      │ Plain text logs                      │ MDC with traceId, cleared in finally     │
+│ Highload Protection       │ Synchronous console logging          │ AsyncAppender / Disruptor RingBuffer     │
+│ Security / Privacy        │ Logging raw request bodies/tokens    │ Scrubbed JSON with PII masking filters   │
+│ Formatting Strategy       │ String concatenation (&quot;Err: &quot; + e)   │ SLF4J parameterized templates ({})       │
+└───────────────────────────┴──────────────────────────────────────┴──────────────────────────────────────────┘
+</code></pre>
+<h3>Key Takeaways</h3>
+<ol>
+<li>Never place a <code>{}</code> placeholder for the trailing <code>Throwable</code> in SLF4J.</li>
+<li>Abide by "Log OR Throw": logging at every layer produces cascading duplicate log entries.</li>
+<li>Centralize exception logging at the API edge (e.g., Spring <code>@RestControllerAdvice</code>).</li>
+<li>Always pair <code>MDC.put()</code> with <code>MDC.clear()</code> in a <code>finally</code> block to prevent thread pool context pollution.</li>
+<li>In highload systems, use asynchronous appenders and JSON formatting to maintain system throughput and observability.</li>
+</ol>
+<h3>Red Flags to Avoid</h3>
+<ul>
+<li>❌ Writing <code>log.error("Failed: " + e.getMessage())</code> — discards the class name, causal chain, and line numbers.</li>
+<li>❌ Claiming that <code>log.error("Failed: {}", e)</code> prints the stack trace — it only prints <code>e.toString()</code>.</li>
+<li>❌ Logging passwords, API tokens, or credit cards in error messages (severe compliance violation).</li>
+<li>❌ Forgetting <code>MDC.clear()</code> in servlet filters or interceptors.</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>What does the printStackTrace() method do — Dangers of direct stderr output</li>
+<li>What is a stack trace — JVM frame representation and JIT FastThrow</li>
+<li>Why you should not swallow exceptions — Catch empty anti-pattern</li>
+<li>What is exception wrapping — Exception translation and root cause preservation</li>
+<li>What is exception chaining — Causal chain navigation and diagnostics</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-exception-wrapping.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is exception wrapping</span><span class="lv m">INT</span></a><a href="why-you-should-not-swallow-exceptions.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Why you should not swallow exceptions</span><span class="lv m">INT</span></a><a href="what-does-the-throws-keyword-do.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What does the throws keyword do</span><span class="lv j">BEG</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Core Java</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

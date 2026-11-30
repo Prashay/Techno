@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Slow API (p99 latency jumped) · Techno</title>
+<meta name="description" content="Slow API (p99 latency jumped) — Advanced DevOps &amp; cloud interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="slow-api-p99-latency-jumped" data-track="devops">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cloud"/></svg><a href="../topics.html#devops">DevOps &amp; cloud</a><svg class="i sm"><use href="#i-chev"/></svg><span>Debugging a production incident: step by step</span></div>
+<h1>Slow API (p99 latency jumped)</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Debugging a production incident: step by step</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Find which endpoint is slow, then use traces to find which span (DB, downstream call, lock, GC) takes the time.</p>
+<p><strong>Symptoms:</strong> p99 of <code>POST /orders</code> went from 300 ms to 4 s. p50 is almost normal. Some users time out.</p>
+<p><strong>What to look at:</strong>
+1. Grafana: p99 by <code>uri</code> and by pod. One endpoint or all? One pod or all?
+   - One pod only → noisy node, GC problem, or bad pod. Restart or cordon it.
+   - All endpoints → shared resource: DB, pool, CPU throttling, GC.
+2. Traces: filter <code>service=order-service duration&gt;2s</code>. Which span is long?
+3. If the long span is a downstream call: check that service's dashboard. Is a timeout set? Is a circuit breaker open?
+4. If the long span is a DB query: see <a href="#database-is-slow-slow-queries-locks-pool-exhausted">Database is slow</a>.
+5. If there is a gap with <strong>no span</strong> at all: the request waited for something not traced: DB pool, thread pool, lock, GC pause.
+6. JVM checks: <code>jvm_gc_pause_seconds</code> (long pauses?), HikariCP <code>hikaricp_connections_pending</code> (waiting for a connection?), container CPU throttling.
+7. Thread dump if threads look stuck: <code>jcmd 1 Thread.print</code>. See java-concurrency.md.</p>
+<p><strong>Likely causes:</strong> slow downstream without timeout, N+1 queries (the N+1 problem), missing index after data grew, pool too small, CPU throttling from a low limit, cache miss storm (Redis down or keys expired at the same time), long GC pauses.</p>
+<p><strong>Fix:</strong> depends on the span: add an index, fix N+1, set timeouts, raise pool or limits, add jitter to cache expiry.</p>
+<p><strong>Prevent:</strong> latency SLO alerts, timeouts on every client, load tests before release, slow-query log on.</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"I check if the slowness is one endpoint or all, and one pod or all. Then I open slow traces and find the longest span. A gap with no span usually means waiting for a pool, a lock or GC. Then I check pool pending connections, GC pauses and CPU throttling."</p>
+</blockquote></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="5xx-error-spike-after-a-deploy.html"><svg class="i"><use href="#i-msg-q"/></svg><span>5xx error spike after a deploy</span><span class="lv m">INT</span></a><a href="memory-leak-oomkilled-pods.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Memory leak / OOMKilled pods</span><span class="lv s">ADV</span></a><a href="high-cpu.html"><svg class="i"><use href="#i-msg-q"/></svg><span>High CPU</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>DevOps &amp; cloud</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

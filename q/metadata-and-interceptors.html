@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Metadata and interceptors · Techno</title>
+<meta name="description" content="Metadata and interceptors — Intermediate APIs &amp; web interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="metadata-and-interceptors" data-track="apis">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-plug"/></svg><a href="../topics.html#apis">APIs &amp; web</a><svg class="i sm"><use href="#i-chev"/></svg><span>gRPC: what it is and why</span></div>
+<h1>Metadata and interceptors</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">gRPC: what it is and why</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Metadata is gRPC's headers, and interceptors are middleware that run on every call for auth, logging, tracing and metrics.</p>
+<p><strong>Story:</strong> A parcel has the item inside and a label outside: sender, tracking number, "fragile". The label is metadata. At each sorting centre, a worker scans every label before the parcel moves on. That worker is an interceptor.</p>
+<p><strong>How it works:</strong>
+1. <strong>Metadata</strong> keys are lowercase ASCII. Keys that end in <code>-bin</code> carry binary values. Keys that start with <code>grpc-</code> are reserved.
+2. Clients send metadata with the request (<code>authorization</code>, <code>x-request-id</code>, <code>traceparent</code>). Servers can send <em>header</em> metadata at the start and <em>trailer</em> metadata at the end.
+3. <strong>Server interceptors</strong> wrap every incoming call. Typical chain: tracing, then auth, then logging, then metrics.
+4. <strong>Client interceptors</strong> wrap every outgoing call: add a token, add a request id, record latency.
+5. In grpc-java, an interceptor puts values (like the user id) into the gRPC <code>Context</code>, so the handler can read them.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    Client[&quot;Client stub&quot;] --&gt; CI[&quot;Client interceptors: token, request id&quot;]
+    CI --&gt;|&quot;HTTP/2 with metadata&quot;| T[&quot;Tracing interceptor&quot;]
+    T --&gt; A[&quot;Auth interceptor: check JWT&quot;]
+    A --&gt;|&quot;invalid token&quot;| U[&quot;UNAUTHENTICATED&quot;]
+    A --&gt; L[&quot;Logging and metrics interceptor&quot;]
+    L --&gt; H[&quot;Service method&quot;]
+</pre></figure>
+<p><strong>Example (grpc-java server interceptor for a bearer token):</strong></p>
+<pre><code class="language-java">public class AuthInterceptor implements ServerInterceptor {
+    static final Metadata.Key&lt;String&gt; AUTH =
+        Metadata.Key.of(&quot;authorization&quot;, Metadata.ASCII_STRING_MARSHALLER);
+    static final Context.Key&lt;String&gt; USER_ID = Context.key(&quot;userId&quot;);
+    private final TokenVerifier verifier;
+    public AuthInterceptor(TokenVerifier verifier) { this.verifier = verifier; }
+
+    @Override
+    public &lt;Q, R&gt; ServerCall.Listener&lt;Q&gt; interceptCall(
+            ServerCall&lt;Q, R&gt; call, Metadata headers, ServerCallHandler&lt;Q, R&gt; next) {
+        String header = headers.get(AUTH);
+        String userId = header == null ? null : verifier.verify(header.replace(&quot;Bearer &quot;, &quot;&quot;));
+        if (userId == null) {
+            call.close(Status.UNAUTHENTICATED.withDescription(&quot;bad token&quot;), new Metadata());
+            return new ServerCall.Listener&lt;&gt;() {};        // stop here, handler never runs
+        }
+        Context ctx = Context.current().withValue(USER_ID, userId);
+        return Contexts.interceptCall(ctx, call, headers, next);   // handler sees USER_ID
+    }
+}
+</code></pre>
+<p>In Spring Boot, register it as a bean with <code>@GlobalServerInterceptor</code> (all services) or list it in <code>@GrpcService(interceptors = ...)</code> (one service). With Spring Security on the classpath, Boot 4.1 also auto-configures gRPC security, and you can use <code>@PreAuthorize</code> on service methods.</p>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cross-cutting code in one place</td>
+<td>Business logic hidden inside interceptors</td>
+</tr>
+<tr>
+<td>Trace id and user id passed in metadata</td>
+<td>Big payloads in metadata (default limit is 8 KiB in grpc-java)</td>
+</tr>
+<tr>
+<td>Order of interceptors written down</td>
+<td>Auth after logging, so bad requests log full tokens</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"Metadata is gRPC's headers: authorization, request id, traceparent. Binary values use keys ending in -bin.
+Interceptors are the middleware. On the server I chain tracing, auth, logging and metrics; the auth interceptor closes the call with UNAUTHENTICATED or puts the user id in the gRPC Context.
+In Spring gRPC I register them with @GlobalServerInterceptor or per service on @GrpcService."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Where do request-scoped values live in grpc-java?</strong> In <code>io.grpc.Context</code>, not a <code>ThreadLocal</code> you manage. It follows the call across threads.
+- <strong>How do I send something back besides the message?</strong> Response headers or trailers metadata, for example a server-timing value.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="retries-and-hedging-with-service-config.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Retries and hedging with service config</span><span class="lv m">INT</span></a><a href="load-balancing-grpc.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Load balancing gRPC</span><span class="lv m">INT</span></a><a href="keepalive-and-connection-management.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Keepalive and connection management</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>APIs &amp; web</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

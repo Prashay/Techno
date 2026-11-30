@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Files and uploads · Techno</title>
+<meta name="description" content="Files and uploads — Intermediate Frontend interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="files-and-uploads" data-track="frontend">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layout"/></svg><a href="../topics.html#frontend">Frontend</a><svg class="i sm"><use href="#i-chev"/></svg><span>Node.js for backend engineers</span></div>
+<h1>Files and uploads</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Node.js for backend engineers</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Stream big files and uploads straight to object storage (or use presigned URLs); never hold a whole file in memory.</p>
+<p><strong>Story:</strong> A courier office receiving a truck of boxes. A bad clerk unloads every box onto his own desk first, then carries them to the warehouse. The desk breaks at box 50. A good clerk puts a conveyor belt from the truck straight to the warehouse. Boxes move one by one, and the desk stays empty. Even better: tell the truck driver to drive straight to the warehouse (presigned URL).</p>
+<p><strong>How it works:</strong>
+1. <strong><code>node:fs/promises</code>:</strong> <code>readFile</code>, <code>writeFile</code>, <code>readdir</code>, <code>stat</code>, <code>mkdir({ recursive: true })</code>, <code>rm</code>. Async, runs on the libuv pool. Good for small files (config, templates).
+2. <strong>Big files:</strong> <code>fs.createReadStream</code> / <code>createWriteStream</code> with <code>pipeline()</code>. Memory stays at about the stream buffer size. See <a href="#streams-and-backpressure">Streams and backpressure</a>.
+3. <strong>Never <code>readFileSync</code> in a request.</strong> It blocks every user.
+4. <strong>Multipart uploads</strong> (<code>multipart/form-data</code>, how browsers send files):
+   - <strong>busboy</strong> (1.x): low-level streaming parser. You get each file as a stream.
+   - <strong>multer</strong> (2.x, for Express): built on busboy. <code>memoryStorage()</code> keeps the whole file in RAM (dangerous for big files); <code>diskStorage()</code> writes to a temp file. Multer 2 fixed denial-of-service bugs in 1.x; upgrade old apps.
+   - <strong><code>@fastify/multipart</code></strong> for Fastify, with a stream API.
+5. <strong>Stream to S3:</strong> <code>@aws-sdk/lib-storage</code> <code>Upload</code> takes a stream and does an <strong>S3 multipart upload</strong> in parts (5 MB minimum part size), a few parts at a time.
+6. <strong>Presigned URLs (best for big files):</strong> the API checks the user and returns a short-lived signed URL. The browser uploads directly to S3. Node never touches the bytes. Then S3 sends an event (or the client calls the API) to confirm.
+7. <strong>Always set limits:</strong> max file size, max number of files, allowed content types. Check the real type from the first bytes (magic numbers), not only the file name.
+8. <strong>Security:</strong> never use the user's file name as a path (<code>../../etc/passwd</code>). Generate your own key (<code>uploads/&lt;uuid&gt;</code>). Scan files if users share them.</p>
+<p><strong>Diagram: two ways to upload a 2 GB video.</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    B[&quot;Browser&quot;] --&gt;|&quot;multipart stream&quot;| N[&quot;Node API (busboy)&quot;]
+    N --&gt;|&quot;stream parts, 5 MB each&quot;| S3[&quot;S3 bucket&quot;]
+    B -.-&gt;|&quot;or: ask for presigned URL&quot;| N2[&quot;Node API: auth check, sign URL&quot;]
+    N2 -.-&gt;|&quot;URL valid 5 min&quot;| B
+    B -.-&gt;|&quot;PUT file directly&quot;| S3
+    S3 --&gt;|&quot;ObjectCreated event&quot;| Q[&quot;Queue: virus scan, thumbnails&quot;]
+</pre></figure>
+<p><strong>Example: stream an upload to S3 with busboy (Express, AWS SDK v3).</strong></p>
+<pre><code class="language-javascript">import busboy from 'busboy';
+import { randomUUID } from 'node:crypto';
+import { S3Client } from '@aws-sdk/client-s3';
+import { Upload } from '@aws-sdk/lib-storage';
+
+const s3 = new S3Client({});
+app.post('/uploads', authenticate(key), (req, res, next) =&gt; {
+  const bb = busboy({ headers: req.headers, limits: { fileSize: 500 * 1024 * 1024, files: 1 } });
+  bb.on('file', (_field, stream, info) =&gt; {
+    if (!['video/mp4', 'image/png'].includes(info.mimeType)) { stream.resume(); return res.status(415).end(); }
+    const key = `uploads/${randomUUID()}`;               // our name, never the user's file name
+    const upload = new Upload({                          // S3 multipart upload, part by part
+      client: s3, params: { Bucket: 'shop-media', Key: key, Body: stream, ContentType: info.mimeType },
+      queueSize: 4, partSize: 8 * 1024 * 1024,           // max about 4 x 8 MB in memory
+    });
+    stream.on('limit', () =&gt; upload.abort());            // file too big: stop and clean up
+    upload.done().then(() =&gt; res.status(201).json({ key }), next);
+  });
+  req.pipe(bb);                                          // request body flows into the parser
+});
+</code></pre>
+<p>Memory stays near <code>queueSize × partSize</code> (about 32 MB here) for any file size.</p>
+<p><strong>Good and bad:</strong>
+| Good | Bad |
+|---|---|
+| Streaming keeps memory flat for any file size | Error handling mid-stream is harder (partial uploads, aborts) |
+| Presigned URLs take upload bandwidth and CPU off Node | Needs a second step to confirm and process the file |
+| <code>multer.diskStorage</code> is simple for small apps | <code>multer.memoryStorage</code> with big files: one upload can use GBs of RAM |</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"For small files I use fs/promises. For big files I stream, so memory stays flat. For uploads I parse multipart with busboy, or multer with disk storage. I stream each file straight to S3 with the AWS SDK's Upload class, which uploads part by part. For really large files I prefer presigned URLs: the API only checks permissions and signs a URL, and the browser uploads directly to S3. I always set size and type limits and generate my own object keys."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>How do you resume a failed big upload?</strong> S3 multipart upload: the client uploads parts with presigned URLs per part, retries failed parts, then calls complete. Clean up unfinished uploads with a bucket lifecycle rule.
+- <strong>How do you serve a private file?</strong> A presigned GET URL with a short expiry, or stream it through Node with an auth check (<code>pipeline(s3Body, res)</code>).
+- <strong>Why not store files in the database?</strong> Large blobs make backups, replication and caching slow. Store files in object storage and keep the key and metadata in the DB.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="background-jobs-and-queues.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Background jobs and queues</span><span class="lv m">INT</span></a><a href="real-time-websockets-and-server-sent-events.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Real-time: WebSockets and Server-Sent Events</span><span class="lv m">INT</span></a><a href="logging-and-observability-in-node.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Logging and observability in Node</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Frontend</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

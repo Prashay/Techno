@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is visibility problem · Techno</title>
+<meta name="description" content="What is visibility problem — Intermediate Concurrency interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-visibility-problem" data-track="concurrency">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-git"/></svg><a href="../topics.html#concurrency">Concurrency</a><svg class="i sm"><use href="#i-chev"/></svg><span>Multithreading</span></div>
+<h1>What is visibility problem</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Multithreading</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>30-Second Summary</h3>
+<p>The <strong>Visibility Problem</strong> occurs in multi-threaded systems when a thread modifies the value of a shared variable, but other threads running concurrently on separate CPU cores <strong>fail to observe the updated value</strong> and continue reading stale data.</p>
+<p>This issue stems from two distinct optimization layers:
+1. <strong>Hardware Level:</strong> Each modern CPU core maintains private L1/L2 caches and write buffers (Store Buffers) instead of writing directly to slower central RAM.
+2. <strong>Compiler / JIT Level:</strong> The JIT compiler optimizes loops by caching variables inside CPU registers (Loop Invariant Hoisting), assuming that if the local thread does not modify the variable, re-reading it from main memory is unnecessary.</p>
+<hr />
+<h3>Java 21 Code Examples</h3>
+<pre><code class="language-java">public class VisibilityProblemDemo {
+
+    // ❌ WITHOUT volatile: The reader thread may hang indefinitely!
+    private static boolean stopRequested = false;
+
+    public static void main(String[] args) throws InterruptedException {
+        Thread reader = new Thread(() -&gt; {
+            int count = 0;
+            while (!stopRequested) {
+                count++; // JIT C2 optimizes this into: if (!stopRequested) while(true) count++;
+            }
+            System.out.println(&quot;Thread terminated cleanly, count = &quot; + count);
+        });
+
+        reader.start();
+        Thread.sleep(100);
+
+        // Main thread updates the lifecycle flag:
+        stopRequested = true;
+        System.out.println(&quot;Main thread updated stopRequested = true&quot;);
+
+        reader.join(2000);
+        if (reader.isAlive()) {
+            System.err.println(&quot;THREAD IS HANGING! A visibility problem occurred.&quot;);
+            System.exit(1);
+        }
+    }
+}
+</code></pre>
+<pre><code>Hardware Cache Divergence:
+Core 1 (Writer) ──► Store Buffer ──► L1/L2 Cache [stopRequested = true]
+                                             │ (Not yet flushed to RAM)
+                                            RAM [stopRequested = false] (Stale data!)
+                                             │
+Core 2 (Reader) ◄── CPU Register ◄── L1/L2 Cache [stopRequested = false]
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>The 4 Architectural Solutions in Java</h3>
+<p>Java provides four primary mechanisms to eliminate the visibility problem:</p>
+<ol>
+<li><strong>The <code>volatile</code> Modifier:</strong> Guarantees that reads and writes bypass CPU registers and store buffers, interacting directly with coherent CPU caches guarded by memory barriers.</li>
+<li><strong><code>synchronized</code> Blocks / <code>ReentrantLock</code>:</strong> Entering a synchronized block invalidates local CPU caches; exiting the block flushes all modified variables to main memory (Monitor Lock Rule).</li>
+<li><strong>Atomic Classes (<code>java.util.concurrent.atomic.*</code>):</strong> Encapsulate <code>volatile</code> fields with atomic hardware Compare-And-Swap (CAS) instructions (<code>AtomicBoolean</code>, <code>AtomicInteger</code>).</li>
+<li><strong><code>final</code> Fields (Safe Publication):</strong> Fields initialized inside constructors receive the JMM Final Field Freeze guarantee upon constructor completion.</li>
+</ol>
+<hr />
+<h3>JIT Optimization: Loop Invariant Hoisting</h3>
+<p>Why does a thread hang inside <code>while (!stopRequested)</code>?
+The OpenJDK HotSpot C2 compiler performs an aggressive optimization known as <strong>Loop Invariant Hoisting</strong>:</p>
+<pre><code class="language-java">// Original Java source code:
+while (!stopRequested) {
+    // Loop body does not mutate stopRequested
+}
+
+// Machine code generated by JIT C2:
+if (!stopRequested) {
+    while (true) {
+        // The read is hoisted into a CPU register!
+        // Updates written to main memory by Core 1 are never checked again!
+    }
+}
+</code></pre>
+<blockquote>
+<p>[!WARNING]
+<strong>The Heisenbug Debugging Trap:</strong> Adding <code>System.out.println(...)</code> inside the loop body often causes the thread to exit immediately. This occurs because <code>PrintStream.println()</code> contains an internal <code>synchronized(this)</code> block. The monitor entry/exit forces CPU memory barriers, causing the JVM to flush register caches as an unintended side effect. Never rely on console output or timing delays for thread synchronization.</p>
+</blockquote>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Hardware Architecture: Store Buffers, Invalidation Queues, and MESI</h3>
+<p>On modern multi-core processors, access latencies dictate memory caching:
+- CPU Registers: ~1 cycle (~0.3 ns).
+- L1 Cache: 4–5 cycles (~1 ns).
+- Central RAM: 200–300 cycles (~50–100 ns).</p>
+<pre><code>[ Core 1 ] ──► [ Store Buffer ] ──► [ L1/L2 Cache (M) ]
+                                             │  (Invalidate Broadcast)
+                                             ▼
+[ Core 2 ] ◄── [ Invalidate Queue ] ◄── [ L1/L2 Cache (I) ]
+</code></pre>
+<ol>
+<li><strong>Store Buffers:</strong> When Core 1 executes a write instruction, it does not wait for peer cores to acknowledge cache invalidation. It stores the write in an asynchronous hardware <strong>Store Buffer</strong> and proceeds with instruction execution. Core 2 continues reading stale data from its own L1 cache until Core 1's store buffer is drained.</li>
+<li><strong>Invalidation Queues:</strong> When invalidation messages arrive at Core 2, they are placed into an <strong>Invalidation Queue</strong> to be processed asynchronously.</li>
+<li><strong>MESI Protocol &amp; Fences:</strong> The hardware <strong>MESI (Modified, Exclusive, Shared, Invalid)</strong> protocol maintains coherence across cache lines. The <code>StoreLoad</code> memory barrier generated by <code>volatile</code> writes forces Core 1 to drain its Store Buffer and waits until all pending Invalidation Queues are acknowledged.</li>
+</ol>
+<hr />
+<h3>False Sharing &amp; <code>@Contended</code> (JEP 142)</h3>
+<p>When multiple independent <code>volatile</code> variables reside contiguously in heap memory, they often land inside the same <strong>64-byte CPU cache line</strong>:</p>
+<pre><code class="language-java">public class FalseSharingMetrics {
+    public volatile long writeOperations = 0; // 8 bytes
+    public volatile long readOperations = 0;  // 8 bytes (Share the same 64-byte cache line!)
+}
+</code></pre>
+<ul>
+<li>When Core 1 updates <code>writeOperations</code>, it marks the entire 64-byte cache line as <code>Invalid</code> on Core 2 via MESI bus messages.</li>
+<li>Core 2, executing reads on <code>readOperations</code>, is forced to reload the entire cache line from L3 cache or RAM, causing severe cache thrashing (<strong>Cache Bouncing</strong>).</li>
+<li><strong>Senior Solution:</strong> Apply <code>@jdk.internal.vm.annotation.Contended</code> (or manual 128-byte array padding), which instructs the JVM to pad the variable with 128 bytes of empty space, ensuring it occupies an isolated cache line.</li>
+</ul>
+<hr />
+<h3>The "Works on My Laptop, Fails on CI / Cloud" Phenomenon</h3>
+<p>A frequent production failure scenario:
+- <strong>Developer Laptop (1–2 CPU cores active):</strong> Thread scheduling frequently deschedules threads, triggering OS context switches that flush hardware registers and Store Buffers, inadvertently masking visibility bugs.
+- <strong>Production Cloud Server (32–64 dedicated cores, NUMA sockets):</strong> Threads execute concurrently on isolated physical cores without context switches. The reader core runs for hours without re-reading the variable from memory, turning intermittent visibility bugs into permanent application hangs.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. How does the JIT compiler's Loop Invariant Hoisting optimization turn a normal loop into an infinite loop?</h3>
+<p><strong>Answer:</strong>
+The JIT server compiler (C2) analyzes loop bodies during execution. If a variable read within the loop condition is not modified anywhere within the loop body, and is not marked <code>volatile</code>, the compiler assumes no external modification can occur in a single-threaded execution model.</p>
+<p>It hoists the evaluation outside the loop header, loading the value once into a general-purpose CPU register: <code>if (!flag) while(true)</code>. Even if another thread writes a new value to that heap location, the executing thread only evaluates the register copy, spinning infinitely.</p>
+<hr />
+<h3>2. Why does inserting <code>System.out.println()</code> or <code>Thread.sleep()</code> into a spinning loop make it magically terminate?</h3>
+<p><strong>Answer:</strong>
+Both methods induce memory barrier effects:
+- <code>System.out.println()</code> acquires an intrinsic lock on the shared <code>PrintStream</code> instance via <code>synchronized(this)</code>. Entering and exiting this monitor establishes a happens-before boundary that forces the JVM to invalidate register caches and reload fields from memory.
+- <code>Thread.sleep()</code> causes the operating system to deschedule the current thread, performing a hardware context switch that restores registers from thread stack contexts and flushes pending CPU store buffers.</p>
+<p>This masks concurrency bugs during debugging and leads to flaky tests.</p>
+<hr />
+<h3>3. What is the difference between the hardware cause and the compiler cause of the visibility problem?</h3>
+<p><strong>Answer:</strong>
+- <strong>Hardware Cause:</strong> Modern CPU cores execute asynchronously. Writes are queued in per-core Store Buffers, and peer cores retain stale values in local L1/L2 caches until cache lines are transitioned to the <code>Invalid</code> state via MESI bus protocols.
+- <strong>Compiler Cause:</strong> The JIT compiler reorders bytecode and optimizes away redundant reads by keeping values in high-speed hardware registers (Register Allocation &amp; Loop Hoisting), completely skipping memory lookups.</p>
+<hr />
+<h3>4. What is False Sharing, and how does it degrade performance when using volatile variables?</h3>
+<p><strong>Answer:</strong>
+False Sharing occurs when two independent variables accessed concurrently by different threads reside within the same 64-byte CPU cache line.</p>
+<p>Even though the threads modify completely unrelated variables, updating one variable marks the entire cache line as <code>Modified</code> on that core and <code>Invalid</code> across all other cores. Neighboring cores must discard their cache lines and reload them from L3 cache or RAM, causing hardware pipeline stalls and severe throughput degradation.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Visibility Guarantee Comparison Matrix</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Mechanism</th>
+<th style="text-align: left;">Enforces Visibility?</th>
+<th style="text-align: left;">Guarantees Atomicity?</th>
+<th style="text-align: left;">Memory Overhead</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Plain Field (<code>int x</code>)</strong></td>
+<td style="text-align: left;">❌ No</td>
+<td style="text-align: left;">❌ No</td>
+<td style="text-align: left;">Zero overhead</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>volatile int x</code></strong></td>
+<td style="text-align: left;">🟢 <strong>Yes</strong></td>
+<td style="text-align: left;">❌ No (<code>x++</code> loses updates)</td>
+<td style="text-align: left;">Zero heap overhead</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>synchronized(lock)</code></strong></td>
+<td style="text-align: left;">🟢 <strong>Yes</strong></td>
+<td style="text-align: left;">🟢 <strong>Yes</strong></td>
+<td style="text-align: left;">Monitor lock record / ObjectMonitor</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>AtomicInteger</code></strong></td>
+<td style="text-align: left;">🟢 <strong>Yes</strong></td>
+<td style="text-align: left;">🟢 <strong>Yes (CAS loop)</strong></td>
+<td style="text-align: left;">Wrapper object overhead</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>final int x</code></strong></td>
+<td style="text-align: left;">🟢 <strong>Yes (Constructor Freeze)</strong></td>
+<td style="text-align: left;">🟢 Immutable</td>
+<td style="text-align: left;">Zero overhead</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>Key Takeaways</h3>
+<ul>
+<li><strong>Root Causes:</strong> Hardware store buffers and L1/L2 caches combined with JIT loop invariant hoisting.</li>
+<li><strong>Primary Remedy:</strong> Declare variables <code>volatile</code> when a single thread writes and multiple threads read.</li>
+<li><strong>Atomicity Limit:</strong> <code>volatile</code> guarantees memory visibility and instruction ordering, but does <strong>not</strong> provide mutual exclusion or compound atomicity.</li>
+<li><strong>Safe Publication:</strong> <code>final</code> fields guarantee visibility to other threads once constructor execution finishes.</li>
+</ul>
+<hr />
+<h3>Red Flags &amp; Anti-Patterns to Avoid</h3>
+<ul>
+<li>❌ <strong>Using <code>System.out.println()</code> or <code>Thread.sleep()</code> to fix concurrency bugs:</strong> Creates flaky production software.</li>
+<li>❌ <strong>Using non-volatile flags for thread termination:</strong> Leads to infinite loops in optimized server environments.</li>
+<li>❌ <strong>Assuming visibility bugs reproduce reliably on laptops:</strong> Local dual-core machines mask bugs that crash 64-core cloud servers.</li>
+<li>❌ <strong>Confusing visibility with atomicity:</strong> <code>volatile</code> does not make compound operations like <code>counter++</code> thread-safe.</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>What is the difference between synchronized and volatile</li>
+<li>What is happens-before relationship</li>
+<li>What is monitor in Java</li>
+<li>What are Atomic classes</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-monitor-in-java.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is monitor in Java</span><span class="lv m">INT</span></a><a href="how-does-synchronized-work-at-monitor-level.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How does synchronized work at monitor level</span><span class="lv s">ADV</span></a><a href="what-is-the-difference-between-synchronized-method-and-synchronized-block.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is the difference between synchronized method and synchronized block</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Concurrency</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

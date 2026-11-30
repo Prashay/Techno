@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What happens on OutOfMemoryError · Techno</title>
+<meta name="description" content="What happens on OutOfMemoryError — Intermediate JVM, memory &amp; GC interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-happens-on-outofmemoryerror" data-track="jvm">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cpu"/></svg><a href="../topics.html#jvm">JVM, memory &amp; GC</a><svg class="i sm"><use href="#i-chev"/></svg><span>Memory and Garbage Collection</span></div>
+<h1>What happens on OutOfMemoryError</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Memory and Garbage Collection</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p>An <strong><code>OutOfMemoryError</code> (OOME)</strong> is a fatal JVM error (extending <code>java.lang.VirtualMachineError</code>) thrown when the Java Virtual Machine <strong>cannot allocate sufficient physical or virtual memory for an object</strong>, and no additional memory can be made available by the Garbage Collector.</p>
+<hr />
+<h3>Real-World Analogy</h3>
+<p>Think of an <strong>overcrowded passenger ferry</strong>:
+- As passengers board (<strong>object allocations</strong>), the ferry approaches its maximum legal displacement limit.
+- The crew throws all non-essential cargo, deck chairs, and luggage overboard (<strong>Full GC runs; all <code>SoftReference</code> instances purged</strong>).
+- If passengers continue pouring onto the dock and the boat has zero remaining capacity, the captain issues an emergency alarm (<strong><code>OutOfMemoryError</code></strong>).</p>
+<hr />
+<h3>The Internal JVM OOM Escalation Sequence</h3>
+<p>Before throwing an <code>OutOfMemoryError</code>, the JVM executes a strict escalation ladder to exhaust all possible recovery mechanisms:</p>
+<pre><code>Mutator thread requests allocation (e.g., `new byte[100MB]`)
+                       │
+                       ▼ (Allocation fails in TLAB / Eden)
+Collector triggers Minor / Mixed GC
+                       │
+                       ▼ (Still insufficient contiguous memory)
+JVM triggers emergency Stop-The-World Full GC
+                       │
+                       ▼
+All `SoftReference` instances across the entire heap are forcefully purged
+                       │
+                       ▼
+JVM evaluates the GC Overhead Limit Heuristic:
+Did GC spend &gt;98% of CPU time while reclaiming &lt;2% of heap?
+    ├── YES ──&gt; Throws `OutOfMemoryError: GC overhead limit exceeded`
+    └── NO
+         │
+         ▼
+Is there still insufficient contiguous memory to satisfy the allocation?
+    ├── YES ──&gt; Throws `OutOfMemoryError: Java heap space`
+    └── NO  ──&gt; Allocation succeeds; execution resumes
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>The "Zombie State" Danger: Why the JVM Does NOT Crash by Default</h3>
+<p>A dangerous misconception among developers is that throwing an <code>OutOfMemoryError</code> automatically shuts down the JVM.</p>
+<blockquote>
+<p>[!CAUTION]
+<strong>The Zombie Application Hazard:</strong>
+By default, an <code>OutOfMemoryError</code> terminates <strong>ONLY the specific thread that requested the allocation</strong>. The rest of the JVM process and all other application threads <strong>continue running</strong>!</p>
+<p>This frequently leaves the system in a crippled, corrupted <strong>Zombie State</strong>:
+1. <strong>Orphaned Synchronization Monitors:</strong> If a thread dies while holding an explicit lock (or before completing a <code>try-finally</code> block), the lock is never released, causing permanent <strong>Deadlocks</strong> for surviving worker threads.
+2. <strong>Corrupted Invariants:</strong> Shared collections (<code>ConcurrentHashMap</code>, database caches, or state machines) are left partially updated with broken data integrity.
+3. <strong>Degraded Thread Pools:</strong> If worker threads in a <code>ThreadPoolExecutor</code> die from OOMEs, the pool capacity silently shrinks until no threads remain to service incoming requests.</p>
+</blockquote>
+<hr />
+<h3>Production Fail-Fast Strategy</h3>
+<p>Never attempt to handle or recover from an <code>OutOfMemoryError</code> inside Java application code. Instead, adopt a strict <strong>Fail-Fast</strong> production architecture: let the container die cleanly and emit a diagnostic memory dump so orchestrators (Kubernetes) can replace it with a healthy replica.</p>
+<pre><code class="language-bash">java -XX:+HeapDumpOnOutOfMemoryError \
+     -XX:HeapDumpPath=/var/log/dumps/oom_dump.hprof \
+     -XX:+ExitOnOutOfMemoryError \
+     -XX:OnOutOfMemoryError=&quot;sh /scripts/notify_and_kill.sh %p&quot; \
+     -jar app.jar
+</code></pre>
+<ul>
+<li><strong><code>-XX:+HeapDumpOnOutOfMemoryError</code>:</strong> Automatically writes an <code>.hprof</code> memory snapshot at the exact moment of failure.</li>
+<li><strong><code>-XX:HeapDumpPath</code>:</strong> Path to persistent storage (e.g., a Kubernetes Persistent Volume) so the dump survives container restart.</li>
+<li><strong><code>-XX:+ExitOnOutOfMemoryError</code>:</strong> Forces the JVM process to terminate immediately on the first OOME, preventing corrupted Zombie States.</li>
+<li><strong><code>-XX:+CrashOnOutOfMemoryError</code>:</strong> Alternative flag that produces a native core dump and <code>hs_err_pid.log</code> file.</li>
+</ul>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>JVM OutOfMemoryError vs. Linux Kernel OOM-Killer (Exit Code 137)</h3>
+<p>In cloud-native Kubernetes environments, engineers frequently confuse a Java-level <code>OutOfMemoryError</code> with an operating system kernel termination:</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Dimension</th>
+<th>JVM OutOfMemoryError</th>
+<th>Linux Kernel OOM-Killer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Originating Entity</strong></td>
+<td>Java Virtual Machine execution engine</td>
+<td>Linux OS Kernel (cgroup memory controller)</td>
+</tr>
+<tr>
+<td><strong>Trigger Cause</strong></td>
+<td>Java Heap, Metaspace, or Direct Memory exhausted</td>
+<td>Total Process <strong>RSS</strong> exceeds container cgroup memory limit</td>
+</tr>
+<tr>
+<td><strong>Termination Signal</strong></td>
+<td>Standard Java exception propagation</td>
+<td>Uncatchable OS signal <strong><code>SIGKILL</code> (Signal 9, Exit Code 137)</strong></td>
+</tr>
+<tr>
+<td><strong>Stack Trace in Logs</strong></td>
+<td><strong>Yes</strong> (<code>java.lang.OutOfMemoryError: ...</code>)</td>
+<td><strong>None</strong> (Process vanishes instantly without writing Java logs)</td>
+</tr>
+<tr>
+<td><strong>Heap Dump Created</strong></td>
+<td><strong>Yes</strong> (via <code>-XX:+HeapDumpOnOutOfMemoryError</code>)</td>
+<td><strong>No</strong> (JVM is killed before it can write an <code>.hprof</code> dump)</td>
+</tr>
+<tr>
+<td><strong>Root Cause Location</strong></td>
+<td>Java application logs, GC logs, Heap Dump</td>
+<td>Linux system logs: <code>dmesg -T \| grep -i oom</code></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-bash">$ dmesg -T | grep -i &quot;killed process&quot;
+</code></pre>
+<hr />
+<h3>Why <code>catch (OutOfMemoryError e)</code> is an Anti-Pattern</h3>
+<p>Attempting to catch and recover from an OOME in business code is considered an egregious anti-pattern:</p>
+<pre><code class="language-java">// ❌ DANGEROUS ANTI-PATTERN: Attempting to catch OOME
+try {
+    processLargeDataset();
+} catch (OutOfMemoryError e) {
+    logger.error(&quot;Out of memory, clearing cache...&quot;, e); // 💥 Secondary OOME!
+    cache.clear(); 
+}
+</code></pre>
+<h4>Why Recovery Fails:</h4>
+<ol>
+<li><strong>Secondary OOME in Handlers:</strong> Logging the error (<code>logger.error(...)</code>) allocates new <code>String</code>, <code>char[]</code>, and log event objects. When memory is exhausted down to the last byte, attempting to allocate log objects throws a <strong>secondary uncatchable OOME</strong>, crashing the handler.</li>
+<li><strong>Concurrent Collateral Damage:</strong> While the failing thread threw an error, dozens of concurrent worker threads were also allocating memory. Some of those threads may have failed silently or left data structures corrupted.</li>
+<li><strong>Empty Stack Traces:</strong> When heap memory is exhausted, the JVM cannot allocate the <code>StackTraceElement[]</code> array needed to construct the exception's stack trace! The JVM falls back to throwing a pre-allocated static singleton <code>OutOfMemoryError</code> with <strong>zero stack trace information</strong>.</li>
+</ol>
+<hr />
+<h3>Behavior of <code>finally</code> Blocks During OOME</h3>
+<p>When an OOME is thrown in a <code>try</code> block:
+- The JVM attempts standard stack unwinding, entering the <code>finally</code> block.
+- <strong>The Catch:</strong> If the <code>finally</code> block executes <em>any</em> code that allocates an object, or if calling a method inside <code>finally</code> requires expanding the thread stack, the JVM throws another <code>OutOfMemoryError</code>, terminating the <code>finally</code> block prematurely!
+- You can never rely on <code>finally</code> blocks to release resources or persist state once an OOME occurs.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Does an <code>OutOfMemoryError</code> automatically shut down the JVM process, and what is the "Zombie State"?</h3>
+<p><strong>Answer:</strong> No. By default, the JVM does <strong>not</strong> terminate when an <code>OutOfMemoryError</code> is thrown. The error propagates up the call stack of the <em>allocating thread only</em>, causing that specific thread to terminate while all other threads in the JVM continue running. This often leaves the application in an unstable "Zombie State": worker threads in thread pools silently die, locks held by the terminated thread may never be released, and shared caches remain in half-mutated, corrupted states. Production environments prevent this by passing <code>-XX:+ExitOnOutOfMemoryError</code> to ensure the entire JVM terminates immediately upon the first OOM occurrence.</p>
+<hr />
+<h3>2. How can an <code>OutOfMemoryError</code> be thrown with a completely empty stack trace?</h3>
+<p><strong>Answer:</strong> Constructing a full Java stack trace requires allocating memory: the JVM must instantiate <code>StackTraceElement</code> objects for every active frame on the call stack and populate string representations of class and method names. When an application encounters severe heap exhaustion, there is literally zero memory available to instantiate these stack trace objects. To handle this without triggering an infinite recursion of allocation failures, the JVM falls back to throwing a pre-allocated, static singleton instance of <code>java.lang.OutOfMemoryError</code> that has an empty stack trace array.</p>
+<hr />
+<h3>3. Why does catching <code>OutOfMemoryError</code> in a <code>try-catch</code> block fail to guarantee application recovery?</h3>
+<p><strong>Answer:</strong> Catching <code>OutOfMemoryError</code> fails for three fundamental reasons:
+1. <strong>Secondary Allocation Failures:</strong> Handling the error (e.g., formatting log messages, creating error DTOs, or closing network streams) requires allocating objects. In an exhausted heap, executing the catch block immediately triggers a secondary OOME.
+2. <strong>Shared State Corruption:</strong> The allocation failure may have interrupted a critical section in mid-execution, leaving internal invariants, hash tables, and database buffers in an inconsistent state.
+3. <strong>Unreleased Locks:</strong> If the thread was terminated while holding low-level synchronization locks before reaching a cleanup handler, other application threads waiting on those locks will hang indefinitely in deadlocks.</p>
+<hr />
+<h3>4. How do you distinguish between a Java-internal <code>OutOfMemoryError</code> and an operating system Linux OOM-Killer termination (Exit Code 137)?</h3>
+<p><strong>Answer:</strong>
+- <strong>Java-Internal OOME:</strong> The JVM remains in control. It logs a full Java error with a message (e.g., <code>Java heap space</code> or <code>Metaspace</code>), executes <code>-XX:+HeapDumpOnOutOfMemoryError</code> to write an <code>.hprof</code> heap dump file, and logs GC events to the GC log.
+- <strong>Linux OOM-Killer (Exit Code 137):</strong> The container process breaches its cgroup memory limit (RSS &gt; memory ceiling) due to non-heap memory (thread stacks, direct buffers, Metaspace). The Linux kernel immediately issues an uncatchable <code>SIGKILL</code> (Signal 9: $128 + 9 = 137$). The Java process terminates instantly from the outside: it cannot write an <code>.hprof</code> dump, and no Java stack trace is emitted. The event is verified by running <code>dmesg -T | grep -i oom</code> on the host node.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Elevator Pitch</h3>
+<blockquote>
+<p>"An <strong><code>OutOfMemoryError</code></strong> occurs when the JVM cannot satisfy an object allocation even after executing an emergency <strong>Full GC</strong> and forcefully clearing all <strong><code>SoftReference</code></strong> instances. By default, OOME terminates <strong>only the thread that failed the allocation</strong>, leaving the application in a corrupted <strong>Zombie State</strong> with deadlocks and damaged caches. In production, never attempt to catch OOME; adopt a <strong>Fail-Fast</strong> approach using <strong><code>-XX:+HeapDumpOnOutOfMemoryError</code></strong> and <strong><code>-XX:+ExitOnOutOfMemoryError</code></strong>. Furthermore, distinguish an internal Java OOME from a <strong>Linux OOM-Killer termination (Exit Code 137)</strong>, which sends an instant <code>SIGKILL</code> when total process RSS breaches the container memory limit."</p>
+</blockquote>
+<hr />
+<h3>Key Architectural Takeaways</h3>
+<ul>
+<li><strong>The Escalation Path:</strong> TLAB fails $\to$ Minor GC $\to$ Full GC $\to$ Clear SoftReferences $\to$ Evaluate GC overhead limit $\to$ Throw OOME.</li>
+<li><strong>Zombie State Risk:</strong> OOME terminates only the allocating thread; surviving threads continue running in an unstable state.</li>
+<li><strong>Empty Stack Traces:</strong> Under total memory exhaustion, the JVM cannot allocate <code>StackTraceElement[]</code> and throws a pre-allocated singleton with no stack trace.</li>
+<li><strong>Exit Code 137 (OOM-Killer):</strong> Caused by Linux cgroup RSS limits; leaves zero Java logs and no heap dump.</li>
+<li><strong>Production Standard:</strong> Always configure <code>-XX:+HeapDumpOnOutOfMemoryError</code> and <code>-XX:+ExitOnOutOfMemoryError</code>.</li>
+<li><strong><code>finally</code> Vulnerability:</strong> Allocations inside <code>finally</code> blocks will fail with secondary OOMEs during unwinding.</li>
+</ul>
+<hr />
+<h3>Red Flags &amp; Anti-Patterns</h3>
+<ul>
+<li>🚩 <strong>Catching <code>OutOfMemoryError</code> in business logic:</strong> Leads to secondary allocation crashes, corrupted invariants, and deadlocks.</li>
+<li>🚩 <strong>Assuming an OOME automatically terminates the entire JVM:</strong> Fails to recognize partial thread death and Zombie States.</li>
+<li>🚩 <strong>Confusing a Java Heap OOME with a Linux Container OOM-Killer (Exit Code 137):</strong> Wastes hours searching for heap leaks when the culprit is off-heap native memory.</li>
+<li>🚩 <strong>Storing heap dumps in ephemeral container layers:</strong> The dump is deleted when Kubernetes restarts the pod; always mount a persistent volume.</li>
+<li>🚩 <strong>Relying on <code>finally</code> blocks for transactional safety during OOM:</strong> Any allocation inside <code>finally</code> aborts execution immediately.</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>What types of OutOfMemoryError exist — Comprehensive taxonomy of OOM variants</li>
+<li>What are -Xms and -Xmx parameters — Sizing heap memory boundaries</li>
+<li>What is a heap dump — Capturing and analyzing HPROF memory snapshots</li>
+<li>What is a memory leak in Java — Unintentional reference retention</li>
+<li>What is Metaspace (or PermGen) — Metaspace exhaustion mechanics</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-stored-in-heap.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is stored in Heap</span><span class="lv j">BEG</span></a><a href="what-types-of-outofmemoryerror-exist.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What types of OutOfMemoryError exist</span><span class="lv m">INT</span></a><a href="what-is-a-memory-leak-and-how-to-detect-it.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is a memory leak and how to detect it</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>JVM, memory &amp; GC</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

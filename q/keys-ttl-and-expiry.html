@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Keys, TTL and expiry · Techno</title>
+<meta name="description" content="Keys, TTL and expiry — Intermediate Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="keys-ttl-and-expiry" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Redis for backend engineers</span></div>
+<h1>Keys, TTL and expiry</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Redis for backend engineers</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> A TTL (time to live) makes a key delete itself after some time, so old data cleans itself up.</p>
+<p><strong>Story:</strong> Milk packets in a shop have an expiry date.
+The shopkeeper does not check every packet every minute. He throws one away when a customer picks it up and sees the date (lazy).
+Every few hours he also checks a few random packets on the shelf (active).
+Redis does both.</p>
+<p><strong>How it works:</strong>
+1. <code>SET otp:98xxxx 4821 EX 300</code> sets the value and a 300-second TTL together. Use this instead of <code>SET</code> then <code>EXPIRE</code> (two steps can fail halfway).
+2. <code>TTL key</code> returns seconds left. <code>-1</code> means no TTL. <code>-2</code> means the key does not exist.
+3. <strong>Lazy expiry:</strong> when you read an expired key, Redis deletes it and returns nothing.
+4. <strong>Active expiry:</strong> about 10 times a second, Redis samples keys that have a TTL and deletes expired ones. So memory is freed even if nobody reads them.
+5. A plain <code>SET</code> on an existing key <strong>removes its TTL</strong>. Use <code>SET ... KEEPTTL</code> to keep it.
+6. <code>PERSIST key</code> removes the TTL. <code>EXPIRE key 60 NX</code> (Redis 7+) sets a TTL only if the key has none.
+7. Redis 7.4 added TTLs on single <strong>hash fields</strong> (<code>HEXPIRE</code>). Older versions can expire only whole keys.</p>
+<p><strong>Diagram (life of a key):</strong></p>
+<figure class="mmd"><pre class="mermaid">stateDiagram-v2
+    [*] --&gt; NoTTL: SET key value
+    [*] --&gt; HasTTL: SET key value EX 300
+    NoTTL --&gt; HasTTL: EXPIRE key 300
+    HasTTL --&gt; NoTTL: PERSIST or plain SET
+    HasTTL --&gt; Expired: time runs out
+    Expired --&gt; [*]: deleted on read or by the sampler
+</pre></figure>
+<p><strong>Key naming rules:</strong>
+- Use colons: <code>service:entity:id:field</code>, for example <code>shop:product:42</code> or <code>rl:user:7:2026111610</code>.
+- Keep keys short but readable. 10 million keys × 50 extra bytes = 500 MB wasted.
+- Add a version when the value shape changes: <code>v2:shop:product:42</code>.
+- Add the tenant id in multi-tenant apps, so one customer never sees another's data.</p>
+<p><strong>Example:</strong></p>
+<pre><code class="language-bash">SET session:abc123 '{&quot;userId&quot;:7}' EX 1800   # 30-minute session
+TTL session:abc123                          # 1799
+SET session:abc123 '{&quot;userId&quot;:7,&quot;cart&quot;:2}' KEEPTTL   # update, keep the timer
+EXPIRE stats:today 86400 NX                 # only if no TTL yet (Redis 7+)
+</code></pre>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>TTL on every cache key, as a safety net</td>
+<td>Cache keys with no TTL that live forever</td>
+</tr>
+<tr>
+<td><code>SET ... EX</code> in one command</td>
+<td><code>SET</code> then <code>EXPIRE</code> in two calls</td>
+</tr>
+<tr>
+<td>Random jitter on TTLs (see <a href="#cache-problems-stampede-penetration-avalanche-hot-key-big-key">avalanche</a>)</td>
+<td>Same TTL for a million keys loaded together</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>I put a TTL on every cache key and set it in the same command with <code>SET ... EX</code>.
+Redis deletes expired keys lazily on read and also with a background sampler, so memory is freed.
+I add small random jitter to TTLs so many keys do not expire at the same second.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Does an expired key use memory until deleted?</strong> For a short time, yes. The active sampler cleans most of them within seconds.
+- <strong>Do replicas expire keys?</strong> Replicas wait for the primary to send a <code>DEL</code>. But they already return "not found" for logically expired keys on read.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="memory-limit-and-eviction-policies.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Memory limit and eviction policies</span><span class="lv m">INT</span></a><a href="caching-patterns.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Caching patterns</span><span class="lv m">INT</span></a><a href="cache-problems-stampede-penetration-avalanche-hot-key-big-key.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Cache problems: stampede, penetration, avalanche, hot key, big key</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

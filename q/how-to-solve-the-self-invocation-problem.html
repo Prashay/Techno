@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How to solve the self-invocation problem · Techno</title>
+<meta name="description" content="How to solve the self-invocation problem — Advanced Spring &amp; Spring Boot interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-to-solve-the-self-invocation-problem" data-track="spring">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-leaf"/></svg><a href="../topics.html#spring">Spring &amp; Spring Boot</a><svg class="i sm"><use href="#i-chev"/></svg><span>Spring Spring Boot</span></div>
+<h1>How to solve the self-invocation problem</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Spring Spring Boot</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p>The <strong>self-invocation problem</strong> occurs because internal calls using <code>this.method()</code> bypass Spring's runtime AOP dynamic proxy. As a result, declarative annotations such as <code>@Transactional</code>, <code>@Async</code>, <code>@Cacheable</code>, and <code>@PreAuthorize</code> are completely ignored.</p>
+<h3>The Recommended Solution: Extract Method to a Separate Service</h3>
+<p>The cleanest, most idiomatic solution is to adhere to the <strong>Single Responsibility Principle (SRP)</strong> by extracting the annotated method into a dedicated collaborator bean.</p>
+<pre><code class="language-java">// ❌ BEFORE: Self-invocation within the same class (Proxy is bypassed; NO transaction!)
+@Service
+public class OrderService {
+
+    public void processOrder(Long orderId) {
+        // Internal call via 'this' bypasses the Spring AOP proxy!
+        saveOrder(orderId); 
+    }
+
+    @Transactional
+    public void saveOrder(Long orderId) {
+        // Runs WITHOUT a transaction!
+    }
+}
+</code></pre>
+<pre><code class="language-java">// ✅ AFTER: Two distinct Spring beans (Call routes through the proxy; transaction works!)
+@Service
+public class OrderService {
+
+    private final OrderDatabaseService orderDatabaseService;
+
+    public OrderService(OrderDatabaseService orderDatabaseService) {
+        this.orderDatabaseService = orderDatabaseService;
+    }
+
+    public void processOrder(Long orderId) {
+        // External call through the injected dynamic proxy of OrderDatabaseService!
+        orderDatabaseService.saveOrder(orderId); 
+    }
+}
+
+@Service
+public class OrderDatabaseService {
+
+    @Transactional
+    public void saveOrder(Long orderId) {
+        // Executes cleanly inside an active database transaction!
+    }
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Comparison of the 5 Solutions to Self-Invocation</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Approach</th>
+<th style="text-align: left;">Working Principle</th>
+<th style="text-align: left;">Pros</th>
+<th style="text-align: left;">Cons</th>
+<th style="text-align: left;">Recommendation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>1. Separate Service</strong></td>
+<td style="text-align: left;">Splits responsibilities across beans (SRP)</td>
+<td style="text-align: left;">Clean architecture, simple unit testing with Mockito</td>
+<td style="text-align: left;">Introduces an extra class</td>
+<td style="text-align: left;"><strong>Recommended (Best Practice)</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>2. <code>TransactionTemplate</code></strong></td>
+<td style="text-align: left;">Programmatic transaction management</td>
+<td style="text-align: left;">No proxy dependence, isolates slow network I/O</td>
+<td style="text-align: left;">Verbose boilerplate callback code</td>
+<td style="text-align: left;"><strong>Recommended for high-throughput I/O</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>3. Self-Injection (<code>@Lazy</code>)</strong></td>
+<td style="text-align: left;">Injects dynamic proxy of itself</td>
+<td style="text-align: left;">No new classes needed; keeps related methods together</td>
+<td style="text-align: left;">Creates a circular dependency (resolved lazily)</td>
+<td style="text-align: left;">Acceptable for legacy refactoring</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>4. <code>ObjectProvider&lt;Self&gt;</code></strong></td>
+<td style="text-align: left;">Retrieves proxy from <code>ApplicationContext</code> on-demand</td>
+<td style="text-align: left;">Type-safe, explicit runtime resolution</td>
+<td style="text-align: left;">Couples class to Spring API</td>
+<td style="text-align: left;">Modern alternative to <code>@Lazy</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>5. <code>AopContext.currentProxy()</code></strong></td>
+<td style="text-align: left;">Retrieves proxy from <code>ThreadLocal</code> context</td>
+<td style="text-align: left;">Quick one-line fix without extra injections</td>
+<td style="text-align: left;">Fragile, requires global <code>exposeProxy</code>, breaks unit tests</td>
+<td style="text-align: left;">❌ <strong>Anti-pattern (Avoid)</strong></td>
+</tr>
+</tbody>
+</table></div>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Solution 2: Programmatic Transactions with <code>TransactionTemplate</code></h3>
+<p>Using <code>TransactionTemplate</code> eliminates proxy dependencies entirely. Furthermore, it prevents a major production anti-pattern: <strong>holding an idle database connection open during slow external network calls</strong>.</p>
+<pre><code class="language-java">package com.example.service;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+
+@Service
+public class InvoiceProcessingService {
+
+    private final TransactionTemplate transactionTemplate;
+    private final PaymentGatewayClient paymentGatewayClient;
+    private final InvoiceRepository invoiceRepository;
+
+    public InvoiceProcessingService(TransactionTemplate transactionTemplate,
+                                    PaymentGatewayClient paymentGatewayClient,
+                                    InvoiceRepository invoiceRepository) {
+        this.transactionTemplate = transactionTemplate;
+        this.paymentGatewayClient = paymentGatewayClient;
+        this.invoiceRepository = invoiceRepository;
+    }
+
+    public void processInvoice(Long invoiceId) {
+        // 1. Slow external HTTP REST call executed OUTSIDE of any database transaction!
+        PaymentConfirmation confirmation = paymentGatewayClient.charge(invoiceId);
+
+        // 2. Short, tightly bounded database transaction executed programmatically:
+        transactionTemplate.executeWithoutResult(status -&gt; {
+            Invoice invoice = invoiceRepository.findById(invoiceId).orElseThrow();
+            invoice.markAsPaid(confirmation.transactionId());
+            invoiceRepository.save(invoice);
+        });
+        // DB connection is returned to HikariCP immediately after the lambda exits!
+    }
+}
+</code></pre>
+<h3>Solution 3: Self-Injection via Constructor with <code>@Lazy</code></h3>
+<p>When refactoring large legacy classes where extracting new beans would require sweeping changes, you can inject a proxy reference to the class itself using <code>@Lazy</code>:</p>
+<pre><code class="language-java">package com.example.service;
+
+import org.springframework.context.annotation.Lazy;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class UserService {
+
+    private final UserService self; // Reference to the dynamic proxy of THIS bean!
+
+    public UserService(@Lazy UserService self) {
+        this.self = self;
+    }
+
+    public void registerUser(UserDto dto) {
+        // Invoking via 'self' routes through the proxy, triggering TransactionInterceptor!
+        self.saveUserInNewTransaction(dto);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void saveUserInNewTransaction(UserDto dto) {
+        // Executes cleanly inside an isolated, independent new physical transaction
+    }
+}
+</code></pre>
+<h4>How <code>@Lazy</code> Constructor Injection Works Under the Hood:</h4>
+<ol>
+<li>Without <code>@Lazy</code>, attempting to inject <code>UserService</code> into <code>UserService</code> causes Spring to detect an unresolvable cycle and crash with <code>BeanCurrentlyInCreationException</code>.</li>
+<li>When <code>@Lazy</code> is present on the constructor parameter, Spring generates a <strong>synthetic CGLIB proxy placeholder</strong> for <code>self</code> and completes constructor instantiation immediately.</li>
+<li>When <code>self.saveUserInNewTransaction()</code> is first called, the synthetic proxy delegates to the <code>BeanFactory</code> to fetch the fully initialized singleton proxy for <code>UserService</code>.</li>
+</ol>
+<h3>Solution 4: On-Demand Lookup via <code>ObjectProvider&lt;Self&gt;</code></h3>
+<p>Spring 5+ provides <code>ObjectProvider&lt;T&gt;</code>, which acts as a type-safe, on-demand factory:</p>
+<pre><code class="language-java">@Service
+public class OrderService {
+
+    private final ObjectProvider&lt;OrderService&gt; selfProvider;
+
+    public OrderService(ObjectProvider&lt;OrderService&gt; selfProvider) {
+        this.selfProvider = selfProvider;
+    }
+
+    public void executeBatch() {
+        // Explicitly resolves the proxied instance at runtime
+        selfProvider.getObject().executeTransactionalItem();
+    }
+
+    @Transactional
+    public void executeTransactionalItem() { ... }
+}
+</code></pre>
+<h3>Why <code>AopContext.currentProxy()</code> is a Dangerous Anti-Pattern</h3>
+<p>Legacy Spring projects often used <code>AopContext.currentProxy()</code>:</p>
+<pre><code class="language-java">// Requires: @EnableAspectJAutoProxy(exposeProxy = true)
+public void outerMethod() {
+    // ❌ ANTI-PATTERN: Tight coupling and fragile runtime behavior
+    ((OrderService) AopContext.currentProxy()).innerTransactionalMethod();
+}
+</code></pre>
+<h4>Why This Should Never Be Used in Production:</h4>
+<ol>
+<li><strong>Silent Runtime Crashes:</strong> It requires <code>@EnableAspectJAutoProxy(exposeProxy = true)</code>. If another developer reconfigures the application or runs in an environment where this flag is missing, the code throws <code>IllegalStateException: Cannot find current proxy</code> at runtime.</li>
+<li><strong>Global Performance Penalty:</strong> Setting <code>exposeProxy = true</code> forces every single dynamic proxy across the entire Spring context to publish its reference to a <code>ThreadLocal</code> on <strong>every method invocation</strong>, wasting CPU cycles and memory.</li>
+<li><strong>Breaks Unit Testing:</strong> Plain JUnit tests (<code>new OrderService().outerMethod()</code>) immediately crash because <code>AopContext</code> is uninitialized outside of a live Spring container.</li>
+</ol>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Which solution to self-invocation is considered the architectural gold standard and why?</h3>
+<p><strong>Answer:</strong>
+<strong>Extracting the method into a separate collaborator service bean.</strong>
+This adheres to the <strong>Single Responsibility Principle (SRP)</strong>: it separates orchestration/business flow logic from persistence and transactional boundary logic. Furthermore:
+- It eliminates circular dependencies (unlike self-injection).
+- It relies on standard Spring dependency injection without proprietary tricks (<code>@Lazy</code> self-injection or <code>AopContext</code>).
+- It enables clean, isolated unit testing: each service can be instantiated and tested in plain JUnit tests with standard Mockito mocks (<code>@Mock</code>).</p>
+<h3>2. How does <code>TransactionTemplate</code> help avoid connection pool exhaustion when calling external HTTP APIs?</h3>
+<p><strong>Answer:</strong>
+When using declarative <code>@Transactional</code>, the database connection is acquired at the start of the method and held open until the method exits. If the method makes an external HTTP request taking 2 seconds, the physical database connection sits completely idle in memory for those 2 seconds, quickly exhausting the HikariCP connection pool under moderate traffic.</p>
+<p>With <code>TransactionTemplate</code>, the developer executes the external HTTP call first <em>outside</em> of any transaction. Once the HTTP response is received, the developer opens a localized transaction block via <code>transactionTemplate.execute(...)</code> strictly for the database updates. The connection is borrowed, updated, committed, and returned to the pool within milliseconds.</p>
+<h3>3. How does <code>@Lazy</code> resolve the circular dependency when injecting a bean into its own constructor?</h3>
+<p><strong>Answer:</strong>
+Normally, constructor injection circularities fail immediately because Spring cannot finish invoking the constructor of <code>BeanA</code> without first having an instance of <code>BeanA</code> to pass into it (<code>BeanCurrentlyInCreationException</code>).</p>
+<p>When <code>@Lazy</code> is placed on the constructor parameter (<code>public MyService(@Lazy MyService self)</code>), Spring skips eager bean resolution. Instead, it generates a synthetic dynamic CGLIB proxy placeholder and passes that stub into the constructor. The constructor finishes cleanly, and the bean is created. Only when a method is actually invoked on <code>self</code> does the stub dynamically query the <code>BeanFactory</code> to fetch the real, fully initialized singleton proxy.</p>
+<h3>4. Why is <code>AopContext.currentProxy()</code> considered a harmful anti-pattern in modern microservices?</h3>
+<p><strong>Answer:</strong>
+1. <strong>Configuration Fragility:</strong> It depends on the global property <code>exposeProxy = true</code> on <code>@EnableAspectJAutoProxy</code>. If omitted, the method fails at runtime with <code>IllegalStateException</code>.
+2. <strong>Performance Overhead:</strong> Enabling <code>exposeProxy</code> causes Spring's AOP interceptors to write to a <code>ThreadLocal</code> on every proxy call across the entire application, adding CPU and garbage collection overhead.
+3. <strong>Loss of Testability:</strong> It couples application code to static Spring framework infrastructure. Writing a lightweight unit test using <code>new Service(...)</code> throws an exception unless a full Spring test runner (<code>@SpringBootTest</code>) is loaded.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Elevator Pitch</h3>
+<blockquote>
+<p>Self-invocation bypasses Spring AOP runtime proxies because calls via <code>this</code> execute directly on the target instance's vtable without passing through the <code>MethodInterceptor</code> chain.
+The 4 ways to solve it:
+1. <strong>Extract Method to a Separate Bean (Best Practice):</strong> Refactor the transactional logic into a new collaborator service (clean SRP, easily testable).
+2. <strong><code>TransactionTemplate</code>:</strong> Manage transactions programmatically with lambda callbacks (bypasses proxies entirely; critical for isolating transactions from slow HTTP calls).
+3. <strong>Self-Injection (<code>@Lazy</code> Constructor / <code>ObjectProvider</code>):</strong> Inject the bean's own proxy reference to call <code>self.method()</code> (useful for legacy refactoring).
+4. <strong>AspectJ Bytecode Weaving:</strong> Use compile-time or load-time weaving instead of dynamic proxies.
+<code>AopContext.currentProxy()</code> is a legacy anti-pattern that should be avoided.</p>
+</blockquote>
+<h3>Solutions Summary Table</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Solution</th>
+<th style="text-align: left;">Best Used When...</th>
+<th style="text-align: left;">Trade-off</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Separate Service</strong></td>
+<td style="text-align: left;">Designing greenfield services or refactoring</td>
+<td style="text-align: left;">Adds an extra class file</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>TransactionTemplate</code></strong></td>
+<td style="text-align: left;">Transactions wrap database updates around slow HTTP/IO</td>
+<td style="text-align: left;">Requires lambda callback boilerplate</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>@Lazy</code> Self-Injection</strong></td>
+<td style="text-align: left;">Refactoring large legacy classes without breaking changes</td>
+<td style="text-align: left;">Introduces a lazy circular dependency</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>ObjectProvider&lt;Self&gt;</code></strong></td>
+<td style="text-align: left;">Dynamic on-demand lookup needed</td>
+<td style="text-align: left;">Couples code to <code>ObjectProvider</code> API</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Red Flags (DO NOT Say)</h3>
+<ul>
+<li>❌ <em>"The best way to fix self-invocation is to call <code>AopContext.currentProxy()</code>."</em> (It is an obsolete anti-pattern with global performance penalties and testing issues).</li>
+<li>❌ <em>"You can inject yourself via standard constructor injection without <code>@Lazy</code>."</em> (This results in a fatal <code>BeanCurrentlyInCreationException</code> startup crash).</li>
+<li>❌ <em>"Switching to CGLIB fixes self-invocation."</em> (Both JDK and CGLIB proxies fail identically on self-invocation).</li>
+<li>❌ <em>"TransactionTemplate requires an AOP proxy to create transactions."</em> (<code>TransactionTemplate</code> uses <code>PlatformTransactionManager</code> directly without proxies).</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>Why Transactional does not work with self-invocation</li>
+<li>What does the Transactional annotation do</li>
+<li>What is a proxy in Spring</li>
+<li>When does Spring create a proxy</li>
+<li>What is AOP Aspect-Oriented Programming</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-auto-configuration-in-spring-boot.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is auto-configuration in Spring Boot</span><span class="lv s">ADV</span></a><a href="how-springbootapplication-works.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How SpringBootApplication works</span><span class="lv s">ADV</span></a><a href="what-is-a-starter-in-spring-boot.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is a starter in Spring Boot</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Spring &amp; Spring Boot</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

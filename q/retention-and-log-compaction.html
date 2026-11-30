@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Retention and log compaction · Techno</title>
+<meta name="description" content="Retention and log compaction — Advanced Microservices &amp; messaging interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="retention-and-log-compaction" data-track="microservices">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-boxes"/></svg><a href="../topics.html#microservices">Microservices &amp; messaging</a><svg class="i sm"><use href="#i-chev"/></svg><span>Apache Kafka</span></div>
+<h1>Retention and log compaction</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Apache Kafka</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Kafka removes old data by time or size (the delete policy), or keeps only the latest message for each key (the compact policy).</p>
+<p><strong>Story:</strong>
+- A shop keeps CCTV video for 7 days. After that, old video is deleted. That is the <strong>delete</strong> policy.
+- The same shop keeps an address book. When a customer moves, the old address is crossed out. Only the latest one matters. That is <strong>compaction</strong>.</p>
+<p><strong>How it works:</strong>
+1. A partition is a list of <strong>segment files</strong>. New messages go into the active segment. Retention works only on closed segments.
+2. <code>cleanup.policy=delete</code> (default): delete segments older than <code>retention.ms</code> (default 7 days). Or delete when the partition is bigger than <code>retention.bytes</code> (default -1, no size limit).
+3. <code>cleanup.policy=compact</code>: a background <strong>log cleaner</strong> keeps the last message per key. Older messages with the same key are removed later.
+4. <strong>Tombstone:</strong> a message with a key and a <code>null</code> value. It means "delete this key". Kafka keeps it for <code>delete.retention.ms</code> (default 1 day), so consumers can see it. Then it is removed.
+5. You can use both: <code>cleanup.policy=compact,delete</code>.
+6. Kafka uses compaction itself. The <code>__consumer_offsets</code> topic is compacted.
+7. <strong>Tiered storage</strong> (production-ready since Kafka 3.9): old segments move to cheap object storage like S3. Brokers keep only recent data on local disk.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    subgraph before[&quot;Before compaction&quot;]
+        A1[&quot;offset 0: cust-1 = Pune&quot;]
+        A2[&quot;offset 1: cust-2 = Delhi&quot;]
+        A3[&quot;offset 2: cust-1 = Mumbai&quot;]
+        A4[&quot;offset 3: cust-2 = null (tombstone)&quot;]
+    end
+    subgraph after[&quot;After compaction&quot;]
+        B1[&quot;offset 2: cust-1 = Mumbai&quot;]
+        B2[&quot;offset 3: cust-2 = null, removed after 1 day&quot;]
+    end
+    before --&gt;|&quot;log cleaner keeps last value per key&quot;| after
+</pre></figure>
+<p>Offsets do not change. Compaction only leaves gaps.</p>
+<p><strong>Example:</strong></p>
+<pre><code class="language-bash"># A &quot;latest address per customer&quot; topic
+kafka-topics.sh --bootstrap-server localhost:9092 --create --topic customer-address \
+  --partitions 6 --replication-factor 3 --config cleanup.policy=compact
+
+# Keep orders for 3 days instead of 7
+kafka-configs.sh --bootstrap-server localhost:9092 --alter --entity-type topics \
+  --entity-name orders --add-config retention.ms=259200000
+</code></pre>
+<pre><code class="language-java">kafka.send(&quot;customer-address&quot;, customerId, null); // tombstone: delete this key
+</code></pre>
+<p><strong>Good and bad:</strong>
+| Good | Bad |
+|---|---|
+| Delete policy: simple, disk use is easy to predict | Old data is gone; you cannot replay past retention |
+| Compaction: a full "current state" table that never grows forever | Not instant; the cleaner runs later, so old values stay a while |
+| Tombstones let you delete a key | On delete-policy topics you cannot delete one single message |</p>
+<p><strong>When to use / when not to use:</strong>
+- Delete policy for event streams (orders, clicks).
+- Compact for "latest state per key" (customer profile, product price, config).
+- Do not use compaction when you need full history, like an audit log.</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>Kafka does not delete messages on read. With the delete policy it drops whole segments after the retention time, 7 days by default. With the compact policy it keeps the latest value per key, and a null value is a tombstone that deletes the key. I use compaction for current-state topics and delete for event streams. Tiered storage can move old segments to object storage to keep longer history cheaply.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>How do you delete one user's data (GDPR) from a normal topic?</strong> You cannot remove one message. Use short retention, compacted topics with tombstones, or encrypt each user's data with their own key and delete the key ("crypto-shredding").
+- <strong>When does compaction run?</strong> On closed segments, when enough of the log is "dirty". <code>min.cleanable.dirty.ratio</code> (default 0.5) controls it.
+- <strong>Can retention be forever?</strong> Yes, <code>retention.ms=-1</code>. Plan the disk, or use tiered storage.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="consumer-rebalancing-eager-cooperative-and-the-new-protocol-kip-848.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Consumer rebalancing: eager, cooperative and the new protocol (KIP-848)</span><span class="lv s">ADV</span></a><a href="exactly-once-and-kafka-transactions.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Exactly-once and Kafka transactions</span><span class="lv s">ADV</span></a><a href="schema-registry-with-avro-and-protobuf.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Schema Registry with Avro and Protobuf</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Microservices &amp; messaging</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

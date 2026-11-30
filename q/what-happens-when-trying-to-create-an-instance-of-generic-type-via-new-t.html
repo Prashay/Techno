@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What happens when trying to create an instance of generic type via new T() · Techno</title>
+<meta name="description" content="What happens when trying to create an instance of generic type via new T() — Intermediate Core Java interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-happens-when-trying-to-create-an-instance-of-generic-type-via-new-t" data-track="core-java">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cup"/></svg><a href="../topics.html#core-java">Core Java</a><svg class="i sm"><use href="#i-chev"/></svg><span>Records and Generics</span></div>
+<h1>What happens when trying to create an instance of generic type via new T()</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Records and Generics</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>Why the Compiler Forbids <code>new T()</code></h3>
+<pre><code class="language-java">public class Box&lt;T&gt; {
+    private T value;
+
+    public Box() {
+        // ❌ Compilation Error: Type parameter 'T' cannot be instantiated directly
+        this.value = new T(); 
+    }
+}
+</code></pre>
+<p>Two fundamental design constraints prohibit direct instantiation:
+1. <strong>Type Erasure:</strong> During compilation, all occurrences of the type parameter $T$ are erased and replaced with its upper bound (typically <code>Object</code>). The JVM bytecode has no knowledge of what concrete class is requested at runtime.
+2. <strong>Unknown Constructor Contract:</strong> The compiler cannot verify whether $T$ has an accessible no-argument constructor. The actual type argument passed by a caller might be an <code>interface</code> (<code>Runnable</code>), an <code>abstract class</code> (<code>Number</code>), a class with only parameterized constructors (<code>User(String name)</code>), or a class with a <code>private</code> constructor.</p>
+<h3>Standard Production Solutions</h3>
+<h4>1. The <code>Supplier&lt;T&gt;</code> Factory Pattern (Modern Best Practice)</h4>
+<p>Pass a constructor reference or factory lambda:</p>
+<pre><code class="language-java">public class Box&lt;T&gt; {
+    private final T value;
+
+    public Box(Supplier&lt;T&gt; factory) {
+        this.value = Objects.requireNonNull(factory, &quot;factory must not be null&quot;).get();
+    }
+
+    public T getValue() { return value; }
+}
+
+// Clean usage with Method References:
+Box&lt;StringBuilder&gt; stringBox = new Box&lt;&gt;(StringBuilder::new);
+Box&lt;ArrayList&lt;String&gt;&gt; listBox = new Box&lt;&gt;(ArrayList::new);
+</code></pre>
+<h4>2. The Type Token Pattern (<code>Class&lt;T&gt;</code> Reflection)</h4>
+<p>Pass a class metadata literal and instantiate via reflection:</p>
+<pre><code class="language-java">public class Box&lt;T&gt; {
+    private final T value;
+
+    public Box(Class&lt;T&gt; clazz) throws ReflectiveOperationException {
+        // Modern Java reflection (Java 9+)
+        this.value = clazz.getDeclaredConstructor().newInstance();
+    }
+}
+
+// Usage:
+Box&lt;User&gt; userBox = new Box&lt;&gt;(User.class);
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>JVM Bytecode Mechanics: The <code>new</code> Opcode</h3>
+<p>The JVM <code>new</code> instruction (opcode <code>0xBB</code>) requires a 16-bit operand pointing to a <code>CONSTANT_Class_info</code> entry in the class file's constant pool:</p>
+<pre><code class="language-bytecode">// Standard object allocation in bytecode:
+0: new           #2    // class com/example/User
+3: dup
+4: invokespecial #3    // Method com/example/User.&quot;&lt;init&gt;&quot;:()V
+</code></pre>
+<p>A type parameter $T$ is purely a compile-time concept. It does not possess a static <code>CONSTANT_Class_info</code> index in the constant pool. If the compiler were to substitute the erased type (<code>Object</code>), the JVM would allocate a raw, empty <code>java.lang.Object</code>, completely violating type safety.</p>
+<h3>The Illusion of Casting: <code>(T) new Object()</code></h3>
+<p>Developers sometimes attempt to circumvent the compiler restriction using an unchecked cast:</p>
+<pre><code class="language-java">public class SneakyBox&lt;T&gt; {
+    @SuppressWarnings(&quot;unchecked&quot;)
+    public T createInstance() {
+        return (T) new Object(); // Compiles with Unchecked Warning!
+    }
+}
+</code></pre>
+<h4>What Actually Happens at Runtime:</h4>
+<pre><code class="language-java">SneakyBox&lt;String&gt; box = new SneakyBox&lt;&gt;();
+// Compiles cleanly, but crashes at runtime!
+String s = box.createInstance(); 
+// 💥 ClassCastException: class java.lang.Object cannot be cast to class java.lang.String
+</code></pre>
+<p><strong>Why the exception occurs outside the method:</strong>
+Inside <code>createInstance()</code>, the return type is erased to <code>Object</code>. The cast <code>(T)</code> is erased into a no-op (NOP). However, at the call site (<code>String s = box.createInstance();</code>), the compiler expects a <code>String</code> and automatically emits a bytecode instruction: <code>checkcast java/lang/String</code>. Attempting to cast the returned <code>Object</code> instance to <code>String</code> throws an immediate <code>ClassCastException</code>.</p>
+<h3>Comparison of Instantiation Techniques</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Approach</th>
+<th style="text-align: left;">Invocation Example</th>
+<th style="text-align: left;">Advantages</th>
+<th style="text-align: left;">Drawbacks / Risks</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>Supplier&lt;T&gt;</code></strong></td>
+<td style="text-align: left;"><code>new Box&lt;&gt;(User::new)</code></td>
+<td style="text-align: left;">Fastest execution (JIT inlined), 100% type-safe, supports any constructor signatures</td>
+<td style="text-align: left;">Requires callers to pass a lambda or method reference</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>Class&lt;T&gt;</code> Reflection</strong></td>
+<td style="text-align: left;"><code>new Box&lt;&gt;(User.class)</code></td>
+<td style="text-align: left;">Intuitive API, allows annotation and field introspection</td>
+<td style="text-align: left;">Slower, requires accessible no-arg constructor, throws reflective checked exceptions</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>MethodHandle</code></strong></td>
+<td style="text-align: left;"><code>lookup.findConstructor(...)</code></td>
+<td style="text-align: left;">Faster than standard reflection when handle is static final</td>
+<td style="text-align: left;">Complex setup, checked exception management</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>(T) new Object()</code></strong></td>
+<td style="text-align: left;"><code>(T) new Object()</code></td>
+<td style="text-align: left;">Compiles with warning</td>
+<td style="text-align: left;"><strong>Fatal:</strong> Guaranteed <code>ClassCastException</code> at call site</td>
+</tr>
+</tbody>
+</table></div>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Reflection Modernization and Encapsulation Constraints</h3>
+<h4>1. Deprecation of <code>Class.newInstance()</code> in Java 9</h4>
+<p>Prior to Java 9, reflective instantiation frequently used <code>clazz.newInstance()</code>. It was deprecated for two critical reasons:
+1. <strong>Bypassing Exception Contracts (Sneaky Throws):</strong> If the target constructor threw a checked exception (e.g., <code>IOException</code>), <code>Class.newInstance()</code> propagated it without wrapping or declaring it, breaking Java's checked exception compile-time verification.
+2. <strong>Access Control Flaws:</strong> It only invoked public parameterless constructors and failed to respect non-public constructors.</p>
+<p>The modern standard is:</p>
+<pre><code class="language-java">Constructor&lt;T&gt; constructor = clazz.getDeclaredConstructor();
+constructor.setAccessible(true); // Supports package-private or private constructors
+T instance = constructor.newInstance(); // Wraps target exceptions in InvocationTargetException
+</code></pre>
+<h4>2. Java Platform Module System (JPMS) Restrictions</h4>
+<p>In Java 9+, calling <code>constructor.setAccessible(true)</code> across modular boundaries throws an <code>InaccessibleObjectException</code> unless the target module explicitly <code>opens</code> the package containing the constructor to the calling module in its <code>module-info.java</code>.</p>
+<h4>3. Super Type Tokens (Neal Gafter Pattern)</h4>
+<p>When full generic type information must be retained at runtime (e.g., <code>List&lt;User&gt;</code>), developers use anonymous inner classes:</p>
+<pre><code class="language-java">public abstract class TypeReference&lt;T&gt; {
+    private final Type type;
+
+    protected TypeReference() {
+        Type superclass = getClass().getGenericSuperclass();
+        if (superclass instanceof ParameterizedType parameterized) {
+            this.type = parameterized.getActualTypeArguments()[0];
+        } else {
+            throw new IllegalArgumentException(&quot;Must be parameterized&quot;);
+        }
+    }
+
+    public Type getType() { return type; }
+}
+
+// Usage:
+TypeReference&lt;List&lt;String&gt;&gt; token = new TypeReference&lt;&gt;() {};
+</code></pre>
+<p><em>Note:</em> While <code>TypeReference</code> preserves generic signatures in the bytecode <code>Signature</code> attribute, <strong>it still does not enable <code>new T()</code></strong>. If the type argument is an interface (<code>List</code>), it cannot be instantiated directly without an explicit implementation factory.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why does <code>(T) new Object()</code> compile with only a warning, whereas <code>new T()</code> causes a fatal compilation error?</h3>
+<p><strong>Answer:</strong> <code>new T()</code> violates the Java Language Specification grammar (JLS §15.9), which mandates that the type in a class instance creation expression must be a concrete <code>ClassType</code>. A type parameter $T$ is a <code>TypeVariable</code>, which does not define a constructor. </p>
+<p>Conversely, <code>(T) new Object()</code> is a cast expression (JLS §15.16). Java allows casting between reference types whenever a subtype relationship is possible. Under type erasure, <code>(T)</code> erases to <code>(Object)</code>, which is a trivial valid cast. However, the compiler emits an <code>unchecked cast</code> warning because it cannot verify runtime safety, and a <code>ClassCastException</code> will be thrown at the caller's <code>checkcast</code> boundary.</p>
+<h3>2. Will <code>TypeReference&lt;T&gt;</code> work if invoked inside a generic method: <code>public &lt;T&gt; void test() { TypeReference&lt;T&gt; ref = new TypeReference&lt;&gt;() {}; }</code>?</h3>
+<p><strong>Answer:</strong> <strong>No, it will not resolve to the caller's concrete class.</strong> 
+The anonymous inner class captures whatever type information is statically known at its declaration site. Inside a generic method, $T$ is an unresolved type variable. The anonymous subclass's bytecode <code>Signature</code> attribute will literally record the type variable <code>"T"</code>, not <code>String</code> or <code>Integer</code>. <code>ref.getType()</code> will return a <code>TypeVariable</code> instance rather than a concrete <code>Class</code>. Super Type Tokens only work when instantiated with a concrete type literal (e.g., <code>new TypeReference&lt;List&lt;String&gt;&gt;() {}</code>).</p>
+<h3>3. How can you allocate a typed generic array of size $N$ for type $T$?</h3>
+<p><strong>Answer:</strong> The syntax <code>new T[N]</code> is forbidden for the same reason <code>new T()</code> fails. </p>
+<p>There are two production patterns:
+1. <strong>Reflection via <code>Array.newInstance</code> (reified typed array):</strong>
+   <code>java
+   @SuppressWarnings("unchecked")
+   T[] array = (T[]) java.lang.reflect.Array.newInstance(clazz, size);</code>
+   Allocates an authentic <code>T[]</code> array on the heap (e.g., <code>String[]</code>), which can be safely exposed to external callers.
+2. <strong>Internal <code>Object[]</code> buffer (ArrayList pattern):</strong>
+   <code>java
+   Object[] buffer = new Object[size];
+   // Cast upon extraction:
+   @SuppressWarnings("unchecked")
+   T item = (T) buffer[index];</code>
+   Safe only if encapsulated internally and never returned as <code>T[]</code>.</p>
+<h3>4. What is the runtime performance disparity between <code>Supplier&lt;T&gt;</code> and <code>Constructor.newInstance()</code>?</h3>
+<p><strong>Answer:</strong> 
+- <code>Supplier&lt;T&gt;</code> (via method reference <code>User::new</code>) executes as a direct constructor invocation routed through an <code>invokedynamic</code> bootstrap call site. The JIT C2 compiler readily inlines the call and performs escape analysis and scalar replacement, taking <strong>~1–3 nanoseconds</strong>.
+- <code>Constructor.newInstance()</code> incurs reflective access checks (<code>checkAccess</code>), parameter array allocations, security manager inspections, and exception boxing into <code>InvocationTargetException</code>. It takes <strong>~20–100 nanoseconds</strong>, remaining significantly slower until JIT runtime inflation optimizes accessors.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><ul>
+<li><strong>Direct Answer:</strong> <code>new T()</code> is a <strong>compile-time error</strong> because $T$ is erased to <code>Object</code> at runtime and lacks a <code>CONSTANT_Class_info</code> constant pool entry.</li>
+<li><strong>Top Solution:</strong> Use <strong><code>Supplier&lt;T&gt;</code></strong> (<code>User::new</code>). It is fast, type-safe, JIT-inlinable, and supports constructors with arguments.</li>
+<li><strong>Framework Solution:</strong> Pass a <strong><code>Class&lt;T&gt;</code></strong> token and call <code>clazz.getDeclaredConstructor().newInstance()</code>.</li>
+<li><strong>Casting Trap:</strong> <code>(T) new Object()</code> compiles with an unchecked warning, but fails with <code>ClassCastException</code> at the caller due to compiler-inserted <code>checkcast</code>.</li>
+<li><strong><code>Class.newInstance()</code> Deprecation:</strong> Deprecated in Java 9 because it bypasses checked exception checking (sneaky throws) and ignores private constructor visibility.</li>
+<li><strong>Array Instantiation:</strong> <code>new T[size]</code> is illegal. Use <code>(T[]) Array.newInstance(clazz, size)</code> or internal <code>Object[]</code> buffers.</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-the-difference-between-list-wildcard-and-list-object.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is the difference between List wildcard and List Object</span><span class="lv j">BEG</span></a><a href="can-you-overload-methods-that-differ-only-in-generic-parameters.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Can you overload methods that differ only in generic parameters</span><span class="lv j">BEG</span></a><a href="what-is-recursive-type-bound.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is recursive type bound</span><span class="lv j">BEG</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Core Java</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

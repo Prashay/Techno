@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How Spring AOP works (proxies) · Techno</title>
+<meta name="description" content="How Spring AOP works (proxies) — Intermediate Spring &amp; Spring Boot interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-spring-aop-works-proxies" data-track="spring">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-leaf"/></svg><a href="../topics.html#spring">Spring &amp; Spring Boot</a><svg class="i sm"><use href="#i-chev"/></svg><span>Spring AOP</span></div>
+<h1>How Spring AOP works (proxies)</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Spring AOP</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Spring puts a proxy (a stand-in object) in front of your bean. The proxy runs extra code like "start transaction" before and after it calls your real method.</p>
+<p><strong>Story:</strong> A film star has a personal assistant. You can't call the star directly. The assistant picks up.
+- The assistant checks if you have an appointment (security).
+- Notes the time of the call (logging).
+- Puts you through to the star (calls the real method).
+- After the call, writes the minutes (commit).</p>
+<p>The star only does the real talking. But if the star talks to himself in his room, the assistant does not hear it. That is the <a href="#the-self-invocation-trap">self-invocation trap</a>.</p>
+<p><strong>Words you need:</strong>
+- <strong>Aspect:</strong> one extra job, like logging or transactions.
+- <strong>Advice:</strong> the code that runs (before, after, around the method).
+- <strong>Pointcut:</strong> a rule that says which methods get the advice.
+- <strong>Join point:</strong> a point where advice can run. In Spring AOP, always a method call.
+- <strong>Target:</strong> your real bean.
+- <strong>Proxy:</strong> the object that stands in front of the target.
+- <strong>Weaving:</strong> attaching aspects to code. Spring weaves at runtime, with proxies.</p>
+<p><strong>How it works:</strong>
+1. At startup, a <code>BeanPostProcessor</code> (the <em>auto-proxy creator</em>) looks at every bean in <code>postProcessAfterInitialization</code>.
+2. It asks: does any advice match any method of this bean? Examples: an <code>@Aspect</code>, <code>@Transactional</code>, <code>@Async</code>, <code>@Cacheable</code>.
+3. If yes, it creates a proxy and returns the proxy instead of the bean. Every other bean gets the <strong>proxy</strong> injected.
+4. There are two kinds of proxies:
+   - <strong>JDK dynamic proxy:</strong> implements the same interfaces as your bean. Only interface methods are proxied. You must inject the interface type.
+   - <strong>CGLIB proxy:</strong> a subclass of your class, made at runtime. It overrides your methods. It can't override <code>final</code> methods or subclass <code>final</code> classes. It can't see <code>private</code> methods.
+5. Plain Spring Framework uses a JDK proxy when the bean has interfaces, else CGLIB. <strong>Spring Boot uses CGLIB by default</strong> (<code>spring.aop.proxy-target-class=true</code>). Spring Framework 7 adds <code>@Proxyable</code> to choose the proxy type for one bean.
+6. A call goes: caller, then proxy, then a chain of interceptors (the advice) in order, then the target method, then back out through the chain.</p>
+<p><strong>Spring features that are built on proxies:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Annotation</th>
+<th>What the proxy does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>@Transactional</code></td>
+<td>Begin a transaction, commit or roll back</td>
+</tr>
+<tr>
+<td><code>@Async</code></td>
+<td>Hand the call to a thread pool and return at once</td>
+</tr>
+<tr>
+<td><code>@Cacheable</code></td>
+<td>Check the cache first, call the method only on a miss</td>
+</tr>
+<tr>
+<td><code>@PreAuthorize</code></td>
+<td>Check permissions before the call</td>
+</tr>
+<tr>
+<td><code>@Retryable</code>, <code>@ConcurrencyLimit</code></td>
+<td>Retry on failure, limit parallel calls (Spring Framework 7)</td>
+</tr>
+<tr>
+<td><code>@Validated</code> on a class</td>
+<td>Validate method parameters and return values</td>
+</tr>
+<tr>
+<td>Your <code>@Aspect</code></td>
+<td>Logging, timing, auditing</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Diagram:</strong> A call through the proxy.</p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Caller as OrderController
+    participant Proxy as PaymentServiceProxy
+    participant Tx as TransactionAdvice
+    participant Target as PaymentService
+    Caller-&gt;&gt;Proxy: pay(42)
+    Proxy-&gt;&gt;Tx: invoke advice chain
+    Tx-&gt;&gt;Tx: begin transaction
+    Tx-&gt;&gt;Target: pay(42)
+    Target--&gt;&gt;Tx: return
+    Tx-&gt;&gt;Tx: commit (or rollback on exception)
+    Tx--&gt;&gt;Proxy: return
+    Proxy--&gt;&gt;Caller: return
+</pre></figure>
+<p><strong>Diagram:</strong> JDK proxy vs CGLIB proxy.</p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    I[&quot;Interface PaymentApi&quot;] --&gt;|&quot;implemented by&quot;| J[&quot;JDK proxy&quot;]
+    I --&gt;|&quot;implemented by&quot;| T[&quot;PaymentService (target)&quot;]
+    J --&gt;|&quot;delegates to&quot;| T
+    T --&gt;|&quot;extended by&quot;| C[&quot;CGLIB proxy subclass&quot;]
+    C --&gt;|&quot;delegates to&quot;| T2[&quot;PaymentService (target)&quot;]
+</pre></figure>
+<p><strong>Example:</strong> see the proxy with your own eyes.</p>
+<pre><code class="language-java">@Service
+public class PaymentService {
+    @Transactional
+    public void pay(long orderId) { /* real work */ }
+}
+
+@Component
+class ProxyCheck implements ApplicationRunner {
+    private final PaymentService payments;
+    ProxyCheck(PaymentService payments) { this.payments = payments; }
+
+    @Override
+    public void run(ApplicationArguments args) {
+        System.out.println(payments.getClass());            // PaymentService$$SpringCGLIB$$0
+        System.out.println(AopUtils.isAopProxy(payments));  // true
+    }
+}
+</code></pre>
+<p>What the proxy does for <code>@Transactional</code>, written by hand (simplified):</p>
+<pre><code class="language-java">class PaymentServiceProxy extends PaymentService {          // CGLIB makes a class like this
+    private final PaymentService target;                    // the real bean
+    private final PlatformTransactionManager txManager;
+
+    @Override
+    public void pay(long orderId) {
+        TransactionStatus tx = txManager.getTransaction(TransactionDefinition.withDefaults());
+        try {
+            target.pay(orderId);                            // call the real method
+            txManager.commit(tx);
+        } catch (RuntimeException | Error e) {
+            txManager.rollback(tx);                         // unchecked exceptions roll back by default
+            throw e;
+        }
+    }
+}
+</code></pre>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Use AOP for cross-cutting jobs: transactions, security, metrics</td>
+<td>Hide business rules in aspects. Nobody can find them</td>
+</tr>
+<tr>
+<td>Check <code>AopUtils.isAopProxy(bean)</code> when an annotation "does nothing"</td>
+<td>Put <code>@Transactional</code> on <code>private</code> or <code>final</code> methods</td>
+</tr>
+<tr>
+<td>Keep advice small and fast</td>
+<td>Slow advice that runs on every method of every bean</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"Spring AOP is proxy-based. After a bean is initialized, a BeanPostProcessor checks whether any advice applies. If yes, it wraps the bean in a proxy, and other beans get the proxy. The proxy runs the advice, like begin and commit a transaction, around the real method. Spring Boot uses CGLIB subclass proxies by default. <code>@Transactional</code>, <code>@Async</code>, <code>@Cacheable</code> and <code>@PreAuthorize</code> all work this way."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>JDK proxy or CGLIB?</strong> JDK proxies need an interface. CGLIB subclasses the class. Boot uses CGLIB by default, so injecting the concrete class works.
+- <strong>Why can't CGLIB proxy a <code>final</code> class?</strong> It must create a subclass, and <code>final</code> classes can't be extended.
+- <strong>Is there a cost?</strong> One extra hop per call through the interceptor chain. Tiny compared to a database call.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="advice-types-and-pointcuts.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Advice types and pointcuts</span><span class="lv m">INT</span></a><a href="the-self-invocation-trap.html"><svg class="i"><use href="#i-msg-q"/></svg><span>The self-invocation trap</span><span class="lv s">ADV</span></a><a href="spring-aop-vs-aspectj.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Spring AOP vs AspectJ</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Spring &amp; Spring Boot</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

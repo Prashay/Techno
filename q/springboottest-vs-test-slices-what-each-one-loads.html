@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>@SpringBootTest vs test slices: what each one loads · Techno</title>
+<meta name="description" content="@SpringBootTest vs test slices: what each one loads — Intermediate Spring &amp; Spring Boot interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="springboottest-vs-test-slices-what-each-one-loads" data-track="spring">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-leaf"/></svg><a href="../topics.html#spring">Spring &amp; Spring Boot</a><svg class="i sm"><use href="#i-chev"/></svg><span>Testing Java and Spring Boot apps</span></div>
+<h1>@SpringBootTest vs test slices: what each one loads</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Testing Java and Spring Boot apps</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> <code>@SpringBootTest</code> starts the whole application; a <em>slice</em> annotation starts only the beans for one layer, so it is faster and more focused.</p>
+<p>Recap from Spring ecosystem: test slices: <code>@WebMvcTest</code> loads the web layer and you mock services; <code>@DataJpaTest</code> loads JPA and rolls back each test. Here we go deeper.</p>
+<p><strong>Story:</strong> A hospital checks a new heart machine.
+- <strong>Slice test:</strong> the machine is tested in the lab with a dummy patient.
+- <strong><code>@SpringBootTest</code>:</strong> the whole operating theatre runs with doctors, nurses and power, even if you only check one cable.
+Both are useful. You do not need the whole theatre for every cable.</p>
+<p><strong>Diagram: which slice covers which layer</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart TD
+    HTTP[&quot;HTTP request&quot;] --&gt; WEB[&quot;Web: controllers, advice, filters, security, Jackson&quot;]
+    WEB --&gt; SVC[&quot;Services: business logic&quot;]
+    SVC --&gt; DATA[&quot;Data: repositories, JPA, DataSource, Flyway&quot;]
+    SVC --&gt; CLI[&quot;Clients: RestClient, Kafka&quot;]
+    WMT[&quot;@WebMvcTest / @WebFluxTest&quot;] -.-&gt;|&quot;loads&quot;| WEB
+    DJT[&quot;@DataJpaTest&quot;] -.-&gt;|&quot;loads&quot;| DATA
+    RCT[&quot;@RestClientTest&quot;] -.-&gt;|&quot;loads&quot;| CLI
+    SBT[&quot;@SpringBootTest&quot;] -.-&gt;|&quot;loads everything&quot;| SVC
+</pre></figure>
+<p><strong>What each one loads:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Annotation</th>
+<th>Loads</th>
+<th>Does NOT load</th>
+<th>You add</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>@SpringBootTest</code></td>
+<td>All beans, all auto-config</td>
+<td>Nothing is skipped</td>
+<td>Testcontainers, <code>@AutoConfigureMockMvc</code> (Boot 4)</td>
+</tr>
+<tr>
+<td><code>@WebMvcTest(X.class)</code></td>
+<td>Controller X, <code>@ControllerAdvice</code>, filters, <code>WebMvcConfigurer</code>, converters, Jackson, Security, <code>MockMvc</code></td>
+<td><code>@Service</code>, <code>@Repository</code>, <code>@Component</code></td>
+<td><code>@MockitoBean</code> for services, <code>@Import(SecurityConfig.class)</code></td>
+</tr>
+<tr>
+<td><code>@WebFluxTest</code></td>
+<td>WebFlux controllers, <code>WebTestClient</code></td>
+<td>Services, repositories</td>
+<td><code>@MockitoBean</code></td>
+</tr>
+<tr>
+<td><code>@DataJpaTest</code></td>
+<td>Entities, repositories, <code>EntityManager</code>, <code>DataSource</code>, Flyway/Liquibase, <code>TestEntityManager</code></td>
+<td>Web, services</td>
+<td>A real DB container</td>
+</tr>
+<tr>
+<td><code>@JsonTest</code></td>
+<td>Jackson <code>ObjectMapper</code>/<code>JsonMapper</code>, your Jackson modules, <code>JacksonTester</code></td>
+<td>Almost everything else</td>
+<td>Nothing</td>
+</tr>
+<tr>
+<td><code>@RestClientTest</code></td>
+<td><code>RestClient.Builder</code>, <code>RestTemplateBuilder</code>, Jackson, <code>MockRestServiceServer</code></td>
+<td>Web, data</td>
+<td>The client class</td>
+</tr>
+<tr>
+<td><code>@DataMongoTest</code>, <code>@DataRedisTest</code>, <code>@JdbcTest</code></td>
+<td>That store only</td>
+<td>The rest</td>
+<td>A container</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Diagram: inside a <code>@WebMvcTest</code></strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    T[&quot;Test&quot;] --&gt; MVC[&quot;MockMvc / MockMvcTester&quot;]
+    MVC --&gt; SEC[&quot;Security filter chain (real)&quot;]
+    SEC --&gt; CTRL[&quot;OrderController (real)&quot;]
+    CTRL --&gt; SVC[&quot;OrderService (@MockitoBean fake)&quot;]
+    CTRL --&gt; ADV[&quot;@RestControllerAdvice (real)&quot;]
+</pre></figure>
+<p><strong>Boot 4 notes:</strong>
+- Test support is split by technology. Add <code>spring-boot-starter-webmvc-test</code>, <code>spring-boot-starter-data-jpa-test</code>, <code>spring-boot-starter-security-test</code> and so on. They bring in <code>spring-boot-starter-test</code> for you.
+- Packages moved, for example <code>org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest</code>.
+- <code>spring-boot-starter-test-classic</code> exists to help a slow migration.</p>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Slice for one layer's concerns</td>
+<td><code>@SpringBootTest</code> for a JSON field name check</td>
+</tr>
+<tr>
+<td><code>@SpringBootTest</code> for real end-to-end flows inside the service</td>
+<td>A slice test with 8 <code>@MockitoBean</code>s: you are fighting the slice</td>
+</tr>
+<tr>
+<td><code>@Import</code> the one extra bean the slice needs</td>
+<td><code>@ComponentScan</code> in the test, which loads everything again</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p><code>@SpringBootTest</code> loads the full application context. Slices like <code>@WebMvcTest</code>, <code>@DataJpaTest</code>, <code>@JsonTest</code> and <code>@RestClientTest</code> load only one layer. For example, <code>@WebMvcTest</code> loads controllers, advice, filters, Jackson and security, but no services, so I mock those with <code>@MockitoBean</code>. Slices are faster and their failures point to one layer. I use <code>@SpringBootTest</code> only for flows that cross layers.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Why did my <code>@WebMvcTest</code> fail with "No qualifying bean of type OrderService"?</strong> The slice does not load services. Add <code>@MockitoBean OrderService</code>.
+- <strong>Why does my custom <code>@Component</code> filter not run in <code>@WebMvcTest</code>?</strong> <code>Filter</code> beans are included. But a filter that needs a service will fail to start; mock that service or <code>@Import</code> the filter's config.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="web-layer-tests-webmvctest-mockmvc-and-mockmvctester.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Web layer tests: @WebMvcTest, MockMvc and MockMvcTester</span><span class="lv m">INT</span></a><a href="database-tests-with-datajpatest.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Database tests with @DataJpaTest</span><span class="lv m">INT</span></a><a href="reactive-tests-webfluxtest-webtestclient-and-stepverifier.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Reactive tests: @WebFluxTest, WebTestClient and StepVerifier</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Spring &amp; Spring Boot</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

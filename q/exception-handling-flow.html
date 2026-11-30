@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Exception handling flow · Techno</title>
+<meta name="description" content="Exception handling flow — Intermediate Spring &amp; Spring Boot interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="exception-handling-flow" data-track="spring">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-leaf"/></svg><a href="../topics.html#spring">Spring &amp; Spring Boot</a><svg class="i sm"><use href="#i-chev"/></svg><span>Spring MVC request flow</span></div>
+<h1>Exception handling flow</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Spring MVC request flow</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> When a controller throws, <code>DispatcherServlet</code> asks a list of exception resolvers. <code>@RestControllerAdvice</code> with <code>@ExceptionHandler</code> methods is the usual way to turn exceptions into clean JSON errors (<code>ProblemDetail</code>).</p>
+<p><strong>Story:</strong> A shopping mall.
+- A shop can handle a small complaint itself. That is an <code>@ExceptionHandler</code> inside one controller.
+- If not, the mall's central complaints desk handles it for every shop. That is <code>@RestControllerAdvice</code>.
+- If even they don't know what to do, the mall shows a standard "Sorry, something went wrong" notice. That is Boot's <code>/error</code> page.</p>
+<p><strong>How it works:</strong>
+1. An exception is thrown in the controller, in a service it calls, or while reading arguments.
+2. <code>DispatcherServlet</code> tries its <code>HandlerExceptionResolver</code>s in order:
+   - <strong><code>ExceptionHandlerExceptionResolver</code></strong>: <code>@ExceptionHandler</code> methods. First in the same controller, then in <code>@ControllerAdvice</code> beans. The closest exception type wins.
+   - <strong><code>ResponseStatusExceptionResolver</code></strong>: exceptions with <code>@ResponseStatus</code>, or <code>ResponseStatusException</code>.
+   - <strong><code>DefaultHandlerExceptionResolver</code></strong>: Spring MVC's own exceptions become status codes. Wrong method is 405, unsupported media type is 415, bad request body is 400.
+3. If nobody handles it, the exception goes to Tomcat. Tomcat forwards to <code>/error</code>, and Boot's <code>BasicErrorController</code> writes a JSON error.
+4. <strong><code>ProblemDetail</code></strong> is the standard error format (RFC 9457): <code>type</code>, <code>title</code>, <code>status</code>, <code>detail</code>, <code>instance</code>, plus your own fields. The content type is <code>application/problem+json</code>.
+5. To get <code>ProblemDetail</code> for Spring MVC's built-in exceptions, set <code>spring.mvc.problemdetails.enabled=true</code>, or extend <code>ResponseEntityExceptionHandler</code>.
+6. Exceptions thrown in <strong>filters</strong> never reach <code>@RestControllerAdvice</code>. Spring Security handles its own with <code>ExceptionTranslationFilter</code>.
+7. Careful with a catch-all <code>@ExceptionHandler(Exception.class)</code>. It also catches <code>AccessDeniedException</code> from <code>@PreAuthorize</code> and turns a 403 into a 500. Handle <code>AccessDeniedException</code> separately, or rethrow it.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart TD
+    A[&quot;Controller throws exception&quot;] --&gt; B[&quot;DispatcherServlet&quot;]
+    B --&gt; C{&quot;@ExceptionHandler in controller or @RestControllerAdvice?&quot;}
+    C --&gt;|&quot;yes&quot;| R[&quot;ProblemDetail JSON response&quot;]
+    C --&gt;|&quot;no&quot;| D{&quot;@ResponseStatus or ResponseStatusException?&quot;}
+    D --&gt;|&quot;yes&quot;| S[&quot;Response with that status&quot;]
+    D --&gt;|&quot;no&quot;| E{&quot;Known Spring MVC exception?&quot;}
+    E --&gt;|&quot;yes&quot;| S
+    E --&gt;|&quot;no&quot;| F[&quot;Tomcat forwards to /error&quot;]
+    F --&gt; G[&quot;BasicErrorController writes JSON error&quot;]
+</pre></figure>
+<p><strong>Example:</strong></p>
+<pre><code class="language-java">@RestControllerAdvice
+class ApiErrors {
+    private static final Logger log = LoggerFactory.getLogger(ApiErrors.class);
+
+    @ExceptionHandler(OrderNotFoundException.class)
+    ProblemDetail notFound(OrderNotFoundException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        pd.setTitle(&quot;Order not found&quot;);
+        pd.setProperty(&quot;orderId&quot;, ex.orderId());           // extra field in the JSON
+        return pd;                                         // application/problem+json
+    }
+
+    @ExceptionHandler(Exception.class)                     // last safety net
+    ProblemDetail unexpected(Exception ex) {
+        log.error(&quot;Unexpected error&quot;, ex);                 // full stack trace in the log only
+        return ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, &quot;Something went wrong&quot;);
+    }
+}
+</code></pre>
+<p>The response for a missing order:</p>
+<pre><code class="language-json">{
+  &quot;type&quot;: &quot;about:blank&quot;,
+  &quot;title&quot;: &quot;Order not found&quot;,
+  &quot;status&quot;: 404,
+  &quot;detail&quot;: &quot;Order 42 does not exist&quot;,
+  &quot;instance&quot;: &quot;/api/orders/42&quot;,
+  &quot;orderId&quot;: 42
+}
+</code></pre>
+<p>More on error design: Global error handling with @RestControllerAdvice and ProblemDetail.</p>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>One <code>@RestControllerAdvice</code> with <code>ProblemDetail</code></td>
+<td>try-catch in every controller method</td>
+</tr>
+<tr>
+<td>Clear message for the client, stack trace only in logs</td>
+<td>Stack traces in the API response</td>
+</tr>
+<tr>
+<td>Specific handlers for known business exceptions</td>
+<td>One catch-all that turns 403 and 404 into 500</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"When a controller throws, <code>DispatcherServlet</code> runs the exception resolvers: first <code>@ExceptionHandler</code> methods in the controller and in <code>@RestControllerAdvice</code>, then <code>@ResponseStatus</code>, then Spring's default mapping for its own exceptions. If none handles it, Boot's <code>/error</code> endpoint does. I use one <code>@RestControllerAdvice</code> that returns <code>ProblemDetail</code>, the standard error JSON. Filter errors, like security failures, don't reach it."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong><code>@ControllerAdvice</code> vs <code>@RestControllerAdvice</code>?</strong> The second adds <code>@ResponseBody</code>, so return values are written as JSON.
+- <strong>Can I limit an advice to some controllers?</strong> Yes: <code>@RestControllerAdvice(basePackages = "com.shop.api")</code> or <code>assignableTypes = ...</code>.
+- <strong>What does <code>ErrorResponseException</code> do?</strong> It is an exception that already carries a <code>ProblemDetail</code>. Spring writes it out for you.</p></div></div>
+
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Spring &amp; Spring Boot</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

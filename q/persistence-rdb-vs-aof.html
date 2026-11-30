@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Persistence: RDB vs AOF · Techno</title>
+<meta name="description" content="Persistence: RDB vs AOF — Intermediate Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="persistence-rdb-vs-aof" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Redis for backend engineers</span></div>
+<h1>Persistence: RDB vs AOF</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Redis for backend engineers</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> RDB saves a snapshot of all data every few minutes; AOF logs every write; most production setups use both.</p>
+<p><strong>Story:</strong> Writing a long exam answer.
+- <strong>RDB</strong> is taking a photo of your answer sheet every 10 minutes. If the paper burns, you lose up to 10 minutes of writing. Photos are small and quick to restore.
+- <strong>AOF</strong> is a diary where you note every sentence as you write it. You lose at most the last second. The diary is bigger and slower to read back, so now and then you rewrite it short ("rewrite").</p>
+<p><strong>How it works:</strong>
+1. <strong>RDB snapshot:</strong> Redis calls <code>fork()</code>. The child process writes all data to <code>dump.rdb</code>. The parent keeps serving. Thanks to <em>copy-on-write</em>, the two share memory pages until the parent changes one.
+2. <strong>AOF (append-only file):</strong> every write command is appended to a file. <code>appendfsync</code> decides how often it is flushed to disk:
+   - <code>always</code>: every write, safest, slowest.
+   - <code>everysec</code> (default): lose up to about 1 second of writes. The usual choice.
+   - <code>no</code>: the OS decides, about every 30 seconds.
+3. <strong>AOF rewrite:</strong> the file grows, so Redis rewrites it in the background to the shortest form. Since Redis 7, AOF is a set of files (a base file plus incremental files).
+4. <strong>Hybrid (default when AOF is on):</strong> the rewritten base file is in RDB format, followed by recent commands. Fast to load and little data loss.
+5. On restart, if AOF is on, Redis loads the AOF (it is more complete).</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    W[&quot;Write commands&quot;] --&gt; M[&quot;Redis main process (RAM)&quot;]
+    M --&gt;|&quot;fork every N minutes&quot;| C[&quot;Child process&quot;]
+    C --&gt;|&quot;snapshot&quot;| RDB[&quot;dump.rdb&quot;]
+    M --&gt;|&quot;append each write&quot;| AOF[&quot;AOF files&quot;]
+    AOF --&gt;|&quot;fsync every second&quot;| D[&quot;Disk&quot;]
+    RDB --&gt;|&quot;copy off the host&quot;| BK[&quot;Backup storage (S3 or similar)&quot;]
+</pre></figure>
+<p><strong>Example:</strong></p>
+<pre><code class="language-conf">save 3600 1 300 100 60 10000   # RDB: after 1 h if 1 change, 5 min if 100, 1 min if 10000
+appendonly yes                 # turn on AOF
+appendfsync everysec           # lose at most ~1 s of writes
+aof-use-rdb-preamble yes       # hybrid: RDB base + recent commands
+</code></pre>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th></th>
+<th>RDB</th>
+<th>AOF</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Data loss on crash</td>
+<td>Minutes (since the last snapshot)</td>
+<td>About 1 s with <code>everysec</code></td>
+</tr>
+<tr>
+<td>File size</td>
+<td>Small, compact</td>
+<td>Bigger</td>
+</tr>
+<tr>
+<td>Restart speed</td>
+<td>Fast</td>
+<td>Slower (replays commands)</td>
+</tr>
+<tr>
+<td>Backups</td>
+<td>Easy: copy one file</td>
+<td>Possible, but RDB is simpler</td>
+</tr>
+<tr>
+<td>Cost</td>
+<td>Fork can pause big instances and needs spare RAM</td>
+<td>Constant disk writes</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Both RDB and AOF for data you care about</td>
+<td>No persistence on a Redis that holds sessions or queues</td>
+</tr>
+<tr>
+<td>Leave 25–50% RAM free for fork copy-on-write</td>
+<td>Running at 95% RAM, then the fork during <code>BGSAVE</code> triggers OOM</td>
+</tr>
+<tr>
+<td>Copy RDB files off the machine and test restores</td>
+<td>Backups stored on the same disk as Redis</td>
+</tr>
+<tr>
+<td>No persistence for a pure cache (faster, rebuilds from DB)</td>
+<td>Thinking AOF makes Redis as durable as PostgreSQL</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>RDB takes periodic snapshots using fork and copy-on-write, so it is compact and fast to restore, but I can lose minutes of data.
+AOF logs every write and with <code>everysec</code> loses at most about a second.
+For important data I enable both and keep spare memory for the fork. For a pure cache I often turn persistence off.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Why can <code>BGSAVE</code> cause latency?</strong> <code>fork()</code> copies the page table of a large process, which can take tens of milliseconds or more. Then every page the parent writes is copied, using extra RAM.
+- <strong>How do you move data to a new server?</strong> Copy the RDB file and start Redis with it. Or make the new server a replica, let it sync, and promote it.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="replication-and-sentinel.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Replication and Sentinel</span><span class="lv s">ADV</span></a><a href="redis-cluster.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Redis Cluster</span><span class="lv m">INT</span></a><a href="redis-vs-memcached.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Redis vs Memcached</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

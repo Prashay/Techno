@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Security in Node · Techno</title>
+<meta name="description" content="Security in Node — Intermediate Frontend interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="security-in-node" data-track="frontend">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layout"/></svg><a href="../topics.html#frontend">Frontend</a><svg class="i sm"><use href="#i-chev"/></svg><span>Node.js for backend engineers</span></div>
+<h1>Security in Node</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Node.js for backend engineers</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> The biggest Node risks are npm dependencies, unvalidated input, and JS-specific bugs like prototype pollution and ReDoS.</p>
+<p><strong>Story:</strong> You build a house with bricks from 1,000 different suppliers. You checked 10 of them. If one supplier sends a bad brick, the wall can fall. A typical Node app has hundreds of packages, most of them indirect (dependencies of dependencies).</p>
+<p><strong>How it works (main risks):</strong>
+1. <strong>Supply chain attacks:</strong> an attacker takes over a maintainer account and publishes a bad version. Real examples from September 2025: phishing led to bad releases of <code>chalk</code> and <code>debug</code>. Then the <strong>Shai-Hulud</strong> worm stole npm tokens and used them to publish bad versions of more packages, spreading by itself.
+2. <strong>Install scripts:</strong> <code>postinstall</code> scripts run code on your machine and CI during <code>npm install</code>.
+3. <strong>Input:</strong> missing validation, SQL/NoSQL injection, command injection via <code>exec</code>.
+4. <strong>Prototype pollution:</strong> an attacker sets <code>__proto__</code> keys, which change <code>Object.prototype</code> for <strong>every</strong> object.
+5. <strong>ReDoS:</strong> a bad regex freezes the event loop (see <a href="#what-blocks-the-event-loop">What blocks the event loop</a>).
+6. <strong>Secrets:</strong> API keys in code, logs or images.</p>
+<p><strong>Example: prototype pollution (run with Node 24).</strong></p>
+<pre><code class="language-javascript">function merge(target, source) {               // naive deep merge (common in old code)
+  for (const key in source) {
+    if (typeof source[key] === 'object') {
+      target[key] ??= {};
+      merge(target[key], source[key]);
+    } else {
+      target[key] = source[key];
+    }
+  }
+  return target;
+}
+
+const body = JSON.parse('{&quot;__proto__&quot;: {&quot;isAdmin&quot;: true}}'); // attacker's request body
+merge({}, body);
+
+const user = {};                                  // a brand new, empty object
+console.log('isAdmin?', user.isAdmin);            // true: every object is now &quot;admin&quot;
+</code></pre>
+<p>Real output: <code>isAdmin? true</code>. Fixes: validate input with a schema that rejects unknown keys, skip <code>__proto__</code>, <code>constructor</code> and <code>prototype</code> keys, use <code>Object.create(null)</code> or <code>Map</code> for user-keyed data.</p>
+<p><strong>Checklist:</strong>
+| Area | What to do |
+|---|---|
+| Lockfile | Commit <code>package-lock.json</code>. Use <code>npm ci</code> in CI (installs exactly the lockfile). |
+| Audit | <code>npm audit</code> in CI; Dependabot or Renovate for updates. |
+| New versions | Wait a few days before installing fresh releases. npm 11.10+ has <code>min-release-age</code> (days); pnpm has <code>minimumReleaseAge</code>. |
+| Install scripts | <code>npm ci --ignore-scripts</code> where possible; allow only the ones you need. |
+| Publishing | Use npm trusted publishing (OIDC from CI) and 2FA, not long-lived tokens. |
+| HTTP headers | <code>helmet</code> for Express (Fastify has <code>@fastify/helmet</code>). |
+| Input | Validate everything (Zod, JSON Schema). Limit body size. |
+| Commands | <code>execFile</code>/<code>spawn</code> with an argument array. Never <code>exec</code> with user input. |
+| Secrets | Env vars or a secret manager. Never commit <code>.env</code>. Redact in logs. |
+| Runtime | Run as non-root. Stay on a supported LTS version. |</p>
+<p><strong>Node permission model:</strong>
+- Start Node with <code>--permission</code>. Then file system, child processes, workers, native addons and more are <strong>denied</strong> unless allowed. From Node 25, network access is denied too.
+- Allow with flags like <code>--allow-fs-read=/srv/app</code>, <code>--allow-fs-write=/tmp/out</code>, <code>--allow-child-process</code>, and (Node 25+) <code>--allow-net</code>.
+- A denied call throws <code>ERR_ACCESS_DENIED</code>. <code>--permission-audit</code> (Node 25.8+) only logs.
+- <strong>Status:</strong> added in Node 20, <strong>stable since 22.13.0 and 23.5.0</strong>.
+- <strong>Limit:</strong> the docs call it a "seat belt" for trusted code. It is <strong>not</strong> a security boundary against malicious code. Symlinks and already-open file descriptors can get around it. Use containers and OS limits too.</p>
+<pre><code class="language-bash"># Node 26 (on Node 24, leave out --allow-net: network is not covered there)
+node --permission --allow-fs-read=/srv/app --allow-fs-write=/tmp/out --allow-net index.js
+</code></pre>
+<p><strong>Good and bad:</strong>
+| Good | Bad |
+|---|---|
+| Huge npm ecosystem: a package for everything | Every package is code you trust blindly |
+| Lockfiles and <code>npm ci</code> give repeatable builds | <code>npm audit</code> shows many low-value warnings; teams start ignoring it |
+| Permission model limits damage from bugs | It is not a sandbox for malicious code |</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"In Node the main risk is the supply chain. I commit the lockfile, install with npm ci, and run npm audit and Renovate. I also avoid fresh releases for a few days. At the edge I validate all input with a schema, limit body size and use helmet. I watch for Node-specific bugs: prototype pollution from unsafe merges and ReDoS from bad regexes. Secrets come from env vars or a secret manager, and the app runs as non-root on a supported LTS."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong><code>npm install</code> vs <code>npm ci</code>?</strong> <code>npm install</code> may update the lockfile. <code>npm ci</code> deletes <code>node_modules</code> and installs exactly what the lockfile says. Use <code>npm ci</code> in CI and Docker.
+- <strong>How to block ReDoS?</strong> Avoid nested quantifiers and limit input length. Test regexes with a checker. Run untrusted patterns in a worker with a timeout.
+- <strong>What does helmet do?</strong> It sets safe HTTP headers: Content-Security-Policy, HSTS, <code>X-Content-Type-Options</code> and others.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="node-vs-java-spring-how-to-choose.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Node vs Java/Spring: how to choose</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Frontend</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Streaming and Server-Sent Events with WebFlux · Techno</title>
+<meta name="description" content="Streaming and Server-Sent Events with WebFlux — Advanced Spring &amp; Spring Boot interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="streaming-and-server-sent-events-with-webflux" data-track="spring">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-leaf"/></svg><a href="../topics.html#spring">Spring &amp; Spring Boot</a><svg class="i sm"><use href="#i-chev"/></svg><span>Spring Reactive (WebFlux) in depth</span></div>
+<h1>Streaming and Server-Sent Events with WebFlux</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Spring Reactive (WebFlux) in depth</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> WebFlux can keep an HTTP response open and push data as it happens, using <strong>Server-Sent Events</strong> (SSE).</p>
+<p><strong>Story:</strong> A cricket score app. The phone opens one connection. The server sends "4 runs", "wicket", "6 runs" as they happen. The phone never asks again. That is SSE: one-way, server to client, over normal HTTP.</p>
+<p><strong>How it works:</strong>
+1. Return a <code>Flux</code> with <code>produces = MediaType.TEXT_EVENT_STREAM_VALUE</code> (<code>text/event-stream</code>).
+2. Each item is written as an SSE event as soon as it is emitted.
+3. Use <code>ServerSentEvent&lt;T&gt;</code> for an event id, a name and a retry time. The browser uses the id to continue after a reconnect.
+4. When the client disconnects, WebFlux <strong>cancels</strong> the <code>Flux</code>. So the source stops too. No wasted work.
+5. Send a small "heartbeat" every 15–30 seconds, so proxies and load balancers don't close an idle connection.
+6. Need two-way messages (chat, games)? Use WebSocket. WebFlux supports it with a <code>WebSocketHandler</code>.</p>
+<p><strong>Example:</strong> Live prices.</p>
+<pre><code class="language-java">@GetMapping(value = &quot;/prices/{sku}&quot;, produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+Flux&lt;ServerSentEvent&lt;Price&gt;&gt; prices(@PathVariable String sku) {
+    Flux&lt;ServerSentEvent&lt;Price&gt;&gt; updates = priceStream.forSku(sku)   // hot Flux from Sinks or Kafka
+        .map(p -&gt; ServerSentEvent.builder(p)
+                .id(String.valueOf(p.version()))                     // client can resume from here
+                .event(&quot;price&quot;)
+                .build());
+
+    Flux&lt;ServerSentEvent&lt;Price&gt;&gt; heartbeat = Flux.interval(Duration.ofSeconds(20))
+        .map(i -&gt; ServerSentEvent.&lt;Price&gt;builder().comment(&quot;ping&quot;).build()); // keeps proxies happy
+
+    return Flux.merge(updates, heartbeat);
+}
+</code></pre>
+<p>Browser side: <code>new EventSource("/prices/ABC").addEventListener("price", e =&gt; show(e.data))</code>.</p>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SSE for one-way live updates (scores, prices, order status)</td>
+<td>Client polling every 1 second</td>
+</tr>
+<tr>
+<td>Heartbeat comments</td>
+<td>Idle connections cut by the load balancer after 60 seconds</td>
+</tr>
+<tr>
+<td>Limit the number of open streams per user</td>
+<td>One stream per browser tab with no limit</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"WebFlux is very good at streaming. I return a <code>Flux</code> with <code>text/event-stream</code> and each item is pushed as a Server-Sent Event. When the client goes away, the <code>Flux</code> is cancelled. I add an event id so the browser can resume, and a heartbeat so proxies keep the connection. For two-way messages I use WebSocket."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>SSE vs WebSocket?</strong> SSE is one-way, plain HTTP, and has auto-reconnect in the browser. WebSocket is two-way and needs its own protocol upgrade.
+- <strong>Can Spring MVC do SSE?</strong> Yes, with <code>SseEmitter</code>. With virtual threads that is fine for a moderate number of clients. WebFlux is lighter for very many streams.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="when-not-to-use-reactive.html"><svg class="i"><use href="#i-msg-q"/></svg><span>When not to use reactive</span><span class="lv s">ADV</span></a><a href="can-we-use-spring-mvc-and-webflux-in-the-same-application.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Can we use Spring MVC and WebFlux in the same application?</span><span class="lv s">ADV</span></a><a href="spring-reactive-interview-questions.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Spring Reactive interview questions</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Spring &amp; Spring Boot</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

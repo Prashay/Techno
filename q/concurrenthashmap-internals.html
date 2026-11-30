@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ConcurrentHashMap internals · Techno</title>
+<meta name="description" content="ConcurrentHashMap internals — Advanced Collections &amp; HashMap interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="concurrenthashmap-internals" data-track="collections">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layers"/></svg><a href="../topics.html#collections">Collections &amp; HashMap</a><svg class="i sm"><use href="#i-chev"/></svg><span>Collections</span></div>
+<h1>ConcurrentHashMap internals</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Collections</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Since Java 8, <code>ConcurrentHashMap</code> locks only one bucket at a time: it uses CAS for empty buckets, <code>synchronized</code> on the first node for busy ones, and reads take no lock at all.</p>
+<p><strong>Story:</strong> A big railway station has 64 ticket windows. In old Java 7, the station was split into 16 halls with one guard each (segments). In Java 8+, each window has its own small lock. If a window is empty, you just walk up without a lock (CAS). If people are in line, only that window's line waits. People who only <em>look</em> at the timetable (reads) never wait.</p>
+<p><strong>How it works:</strong>
+1. <strong>Same table idea as <code>HashMap</code>:</strong> an array of bins, <code>spread(h)</code> hash mixing, chains that become trees at 8.
+2. <strong>Read (<code>get</code>):</strong> no lock. Bins and node values are read with volatile semantics, so a reader always sees a fully written node.
+3. <strong>Write to an empty bin:</strong> a CAS (<em>compare-and-swap</em>, a CPU instruction that sets a value only if it still has the expected old value). No lock.
+4. <strong>Write to a busy bin:</strong> <code>synchronized</code> on the first node of that bin only. Other bins are free.
+5. <strong>Resize:</strong> many threads help. A moved bin is marked with a <code>ForwardingNode</code>. A thread that meets it helps move other bins instead of waiting.
+6. <strong>Size:</strong> a <code>baseCount</code> plus an array of <code>CounterCell</code>s (the <code>LongAdder</code> idea), so threads don't fight over one counter. <code>size()</code> adds them up. Under heavy writes it is only an estimate. Prefer <code>mappingCount()</code> (returns a <code>long</code>).
+7. <strong>Atomic compound actions:</strong> <code>compute</code>, <code>computeIfAbsent</code>, <code>merge</code> run <em>atomically</em> for that key. The javadoc says the whole method call "is performed atomically". Keep the function short, and never touch other keys of the same map inside it.
+8. <strong>No nulls:</strong> <code>put(k, null)</code> throws <code>NullPointerException</code>. If <code>get</code> returned null, you could not tell "absent" from "null value". In a concurrent map you also can't safely call <code>containsKey</code> and then <code>get</code>, because the map may change in between.
+9. <strong>Iterators are weakly consistent:</strong> they never throw <code>ConcurrentModificationException</code>. They may or may not show changes made during the loop.
+10. <strong>No segments since Java 8.</strong> A <code>Segment</code> class still exists, but only for serialization compatibility.</p>
+<p><strong>Diagram (put):</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart TD
+    P[&quot;put(k, v)&quot;] --&gt; N{&quot;k or v null?&quot;}
+    N --&gt;|&quot;Yes&quot;| NPE[&quot;NullPointerException&quot;]
+    N --&gt;|&quot;No&quot;| I[&quot;index = spread(hash) &amp; (n - 1)&quot;]
+    I --&gt; E{&quot;bin empty?&quot;}
+    E --&gt;|&quot;Yes&quot;| CAS[&quot;CAS new node, no lock&quot;]
+    E --&gt;|&quot;No&quot;| M{&quot;bin is being moved?&quot;}
+    M --&gt;|&quot;Yes&quot;| HELP[&quot;help resize, then retry&quot;]
+    M --&gt;|&quot;No&quot;| SYN[&quot;synchronized(first node): add or replace&quot;]
+    CAS --&gt; CNT[&quot;addCount: baseCount or CounterCell&quot;]
+    SYN --&gt; CNT
+</pre></figure>
+<p><strong>Diagram (two threads, two bins):</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant T1
+    participant Bin3
+    participant Bin9
+    participant T2
+    T1-&gt;&gt;Bin3: CAS (bin empty)
+    T2-&gt;&gt;Bin9: lock head node of bin 9
+    T2-&gt;&gt;Bin9: append node, unlock
+    T1-&gt;&gt;Bin3: done, no waiting
+    Note over T1,T2: different bins never block each other
+</pre></figure>
+<p><strong>Example (real output):</strong></p>
+<pre><code class="language-java">import java.util.*;
+import java.util.concurrent.*;
+import java.util.stream.IntStream;
+
+public class ChmDemo {
+    public static void main(String[] args) {
+        ConcurrentHashMap&lt;String, Integer&gt; hits = new ConcurrentHashMap&lt;&gt;();
+        IntStream.range(0, 10_000).parallel()
+                 .forEach(i -&gt; hits.merge(i % 2 == 0 ? &quot;even&quot; : &quot;odd&quot;, 1, Integer::sum)); // atomic
+        System.out.println(hits);                         // {even=5000, odd=5000}
+
+        Map&lt;String, Integer&gt; plain = new HashMap&lt;&gt;();
+        IntStream.range(0, 10_000).parallel()
+                 .forEach(i -&gt; plain.merge(&quot;all&quot;, 1, Integer::sum));  // NOT thread-safe
+        System.out.println(&quot;HashMap count (should be 10000): &quot; + plain.get(&quot;all&quot;)); // e.g. 1543
+
+        try { hits.put(&quot;x&quot;, null); } catch (NullPointerException e) {
+            System.out.println(&quot;CHM null value -&gt; NPE&quot;);
+        }
+        System.out.println(&quot;mappingCount: &quot; + hits.mappingCount());  // 2
+    }
+}
+</code></pre>
+<p>The <code>HashMap</code> number changes every run (1543 in our run). That is the lost-update bug.</p>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>map.merge(key, 1, Integer::sum)</code></td>
+<td><code>map.put(key, map.get(key) + 1)</code>: two steps, not atomic</td>
+</tr>
+<tr>
+<td><code>computeIfAbsent(k, x -&gt; new ArrayList&lt;&gt;())</code></td>
+<td><code>if (!map.containsKey(k)) map.put(k, ...)</code>: check-then-act race</td>
+</tr>
+<tr>
+<td>Short, pure functions inside <code>compute</code></td>
+<td>Calling a remote service inside <code>computeIfAbsent</code> (blocks the bin)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"In Java 8 ConcurrentHashMap dropped segments. Reads take no lock. A write to an empty bin uses CAS; a write to a busy bin locks only the first node of that bin. Size is kept in striped counter cells like LongAdder. compute and merge are atomic per key, so I use merge for counters. It refuses null because null would make get ambiguous in a concurrent world."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong><code>Hashtable</code> vs <code>synchronizedMap</code> vs <code>ConcurrentHashMap</code>?</strong> The first two use one lock for the whole map. <code>ConcurrentHashMap</code> locks per bin and reads without locks, so it scales.
+- <strong>Is <code>get</code> after <code>put</code> from another thread visible?</strong> Yes. A <code>put</code> happens-before a later <code>get</code> of the same key. See <a href="#java-memory-model">Java Memory Model</a>.
+- <strong>More on concurrent collections:</strong> Concurrent collections.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="copyonwritearraylist.html"><svg class="i"><use href="#i-msg-q"/></svg><span>CopyOnWriteArrayList</span><span class="lv m">INT</span></a><a href="fail-fast-vs-fail-safe-iterators.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Fail-fast vs fail-safe iterators</span><span class="lv m">INT</span></a><a href="unmodifiable-vs-list-of-vs-copyof.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Unmodifiable vs List.of vs copyOf</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Collections &amp; HashMap</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

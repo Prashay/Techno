@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Debugging: 50,000 users and slow typing · Techno</title>
+<meta name="description" content="Debugging: 50,000 users and slow typing — Intermediate Frontend interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="debugging-50-000-users-and-slow-typing" data-track="frontend">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layout"/></svg><a href="../topics.html#frontend">Frontend</a><svg class="i sm"><use href="#i-chev"/></svg><span>React for senior engineers</span></div>
+<h1>Debugging: 50,000 users and slow typing</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">React for senior engineers</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Profile first; usually the fix is to render fewer rows (virtualization) and to make the list update less urgent than the input.</p>
+<p><strong>Story:</strong> A shop owner rewrites the whole price list of 50,000 items each time a customer says one letter. The customer only sees one page of the list at a time. Write only the visible page, and let the customer keep talking while you write.</p>
+<p><strong>The code (from the owner's sample):</strong></p>
+<pre><code class="language-jsx">function UserList({ users }) {
+  const [search, setSearch] = useState(&quot;&quot;);
+  const filteredUsers = users.filter(user =&gt;
+    user.name.toLowerCase().includes(search.toLowerCase()));
+  return (&lt;&gt;
+    &lt;input value={search} onChange={e =&gt; setSearch(e.target.value)} /&gt;
+    {filteredUsers.map(user =&gt; &lt;UserRow key={user.id} user={user} /&gt;)}
+  &lt;/&gt;);
+}
+</code></pre>
+<p><strong>What happens on each key press:</strong>
+1. <code>setSearch</code> triggers a render of <code>UserList</code>.
+2. The filter runs over 50,000 users. It calls <code>toLowerCase</code> 50,000 times. Often 5–20 ms on a slow phone.
+3. React renders up to 50,000 <code>UserRow</code> components and diffs them. This is usually the <strong>biggest</strong> cost: often hundreds of ms.
+4. The DOM holds up to 50,000 rows. Layout and paint get slow, and memory is high.
+5. The input is controlled, so the typed letter appears only after all of this. Typing lags.</p>
+<p><strong>Step 1: profile, do not guess.</strong>
+- React Profiler: record typing "ann". How long does <code>UserList</code> take? How many <code>UserRow</code> renders?
+- Performance panel: is the long task in scripting (React render, filter) or in layout and paint (too many DOM nodes)?
+- Quick experiment: comment out the rows and render only the count. If typing becomes fast, the rows are the problem, not the filter.</p>
+<p><strong>Step 2: pick the option that matches the finding.</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Option</th>
+<th>What it fixes</th>
+<th>When it fits</th>
+<th>Trade-off</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>useDeferredValue</code> or <code>useTransition</code></td>
+<td>Input stays responsive; the list updates in the background and can be interrupted</td>
+<td>Render is slow but the data is on the client</td>
+<td>Does not reduce total work. The list lags a little</td>
+</tr>
+<tr>
+<td>Debounce (for example 250 ms)</td>
+<td>Fewer filters and fewer API calls</td>
+<td>Search hits the server, or filtering is expensive</td>
+<td>Results feel delayed even on fast devices</td>
+</tr>
+<tr>
+<td>Virtualization (react-window v2, TanStack Virtual)</td>
+<td>Renders only about 20–30 visible rows instead of 50,000</td>
+<td>Long lists. Almost always needed here</td>
+<td>Fixed or measured row heights; Ctrl+F in the browser cannot find hidden rows; extra accessibility care</td>
+</tr>
+<tr>
+<td><code>React.memo</code> on rows + stable props</td>
+<td>Rows that did not change skip rendering</td>
+<td>Rows are expensive and many stay the same</td>
+<td>Useless if props are new objects each time. Less needed with the React Compiler</td>
+</tr>
+<tr>
+<td>Pre-compute lowercase names once</td>
+<td>Cheaper filter</td>
+<td>Filter itself shows up in the profile</td>
+<td>Small memory cost</td>
+</tr>
+<tr>
+<td>Server-side filtering + pagination</td>
+<td>The browser never holds 50,000 users</td>
+<td>Data is big or grows; needs auth or fresh data</td>
+<td>Network latency, loading states, an API to build</td>
+</tr>
+<tr>
+<td>Web Worker</td>
+<td>Moves heavy work off the main thread</td>
+<td>Truly heavy work: fuzzy search, ranking, over 100k items</td>
+<td>Copying data to the worker costs time; more code</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Step 3: improved code (client-side data).</strong></p>
+<pre><code class="language-tsx">import { memo, useDeferredValue, useMemo, useState } from &quot;react&quot;;
+import { List, type RowComponentProps } from &quot;react-window&quot;; // v2 API
+type User = { id: string; name: string };
+export function UserList({ users }: { users: User[] }) {
+  const [search, setSearch] = useState(&quot;&quot;);
+  const deferredSearch = useDeferredValue(search); // input updates now, list a bit later
+  const lowered = useMemo(() =&gt; users.map(u =&gt; ({ user: u, key: u.name.toLowerCase() })), [users]); // lowercase once
+  const filtered = useMemo(() =&gt; {
+    const q = deferredSearch.trim().toLowerCase();
+    return q ? lowered.filter(x =&gt; x.key.includes(q)).map(x =&gt; x.user) : users;
+  }, [lowered, users, deferredSearch]);
+  const isStale = search !== deferredSearch;
+  return (&lt;&gt;
+    &lt;input value={search} onChange={e =&gt; setSearch(e.target.value)} aria-label=&quot;Search users&quot; /&gt;
+    &lt;div style={{ height: 600, opacity: isStale ? 0.6 : 1 }}&gt;
+      &lt;List rowComponent={UserRow} rowCount={filtered.length} rowHeight={40} rowProps={{ users: filtered }} /&gt;
+    &lt;/div&gt;
+  &lt;/&gt;);
+}
+
+const UserRow = memo(function UserRow({ index, style, ariaAttributes, users }: RowComponentProps&lt;{ users: User[] }&gt;) {
+  return &lt;div style={style} {...ariaAttributes}&gt;{users[index].name}&lt;/div&gt;; // only visible rows render
+});
+</code></pre>
+<p>What changed:
+- <strong>Virtualization:</strong> about 15 rows are in the DOM, not 50,000. This is the biggest win.
+- <strong><code>useDeferredValue</code>:</strong> the letter appears in the input at once. React renders the list with the new text in the background, and drops that work if you type again.
+- <strong><code>useMemo</code> on filter:</strong> the filter does not re-run when the component renders for another reason.
+- <strong>Lowercase once:</strong> the filter does less work per key.
+- <strong>Dimmed list while stale:</strong> the user sees that results are updating.</p>
+<p><strong>If the data is large or grows:</strong> do not send 50,000 users to the browser. Debounce the text (about 250–300 ms) and call <code>GET /api/users?q=ann&amp;page=0&amp;size=50</code>. Use TanStack Query with <code>placeholderData: keepPreviousData</code> so old results stay while new ones load. Paginate or use infinite scroll with virtualization. See <a href="#data-fetching-in-a-large-app">Data fetching</a>.</p>
+<p><strong>How do you decide which optimization is needed?</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Profiler shows</th>
+<th>First fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Thousands of row renders, long commit, many DOM nodes</td>
+<td>Virtualization</td>
+</tr>
+<tr>
+<td>Input lags, but each render is "only" 50–100 ms</td>
+<td><code>useDeferredValue</code> or <code>useTransition</code></td>
+</tr>
+<tr>
+<td>Filter or sort function itself is slow</td>
+<td>Pre-compute, <code>useMemo</code>, better algorithm; Web Worker if still slow</td>
+</tr>
+<tr>
+<td>Rows re-render with the same data</td>
+<td><code>React.memo</code> + stable props, or React Compiler</td>
+</tr>
+<tr>
+<td>One API call per key press, responses out of order</td>
+<td>Debounce + data library that cancels old requests</td>
+</tr>
+<tr>
+<td>Payload is many MB, first load slow</td>
+<td>Server-side filtering and pagination</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"First I profile. I expect most of the cost is rendering 50,000 rows, not the filter, and I can prove that by rendering only the count. So the first fix is virtualization. Then I use useDeferredValue so the input stays responsive while the list catches up. If the filter itself shows up, I pre-compute lowercase names and memoize. If the data keeps growing, I move filtering to the server with debounce and pagination. I pick by what the profiler shows and measure again after each change."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Debounce or <code>useDeferredValue</code>?</strong> Debounce waits a fixed time and saves API calls. <code>useDeferredValue</code> starts at once, adapts to device speed, and is interruptible, but saves no network calls. For a server search, debounce. For a client filter, deferred value.
+- <strong>What breaks with virtualization?</strong> Browser find (Ctrl+F), scroll restoration, variable row heights, screen readers (use <code>aria-setsize</code>/<code>aria-posinset</code>, which react-window v2 passes as <code>ariaAttributes</code>).</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="concurrent-react-transitions-and-suspense.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Concurrent React: transitions and Suspense</span><span class="lv m">INT</span></a><a href="react-19-features.html"><svg class="i"><use href="#i-msg-q"/></svg><span>React 19 features</span><span class="lv m">INT</span></a><a href="error-boundaries-and-error-handling.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Error boundaries and error handling</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Frontend</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

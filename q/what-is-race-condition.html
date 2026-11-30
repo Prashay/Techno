@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is race condition · Techno</title>
+<meta name="description" content="What is race condition — Intermediate Concurrency interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-race-condition" data-track="concurrency">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-git"/></svg><a href="../topics.html#concurrency">Concurrency</a><svg class="i sm"><use href="#i-chev"/></svg><span>Multithreading</span></div>
+<h1>What is race condition</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Multithreading</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>30-Second Summary</h3>
+<p>A <strong>Race Condition</strong> is a critical concurrency defect where the correctness, state consistency, or computation result of a program becomes dependent on the uncontrollable, non-deterministic order of execution and thread interleaving managed by the operating system CPU scheduler.</p>
+<p>Unlike a Deadlock, which halts thread execution entirely (0% CPU), a program affected by a Race Condition <strong>continues executing outwardly normally</strong>, but silently corrupts internal state or produces incorrect numerical results (<strong>Silent Data Corruption</strong>).</p>
+<p>Race Conditions typically fall into three archetypes:
+1. <strong>Read-Modify-Write:</strong> Reading a shared variable, modifying its local copy, and writing it back (e.g., <code>count++</code>).
+2. <strong>Check-Then-Act:</strong> Evaluating a condition and performing an action based on stale state that was mutated by another thread immediately after the check (<code>if (condition) act();</code>).
+3. <strong>Unsafe Publication:</strong> Exposing an object reference to another thread before its constructor finishes memory initialization.</p>
+<hr />
+<h3>Why <code>count++</code> is Not Thread-Safe</h3>
+<p>In Java syntax, <code>count++</code> looks like an atomic primitive operation, but at the bytecode and CPU assembler level, it compiles into three distinct instructions:
+1. <strong><code>read</code>:</strong> Read current variable value from memory into a CPU register.
+2. <strong><code>modify</code>:</strong> Increment the register value by 1.
+3. <strong><code>write</code>:</strong> Write the register value back to main memory.</p>
+<pre><code>Thread 1:  [ Reads 0 ] ───&gt; [ Increments to 1 ] ───────────────────&gt; [ Writes 1 ]
+Thread 2:       [ Reads 0 ] ───────────────────&gt; [ Increments to 1 ] ───&gt; [ Writes 1 (OVERWRITE!) ]
+</code></pre>
+<p>After two concurrent increment operations, the counter value is 1 instead of 2. An update was permanently lost (<strong>Lost Update</strong>).</p>
+<hr />
+<h3>Idiomatic Java 21 Demonstration</h3>
+<pre><code class="language-java">public class RaceConditionDemo {
+    private int counter = 0;
+
+    // HAZARDOUS: Read-Modify-Write without synchronization
+    public void increment() {
+        counter++;
+    }
+
+    public int getCounter() {
+        return counter;
+    }
+
+    public static void main(String[] args) throws InterruptedException {
+        RaceConditionDemo demo = new RaceConditionDemo();
+        Thread t1 = new Thread(() -&gt; { for (int i = 0; i &lt; 10_000; i++) demo.increment(); });
+        Thread t2 = new Thread(() -&gt; { for (int i = 0; i &lt; 10_000; i++) demo.increment(); });
+
+        t1.start();
+        t2.start();
+        t1.join();
+        t2.join();
+
+        // Expected 20,000, but will output an arbitrary corrupted value (e.g., 14,352)
+        System.out.println(&quot;Final counter value: &quot; + demo.getCounter());
+    }
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>The Check-Then-Act Concurrency Trap</h3>
+<p>The second most prevalent concurrency pitfall involves making decisions on state that becomes stale in the very next CPU cycle:</p>
+<pre><code class="language-java">// CLASSIC ANTI-PATTERN: Check-Then-Act
+public class UnsafeAccountService {
+    private int balance = 100;
+
+    public void withdraw(int amount) {
+        // 1. CHECK: verify balance
+        if (balance &gt;= amount) {
+            // At this precise moment, thread context may switch!
+            // Another thread executes withdraw() and empties the account!
+
+            // 2. ACT: execute deduction based on expired check
+            balance -= amount; // Negative balance invariant violation!
+        }
+    }
+}
+</code></pre>
+<h4>Check-Then-Act in Concurrent Collections</h4>
+<p>Wrapping a standard map with <code>ConcurrentHashMap</code> <strong>does not protect</strong> compound business logic:</p>
+<pre><code class="language-java">// ERROR: Race Condition remains present even with ConcurrentHashMap!
+if (!concurrentMap.containsKey(key)) { // CHECK
+    concurrentMap.put(key, new ExpensiveService()); // ACT: Instantiates service twice!
+}
+
+// CORRECT: Leverage atomic compound methods
+concurrentMap.computeIfAbsent(key, k -&gt; new ExpensiveService());
+</code></pre>
+<hr />
+<h3>Why <code>volatile</code> Does NOT Prevent Race Conditions</h3>
+<p>Junior developers frequently attempt to fix shared counters by adding <code>volatile</code>:</p>
+<pre><code class="language-java">private volatile int count = 0;
+public void increment() { count++; } // STILL SUFFERS FROM A RACE CONDITION!
+</code></pre>
+<ul>
+<li>The <code>volatile</code> modifier addresses <strong>memory visibility</strong> (ensuring reads bypass CPU L1/L2 caches to main memory) and prevents instruction <strong>reordering</strong>.</li>
+<li>It provides <strong>zero mutual exclusion or atomicity</strong> for compound operations. <code>count++</code> still compiles into separate <code>getfield</code>, <code>iadd</code>, and <code>putfield</code> bytecodes. Another thread can interleave between the read and write stages.</li>
+</ul>
+<hr />
+<h3>Heisenbugs: The Diagnostic Challenge</h3>
+<p>Race conditions are quintessential <strong>Heisenbugs</strong> (named after the Heisenberg uncertainty principle):
+- They <strong>cannot be reproduced inside an interactive debugger</strong>, because breakpoints and thread stepping artificially serialize timing windows.
+- They may remain undetected for months on a developer's 4-core workstation, yet trigger immediate catastrophic data corruption when deployed to 64-core enterprise production servers under high load.</p>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Data Race vs. Race Condition: The Theoretical Distinction</h3>
+<p>On Senior and Principal engineering interviews, interviewers expect precision when distinguishing <strong>Data Race</strong> from <strong>Race Condition</strong>:</p>
+<pre><code>+--------------------------------------------------------------------------+
+| Data Race (JMM Memory Model Violation)                                   |
+| Low-level memory access defect:                                          |
+| At least two concurrent threads access the exact same memory location,   |
+| at least one access is a write, and there is no Happens-Before edge      |
+| ordering the accesses.                                                   |
++--------------------------------------------------------------------------+
+                                     vs
++--------------------------------------------------------------------------+
+| Race Condition (Business Invariant Violation)                            |
+| High-level algorithmic flaw:                                             |
+| Non-deterministic program outcome caused by unpredictable thread         |
+| execution timing (can manifest even when zero low-level Data Races       |
+| exist!).                                                                 |
++--------------------------------------------------------------------------+
+</code></pre>
+<h4>Example: Race Condition WITHOUT a Data Race</h4>
+<pre><code class="language-java">// Every individual method call is 100% thread-safe (Zero Data Races, perfect JMM compliance)
+ConcurrentHashMap&lt;String, Integer&gt; stock = new ConcurrentHashMap&lt;&gt;();
+
+public void buyProduct(String item) {
+    // Two thread-safe operations invoked without global synchronization:
+    if (stock.get(item) &gt; 0) { // Perfectly valid read, zero Data Race!
+        stock.compute(item, (k, v) -&gt; v - 1); // Atomic mutation!
+    }
+    // YET A SEVERE RACE CONDITION OCCURS:
+    // Two threads concurrently read remaining stock of 1, and both decrement it,
+    // overselling the item into negative inventory!
+}
+</code></pre>
+<hr />
+<h3>Benign Data Races in the JDK: <code>String.hashCode()</code></h3>
+<p>The Java Development Kit contains deliberate benign data races engineered for peak runtime efficiency.</p>
+<p>The prime example is hash code caching in <code>java.lang.String</code>:</p>
+<pre><code class="language-java">// Simplified source from java.lang.String:
+private int hash; // Field is NOT volatile!
+
+public int hashCode() {
+    int h = hash;
+    if (h == 0 &amp;&amp; !hashIsZero) {
+        h = isLatin1() ? StringLatin1.hashCode(value) : StringUTF16.hashCode(value);
+        if (h == 0) {
+            hashIsZero = true;
+        } else {
+            hash = h; // Data Race! Multiple threads can write concurrently!
+        }
+    }
+    return h;
+}
+</code></pre>
+<h4>Why is this Benign?</h4>
+<ol>
+<li><strong>Immutability:</strong> The underlying character array <code>value</code> is deeply immutable.</li>
+<li><strong>Determinism:</strong> The hash algorithm is pure. Five threads computing <code>h</code> concurrently will generate the exact same integer value.</li>
+<li><strong>Atomic 32-bit Integer Writes:</strong> In Java, reads and writes of 32-bit <code>int</code> fields are guaranteed atomic by the JVM specification (preventing Word Tearing).</li>
+<li><strong>Performance:</strong> Omitting <code>volatile</code> on trillions of instantiated <code>String</code> objects saves CPU memory fence instructions (<code>StoreLoad</code> barriers).</li>
+</ol>
+<hr />
+<h3>Verifying Concurrency: JCStress (Java Concurrency Stress)</h3>
+<p>Standard unit tests cannot reliably catch race conditions. The OpenJDK project uses <strong>JCStress</strong> to rigorously validate concurrent code:</p>
+<pre><code class="language-java">import org.openjdk.jcstress.annotations.*;
+import org.openjdk.jcstress.infra.results.I_Result;
+
+@JCStressTest
+@Outcome(id = &quot;1&quot;, expect = Expect.ACCEPTABLE_INTERESTING, desc = &quot;Lost update detected!&quot;)
+@Outcome(id = &quot;2&quot;, expect = Expect.ACCEPTABLE, desc = &quot;Correct concurrent execution&quot;)
+@State
+public class CounterStressTest {
+    int count = 0;
+
+    @Actor
+    public void actor1() {
+        count++; // First concurrent worker
+    }
+
+    @Actor
+    public void actor2() {
+        count++; // Second concurrent worker
+    }
+
+    @Arbiter
+    public void arbiter(I_Result r) {
+        r.r1 = count; // Observes resulting state
+    }
+}
+</code></pre>
+<p>JCStress forces JIT C2 aggressive optimizations, spins hardware threads into lockstep phase alignment, and executes millions of trials to uncover rare CPU pipeline anomalies.</p>
+<hr /></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>1. 30-Second Elevator Pitch</h3>
+<p>A Race Condition is a semantic concurrency bug where application output depends on the random timing and interleaving of parallel threads, manifesting as Read-Modify-Write (<code>i++</code>), Check-Then-Act (<code>if-check-then-act</code>), and Unsafe Publication. It differs fundamentally from a Data Race: a Data Race is a low-level JMM violation lacking a Happens-Before relationship, whereas a Race Condition is a high-level business logic failure that can occur even when using thread-safe structures like <code>ConcurrentHashMap</code>. Marking fields <code>volatile</code> does not fix compound mutations.</p>
+<hr />
+<h3>2. 4 Tricky Follow-up Questions with Deep Answers</h3>
+<h4>Question 1: What is the formal difference between a "Data Race" and a "Race Condition"?</h4>
+<p><strong>Answer:</strong>
+- <strong>Data Race:</strong> A low-level JMM memory model violation where two threads access the same memory location simultaneously without synchronization, and at least one access is a write.
+- <strong>Race Condition:</strong> A high-level algorithmic flaw where program correctness depends on relative thread timing.<br />
+<em>Key Insight:</em> Code can have a Race Condition without any Data Race (e.g., checking balance on a thread-safe <code>ConcurrentHashMap</code> and withdrawing concurrently). Conversely, code can have a Data Race without a Race Condition (e.g., the benign data race in <code>String.hashCode()</code>).</p>
+<h4>Question 2: Why is the unsynchronized caching in <code>java.lang.String.hashCode()</code> considered benign?</h4>
+<p><strong>Answer:</strong>
+Because <code>String</code> is immutable and its hash calculation is deterministic. If multiple threads calculate the hash simultaneously without synchronization, they arrive at identical 32-bit integers. Writing a 32-bit <code>int</code> is inherently atomic in the JVM, so no partial bits can be read. Overwriting the field with the same value causes no functional harm, while avoiding <code>volatile</code> memory barriers improves performance globally across the JVM.</p>
+<h4>Question 3: Why does <code>if (!map.containsKey(k)) map.put(k, v);</code> suffer from a race condition even when <code>map</code> is a <code>ConcurrentHashMap</code>?</h4>
+<p><strong>Answer:</strong>
+Because <code>containsKey()</code> and <code>put()</code> are individual atomic actions, but their composition is non-atomic. Between the evaluation of <code>containsKey()</code> returning <code>false</code> and the subsequent execution of <code>put()</code>, another thread can insert a value for that key. The first thread then blindly overwrites the newly inserted value. The atomic resolution requires compound operations: <code>map.putIfAbsent(k, v)</code> or <code>map.computeIfAbsent(k, key -&gt; v)</code>.</p>
+<h4>Question 4: How does the JCStress framework uncover race conditions that pass standard JUnit tests?</h4>
+<p><strong>Answer:</strong>
+Standard JUnit tests execute with loose thread starts and unoptimized interpreted bytecode, making the probability of hitting a 1–2 CPU cycle concurrency window minuscule. JCStress preheats the JIT C2 compiler, executes assembly-level spin loops to synchronize thread release down to the exact clock cycle, and distributes actors across distinct hardware CPU sockets to trigger real cache-coherency delays. It evaluates millions of runs to generate a statistical outcome matrix.</p>
+<hr />
+<h3>3. Red Flags &amp; Common Gotchas</h3>
+<p>❌ <strong>"Adding <code>volatile</code> to <code>count</code> makes <code>count++</code> thread-safe."</strong><br />
+<em>Correction:</em> <code>volatile</code> guarantees visibility, not atomicity. Read-modify-write remains three separate operations; <code>AtomicInteger</code> or explicit locks are required.</p>
+<p>❌ <strong>"Using <code>ConcurrentHashMap</code> automatically makes any code block thread-safe."</strong><br />
+<em>Correction:</em> Only individual collection methods are atomic. Multi-step workflows require atomic methods like <code>computeIfAbsent()</code> or explicit locking.</p>
+<p>❌ <strong>"Race conditions always throw runtime exceptions in Java."</strong><br />
+<em>Correction:</em> In the vast majority of cases, race conditions proceed silently, corrupting data without raising errors.</p>
+<hr />
+<h3>4. Related Questions</h3>
+<ul>
+<li>How to avoid race condition</li>
+<li>What is visibility problem</li>
+<li>What are Atomic classes</li>
+<li>What is the difference between synchronized and volatile</li>
+<li>What is deadlock</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="how-to-avoid-race-condition.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How to avoid race condition</span><span class="lv m">INT</span></a><a href="what-are-virtual-threads-in-java-21.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What are Virtual Threads in Java 21</span><span class="lv s">ADV</span></a><a href="what-are-the-advantages-of-virtual-threads-over-regular-threads.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What are the advantages of Virtual Threads over regular threads</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Concurrency</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Walkthrough: the API is slow on one box · Techno</title>
+<meta name="description" content="Walkthrough: the API is slow on one box — Intermediate Behavioural &amp; career interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="walkthrough-the-api-is-slow-on-one-box" data-track="behavioural">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-users"/></svg><a href="../topics.html#behavioural">Behavioural &amp; career</a><svg class="i sm"><use href="#i-chev"/></svg><span>Senior and staff engineering: leadership, process and tools</span></div>
+<h1>Walkthrough: the API is slow on one box</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Senior and staff engineering: leadership, process and tools</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> If only one instance is slow, suspect that box, not the shared code. Take it out of traffic first, then compare it with a healthy box.</p>
+<p><strong>Story:</strong> One cashier line in a supermarket is very slow, the others are fine. The product and prices are the same everywhere, so the problem is that counter: a broken scanner, a slow printer, or a new cashier. First, open the line next to it and send people there. Then look at the broken counter calmly.</p>
+<p><strong>The situation:</strong> <code>order-service</code> runs on 6 VMs behind a load balancer. p99 latency is 300 ms on five of them and 4 s on <code>order-03</code>. Error rate is a bit higher on that box only.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart TD
+    A[&quot;p99 high on one instance only&quot;] --&gt; B[&quot;Drain it from the load balancer&quot;]
+    B --&gt; C{&quot;Same version and config as others?&quot;}
+    C --&gt;|&quot;no&quot;| D[&quot;Fix drift, redeploy&quot;]
+    C --&gt;|&quot;yes&quot;| E[&quot;Check host: uptime, top, vmstat&quot;]
+    E --&gt; F[&quot;Check disk and network: iostat, df, ss&quot;]
+    F --&gt; G[&quot;Check JVM: jstat, thread dump&quot;]
+    G --&gt; H[&quot;Find cause, fix, add an alert&quot;]
+</pre></figure>
+<p><strong>Steps:</strong>
+1. <strong>Confirm it's one box.</strong> Per-instance graphs in Grafana: only <code>order-03</code> is slow. Not one endpoint, not one customer.
+2. <strong>Mitigate first:</strong> remove <code>order-03</code> from the load balancer (or delete the pod; Kubernetes makes a new one). Users are fine now. Keep the box for investigation if you can.
+3. <strong>Is it really the same?</strong> Compare version, JVM flags, config and env vars with a healthy box. "Config drift" (one box set up differently) is a common cause.
+4. <strong>Host checks:</strong>
+   - <code>uptime</code>: load 9 on a 4-CPU box.
+   - <code>top</code>: Java at only 40% CPU, but <code>%wa</code> (IO wait) is 35%. The CPU is waiting for the disk.
+   - <code>vmstat 1</code>: the <code>b</code> column (processes blocked on IO) is high. No swapping.
+5. <strong>Disk:</strong>
+   - <code>iostat -xz 1</code>: the disk is at <code>%util</code> 99%, <code>await</code> 180 ms.
+   - <code>pidstat -d 1</code>: a backup agent is writing a lot. A cron job on this box started a full backup at 10:00, when the slowness began.
+6. <strong>Why does disk slow the API?</strong> Thread dump: <code>jcmd &lt;pid&gt; Thread.print</code>. Many request threads are waiting inside the logging library's file appender (<code>FileOutputStream.writeBytes</code>). Our app writes logs synchronously to a local file, so every request waits for the slow disk.
+7. <strong>Fix now:</strong> stop the backup job, return the box to traffic, watch p99 drop to 300 ms.
+8. <strong>Fix for good:</strong>
+   - Move backups off the app boxes (or schedule them at night with IO limits).
+   - Log to stdout or use an async appender, so slow disks don't block requests.
+   - Add alerts on disk <code>await</code> and per-instance p99 vs the fleet.
+   - Write a short postmortem.</p>
+<p><strong>Other common "one box" causes:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Cause</th>
+<th>How you spot it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CPU steal (noisy neighbour VM)</td>
+<td><code>top</code> shows high <code>%st</code></td>
+</tr>
+<tr>
+<td>Memory leak, box up longer</td>
+<td><code>jstat -gcutil</code>: old gen near 100%, frequent full GC</td>
+</tr>
+<tr>
+<td>Disk full from logs</td>
+<td><code>df -h</code> at 100%</td>
+</tr>
+<tr>
+<td>Bad DNS or <code>/etc/hosts</code> on that box</td>
+<td><code>dig</code> and <code>curl -w</code> show slow DNS</td>
+</tr>
+<tr>
+<td>Different version or config</td>
+<td>Version label or <code>/actuator/info</code> differs</td>
+</tr>
+<tr>
+<td>Uneven traffic (sticky sessions, hot key)</td>
+<td>Requests per second on that box much higher</td>
+</tr>
+<tr>
+<td>Network card errors</td>
+<td><code>ip -s link</code> shows errors or drops; tcpdump shows retransmits</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"If only one box is slow, the code is not the main suspect, because all boxes run the same code. I first take that box out of traffic so users are fine. Then I compare it with a healthy box. I check version and config first. Then CPU, IO wait and steal with top and vmstat, disk with iostat and df, and the JVM with jstat and a thread dump. In one real case, a backup job saturated the disk and our synchronous file logging made every request wait. We moved logs to stdout and added a per-instance latency alert."</p>
+</blockquote>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="agile-and-scrum-honestly.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Agile and Scrum, honestly</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Behavioural &amp; career</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

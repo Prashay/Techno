@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Change streams · Techno</title>
+<meta name="description" content="Change streams — Intermediate Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="change-streams" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>MongoDB for backend engineers</span></div>
+<h1>Change streams</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">MongoDB for backend engineers</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> A change stream is a live, resumable feed of inserts, updates and deletes, built on the oplog.</p>
+<p><strong>Story:</strong> A newspaper subscription. You do not walk to the press every morning to ask "anything new?". The paper arrives at your door. If you go on holiday, you tell them "start again from Monday's issue". The <em>resume token</em> is that "Monday" note.</p>
+<p><strong>How it works:</strong>
+1. Call <code>watch()</code> on a collection, a database or the whole cluster. Needs a replica set or a sharded cluster.
+2. Each event has an operation type (<code>insert</code>, <code>update</code>, <code>delete</code>, ...), the document key and a <strong>resume token</strong>.
+3. Add a pipeline to filter, for example only <code>insert</code> events with <code>status: "PAID"</code>.
+4. <code>fullDocument: "updateLookup"</code> returns the current full document on updates. Since 6.0 you can also ask for <em>pre-images</em> and <em>post-images</em> (before and after versions).
+5. Save the resume token after you process each event. After a restart, start with <code>resumeAfter: token</code>.
+6. If you are down longer than the <strong>oplog window</strong>, the token is gone and you cannot resume. You must do a full resync.
+7. Delivery is <strong>at least once</strong> after a restart. Consumers must be idempotent.</p>
+<p><strong>Use cases:</strong>
+- <strong>CDC</strong> (change data capture): send changes to Kafka, a search index or a cache.
+- <strong>Outbox-like publishing:</strong> write the order and an <code>outbox</code> document in one transaction (or just the order). A publisher watches the outbox and sends events to Kafka. No dual write. See Transactional outbox.
+- Cache invalidation and real-time screens.
+- Ready-made connectors exist: the MongoDB Kafka connector and Debezium's MongoDB connector.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    API[&quot;Order API&quot;] --&gt;|&quot;one transaction&quot;| DB[&quot;orders + outbox&quot;]
+    DB --&gt; OP[&quot;oplog&quot;]
+    OP --&gt; CS[&quot;Change stream&quot;]
+    CS --&gt; PUB[&quot;Publisher service&quot;]
+    PUB --&gt; K[&quot;Kafka topic order-events&quot;]
+    PUB --&gt;|&quot;save resume token&quot;| TOK[&quot;tokens collection&quot;]
+    K --&gt; C1[&quot;Email service (idempotent)&quot;]
+</pre></figure>
+<p><strong>Example (Java driver):</strong></p>
+<pre><code class="language-java">List&lt;Bson&gt; pipeline = List.of(Aggregates.match(Filters.eq(&quot;operationType&quot;, &quot;insert&quot;)));
+BsonDocument token = tokenStore.load();                       // last processed position
+
+var stream = db.getCollection(&quot;outbox&quot;).watch(pipeline);
+if (token != null) stream = stream.resumeAfter(token);
+
+for (ChangeStreamDocument&lt;Document&gt; e : stream) {             // blocks and waits for events
+    kafka.send(&quot;order-events&quot;, e.getFullDocument().toJson()); // at least once
+    tokenStore.save(e.getResumeToken());                      // save after success
+}
+</code></pre>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Save the resume token after each processed event</td>
+<td>Keep the token only in memory</td>
+</tr>
+<tr>
+<td>Oplog window much bigger than your longest expected outage</td>
+<td>2-hour oplog and a weekend outage</td>
+</tr>
+<tr>
+<td>Idempotent consumers (event id as dedupe key)</td>
+<td>Assume exactly once</td>
+</tr>
+<tr>
+<td>One publisher per stream, with leader election, or a connector</td>
+<td>5 pods all watching and sending duplicates</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>Change streams give a live feed of changes, built on the oplog. I use them for CDC into Kafka or a search index. I also use them as an outbox publisher. The order and the outbox document go in one transaction, and a publisher watches the outbox and sends to Kafka. I save the resume token after each event so I can continue after a restart. Delivery is at least once, so consumers are idempotent, and the oplog window must cover the longest outage.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Change streams vs polling a table?</strong> Change streams push events in order with low delay and no extra load from polling queries.
+- <strong>Change streams vs Debezium?</strong> Debezium is a Kafka Connect connector that uses change streams for MongoDB. It handles tokens, restarts and Kafka for you.
+- <strong>More on Kafka side:</strong> kafka.md and idempotency.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="consistency-and-cap-in-mongodb.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Consistency and CAP in MongoDB</span><span class="lv s">ADV</span></a><a href="spring-data-mongodb.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Spring Data MongoDB</span><span class="lv m">INT</span></a><a href="managed-features-atlas-search-and-vector-search.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Managed features: Atlas Search and Vector Search</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fine-tuning code: LoRA with Hugging Face · Techno</title>
+<meta name="description" content="Fine-tuning code: LoRA with Hugging Face — Advanced AI &amp; LLMs interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="fine-tuning-code-lora-with-hugging-face" data-track="ai">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-spark"/></svg><a href="../topics.html#ai">AI &amp; LLMs</a><svg class="i sm"><use href="#i-chev"/></svg><span>AI inference, fine-tuning and running models locally</span></div>
+<h1>Fine-tuning code: LoRA with Hugging Face</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">AI inference, fine-tuning and running models locally</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Load a small open model, add a LoRA config, give <code>SFTTrainer</code> your chat-format JSONL, train for 1–3 epochs on one GPU, and save the small adapter.</p>
+<p><strong>Story:</strong> Practice drills for a cricket player.
+- The player (base model) already knows cricket.
+- You run focused drills (training examples) on one shot only.
+- The coach (trainer) watches the score on practice balls (validation loss) and stops before the player gets tired and sloppy (overfitting).</p>
+<p><strong>How it works (the libraries):</strong>
+- <strong>transformers:</strong> loads models and tokenizers (the tool that splits text into tokens).
+- <strong>peft:</strong> adds LoRA adapters.
+- <strong>trl:</strong> gives <code>SFTTrainer</code> (supervised fine-tuning) that understands chat datasets.
+- <strong>datasets:</strong> loads JSONL files.
+- Checked with TRL 1.x docs (Nov 2026): <code>SFTTrainer</code> accepts a model id string, a <code>peft_config</code>, and <code>SFTConfig</code> with <code>max_length</code> (older versions called it <code>max_seq_length</code>).</p>
+<p><strong>Example: LoRA fine-tuning script (needs a GPU and downloads the model).</strong></p>
+<pre><code class="language-python"># pip install transformers peft trl datasets accelerate
+from datasets import load_dataset
+from peft import LoraConfig
+from trl import SFTConfig, SFTTrainer
+
+data = load_dataset(&quot;json&quot;, data_files={&quot;train&quot;: &quot;train.jsonl&quot;, &quot;validation&quot;: &quot;val.jsonl&quot;})
+
+lora = LoraConfig(
+    r=16, lora_alpha=32, lora_dropout=0.05,
+    target_modules=&quot;all-linear&quot;,          # add adapters to every linear layer
+    task_type=&quot;CAUSAL_LM&quot;,
+)
+args = SFTConfig(
+    output_dir=&quot;out/hr-lora&quot;,
+    num_train_epochs=2,
+    learning_rate=2e-4,                   # LoRA uses a higher rate than full fine-tuning
+    per_device_train_batch_size=4,
+    gradient_accumulation_steps=4,        # behaves like batch size 16
+    max_length=1024,                      # longer examples are cut
+    assistant_only_loss=True,             # learn only from the assistant answers
+    eval_strategy=&quot;epoch&quot;,                # check validation loss after each epoch
+    # fp16=True,                          # on a T4 GPU (no bf16 support) turn this on
+)
+trainer = SFTTrainer(
+    model=&quot;Qwen/Qwen3-0.6B&quot;,              # small open model; try 1-8B later
+    args=args, peft_config=lora,
+    train_dataset=data[&quot;train&quot;], eval_dataset=data[&quot;validation&quot;],
+)
+trainer.train()
+trainer.save_model(&quot;out/hr-lora&quot;)         # saves only the small adapter (MBs, not GBs)
+</code></pre>
+<p><strong>QLoRA version (bigger model on a small GPU):</strong> pass a 4-bit config, the rest stays the same.</p>
+<pre><code class="language-python">import torch
+from transformers import BitsAndBytesConfig
+
+bnb = BitsAndBytesConfig(
+    load_in_4bit=True,
+    bnb_4bit_quant_type=&quot;nf4&quot;,              # 4-bit format from the QLoRA paper
+    bnb_4bit_compute_dtype=torch.bfloat16,  # maths in 16-bit
+)
+# trainer = SFTTrainer(model=&quot;&lt;an 8B instruct model&gt;&quot;, args=args,
+#                      peft_config=lora, quantization_config=bnb, ...)
+</code></pre>
+<p><strong>What to watch while it trains:</strong>
+- <strong>Training loss</strong> goes down. Good.
+- <strong>Validation loss</strong> goes down, then starts going up: you are <strong>overfitting</strong>. Stop at the best epoch.
+- Loss drops to almost 0: the model memorised the data. Use fewer epochs or more varied data.</p>
+<p><strong>Faster or simpler options:</strong>
+- <strong>Unsloth:</strong> a library that makes LoRA/QLoRA training up to about 2x faster with up to ~70% less GPU memory (their claim, quoted in the TRL docs). Has free Colab notebooks and can export straight to GGUF (<code>save_pretrained_gguf</code>).
+- <strong>Axolotl:</strong> fine-tuning from a YAML config file. Good for repeatable runs and multi-GPU.
+- Check their current docs before you copy code; these libraries change fast.</p>
+<p><strong>Free GPUs for learning:</strong>
+- <strong>Google Colab</strong> free tier: often a T4 with 16 GB. Sessions can stop after some hours.
+- <strong>Kaggle notebooks:</strong> free GPUs (T4 or P100) with a weekly hour limit (about 30 hours; check the current limit).
+- Enough for 0.5–3B LoRA and for 7–8B QLoRA with small batches.</p>
+<p><strong>Training time (rough):</strong>
+- 1,000 examples × 500 tokens × 2 epochs = 1 million tokens.
+- 0.6–1.5B model with LoRA on a T4: roughly 10–30 minutes.
+- 8B with QLoRA on a T4: roughly 1–3 hours. On a 24 GB RTX 4090 or an A100: a few times faster.
+- Data preparation and evaluation take much longer than training. Plan days for those.</p>
+<p><strong>Good and bad:</strong>
+| Good | Bad |
+|---|---|
+| 30 lines of code for a real fine-tune | Library versions change; pin them in <code>requirements.txt</code> |
+| Adapter is small and easy to version | Wrong chat template or EOS token gives endless or broken answers |
+| Free GPUs are enough to learn | Big models still need paid GPUs |</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"I use Hugging Face TRL's SFTTrainer with a PEFT LoRA config. The data is chat-format JSONL, and I compute the loss only on the assistant answers. I start with rank 16, learning rate 2e-4 and 1 to 3 epochs, and watch validation loss to stop before overfitting. For bigger models I add a 4-bit bitsandbytes config, which makes it QLoRA. Unsloth or Axolotl make this faster or config-driven."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Why compute loss only on the answers?</strong> We want the model to learn to write answers, not to repeat user questions or system prompts.
+- <strong>What is gradient accumulation?</strong> Run several small batches, add up the learning signal, then update once. It gives the effect of a big batch on a small GPU.
+- <strong>How do you track experiments?</strong> Log config, data version, metrics and adapter files per run (MLflow, Weights &amp; Biases, or plain folders in object storage).</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="evaluating-a-fine-tuned-model.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Evaluating a fine-tuned model</span><span class="lv s">ADV</span></a><a href="shipping-your-fine-tuned-model-locally.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Shipping your fine-tuned model locally</span><span class="lv s">ADV</span></a><a href="training-a-tiny-model-from-scratch-to-understand-it.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Training a tiny model from scratch (to understand it)</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>AI &amp; LLMs</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

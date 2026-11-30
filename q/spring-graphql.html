@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spring GraphQL · Techno</title>
+<meta name="description" content="Spring GraphQL — Intermediate Spring &amp; Spring Boot interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="spring-graphql" data-track="spring">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-leaf"/></svg><a href="../topics.html#spring">Spring &amp; Spring Boot</a><svg class="i sm"><use href="#i-chev"/></svg><span>Spring ecosystem: the libraries companies use</span></div>
+<h1>Spring GraphQL</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Spring ecosystem: the libraries companies use</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>Used by companies for:</strong> APIs where web and mobile screens need different shapes of data, often with nested data (orders with items with products).</p>
+<p><strong>In one line:</strong> With GraphQL the client asks for exactly the fields it needs in one request. Spring for GraphQL maps those fields to your Java methods.</p>
+<p><strong>Story:</strong> A fixed thali vs a buffet.
+- <strong>REST</strong> is a fixed thali. Each endpoint gives you a full plate. Sometimes too much food, sometimes you must order a second plate (a second call).
+- <strong>GraphQL</strong> is a buffet. You pick exactly what you want on one plate, in one trip.</p>
+<p><strong>How it works:</strong>
+1. You write a schema file: <code>src/main/resources/graphql/schema.graphqls</code>.
+2. <code>@QueryMapping</code> connects a top-level query to a method.
+3. <code>@SchemaMapping</code> connects a nested field (like <code>Order.customer</code>) to a method.
+4. All calls go to one URL: <code>POST /graphql</code>.</p>
+<p><strong>The N+1 problem:</strong> a query asks for 50 orders and the customer of each. Without care, Spring calls <code>customer(order)</code> 50 times. That is 1 query for orders + 50 calls for customers = 51 calls. <strong><code>@BatchMapping</code></strong> gets all 50 orders at once, so you load all customers in <strong>one</strong> call.</p>
+<p><strong>Example:</strong></p>
+<pre><code class="language-graphql">type Query { recentOrders(limit: Int): [Order] }
+type Order { id: ID!, total: Float, customer: Customer }
+type Customer { id: ID!, name: String }
+</code></pre>
+<pre><code class="language-java">@Controller
+class OrderGraphqlController {
+    @QueryMapping
+    List&lt;Order&gt; recentOrders(@Argument int limit) { return orderRepo.findRecent(limit); }
+
+    @BatchMapping // one call for all orders, not one per order
+    Map&lt;Order, Customer&gt; customer(List&lt;Order&gt; orders) {
+        Map&lt;Long, Customer&gt; byId = customerClient.findByIds(orders.stream().map(Order::customerId).toList());
+        return orders.stream().collect(Collectors.toMap(o -&gt; o, o -&gt; byId.get(o.customerId())));
+    }
+}
+</code></pre>
+<p><strong>GraphQL or REST?</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Pick GraphQL</th>
+<th>Pick REST</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Many client types need different fields</td>
+<td>Simple CRUD API</td>
+</tr>
+<tr>
+<td>Deep, nested data in one screen</td>
+<td>You want HTTP caching by URL (CDN)</td>
+</tr>
+<tr>
+<td>Fast-changing front end</td>
+<td>Public API for many outside users</td>
+</tr>
+<tr>
+<td></td>
+<td>File upload and download</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Watch out:</strong> limit query depth and complexity, or one big query can overload your service. Errors come back with HTTP 200 and an <code>errors</code> field, so monitoring needs care. Boot 4 comes with Spring for GraphQL 2.0.</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"GraphQL lets the client ask for exactly the fields it needs in one request. In Spring for GraphQL I use <code>@QueryMapping</code> for queries and <code>@SchemaMapping</code> for nested fields. To avoid the N+1 problem I use <code>@BatchMapping</code>, which loads all children in one call. I pick GraphQL when many screens need different data shapes, and REST for simple or public APIs."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>How do you secure it?</strong> Normal Spring Security on <code>/graphql</code>, plus <code>@PreAuthorize</code> on methods, plus query depth and complexity limits.
+- <strong>How do you version a GraphQL API?</strong> Usually you do not. Add new fields, mark old ones <code>@deprecated</code>, and remove them after clients move.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="spring-session.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Spring Session</span><span class="lv m">INT</span></a><a href="api-documentation-with-springdoc-openapi.html"><svg class="i"><use href="#i-msg-q"/></svg><span>API documentation with springdoc-openapi</span><span class="lv m">INT</span></a><a href="faster-startup-native-images-aot-cds-and-crac.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Faster startup: native images, AOT, CDS and CRaC</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Spring &amp; Spring Boot</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

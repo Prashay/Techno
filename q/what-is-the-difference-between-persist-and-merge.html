@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is the Difference Between persist() and merge() · Techno</title>
+<meta name="description" content="What is the Difference Between persist() and merge() — Beginner Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-the-difference-between-persist-and-merge" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Hibernate JPA</span></div>
+<h1>What is the Difference Between persist() and merge()</h1>
+<div class="qmeta"><span class="lv j">BEGINNER</span><span class="tag">Hibernate JPA</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>Core Differences: Executive Summary</h3>
+<ul>
+<li><strong><code>persist(entity)</code></strong>: Designed exclusively for <strong>new</strong> entities in the <strong><code>Transient</code></strong> state (objects that do not yet exist in the database). It transitions the passed Java instance directly into the <code>Managed</code> state in-place and returns <strong><code>void</code></strong>.</li>
+<li><strong><code>merge(entity)</code></strong>: Designed for entities in the <strong><code>Detached</code></strong> state (objects previously persisted whose persistence context has closed). It locates or loads an existing entity from the database, copies the state from the detached object onto the managed instance, and <strong>returns a reference to that new managed instance</strong>.</li>
+</ul>
+<pre><code>                   PERSIST VS MERGE: HEAP MEMORY BEHAVIOR
+
+    1. INVOCATION OF PERSIST:
+       [ user (Transient) ] ──persist(user)──&gt; [ user (Managed) ]
+       (The exact same Java instance becomes managed in-place; returns void)
+
+    2. INVOCATION OF MERGE:
+       [ detachedUser ] ──merge(detachedUser)──&gt; [ managedUser (Managed) ]
+                                                         │
+       (detachedUser REMAINS Detached!                   ▼
+        All subsequent modifications must be made to managedUser!)
+</code></pre>
+<h3>Comparative Analysis</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Feature</th>
+<th style="text-align: left;"><code>entityManager.persist(entity)</code></th>
+<th style="text-align: left;"><code>entityManager.merge(entity)</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Target Lifecycle State</strong></td>
+<td style="text-align: left;"><code>Transient</code> (New entity)</td>
+<td style="text-align: left;"><code>Detached</code> (Detached entity)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Return Value</strong></td>
+<td style="text-align: left;"><code>void</code></td>
+<td style="text-align: left;">Reference to the <code>Managed</code> instance ($T$)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Passed Object Status</strong></td>
+<td style="text-align: left;">Becomes <strong><code>Managed</code></strong></td>
+<td style="text-align: left;"><strong>Remains <code>Detached</code></strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Generated SQL</strong></td>
+<td style="text-align: left;">Only SQL <code>INSERT</code> (during flush)</td>
+<td style="text-align: left;">SQL <code>SELECT</code>, then <code>UPDATE</code> or <code>INSERT</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Behavior if ID Exists in L1</strong></td>
+<td style="text-align: left;">Throws <code>EntityExistsException</code></td>
+<td style="text-align: left;">Updates the existing managed instance</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Practical Code Examples</h3>
+<pre><code class="language-java">// 1. Using persist():
+User newUser = new User();
+newUser.setName(&quot;Maxim&quot;);
+
+entityManager.persist(newUser); 
+// newUser is now MANAGED. You can mutate its fields directly:
+newUser.setName(&quot;Maxim Updated&quot;); // Dirty checking automatically persists this on flush!
+
+// 2. Using merge():
+User detachedUser = fetchFromExternalRestService(); // Entity with ID=1, outside session
+detachedUser.setName(&quot;New Name&quot;);
+
+// ❌ COMMON JUNIOR BUG:
+// entityManager.merge(detachedUser);
+// detachedUser.setEmail(&quot;test@example.com&quot;); // NEVER SAVED TO DATABASE!
+
+// ✅ PRODUCTION STANDARD:
+User managedUser = entityManager.merge(detachedUser);
+managedUser.setEmail(&quot;test@example.com&quot;); // Successfully persisted by Dirty Checking!
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Internal Execution Algorithm of <code>merge()</code></h3>
+<p>When an application invokes <code>entityManager.merge(detachedEntity)</code>:
+1. Hibernate extracts the primary key (<code>id</code>) from the passed object.
+2. It inspects the First-Level Cache (<code>entitiesByKey</code>) for a managed entity with that ID.
+3. If the entity is absent from the active persistence context, Hibernate executes an SQL <code>SELECT</code> against the database.
+4. If the database record is found:
+   - Hibernate retrieves or instantiates the <code>Managed</code> entity instance.
+   - It copies all property values from <code>detachedEntity</code> onto this <code>Managed</code> instance.
+   - It schedules an SQL <code>UPDATE</code> in the <code>ActionQueue</code> (if dirty checking detects state changes).
+5. If the database record is <strong>not found</strong> (or the ID was <code>null</code>):
+   - Hibernate creates a new <code>Managed</code> entity instance.
+   - It copies property values from <code>detachedEntity</code>.
+   - It schedules an SQL <code>INSERT</code> in the <code>ActionQueue</code>.
+6. Finally, it returns the reference to the <code>Managed</code> instance.</p>
+<h3>Why Calling <code>merge()</code> for New Entities is an Anti-Pattern</h3>
+<p>Developers often default to using <code>merge()</code> universally because "it handles both new and existing entities":</p>
+<pre><code class="language-java">User newUser = new User();
+newUser.setName(&quot;Oleg&quot;);
+entityManager.merge(newUser); // Technically succeeds, BUT...
+</code></pre>
+<p><strong>The Hidden Overhead:</strong>
+- If the ID generation strategy relies on manual assignment or is not null, Hibernate <strong>fires an unnecessary penalty SQL <code>SELECT</code></strong> to confirm whether the row exists in the database.
+- It allocates an extra duplicate object instance on the JVM heap.
+- For new entities, <strong>always</strong> invoke <code>persist()</code>.</p>
+<h3>Cascading Rules: <code>CascadeType.PERSIST</code> vs <code>CascadeType.MERGE</code></h3>
+<p>When entities manage relationships:</p>
+<pre><code class="language-java">@OneToMany(mappedBy = &quot;order&quot;, cascade = CascadeType.PERSIST)
+private List&lt;OrderItem&gt; items = new ArrayList&lt;&gt;();
+</code></pre>
+<ul>
+<li>Invoking <code>entityManager.persist(order)</code> cascades to all elements in <code>items</code>.</li>
+<li>However, calling <code>entityManager.merge(order)</code> <strong>will not cascade</strong> to <code>items</code> unless <code>CascadeType.MERGE</code> (or <code>ALL</code>) is explicitly included. The child elements will remain detached, and modifications made to them will be silently lost.</li>
+</ul>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Under the Hood of Spring Data JPA: How <code>repository.save()</code> Operates</h3>
+<p>Many developers believe Spring Data JPA's <code>save()</code> executes a specialized internal operation. In reality, <code>SimpleJpaRepository</code> implements a conditional routing mechanism:</p>
+<pre><code class="language-java">@Transactional
+public &lt;S extends T&gt; S save(S entity) {
+    if (entityInformation.isNew(entity)) {
+        entityManager.persist(entity);
+        return entity;
+    } else {
+        return entityManager.merge(entity);
+    }
+}
+</code></pre>
+<h4>The "Assigned ID" Penalty Problem:</h4>
+<p>How does Spring Data determine <code>entityInformation.isNew(entity)</code>?
+1. <strong>Default Strategy:</strong> If the <code>@Id</code> property is <code>null</code> (or <code>0</code> for numeric primitives), the entity is recognized as new (<code>isNew() == true</code>), and Spring calls <code>persist()</code>.
+2. <strong>The Assigned ID Dilemma:</strong> When using manually assigned identifiers (business UUIDs, national IDs, or composite keys), the primary key <strong>is already populated before saving</strong> (<code>id != null</code>).
+3. Spring Data misinterprets the entity as <strong><code>Detached</code></strong> (<code>isNew() == false</code>)!
+4. Instead of issuing a fast direct SQL <code>INSERT</code>, Spring invokes <code>entityManager.merge(entity)</code>.
+5. Hibernate executes a <strong>parasitic preliminary SQL <code>SELECT</code></strong>, discovers no row exists, and only then issues the SQL <code>INSERT</code>.</p>
+<p><strong>Architectural Solution:</strong>
+The entity must implement <code>org.springframework.data.domain.Persistable&lt;ID&gt;</code>:</p>
+<pre><code class="language-java">@Entity
+public class Payment implements Persistable&lt;String&gt; {
+    @Id
+    private String transactionUuid;
+
+    @Transient
+    private boolean isNewEntity = true;
+
+    @Override
+    public String getId() { return transactionUuid; }
+
+    @Override
+    public boolean isNew() { return isNewEntity; }
+
+    @PostPersist
+    @PostLoad
+    void markNotNew() { this.isNewEntity = false; }
+}
+</code></pre>
+<p>With <code>Persistable</code> implemented, Spring calls <code>persist()</code> directly, eliminating the redundant database round-trip.</p>
+<h3>Cascading <code>merge()</code> Pitfalls with Uninitialized Lazy Collections</h3>
+<p>Consider the following scenario:
+1. In Transaction 1, a <code>Department</code> entity is loaded with an uninitialized lazy collection <code>employees</code> (<code>FetchType.LAZY</code>).
+2. The transaction closes without accessing <code>employees</code>; the collection remains an uninitialized <code>PersistentBag</code> proxy in the detached <code>Department</code>.
+3. In Transaction 2, <code>entityManager.merge(detachedDept)</code> is invoked.
+4. <strong>Internal Behavior:</strong> Hibernate's <code>DefaultMergeEventListener</code> inspects collection states. If <code>employees</code> is configured with <code>CascadeType.MERGE</code> or <code>ALL</code> and was left untouched:
+   - Hibernate maintains the uninitialized proxy state in the managed copy.
+   - However, if the developer replaced the collection on the detached instance (<code>detachedDept.setEmployees(new ArrayList&lt;&gt;())</code>), Hibernate interprets this as the explicit removal of all previous employees (Orphan Removal) and <strong>issues SQL <code>DELETE</code> statements against all child records in the database!</strong></p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. What happens if <code>User(id = 1)</code> is already loaded in the active session (Managed), and we invoke <code>entityManager.persist(user2)</code> with the same <code>id = 1</code>? What if we invoke <code>entityManager.merge(user2)</code>?</h3>
+<p><strong>Answer:</strong>
+1. <strong>For <code>persist(user2)</code>:</strong>
+   Hibernate inspects <code>entitiesByKey</code>. Upon finding that an entity with that type and primary key already exists in the <code>PersistenceContext</code>, it immediately throws:
+   <code>jakarta.persistence.EntityExistsException</code> (or <code>NonUniqueObjectException</code>).
+2. <strong>For <code>merge(user2)</code>:</strong>
+   No exception occurs. Hibernate retrieves the existing <code>User(id = 1)</code> instance from the L1 cache, copies all property values from <code>user2</code> into it, and returns the managed reference. Zero SQL <code>SELECT</code> queries are executed because the entity is already in memory.</p>
+<h3>2. Why does <code>persist()</code> return <code>void</code> while <code>merge()</code> returns an object of type <code>T</code>?</h3>
+<p><strong>Answer:</strong>
+1. <code>persist(e)</code> mutates the lifecycle state of the passed Java instance in-place. The object reference <code>e</code> you already possess becomes managed in the <code>PersistenceContext</code>. Returning it would be redundant.
+2. <code>merge(e)</code> <strong>cannot</strong> make the passed instance <code>e</code> managed because an instance representing that database row might already exist in the persistence context (which would break the Identity Map pattern: <code>instance1 != instance2</code>). Thus, <code>merge()</code> must return the specific reference attached to the session while leaving the original parameter <code>e</code> in the <code>Detached</code> state.</p>
+<h3>3. We pass an entity in the <code>Removed</code> state to <code>persist()</code>, and to <code>merge()</code>. What happens in each case?</h3>
+<p><strong>Answer:</strong>
+1. <strong><code>persist(removedEntity)</code>:</strong> 
+   The JPA specification explicitly permits un-removing an entity. The entity transitions back to the <code>Managed</code> state, and its scheduled <code>EntityDeleteAction</code> in the <code>ActionQueue</code> is canceled.
+2. <strong><code>merge(removedEntity)</code>:</strong>
+   The JPA specification strictly forbids merging a removed entity. Invoking <code>entityManager.merge(removedEntity)</code> throws <code>java.lang.IllegalArgumentException</code>.</p>
+<h3>4. What happens if you pass a <code>Transient</code> entity with a <code>null</code> ID to <code>merge()</code>, assuming its primary key strategy is <code>GenerationType.SEQUENCE</code>?</h3>
+<p><strong>Answer:</strong>
+1. <code>merge()</code> identifies the entity as new because <code>id == null</code>.
+2. Hibernate queries the database sequence for the next identifier (<code>SELECT nextval(...)</code>).
+3. It instantiates a brand new entity object, assigns the generated ID, copies all properties, and places the new instance into the <code>Managed</code> state.
+4. The original entity instance passed as an argument <strong>retains <code>id == null</code> and remains in the <code>Transient</code> state</strong>.
+5. The method returns the newly constructed managed entity with the populated ID.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Elevator Pitch</h3>
+<blockquote>
+<p>"<code>persist()</code> transitions a new (<code>Transient</code>) entity to <code>Managed</code> in-place, returns <code>void</code>, and schedules an SQL <code>INSERT</code> without reading the database. Conversely, <code>merge()</code> transitions a detached entity to <code>Managed</code> by executing an SQL <code>SELECT</code>, copying property values onto a managed instance, and returning that managed reference while the input parameter remains <code>Detached</code>. In Spring Data JPA, <code>repository.save()</code> uses <code>persist()</code> for new entities (<code>id == null</code>) and <code>merge()</code> for detached entities. For entities with manually assigned identifiers, you must implement <code>Persistable&lt;ID&gt;</code> to prevent Spring Data from executing redundant, penalty <code>SELECT</code> queries before every insert."</p>
+</blockquote>
+<h3>Key Production Metrics &amp; Health Checks</h3>
+<ul>
+<li><strong>SELECT-before-INSERT Ratio</strong>: A high volume of <code>SELECT</code> queries immediately preceding <code>INSERT</code> statements indicates improper use of <code>merge()</code> or missing <code>Persistable&lt;ID&gt;</code> implementations on assigned-key entities.</li>
+<li><strong><code>save()</code> Execution Duration</strong>: Significant latency during <code>save()</code> suggests deep object graph traversals and cascading validations during <code>merge()</code>.</li>
+</ul>
+<h3>Red Flags to Avoid</h3>
+<ul>
+<li>❌ <em>"Calling <code>merge()</code> makes the original input object managed."</em> — The input instance remains detached; you must use the returned reference.</li>
+<li>❌ <em>"Always use <code>merge()</code> because it is universal and handles both INSERT and UPDATE."</em> — This introduces redundant <code>SELECT</code> queries and doubles heap memory consumption.</li>
+<li>❌ <em>"Calling <code>persist()</code> immediately executes an SQL INSERT over the network."</em> — Except for <code>GenerationType.IDENTITY</code>, SQL statements are deferred until <code>flush()</code>.</li>
+<li>❌ <em>"You can safely pass a detached entity to <code>persist()</code>."</em> — Passing a detached entity to <code>persist()</code> throws <code>EntityExistsException</code> or <code>PersistentObjectException</code>.</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>Describe the Entity Lifecycle in Hibernate — Lifecycle states</li>
+<li>What Are the Transient, Persistent, Detached, Removed States — State transitions</li>
+<li>What is Dirty Checking in Hibernate — Change detection on managed entities</li>
+<li>How Does the Flush Mechanism Work in Hibernate — ActionQueue execution</li>
+<li>What Does the refresh() Method Do — State reload</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-does-the-refresh-method-do.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What Does the refresh() Method Do</span><span class="lv j">BEG</span></a><a href="what-is-entitymanager-and-how-does-it-differ-from-session.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is EntityManager and How Does It Differ from Session</span><span class="lv m">INT</span></a><a href="how-to-implement-optimistic-locking-in-jpa.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How to Implement Optimistic Locking in JPA</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Beginner</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

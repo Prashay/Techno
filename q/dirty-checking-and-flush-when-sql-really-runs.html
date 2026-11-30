@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dirty checking and flush: when SQL really runs · Techno</title>
+<meta name="description" content="Dirty checking and flush: when SQL really runs — Intermediate Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="dirty-checking-and-flush-when-sql-really-runs" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Hibernate and JPA deep dive</span></div>
+<h1>Dirty checking and flush: when SQL really runs</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Hibernate and JPA deep dive</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> A setter runs no SQL; at flush, Hibernate compares entities with their snapshots and writes the UPDATEs.</p>
+<p><strong>Story:</strong> A shop owner does not run to the bank after every sale.
+He writes sales in a notebook during the day. Before closing (commit), or before someone asks "what is the balance?" (a query), he goes to the bank once with all changes.</p>
+<p><strong>How it works:</strong>
+1. You change a managed entity: <code>order.setStatus(PAID)</code>. No SQL yet.
+2. At <strong>flush</strong>, Hibernate compares each managed entity with its snapshot. This is <strong>dirty checking</strong>.
+3. For each changed entity, it adds an <code>UPDATE</code>. New entities get <code>INSERT</code>, removed ones get <code>DELETE</code>.
+4. Then the transaction commits.</p>
+<p><strong>When does flush happen? (flush mode <code>AUTO</code>, the default):</strong>
+- Before <strong>commit</strong>.
+- Before a <strong>query</strong> whose result may depend on pending changes. Hibernate checks the tables the query touches. For native SQL it cannot know, so it usually flushes to be safe.
+- When you call <code>em.flush()</code> (or <code>repo.saveAndFlush()</code>).</p>
+<p><strong>Flush modes:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>Meaning</th>
+<th>Use for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>AUTO</code> (JPA, default)</td>
+<td>Flush before commit and before queries that need it</td>
+<td>Almost everything</td>
+</tr>
+<tr>
+<td><code>COMMIT</code> (JPA)</td>
+<td>Flush only at commit</td>
+<td>Long read-mostly units where you do not want early SQL</td>
+</tr>
+<tr>
+<td><code>MANUAL</code> (Hibernate)</td>
+<td>Only when you call <code>flush()</code></td>
+<td>Read-only work. Spring uses it for <code>readOnly = true</code></td>
+</tr>
+<tr>
+<td><code>ALWAYS</code> (Hibernate)</td>
+<td>Before every query</td>
+<td>Rare</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Service
+    participant Hibernate
+    participant DB
+    Service-&gt;&gt;Hibernate: order.setStatus(PAID)
+    Note over Hibernate: only memory changes, no SQL
+    Service-&gt;&gt;Hibernate: run JPQL on orders
+    Hibernate-&gt;&gt;DB: flush first, UPDATE orders
+    Hibernate-&gt;&gt;DB: SELECT for the query
+    Service-&gt;&gt;Hibernate: method returns
+    Hibernate-&gt;&gt;DB: flush remaining changes
+    Hibernate-&gt;&gt;DB: COMMIT
+</pre></figure>
+<p><strong>The flush order gotcha:</strong> Hibernate does not run SQL in the order you called methods. At flush it runs <strong>inserts first, then updates, then deletes</strong>.
+So "delete the row with email X, then insert a new row with email X" fails with a unique key error. The insert runs before the delete.
+Fix: call <code>em.flush()</code> right after the <code>remove()</code>.</p>
+<p><strong>Example:</strong></p>
+<pre><code class="language-java">@Transactional
+public void replaceEmail(long oldId, String email) {
+    userRepo.deleteById(oldId);
+    userRepo.flush();                      // force the DELETE now, before the INSERT
+    userRepo.save(new User(email));
+}
+</code></pre>
+<p><strong>Performance notes:</strong>
+- Dirty checking compares <strong>every</strong> managed entity at every flush. 50,000 entities in the context means 50,000 comparisons, maybe several times per transaction.
+- By default Hibernate's <code>UPDATE</code> sets <strong>all columns</strong>, not only the changed ones. This lets it reuse one SQL string. <code>@DynamicUpdate</code> changes only the dirty columns. It helps for wide tables.
+- <em>Bytecode enhancement</em> (a build plugin that changes your entity classes) can track changes as they happen, so Hibernate does not compare snapshots.</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>Setters only change memory. At flush, Hibernate compares managed entities with their snapshots and writes UPDATEs for the dirty ones.
+In AUTO mode it flushes before commit and before queries that need the pending changes.
+At flush it runs inserts, then updates, then deletes.
+So I flush early when the order matters, like delete then insert with the same unique key.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Does <code>flush()</code> commit?</strong> No. It only sends SQL. A rollback still undoes it.
+- <strong>Why do I see an UPDATE I never asked for?</strong> You changed a managed entity, maybe by accident (a setter, a mapper or a <code>@PreUpdate</code>). Or a converter returns a new object every time, so the value always looks changed.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="save-vs-persist-vs-merge-getreferencebyid-vs-findbyid.html"><svg class="i"><use href="#i-msg-q"/></svg><span>save vs persist vs merge, getReferenceById vs findById</span><span class="lv m">INT</span></a><a href="id-generation-identity-sequence-and-uuid-v7.html"><svg class="i"><use href="#i-msg-q"/></svg><span>ID generation: IDENTITY, SEQUENCE and UUID v7</span><span class="lv m">INT</span></a><a href="fetch-types-lazy-vs-eager.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Fetch types: LAZY vs EAGER</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

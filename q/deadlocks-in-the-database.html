@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Deadlocks in the database · Techno</title>
+<meta name="description" content="Deadlocks in the database — Advanced Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="deadlocks-in-the-database" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>SQL and relational databases</span></div>
+<h1>Deadlocks in the database</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">SQL and relational databases</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> A deadlock is two transactions each waiting for a lock the other holds. The database detects it and kills one of them.</p>
+<p><strong>Story:</strong> Two cars meet on a narrow one-lane bridge from both sides. Neither can move forward. Neither will reverse. Someone has to back out. The database is the traffic police: it picks one car and makes it reverse (rolls back one transaction).</p>
+<p><strong>How it works:</strong>
+1. T1 locks row A (<code>UPDATE accounts ... WHERE id = 1</code>).
+2. T2 locks row B (<code>UPDATE accounts ... WHERE id = 2</code>).
+3. T1 now wants row B. It waits for T2.
+4. T2 now wants row A. It waits for T1. Cycle.
+5. PostgreSQL checks for cycles after <code>deadlock_timeout</code> (1 second by default). It aborts one transaction with <code>ERROR: deadlock detected</code> (SQLSTATE <code>40P01</code>).
+6. MySQL InnoDB detects it right away and rolls back the smaller transaction (error 1213).
+7. Spring turns it into a <code>PessimisticLockingFailureException</code> (or a subclass). You can retry.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant T1
+    participant DB
+    participant T2
+    T1-&gt;&gt;DB: UPDATE account 1 (locks row 1)
+    T2-&gt;&gt;DB: UPDATE account 2 (locks row 2)
+    T1-&gt;&gt;DB: UPDATE account 2 (waits for T2)
+    T2-&gt;&gt;DB: UPDATE account 1 (waits for T1)
+    Note over DB: Cycle found after deadlock_timeout
+    DB--&gt;&gt;T2: ERROR deadlock detected, rolled back
+    DB--&gt;&gt;T1: lock on row 2 granted
+</pre></figure>
+<p><strong>How to prevent it:</strong>
+- <strong>Same lock order everywhere.</strong> Always lock the smaller account id first. This alone fixes most deadlocks.
+- <strong>Short transactions.</strong> No HTTP calls or user waits inside a transaction.
+- <strong>Lock what you need up front:</strong> <code>SELECT ... FOR UPDATE</code> on both rows in id order.
+- <strong>Index the columns in <code>WHERE</code> of updates.</strong> Without an index, MySQL may lock many more rows (gap locks) than you expect.
+- <strong>Retry</strong> the loser transaction a few times with a small random delay. Deadlocks under load are normal. Retries make them harmless.</p>
+<p><strong>Example:</strong></p>
+<pre><code class="language-sql">BEGIN;
+-- Lock both rows in a fixed order (lowest id first), whatever the transfer direction
+SELECT id FROM accounts WHERE id IN (1, 2) ORDER BY id FOR UPDATE;
+UPDATE accounts SET balance = balance - 1000 WHERE id = 1;
+UPDATE accounts SET balance = balance + 1000 WHERE id = 2;
+COMMIT;
+</code></pre>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Fixed lock order in all code paths</td>
+<td>Lock order depends on the request ("from" then "to")</td>
+</tr>
+<tr>
+<td>Short transactions, retry on deadlock</td>
+<td>Long transactions with remote calls inside</td>
+</tr>
+<tr>
+<td>Log deadlocks and alert on a spike</td>
+<td>Treating every deadlock as a bug to page someone for</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>A deadlock is a cycle of lock waits. The database detects it, kills one transaction and the other continues. I prevent most of them by always locking rows in the same order, usually by id, and by keeping transactions short. I also retry the failed transaction, because a few deadlocks under heavy load are normal.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Deadlock vs lock wait timeout?</strong> A deadlock is a cycle, found and broken fast. A lock wait timeout is one transaction waiting too long behind a slow one. Set <code>lock_timeout</code> in PostgreSQL so it fails fast.
+- <strong>Java thread deadlocks?</strong> Same idea in memory. See java-concurrency.md.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="pagination-offset-vs-keyset.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Pagination: OFFSET vs keyset</span><span class="lv m">INT</span></a><a href="window-functions.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Window functions</span><span class="lv m">INT</span></a><a href="ctes-and-recursive-ctes.html"><svg class="i"><use href="#i-msg-q"/></svg><span>CTEs and recursive CTEs</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

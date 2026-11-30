@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Calling three services in parallel · Techno</title>
+<meta name="description" content="Calling three services in parallel — Intermediate Concurrency interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="calling-three-services-in-parallel" data-track="concurrency">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-git"/></svg><a href="../topics.html#concurrency">Concurrency</a><svg class="i sm"><use href="#i-chev"/></svg><span>Era 4: CompletableFuture and parallel streams (Java 8)</span></div>
+<h1>Calling three services in parallel</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Era 4: CompletableFuture and parallel streams (Java 8)</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Api
+    participant UserSvc
+    participant OrderSvc
+    participant PriceSvc
+    Api-&gt;&gt;UserSvc: get user (async)
+    Api-&gt;&gt;OrderSvc: get orders (async)
+    Api-&gt;&gt;PriceSvc: get prices (async)
+    PriceSvc--&gt;&gt;Api: prices after 200 ms
+    UserSvc--&gt;&gt;Api: user after 300 ms
+    OrderSvc--&gt;&gt;Api: orders after 400 ms
+    Api-&gt;&gt;Api: allOf, then build the page
+    Note over Api: total about 400 ms, not 900 ms
+</pre></figure>
+<pre><code class="language-java">ExecutorService io = Executors.newFixedThreadPool(20);   // MY pool, not the common pool
+
+var user   = CompletableFuture.supplyAsync(() -&gt; userClient.get(id), io);
+var orders = CompletableFuture.supplyAsync(() -&gt; orderClient.list(id), io);
+var prices = CompletableFuture.supplyAsync(() -&gt; priceClient.today(), io);
+
+Page page = CompletableFuture.allOf(user, orders, prices)
+        .thenApply(v -&gt; new Page(user.join(), orders.join(), prices.join()))  // all done, join() is instant
+        .orTimeout(2, TimeUnit.SECONDS)                   // Java 9: fail if slower than 2 s
+        .exceptionally(ex -&gt; Page.empty())                // fallback on error or timeout
+        .join();
+</code></pre>
+<p><strong>Always pass your own executor.</strong> Without it, <code>supplyAsync</code> uses the common pool. That pool has only "cores minus 1" threads. A few slow HTTP calls can block it, and then parallel streams in the whole app slow down too.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="parallel-streams.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Parallel streams</span><span class="lv m">INT</span></a><a href="two-more-java-8-tools.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Two more Java 8 tools</span><span class="lv m">INT</span></a><a href="limits-of-era-4.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Limits of Era 4</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Concurrency</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

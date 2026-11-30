@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rate limiting algorithms · Techno</title>
+<meta name="description" content="Rate limiting algorithms — Intermediate System design interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="rate-limiting-algorithms" data-track="system-design">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-network"/></svg><a href="../topics.html#system-design">System design</a><svg class="i sm"><use href="#i-chev"/></svg><span>Building blocks</span></div>
+<h1>Rate limiting algorithms</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Building blocks</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Rate limiting means "you can make only N requests in this much time". Extra requests get rejected.</p>
+<p><strong>Story:</strong>
+- A cricket stadium has 50,000 seats but only a few gates.
+- Each gate lets in about 100 people per minute. If 5,000 people rush at once, the guards hold them back.
+- This protects the people inside. Rate limiting protects our servers the same way.</p>
+<p><strong>Why we need it:</strong>
+- Stop abuse: bots, password guessing, scraping.
+- Fair use: one big customer cannot eat all capacity.
+- Cost control: for example, each SMS or paid API call costs money.</p>
+<p><strong>The algorithms:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Algorithm</th>
+<th>Simple idea</th>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Token bucket</strong></td>
+<td>A jar holds up to 10 tokens. 1 token is added each second. Each request takes 1 token. Empty jar = reject.</td>
+<td>Allows short bursts. Very common (AWS, Stripe, Spring Cloud Gateway).</td>
+<td>Two numbers to tune</td>
+</tr>
+<tr>
+<td><strong>Leaky bucket</strong></td>
+<td>Requests wait in a bucket. They leak out at a fixed speed, like water from a hole.</td>
+<td>Smooth, steady output</td>
+<td>Bursts wait or get dropped; new requests stuck behind old ones</td>
+</tr>
+<tr>
+<td><strong>Fixed window</strong></td>
+<td>Count requests per clock minute. Reset at 10:01:00.</td>
+<td>Easiest: one counter</td>
+<td>Edge problem (see below)</td>
+</tr>
+<tr>
+<td><strong>Sliding window log</strong></td>
+<td>Save the time of every request. Count those in the last 60 seconds.</td>
+<td>Exact</td>
+<td>Uses lots of memory</td>
+</tr>
+<tr>
+<td><strong>Sliding window counter</strong></td>
+<td>Mix this window's count with part of the last window's count</td>
+<td>Close to exact, small memory</td>
+<td>A small guess, not exact</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Diagram (token bucket):</strong> tokens drip into the bucket at a fixed speed. Each request needs one token.</p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    RF[&quot;Refill: 1 token per second&quot;] --&gt; B[&quot;Bucket: holds up to 10 tokens&quot;]
+    REQ[&quot;New request&quot;] --&gt; CHK{&quot;Is there a token in the bucket?&quot;}
+    B -.-&gt;|&quot;take 1 token&quot;| CHK
+    CHK --&gt;|&quot;Yes&quot;| OK[&quot;Allow: send to the service&quot;]
+    CHK --&gt;|&quot;No, bucket is empty&quot;| NO[&quot;Reject: HTTP 429&quot;]
+</pre></figure>
+<p><strong>Fixed window edge problem:</strong>
+- Limit: 100 per minute.
+- A user sends 100 requests at 10:00:59 and 100 more at 10:01:00.
+- That is 200 requests in 2 seconds, and both windows say "OK".</p>
+<p><strong>Sliding window counter, small calculation:</strong>
+- Limit 100 per minute. Last minute had 80 requests. This minute has 30 so far.
+- We are 15 seconds (25%) into this minute. So 75% of the last minute still counts.
+- Estimate = 30 + 80 × 0.75 = <strong>90</strong>. Below 100, so allow.</p>
+<p><strong>Where to put it:</strong>
+- At the <strong>API gateway</strong> or load balancer (for example Spring Cloud Gateway, Nginx, Kong). Bad traffic stops before it reaches services.
+- Limit by user ID or API key. Use IP address for users who are not logged in.
+- Add a second limit inside a service only for costly actions, like "send OTP".</p>
+<p><strong>Distributed rate limit with Redis:</strong>
+- With 10 gateway servers, each one cannot keep its own counter. A user would get 10 × the limit.
+- Keep the counter in Redis, which all servers share.
+- Use <code>INCR</code> plus <code>EXPIRE</code>, or a Lua script (runs as one step in Redis, so no race).</p>
+<p><strong>Where it fits:</strong> every gateway server checks the same counter in Redis. Allowed requests go on to the service. Extra requests get HTTP 429 and never reach the service.</p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    C[&quot;Client&quot;] --&gt; LB[&quot;Load balancer&quot;]
+    LB --&gt; G1[&quot;Gateway 1 with rate limiter&quot;]
+    LB --&gt; G2[&quot;Gateway 2 with rate limiter&quot;]
+    G1 --&gt;|&quot;INCR counter for this user&quot;| R[&quot;Redis: shared counters&quot;]
+    G2 --&gt;|&quot;INCR counter for this user&quot;| R
+    G1 --&gt;|&quot;under the limit&quot;| S[&quot;Order service&quot;]
+    G2 --&gt;|&quot;under the limit&quot;| S
+    G1 -.-&gt;|&quot;over the limit: HTTP 429&quot;| C
+</pre></figure>
+<p><strong>Example (fixed window in Redis, Spring Boot):</strong></p>
+<pre><code class="language-java">public boolean allow(String userId) {
+    long minute = Instant.now().getEpochSecond() / 60;
+    String key = &quot;rl:&quot; + userId + &quot;:&quot; + minute;            // one key per user per minute
+    Long count = redis.opsForValue().increment(key);      // INCR is atomic
+    if (count != null &amp;&amp; count == 1) redis.expire(key, Duration.ofSeconds(60));
+    return count != null &amp;&amp; count &lt;= 100;                  // limit: 100 per minute
+}
+</code></pre>
+<p><strong>What to return:</strong>
+- HTTP <strong>429 Too Many Requests</strong>.
+- A <code>Retry-After: 30</code> header, so the client knows to wait 30 seconds.
+- Many APIs also send <code>X-RateLimit-Limit</code> and <code>X-RateLimit-Remaining</code>. These are common, not an official standard.</p>
+<p><strong>What can go wrong:</strong>
+- <strong>Redis is down.</strong> Choose: "fail open" (allow all, keep the site up) or "fail closed" (block all, stay safe). Most teams fail open for normal APIs and fail closed for login.
+- <strong>Extra delay.</strong> A Redis call adds about 1 ms. That is usually fine.</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>I put rate limiting at the API gateway, keyed by user or API key. I use a token bucket because it allows small bursts. The counters live in Redis so all gateway servers share them. Rejected calls get HTTP 429 with a Retry-After header.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Token bucket vs leaky bucket?</strong> Token bucket allows bursts up to the jar size. Leaky bucket sends out a steady flow.
+- <strong>How do you rate limit across data centers?</strong> Keep a local limit per region, or sync counters every few seconds. A tiny bit of over-limit is usually OK.
+- <strong>Rate limiting vs throttling?</strong> Rate limiting rejects extra requests. Throttling slows them down or puts them in a queue.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="bloom-filter.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Bloom filter</span><span class="lv m">INT</span></a><a href="geohash-and-quadtree-location-search.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Geohash and quadtree (location search)</span><span class="lv m">INT</span></a><a href="inverted-index-how-search-works.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Inverted index (how search works)</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>System design</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What are Leader and Follower Replicas · Techno</title>
+<meta name="description" content="What are Leader and Follower Replicas — Beginner Microservices &amp; messaging interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-are-leader-and-follower-replicas" data-track="microservices">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-boxes"/></svg><a href="../topics.html#microservices">Microservices &amp; messaging</a><svg class="i sm"><use href="#i-chev"/></svg><span>Kafka</span></div>
+<h1>What are Leader and Follower Replicas</h1>
+<div class="qmeta"><span class="lv j">BEGINNER</span><span class="tag">Kafka</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>30-Second Summary</h3>
+<p>In Apache Kafka's partitioned replication model, each topic partition has a designated replica set distributed across different physical brokers. Within this replica group, responsibilities are strictly divided into two distinct roles:</p>
+<ol>
+<li><strong>Leader Replica:</strong> Exactly one replica per partition acts as the primary authoritative coordinator. It serves as the sole entry point for all client write operations (<code>Produce</code>) and handles read operations (<code>Consume</code>) by default. The Leader maintains the In-Sync Replicas (ISR) set and calculates the High Watermark (HW).</li>
+<li><strong>Follower Replicas:</strong> The remaining $N - 1$ replicas are passive mirrors. They never accept write operations from clients. Their sole responsibility is to continuously pull new log segments from the Leader via internal <code>FetchRequest</code> RPCs, replicating its commit log byte-for-byte. If the Leader crashes, the cluster controller instantly promotes an up-to-date follower to become the new Leader.</li>
+</ol>
+<hr />
+<h3>Real-World Analogy</h3>
+<p>Imagine an <strong>orchestra conductor and the first violinists</strong>:
+- <strong>Leader (Conductor):</strong> Receives the newly composed sheet music from the composer (producer), sets the tempo, and directs the live performance (handles active I/O).
+- <strong>Followers (Violinists):</strong> Closely observe the conductor's every gesture, instantly playing each note in perfect synchronization on their instruments.
+- If the conductor suddenly collapses on stage, the first chair violinist immediately picks up the baton and continues the symphony from the exact same measure without missing a beat.</p>
+<hr />
+<h3>Inspecting Replica Roles</h3>
+<pre><code class="language-bash">kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic orders
+</code></pre>
+<p><em>Sample Output:</em></p>
+<pre><code class="language-text">Topic: orders   PartitionCount: 3   ReplicationFactor: 3
+  Topic: orders  Partition: 0  Leader: 1  Replicas: 1,2,3  Isr: 1,2,3
+  Topic: orders  Partition: 1  Leader: 2  Replicas: 2,3,1  Isr: 2,3,1
+  Topic: orders  Partition: 2  Leader: 3  Replicas: 3,1,2  Isr: 3,1,2
+</code></pre>
+<p>In this topology, Broker 1 is the active Leader for Partition 0, while Brokers 2 and 3 serve as its passive followers.</p>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Follower Replication Mechanics: <code>ReplicaFetcherThread</code></h3>
+<p>Follower replicas ingest data from the Leader using an internal replication engine structured almost identically to a standard consumer:
+1. Each broker runs a pool of background threads named <strong><code>ReplicaFetcherThread</code></strong> (configured via <code>num.replica.fetchers</code>).
+2. The fetcher thread issues a <code>FetchRequest</code> to the partition Leader, specifying its current local <code>Log End Offset (LEO)</code>.
+3. The Leader reads messages from its local segment files (leveraging the Linux OS PageCache and kernel zero-copy <code>sendfile</code> system call) and returns the batch to the follower.
+4. The follower writes the batch to its own local append-only log segment and immediately sends the next <code>FetchRequest</code>, implicitly acknowledging receipt and updating the Leader on its progress.</p>
+<pre><code>                    Internal Replication Fetch Loop
+[ Producer ] ───(Produce)───► [ Broker 1 (Leader) ]
+                                      ▲
+                              FetchRequest(LEO=105)
+                                      │
+                              FetchResponse(105..110)
+                                      ▼
+                               [ Broker 2 (Follower) ]
+                               (ReplicaFetcherThread)
+</code></pre>
+<hr />
+<h3>Preferred Leader and Automatic Rebalancing</h3>
+<p>In topic metadata, the assigned replica list is strictly ordered: <code>Replicas: [2, 1, 3]</code>.
+- The first broker in this list (<code>2</code>) is designated as the <strong>Preferred Leader</strong>.
+- When the topic is initially provisioned, Kafka intentionally distributes preferred leaders evenly across all brokers to ensure balanced CPU and network I/O.
+- If Broker 2 reboots, Broker 1 temporarily assumes leadership. However, once Broker 2 recovers and rejoins the ISR, the background thread governed by <strong><code>auto.leader.rebalance.enable = true</code></strong> automatically restores leadership to Broker 2, preventing load imbalances from accumulating.</p>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Evolution of Lag Detection: Why <code>replica.lag.max.messages</code> Was Removed</h3>
+<p>In early versions of Kafka (prior to 0.9), follower desynchronization was evaluated using message count:
+- If a follower lagged behind the Leader by more than $N$ messages, it was evicted from the ISR.
+- <strong>The Architectural Flaw:</strong> During sudden bursty traffic spikes, a producer could publish 50,000 messages in 100 milliseconds. Healthy followers, processing data at normal disk speeds, would momentarily fall 50,000 messages behind and get dropped from the ISR, triggering false alarms, alert storms, and unneeded rebalances.
+- <strong>Modern Solution:</strong> The message count metric was completely abolished. Kafka strictly relies on <strong><code>replica.lag.time.max.ms</code></strong> (default: 30,000 ms / 30 seconds). As long as a follower issues a valid <code>FetchRequest</code> within 30 seconds, it remains an active member of the ISR regardless of how many bytes or records it is currently lagging behind.</p>
+<hr />
+<h3>Follower Fetching: KIP-392 and Multi-AZ Cloud Topologies</h3>
+<p>By default, clients communicate exclusively with the Leader. However, in modern cloud deployments (e.g., AWS multi-AZ, GCP regions), cross-AZ network traffic introduces high operational costs and latency overhead.</p>
+<p>Kafka 2.4+ introduced <strong>Follower Fetching (KIP-392)</strong>:
+1. Brokers declare their rack/zone: <code>broker.rack=us-east-1a</code>.
+2. Consumers declare their physical rack/zone: <code>client.rack=us-east-1a</code>.
+3. The cluster activates rack-aware routing:
+   <code>properties
+   replica.selector.class=org.apache.kafka.common.replica.RackAwareReplicaSelector</code>
+4. If an In-Sync Follower resides in the same cloud AZ as the consumer, the consumer fetches records directly from that local follower, eliminating cross-AZ egress costs. The follower strictly serves records <strong>up to its local High Watermark</strong>, guaranteeing that uncommitted data is never exposed.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. How does Kafka guard against Split-Brain ("Zombie Leader") scenarios when an old leader recovers after being replaced?</h3>
+<p><strong>Answer:</strong>
+- Suppose Leader $L_1$ suffers a 40-second GC pause or network partition. The cluster controller detects the heartbeat timeout, promotes follower $L_2$ to Leader, and increments the <strong><code>Leader Epoch</code></strong> counter from $N$ to $N+1$.
+- When $L_1$ recovers from its pause, it still erroneously believes it is the legitimate Leader for epoch $N$.
+- When a producer sends a write or when $L_1$ attempts to communicate with the rest of the cluster, brokers and clients inspect the epoch metadata attached to the request.
+- Detecting a stale epoch ($N &lt; N+1$), the request is immediately rejected with a <strong><code>FencedLeaderEpochException</code></strong>. The zombie leader is forcibly fenced, drops its leadership status, invalidates its cached metadata, and demotes itself to a follower.</p>
+<hr />
+<h3>2. Can a consumer encounter "time travel" (reading stale or inverted offsets) when reading from a Follower replica under KIP-392?</h3>
+<p><strong>Answer:</strong>
+- No. A consumer tracks its current read progress monotonically.
+- Follower replicas are only permitted to serve records up to their local <strong>High Watermark</strong>, which represents data already acknowledged across the ISR.
+- If a consumer reads up to offset 500 from the Leader and subsequently switches to a local Follower whose local High Watermark is temporarily at 495 due to replication lag, the Follower <strong>does not</strong> return stale data or fail silently.
+- Instead, the follower holds the <code>FetchRequest</code> until its local log reaches offset 500 (within <code>fetch.max.wait.ms</code>), or returns an offset-out-of-range instruction prompting the consumer to wait. Monotonic offset progression is strictly preserved.</p>
+<hr />
+<h3>3. Why is a partition briefly unavailable during a Leader crash if follower replicas already possess all committed records?</h3>
+<p><strong>Answer:</strong>
+- Failover is near-instantaneous, but distributed consensus requires a non-zero coordination window:
+  1. <strong>Failure Detection:</strong> The cluster controller must detect the leader's demise via heartbeat timeout (typically 3–5 seconds in ZooKeeper/KRaft).
+  2. <strong>Metadata Mutation:</strong> The controller writes the new Leader assignment and incremented <code>Leader Epoch</code> into the cluster metadata log (KRaft Raft quorum log).
+  3. <strong>Metadata Propagation:</strong> The controller disseminates updated metadata (<code>UpdateMetadataRequest</code>) to all active brokers in the cluster.
+  4. <strong>Client Re-Routing:</strong> Producers and consumers attempting to reach the dead leader receive <code>NotLeaderOrFollowerException</code>, invalidate their local metadata caches, and request fresh cluster topology from bootstrap servers.
+- This end-to-end failover sequence typically completes within a few hundred milliseconds to a couple of seconds.</p>
+<hr />
+<h3>4. What happens if all followers fall out of ISR, and then the Leader crashes?</h3>
+<p><strong>Answer:</strong>
+- The cluster faces the classic CAP theorem trade-off:
+  - If <strong><code>unclean.leader.election.enable = false</code></strong> (Default / Production standard): The partition becomes <strong>completely unavailable</strong> for both reads and writes. The cluster refuses to promote an out-of-sync follower and waits indefinitely for the crashed Leader to recover. Consistency is preserved at the total sacrifice of Availability.
+  - If <strong><code>unclean.leader.election.enable = true</code></strong>: The controller elects an out-of-sync lagging follower as the new Leader. The system recovers availability immediately, but any messages committed to the old Leader that never reached this follower are <strong>permanently lost</strong>, and existing offsets will be overwritten.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Core Concepts</h3>
+<ul>
+<li><strong>Leader:</strong> The single authoritative replica per partition that coordinates client writes, default reads, ISR membership, and High Watermark calculation.</li>
+<li><strong>Follower:</strong> A passive replica that mirrors the Leader's log via background <code>ReplicaFetcherThread</code> workers.</li>
+<li><strong>Preferred Leader:</strong> The first broker in the partition's assigned replica list; Kafka actively attempts to maintain leadership on this node for uniform cluster load.</li>
+<li><strong>Zombie Fencing:</strong> The <code>Leader Epoch</code> mechanism prevents split-brain writes by rejecting outdated leaders with <code>FencedLeaderEpochException</code>.</li>
+<li><strong>KIP-392 Follower Fetching:</strong> Allows consumers to read from local AZ followers using <code>client.rack</code> to eliminate cloud egress bandwidth costs.</li>
+</ul>
+<h3>Leader vs. Follower Comparison</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Capability / Characteristic</th>
+<th style="text-align: left;">Leader Replica</th>
+<th style="text-align: left;">Follower Replica</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Accepts Client Writes (<code>Produce</code>)</strong></td>
+<td style="text-align: left;">✅ Exclusively</td>
+<td style="text-align: left;">❌ Rejects with <code>NotLeaderOrFollowerException</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Serves Client Reads (<code>Consume</code>)</strong></td>
+<td style="text-align: left;">✅ By default</td>
+<td style="text-align: left;">⚠️ Only when configured via KIP-392 (<code>client.rack</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Data Ingestion Method</strong></td>
+<td style="text-align: left;">Direct append from producers</td>
+<td style="text-align: left;">Pulls batches via <code>FetchRequest</code> to Leader</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Manages ISR and High Watermark</strong></td>
+<td style="text-align: left;">✅ Calculates and publishes</td>
+<td style="text-align: left;">❌ Applies updates passively</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Eligible for Failover Promotion</strong></td>
+<td style="text-align: left;">N/A (Already Leader)</td>
+<td style="text-align: left;">✅ If currently present in active ISR</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Red Flags to Avoid</h3>
+<ul>
+<li>❌ <em>"Followers accept writes from producers to balance cluster write throughput."</em> (Only the Leader accepts writes; followers replicate sequentially).</li>
+<li>❌ <em>"Followers are evicted from the ISR if they fall behind by more than 100 messages."</em> (Message count lag was deprecated; eviction is strictly time-based via <code>replica.lag.time.max.ms</code>).</li>
+<li>❌ <em>"When a Leader dies, uncommitted messages in its memory are lost."</em> (Clients only receive success confirmations for records committed up to the High Watermark in the ISR).</li>
+</ul>
+<h3>Related Questions</h3>
+<ul>
+<li>What is Replication in Kafka — Replication architecture and durability</li>
+<li>What is ISR (In-Sync Replicas) — In-Sync Replicas deep dive</li>
+<li>How Does Kafka Ensure Fault Tolerance — Failover and controller architecture</li>
+<li>What is Producer Acknowledgment and What Modes Exist (acks=0, 1, all) — Producer ack modes and reliability</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-isr-in-sync-replicas.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is ISR (In-Sync Replicas)</span><span class="lv s">ADV</span></a><a href="how-does-kafka-ensure-fault-tolerance.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How Does Kafka Ensure Fault Tolerance</span><span class="lv m">INT</span></a><a href="what-is-producer-acknowledgment-and-what-modes-exist-acks-0-1-all.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Producer Acknowledgment and What Modes Exist (acks=0, 1, all)</span><span class="lv j">BEG</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Microservices &amp; messaging</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Beginner</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

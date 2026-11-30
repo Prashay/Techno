@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Step 6: vLLM on a Linux GPU server · Techno</title>
+<meta name="description" content="Step 6: vLLM on a Linux GPU server — Intermediate AI &amp; LLMs interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="step-6-vllm-on-a-linux-gpu-server" data-track="ai">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-spark"/></svg><a href="../topics.html#ai">AI &amp; LLMs</a><svg class="i sm"><use href="#i-chev"/></svg><span>Running a model locally step by step</span></div>
+<h1>Step 6: vLLM on a Linux GPU server</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Running a model locally step by step</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><pre><code class="language-bash"># Needs Linux + a supported GPU. Downloads the model from Hugging Face.
+uv pip install vllm --torch-backend=auto
+
+# --max-model-len: max context; lower it to save KV cache memory
+# --gpu-memory-utilization: share of GPU memory vLLM may use
+# --api-key: require a key. The default port is 8000
+vllm serve Qwen/Qwen3-8B --max-model-len 8192 --gpu-memory-utilization 0.90 --api-key &quot;$VLLM_API_KEY&quot;
+</code></pre>
+<pre><code class="language-python">from openai import OpenAI
+
+client = OpenAI(base_url=&quot;http://localhost:8000/v1&quot;, api_key=&quot;change-me&quot;)
+reply = client.chat.completions.create(
+    model=&quot;Qwen/Qwen3-8B&quot;,
+    messages=[{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;Summarise our refund rules in 3 bullets&quot;}],
+    max_tokens=300,  # always cap output: it is the slow and costly part
+)
+print(reply.choices[0].message.content)
+</code></pre>
+<p><strong>Hardware notes:</strong>
+- <strong>8 GB RAM laptop:</strong> 1–3B models in 4-bit. Fine for learning.
+- <strong>16 GB laptop or 8–12 GB GPU:</strong> 7–8B in 4-bit. Good for most local tests.
+- <strong>32–64 GB Mac or 24 GB GPU:</strong> 14B–32B in 4-bit.
+- <strong>70B:</strong> about 40+ GB in 4-bit. Two 24 GB GPUs, one 48–80 GB GPU, or a Mac with 64 GB or more.
+- First load is slow (seconds to a minute) because the weights load from disk. Ollama unloads idle models after a few minutes; the next call loads again.</p>
+<p><strong>Good and bad:</strong>
+| Good | Bad |
+|---|---|
+| Data never leaves your machine | Smaller local models are weaker than top hosted models |
+| No per-token bill | You pay for hardware, power and your time |
+| Works offline | You handle updates, security and monitoring yourself |</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"Locally I install Ollama, pull a 4-bit model that fits my memory, and wrap it with a Modelfile that sets the system prompt, temperature and context size. My app calls it through the REST API or the OpenAI-compatible endpoint, and in Java through the Spring AI Ollama starter. On a GPU server I switch to vLLM serve, which gives the same OpenAI-style API with much higher throughput."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Why did my model ignore half of my document?</strong> The context size (<code>num_ctx</code>) was too small, so the input was cut. Raise it, or use RAG to send only the relevant parts.
+- <strong>How do you keep local models secure?</strong> Bind to localhost or a private network, put an API key or gateway in front, and never expose port 11434 to the internet.
+- <strong>How do you pick a model?</strong> Fit in memory first, then test 2–3 candidates on 50–100 of your own questions. Check the license too.</p>
+<hr /></div></div>
+
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>AI &amp; LLMs</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

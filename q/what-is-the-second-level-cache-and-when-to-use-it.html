@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is the Second-Level Cache and When to Use It · Techno</title>
+<meta name="description" content="What is the Second-Level Cache and When to Use It — Advanced Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-the-second-level-cache-and-when-to-use-it" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Hibernate JPA</span></div>
+<h1>What is the Second-Level Cache and When to Use It</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Hibernate JPA</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>What is the Second-Level Cache and How Does It Differ from L1?</h3>
+<p>The First-Level Cache is strictly bound to a single <code>EntityManager</code> instance and is discarded when the session closes. If 1,000 users concurrently request the same product category, without an L2 cache Hibernate will execute 1,000 identical SQL <code>SELECT</code> queries against the database.</p>
+<p>The Second-Level Cache solves this bottleneck: the first session loads the record from the database and populates the shared L2 cache; the subsequent 999 sessions retrieve the data directly from RAM without querying the database.</p>
+<pre><code>                          L1 AND L2 CACHE ARCHITECTURE
+
+   [ Session 1 (Thread 1) ]             [ Session 2 (Thread 2) ]
+   ┌──────────────────────┐             ┌──────────────────────┐
+   │    L1 Cache (Map)    │             │    L1 Cache (Map)    │
+   └──────────┬───────────┘             └──────────┬───────────┘
+              │ (L1 Miss)                          │ (L1 Miss)
+              └───────────────┐     ┌──────────────┘
+                              ▼     ▼
+               ┌───────────────────────────────────┐
+               │    L2 Cache (SessionFactory)      │
+               │   (Ehcache, Hazelcast, Infinispan)│
+               │   User#1 -&gt; [&quot;Ivan&quot;, &quot;ivan@ya.ru&quot;]│
+               └─────────────────┬─────────────────┘
+                                 │ (L2 Miss)
+                                 ▼
+                     [ Database (SQL RDBMS) ]
+</code></pre>
+<h3>Comparison Matrix: L1 vs L2</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Feature</th>
+<th style="text-align: left;">First-Level Cache (L1)</th>
+<th style="text-align: left;">Second-Level Cache (L2)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Scope</strong></td>
+<td style="text-align: left;"><code>EntityManager</code> / <code>Session</code> (Single Thread)</td>
+<td style="text-align: left;"><code>EntityManagerFactory</code> / <code>SessionFactory</code> (Entire JVM / Cluster)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Default State</strong></td>
+<td style="text-align: left;">✅ Always enabled, cannot be disabled</td>
+<td style="text-align: left;">❌ Disabled by default, requires an external provider</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Stored Content</strong></td>
+<td style="text-align: left;">Live Java object references (Managed entities)</td>
+<td style="text-align: left;">Dehydrated primitive state arrays (<code>Object[]</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Lifecycle</strong></td>
+<td style="text-align: left;">Duration of a single transaction / session</td>
+<td style="text-align: left;">Application uptime (governed by eviction policies, TTL/TTI)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Providers</strong></td>
+<td style="text-align: left;">Built-in Hibernate Core</td>
+<td style="text-align: left;">Ehcache, Hazelcast, Infinispan, Redis (via Redisson)</td>
+</tr>
+</tbody>
+</table></div>
+<h3>When to Use vs When to Avoid L2 Cache</h3>
+<p><strong>✅ Prime Use Cases:</strong>
+- Infrequently modified reference data: countries, currencies, product categories, subscription plans, system settings.
+- Datasets with a Read-to-Write ratio of at least 80/20 or 90/10.
+- High-volume lookups by primary key (<code>find()</code>, <code>findById()</code>).</p>
+<p><strong>❌ Scenarios to Avoid:</strong>
+- High-frequency write tables: financial ledgers, account balances, shopping carts, live event counters.
+- Tables modified by external systems bypassing Hibernate (direct ETL jobs, external microservices, raw JDBC scripts) — the L2 cache will inevitably become stale.
+- Massive datasets with uniform, rare access patterns (causes JVM heap memory exhaustion without delivering cache hits).</p>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>What is Stored in L2 Cache: The "Dehydrated" State</h3>
+<p>The Second-Level Cache <strong>does NOT store live Java entity objects</strong>. Storing live object references in a shared multi-threaded cache would allow one thread to mutate an object while another thread reads it, resulting in severe race conditions and thread-safety violations.</p>
+<p>Instead, Hibernate serializes entities into a <strong>dehydrated state</strong>:
+- A flat array of primitive values, strings, and foreign keys: <code>Object[] { "Ivan", 30, 100L }</code>.
+- The entity version number (<code>@Version</code>).
+- When Session 2 executes <code>find(User.class, 1L)</code>, Hibernate fetches the dehydrated array from L2, instantiates a <strong>brand new <code>User</code> object</strong> in Session 2's local JVM heap, hydrates (populates) its fields, and places it into Session 2's private L1 cache.</p>
+<h3>Cache Concurrency Strategies (<code>CacheConcurrencyStrategy</code>)</h3>
+<p>When configuring an entity with Hibernate's <code>@org.hibernate.annotations.Cache</code> annotation, you must declare a concurrency strategy:</p>
+<pre><code class="language-java">@Entity
+@Table(name = &quot;countries&quot;)
+@Cacheable
+@org.hibernate.annotations.Cache(usage = CacheConcurrencyStrategy.READ_ONLY)
+public class Country {
+    @Id
+    private Long id;
+    private String name;
+}
+</code></pre>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Strategy</th>
+<th style="text-align: left;">Behavior &amp; Guarantees</th>
+<th style="text-align: left;">Recommended Use Case</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>READ_ONLY</code></strong></td>
+<td style="text-align: left;">Data is strictly immutable. Hibernate throws an exception if the application attempts to update the entity. Fastest strategy with zero locking overhead.</td>
+<td style="text-align: left;">Lookup tables, countries, currencies, static database enums.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>NONSTRICT_READ_WRITE</code></strong></td>
+<td style="text-align: left;">Allows infrequent updates without acquiring locks. Risk of transient stale reads during concurrent writes.</td>
+<td style="text-align: left;">Non-critical catalog data where eventual consistency is acceptable.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>READ_WRITE</code></strong></td>
+<td style="text-align: left;">Enforces <code>Read Committed</code> isolation using <strong>Soft Locks</strong> to prevent stale reads during concurrent updates.</td>
+<td style="text-align: left;">Read-mostly business entities where stale or dirty reads are unacceptable.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>TRANSACTIONAL</code></strong></td>
+<td style="text-align: left;">Guarantees full ACID transactional consistency coordinated via JTA (2PC). Requires an XA-compliant distributed cache provider.</td>
+<td style="text-align: left;">Enterprise systems running under full JTA environments (WildFly, WebLogic).</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Collection Caching Nuances</h3>
+<p>Caching a parent entity <strong>does not cache its associated collections automatically</strong>:</p>
+<pre><code class="language-java">@Entity
+@Cacheable
+@org.hibernate.annotations.Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
+public class Department {
+    @Id
+    private Long id;
+
+    // ATTENTION: Without an explicit @Cache annotation, this collection is NOT cached in L2!
+    @OneToMany(mappedBy = &quot;department&quot;)
+    @org.hibernate.annotations.Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
+    private List&lt;Employee&gt; employees = new ArrayList&lt;&gt;();
+}
+</code></pre>
+<p><strong>Collection Caching Invariant:</strong> The L2 cache stores only an array of foreign primary keys for the collection: <code>[101, 102, 103]</code>. To load the collection without issuing SQL queries, the target entity (<code>Employee</code>) <strong>must also be annotated with <code>@Cacheable</code></strong>. Otherwise, Hibernate retrieves the list of IDs from L2 and executes N individual SQL queries to load each <code>Employee</code> from the database (triggering the N+1 problem)!</p>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Soft Lock Mechanics in the <code>READ_WRITE</code> Strategy</h3>
+<p>The <code>READ_WRITE</code> concurrency strategy eliminates race conditions without imposing heavy physical table or row locks on the relational database:</p>
+<pre><code>               SOFT LOCK TIMELINE DURING ENTITY UPDATE
+
+Transaction 1 (UPDATE)             L2 Cache Region                Transaction 2 (SELECT)
+        │                                │                                │
+        │── 1. flush() begins ──────────&gt;│                                │
+        │   Acquires Soft Lock           │ Cache entry marked             │
+        │   (Entity -&gt; SoftLock entry)   │ (state: LOCKED)                │
+        │                                │                                │
+        │── 2. Physical SQL UPDATE ─────&gt;│                                │
+        │                                │                                │
+        │                                │&lt;── 3. find() read attempt ─────│
+        │                                │    Soft Lock detected!         │
+        │                                │    L2 returns CACHE MISS       │
+        │                                │──&gt; Reads directly from DB ─────│
+        │                                │    (waits for T1 commit or     │
+        │                                │     reads committed row)       │
+        │── 4. Transaction 1 commits ───&gt;│                                │
+        │   Releases Soft Lock           │ Fresh dehydrated state         │
+        │   Writes updated state ────────&gt; stored in cache region         │
+</code></pre>
+<ol>
+<li><strong>Pre-Commit Phase (<code>lock</code>):</strong> When an entity is modified during <code>flush()</code>, Hibernate replaces the cached entry in L2 with a special marker object called a <code>SoftLock</code>.</li>
+<li><strong>Concurrent Read Phase:</strong> If a parallel transaction attempts to read the entity from L2 and encounters a <code>SoftLock</code>, it recognizes that cached data is uncommitted or obsolete. It treats this as a <strong>Cache Miss</strong> and fetches the row directly from the database.</li>
+<li><strong>Post-Commit Phase (<code>afterUpdate</code>):</strong> Once Transaction 1 successfully commits, the <code>SoftLock</code> is removed, and the freshly dehydrated entity state is stored in L2.</li>
+<li><strong>Rollback Handling:</strong> If Transaction 1 rolls back, the <code>SoftLock</code> is simply evicted from the cache, forcing subsequent transactions to re-read from the database.</li>
+</ol>
+<h3>Invalidation Hazards in Bulk Operations</h3>
+<p>One of the most dangerous operational pitfalls of L2 caching involves bulk DML statements:</p>
+<pre><code class="language-java">// Mass update via JPQL:
+int updated = entityManager.createQuery(
+        &quot;UPDATE User u SET u.active = false WHERE u.lastLogin &lt; :threshold&quot;)
+    .setParameter(&quot;threshold&quot;, cutoffDate)
+    .executeUpdate();
+</code></pre>
+<p><strong>Internal Consequences:</strong>
+1. The <code>executeUpdate()</code> call translates directly into a single SQL <code>UPDATE</code> statement executed by the database.
+2. Hibernate does not load entities into memory and cannot determine which specific primary keys were modified.
+3. To protect data integrity from stale reads, Hibernate <strong>evicts the entire L2 cache region for the <code>User</code> entity</strong> (<code>cache.evictEntityRegion(User.class)</code>).
+4. <strong>Architectural Impact:</strong> High-frequency bulk updates completely dismantle L2 cache hit ratios, degrading performance across the entire application cluster.</p>
+<h3>Interaction Between L2 Cache and the Query Cache</h3>
+<p>The Query Cache does not store entity fields; it stores the <strong>results of queries as lists of primary keys</strong>:
+- <strong>Cache Key:</strong> <code>Hash(SQL/JPQL query text + parameter values + pagination limits)</code>.
+- <strong>Cache Value:</strong> <code>List&lt;Long&gt; { 1, 5, 23 }</code>.</p>
+<p>When a query cache hit occurs:
+1. Hibernate retrieves the primary key array from the Query Cache: <code>[1, 5, 23]</code>.
+2. It then looks up each primary key in the <strong>Second-Level Cache</strong>.
+3. <strong>The Query Cache Catastrophe:</strong> If the Query Cache is enabled but the target entity is <strong>NOT cached in L2</strong>, Hibernate obtains the list of IDs from the query cache and executes <strong>N separate SQL <code>SELECT</code> queries by primary key</strong> (<code>WHERE id = ?</code>), producing a catastrophic N+1 query storm!</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. What is physically stored in the Second-Level Cache, and why doesn't returning the same entity from L2 to two parallel sessions violate the Identity Guarantee (<code>==</code>)?</h3>
+<p><strong>Answer:</strong>
+1. The L2 cache stores a <strong>dehydrated array of primitive values and foreign keys</strong> (<code>Object[]</code>), not live Java entity instances.
+2. When Session 1 and Session 2 request the entity, Hibernate instantiates <strong>two distinct Java objects</strong> on the JVM heap: <code>User@0x111</code> for Session 1 and <code>User@0x222</code> for Session 2.
+3. Inside Session 1, <code>find(User.class, 1L) == find(User.class, 1L)</code> remains strictly <code>true</code> because of its private L1 Identity Map. The sessions are fully isolated, preventing cross-thread state pollution and race conditions.</p>
+<h3>2. Why is <code>CacheConcurrencyStrategy.READ_WRITE</code> unsupported in uncoordinated distributed cluster caches?</h3>
+<p><strong>Answer:</strong>
+1. The <code>READ_WRITE</code> strategy relies on temporary <strong>Soft Locks</strong> placed in the cache during the <code>flush()</code> phase prior to database commit.
+2. In a multi-node cluster, soft locking requires a distributed locking mechanism (e.g., provided by Infinispan or Hazelcast).
+3. Without cluster-wide lock coordination, Node A places a soft lock locally while Node B continues reading stale cached entries from its local replica, violating <code>Read Committed</code> transaction isolation.</p>
+<h3>3. We update a database record directly via native SQL: <code>entityManager.createNativeQuery("UPDATE users SET balance = 0 WHERE id = 1").executeUpdate()</code>. What happens to the L2 cache?</h3>
+<p><strong>Answer:</strong>
+1. When executing native SQL, Hibernate cannot reliably parse custom database dialects or table relationships.
+2. By default, Hibernate assumes that the native SQL query could have modified <em>any</em> table in the schema and <strong>purges (evicts) the ENTIRE Second-Level Cache across all entity regions</strong>!
+3. To prevent total cache eviction, the query must explicitly declare its modified query spaces using <code>org.hibernate.query.NativeQuery#addSynchronizedEntityClass(User.class)</code> or <code>addSynchronizedQuerySpace("users")</code>.</p>
+<h3>4. Why doesn't the L2 cache avoid database queries when persisting new entities that use <code>GenerationType.IDENTITY</code>?</h3>
+<p><strong>Answer:</strong>
+1. The Second-Level Cache indexes entity data strictly by primary key (<code>EntityKey</code>).
+2. With <code>GenerationType.IDENTITY</code>, the primary key is generated by the database engine upon actual SQL execution (<code>AUTO_INCREMENT</code> / <code>SERIAL</code>).
+3. Until the physical <code>INSERT</code> executes against the database, the entity's ID is <code>null</code>. Therefore, Hibernate cannot pre-populate the L2 cache and must perform an immediate, synchronous database write.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Elevator Pitch</h3>
+<blockquote>
+<p>"The Second-Level Cache (L2) in Hibernate is an optional, thread-safe cache operating at the <code>SessionFactory</code> level, shared across all application sessions. Unlike L1, L2 does not store live Java entity objects; it stores disassembled 'dehydrated' primitive arrays (<code>Object[]</code>), reconstituting fresh entity instances in each session's local L1 cache to maintain thread safety. L2 is optimal for read-heavy reference data with an 80/20+ read/write ratio. Its primary concurrency strategies are <code>READ_ONLY</code> (zero locks for static data) and <code>READ_WRITE</code> (uses soft locks during flush to guarantee Read Committed isolation). A crucial architectural danger is enabling Query Cache without caching the target entities in L2, which triggers a severe N+1 query storm."</p>
+</blockquote>
+<h3>Key Production Metrics &amp; Health Checks</h3>
+<ul>
+<li><strong>L2 Cache Hit Ratio (<code>stats.getSecondLevelCacheHitCount() / (hits + misses)</code>)</strong>: Target &gt; 90% for lookup/reference data; target &gt; 70% for standard read-heavy business entities.</li>
+<li><strong>Put-to-Hit Ratio (<code>stats.getSecondLevelCachePutCount() vs HitCount</code>)</strong>: If Puts exceed Hits, the cache is counterproductive and wasting CPU/memory.</li>
+<li><strong>Region Invalidation Rate</strong>: Frequent invalidations indicate that bulk updates or high-frequency writes are flushing the cache prematurely.</li>
+</ul>
+<h3>Red Flags to Avoid</h3>
+<ul>
+<li>❌ <em>"The Second-Level Cache stores live Java object references shared across all threads."</em> — Storing live references would cause race conditions. It stores dehydrated state arrays.</li>
+<li>❌ <em>"I cache financial transactions and user balances in L2 with <code>READ_ONLY</code>."</em> — Stale reads on rapidly changing financial data cause catastrophic business errors.</li>
+<li>❌ <em>"Enabling the Query Cache automatically caches the underlying entities."</em> — Query Cache only stores lists of IDs. Without L2 entity caching, it causes N+1 queries.</li>
+<li>❌ <em>"L2 cache is enabled by default in Spring Boot applications."</em> — It is disabled by default and requires explicit dependencies (Ehcache/Hazelcast/Infinispan) and configuration.</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>What is the First-Level Cache in Hibernate — L1 vs L2 architectural comparison</li>
+<li>How to Configure the Second-Level Cache — Practical setup and configuration</li>
+<li>What is the N+1 Problem and How to Solve It — Query cache N+1 hazards</li>
+<li>Describe the Entity Lifecycle in Hibernate — Persistence context lifecycle</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="how-to-configure-the-second-level-cache.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How to Configure the Second-Level Cache</span><span class="lv s">ADV</span></a><a href="what-is-dirty-checking-in-hibernate.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Dirty Checking in Hibernate</span><span class="lv m">INT</span></a><a href="how-does-the-flush-mechanism-work-in-hibernate.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How Does the Flush Mechanism Work in Hibernate</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

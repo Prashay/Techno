@@ -1,0 +1,754 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Design Payment gateway (Razorpay / Stripe style) · Techno</title>
+<meta name="description" content="Design Payment gateway (Razorpay / Stripe style) — Advanced System design interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="design-payment-gateway-razorpay-stripe-style" data-track="system-design">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-network"/></svg><a href="../topics.html#system-design">System design</a><svg class="i sm"><use href="#i-chev"/></svg><span>HLD case studies</span></div>
+<h1>Design Payment gateway (Razorpay / Stripe style)</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">HLD case studies</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p>← System design basics · ← Main README</p>
+<p><strong>In one line:</strong> Take card or UPI details safely and ask the bank for the money once. Then tell the merchant, and match every rupee with the bank later.</p>
+<p><strong>Story:</strong> You pay ₹500 at a small shop with a card machine.
+The machine talks to your bank. Sometimes it shows "processing" for a long time and then fails.
+The shopkeeper asks, "Did the money go?" Nobody is sure.
+At night, the shop owner checks the bank statement and finds the ₹500 did arrive.
+A payment gateway is that card machine plus that night check, for millions of shops at once.</p>
+<hr />
+<h2>1. How the interviewer asks it</h2>
+<p>Common wordings:</p>
+<ul>
+<li>"Design a payment gateway like Stripe or Razorpay."</li>
+<li>"Design the payment flow for an e-commerce checkout."</li>
+<li>"Design a system where a customer is never charged twice."</li>
+<li>"A payment call to the bank timed out. What do you do?"</li>
+</ul>
+<p>No company-specific source was found for this question.
+Candidates report that fintech loops in India (Razorpay, PhonePe) push hard on failure cases and trade-offs.</p>
+<p><strong>What they are really testing:</strong></p>
+<ul>
+<li>Do you protect money first? No double charge, no lost payment, full audit trail.</li>
+<li>Do you handle the "unknown" result after a timeout, instead of just retrying?</li>
+<li>Do you know that the bank's settlement file is the final truth, and you must reconcile against it?</li>
+</ul>
+<hr />
+<h2>2. Questions to ask (with assumed answers)</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Why it matters</th>
+<th>What we assume</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Are we the gateway, or a shop that uses a gateway?</td>
+<td>Changes who talks to banks.</td>
+<td>We are the gateway. We talk to banks, card networks and UPI.</td>
+</tr>
+<tr>
+<td>Which payment methods?</td>
+<td>Cards and UPI behave very differently.</td>
+<td>Cards and UPI. Wallets and net banking later.</td>
+</tr>
+<tr>
+<td>One-step or two-step payment?</td>
+<td>Two-step means authorize first, capture later.</td>
+<td>Both. Default is auto-capture. Hotels and cabs use two-step.</td>
+</tr>
+<tr>
+<td>Refunds?</td>
+<td>Adds a reverse flow.</td>
+<td>Yes, full and partial.</td>
+</tr>
+<tr>
+<td>Payouts to merchants (settlement)?</td>
+<td>Big area on its own.</td>
+<td>Only the ledger side. Bank payout details are out of scope.</td>
+</tr>
+<tr>
+<td>How many payments?</td>
+<td>Decides DB size and sharding.</td>
+<td>10 million a day, 10x peak on sale days.</td>
+</tr>
+<tr>
+<td>How fast must checkout answer?</td>
+<td>Card networks and UPI are slow.</td>
+<td>A few seconds is fine. Correctness beats speed.</td>
+</tr>
+<tr>
+<td>How do merchants learn the result?</td>
+<td>API polling or push.</td>
+<td>Webhooks (we call their URL), plus a status API.</td>
+</tr>
+<tr>
+<td>Do we store card numbers?</td>
+<td>Brings PCI DSS rules.</td>
+<td>Only inside a small, locked card vault. Everyone else sees a token.</td>
+</tr>
+<tr>
+<td>Multi-currency?</td>
+<td>Changes the money model.</td>
+<td>INR only for now. Store amounts in paise.</td>
+</tr>
+<tr>
+<td>Fraud checks?</td>
+<td>Can add latency.</td>
+<td>A simple risk check before calling the bank. ML is out of scope.</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>3. Assumptions</h2>
+<ol>
+<li>We are the gateway. Merchants call our API.</li>
+<li>Cards and UPI. Refunds yes. Payouts and disputes out of scope.</li>
+<li>10M payments a day. Peak 10x on sale days.</li>
+<li>Money is stored as whole paise in a <code>long</code>. Never a float.</li>
+<li>Every API that moves money needs an idempotency key.</li>
+<li>Card numbers live only in the card vault (PCI zone).</li>
+<li>Bank settlement files arrive once a day.</li>
+</ol>
+<hr />
+<h2>4. Requirements</h2>
+<p><strong>Functional (what it does):</strong></p>
+<ul>
+<li>Merchant creates a payment (amount, currency, order id).</li>
+<li>Customer pays by card or UPI on our checkout page.</li>
+<li>We authorize (bank holds the money) and capture (bank moves the money).</li>
+<li>Merchant can refund, fully or partly.</li>
+<li>Merchant gets webhooks for every status change, and can call a status API.</li>
+<li>Daily reconciliation with bank settlement files.</li>
+</ul>
+<p><strong>Non-functional (how well it does it):</strong></p>
+<ul>
+<li><strong>Never charge twice.</strong> Retries must be safe.</li>
+<li><strong>Never lose a payment.</strong> If the bank took money, we must know it in the end.</li>
+<li><strong>Full audit trail.</strong> Every change is recorded. Nothing is deleted.</li>
+<li>High availability: 99.99% for the payment API. A down gateway means merchants lose sales.</li>
+<li>Strong consistency for one payment's state. Reports and dashboards can be a few minutes late.</li>
+<li>Security: PCI DSS for card data, signed webhooks, TLS (encrypted connections) everywhere.</li>
+</ul>
+<hr />
+<h2>5. Numbers</h2>
+<p>See Capacity estimation for the method.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>What</th>
+<th>Calculation</th>
+<th>Result</th>
+<th>Decision it drives</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Payments, average</td>
+<td>10M ÷ 100,000 s</td>
+<td>~100/s</td>
+<td>Small for one DB.</td>
+</tr>
+<tr>
+<td>Payments, peak</td>
+<td>100 × 10</td>
+<td>~1,000/s</td>
+<td>We plan for 2,000/s.</td>
+</tr>
+<tr>
+<td>DB writes per payment</td>
+<td>payment row, attempt row, 2 ledger rows, outbox, status changes</td>
+<td>~8</td>
+<td></td>
+</tr>
+<tr>
+<td>DB writes at peak</td>
+<td>1,000 × 8</td>
+<td>~8,000/s</td>
+<td>Too close to one primary's limit. Plan to shard by <code>merchant_id</code>.</td>
+</tr>
+<tr>
+<td>Webhooks</td>
+<td>~3 events per payment × 1,000/s</td>
+<td>~3,000/s peak</td>
+<td>Need a queue. Slow merchants must not slow payments.</td>
+</tr>
+<tr>
+<td>Storage</td>
+<td>~3 KB per payment (all rows) × 10M</td>
+<td>~30 GB/day, ~11 TB/year</td>
+<td>Keep 1–2 years hot. Move older rows to cheap storage. Audit rules need years.</td>
+</tr>
+<tr>
+<td>Bank call time</td>
+<td>card auth 1–3 s, UPI up to 30+ s</td>
+<td></td>
+<td>Calls must be async inside, with timeouts.</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Key point:</strong> the load is not huge. The hard part is correctness, not scale.</p>
+<hr />
+<h2>6. APIs</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>API</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST /v1/payments</code></td>
+<td>Create a payment. Needs <code>Idempotency-Key</code>.</td>
+</tr>
+<tr>
+<td><code>POST /v1/payments/{id}/confirm</code></td>
+<td>Customer's card token or UPI id. Starts the bank call.</td>
+</tr>
+<tr>
+<td><code>POST /v1/payments/{id}/capture</code></td>
+<td>Two-step only. Move the held money.</td>
+</tr>
+<tr>
+<td><code>POST /v1/payments/{id}/refunds</code></td>
+<td>Full or partial refund. Needs <code>Idempotency-Key</code>.</td>
+</tr>
+<tr>
+<td><code>GET /v1/payments/{id}</code></td>
+<td>Current status.</td>
+</tr>
+<tr>
+<td><code>POST {merchant_url}</code></td>
+<td>Our webhook to the merchant. Signed.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Create a payment (merchant server to us):</p>
+<pre><code class="language-http">POST /v1/payments
+Authorization: Bearer sk_live_...
+Idempotency-Key: ord_9821-pay-1
+
+{ &quot;amount&quot;: 49900, &quot;currency&quot;: &quot;INR&quot;, &quot;merchant_order_id&quot;: &quot;ord_9821&quot;, &quot;capture&quot;: &quot;auto&quot; }
+</code></pre>
+<pre><code class="language-json">{ &quot;id&quot;: &quot;pay_7Hk2&quot;, &quot;status&quot;: &quot;CREATED&quot;, &quot;amount&quot;: 49900, &quot;currency&quot;: &quot;INR&quot; }
+</code></pre>
+<ul>
+<li><code>amount</code> is in paise. 49900 = ₹499.00.</li>
+<li>The same <code>Idempotency-Key</code> with the same body returns the same <code>pay_7Hk2</code>.</li>
+<li>The same key with a different body returns <code>409 Conflict</code>. That is a client bug.</li>
+</ul>
+<p>Webhook (us to merchant):</p>
+<pre><code class="language-http">POST https://shop.example.com/hooks/payments
+X-Signature: t=1731744000,v1=5f2b...e9
+{ &quot;event_id&quot;: &quot;evt_551&quot;, &quot;type&quot;: &quot;payment.captured&quot;, &quot;payment_id&quot;: &quot;pay_7Hk2&quot;, &quot;amount&quot;: 49900 }
+</code></pre>
+<hr />
+<h2>7. Data model</h2>
+<p><strong>Database:</strong> PostgreSQL (or MySQL). We need transactions, unique constraints and row locks. Money data is small but must be exact.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Table</th>
+<th>Main columns</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>payments</code></td>
+<td><code>payment_id</code>, <code>merchant_id</code>, <code>merchant_order_id</code>, <code>amount_paise</code>, <code>currency</code>, <code>status</code>, <code>version</code>, <code>created_at</code></td>
+<td>One row per payment. <code>status</code> follows the state machine.</td>
+</tr>
+<tr>
+<td><code>idempotency_keys</code></td>
+<td><code>merchant_id</code>, <code>key</code>, <code>request_hash</code>, <code>response</code>, <code>created_at</code></td>
+<td><code>PRIMARY KEY (merchant_id, key)</code>.</td>
+</tr>
+<tr>
+<td><code>payment_attempts</code></td>
+<td><code>attempt_id</code>, <code>payment_id</code>, <code>bank</code>, <code>bank_ref</code>, <code>status</code>, <code>request_at</code>, <code>response_at</code></td>
+<td>One row per call to a bank. A payment can have many attempts.</td>
+</tr>
+<tr>
+<td><code>payment_events</code></td>
+<td><code>payment_id</code>, <code>from_status</code>, <code>to_status</code>, <code>reason</code>, <code>at</code></td>
+<td>Append only. The audit trail.</td>
+</tr>
+<tr>
+<td><code>ledger_entries</code></td>
+<td><code>entry_id</code>, <code>txn_id</code>, <code>account</code>, <code>debit_paise</code>, <code>credit_paise</code>, <code>at</code></td>
+<td>Double entry. See Bank ledger and wallet.</td>
+</tr>
+<tr>
+<td><code>refunds</code></td>
+<td><code>refund_id</code>, <code>payment_id</code>, <code>amount_paise</code>, <code>status</code>, <code>bank_ref</code></td>
+<td>Sum of refunds ≤ captured amount.</td>
+</tr>
+<tr>
+<td><code>outbox</code></td>
+<td><code>event_id</code>, <code>payment_id</code>, <code>type</code>, <code>payload</code>, <code>sent</code></td>
+<td>Webhooks and Kafka events. See Transactional outbox.</td>
+</tr>
+<tr>
+<td><code>card_tokens</code> (vault only)</td>
+<td><code>token</code>, <code>encrypted_pan</code>, <code>expiry</code>, <code>key_id</code></td>
+<td>Lives in a separate DB, inside the PCI zone.</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Payment state machine.</strong> A payment can only move along these arrows. Any other change is rejected.</p>
+<figure class="mmd"><pre class="mermaid">stateDiagram-v2
+    [*] --&gt; CREATED
+    CREATED --&gt; PENDING : sent to bank
+    PENDING --&gt; AUTHORIZED : bank says yes
+    PENDING --&gt; FAILED : bank says no
+    PENDING --&gt; PENDING : timeout, ask bank again
+    AUTHORIZED --&gt; CAPTURED : capture (auto or manual)
+    AUTHORIZED --&gt; VOIDED : released or expired
+    CAPTURED --&gt; PARTIALLY_REFUNDED : partial refund
+    CAPTURED --&gt; REFUNDED : full refund
+    PARTIALLY_REFUNDED --&gt; REFUNDED : rest refunded
+    FAILED --&gt; [*]
+    VOIDED --&gt; [*]
+    REFUNDED --&gt; [*]
+</pre></figure>
+<ul>
+<li><strong>Authorize</strong> means the bank puts a hold on the money. <strong>Capture</strong> means the bank actually moves it.</li>
+<li>UPI has no separate hold in the normal flow. It goes from PENDING straight to CAPTURED.</li>
+<li>We change status with a check, so two workers cannot both move it:</li>
+</ul>
+<pre><code class="language-sql">UPDATE payments SET status = 'AUTHORIZED', version = version + 1
+WHERE payment_id = 'pay_7Hk2' AND status = 'PENDING';  -- 0 rows = someone already moved it
+</code></pre>
+<p><strong>PCI basics (card security):</strong></p>
+<ul>
+<li><em>PCI DSS</em> is the card industry's security rulebook. Any system that sees a full card number is "in scope" and gets audited.</li>
+<li>We keep the scope tiny. Only the <strong>card vault</strong> sees the full card number (<em>PAN</em>, primary account number).</li>
+<li>The vault encrypts the PAN and returns a <strong>token</strong> like <code>tok_4f9a</code>. All other services store only the token and the last 4 digits.</li>
+<li>The CVV (3 digits on the back) is <strong>never stored</strong>, not even encrypted. It is used once and dropped.</li>
+<li>The checkout page sends card data straight to the vault, not through the merchant's server. So the merchant stays out of PCI scope.</li>
+</ul>
+<hr />
+<h2>8. Architecture, version 1 (simple)</h2>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    M[&quot;Merchant server&quot;] --&gt;|&quot;create payment&quot;| API[&quot;Payment API&quot;]
+    C[&quot;Checkout page / SDK&quot;] --&gt;|&quot;card or UPI&quot;| V[&quot;Card vault (PCI zone)&quot;]
+    C --&gt;|&quot;confirm with token&quot;| API
+    API --&gt; DB[&quot;Payments DB (PostgreSQL)&quot;]
+    API --&gt; BC[&quot;Bank connector&quot;]
+    BC --&gt; B[&quot;Banks, card networks, UPI&quot;]
+    API --&gt; W[&quot;Webhook sender&quot;]
+    W --&gt;|&quot;signed event&quot;| M
+</pre></figure>
+<ul>
+<li><strong>Payment API:</strong> owns the state machine and idempotency. One service, one DB.</li>
+<li><strong>Card vault:</strong> turns a card number into a token. Small and locked down.</li>
+<li><strong>Bank connector:</strong> one adapter per bank or network. It speaks their format and handles their timeouts.</li>
+<li><strong>Webhook sender:</strong> reads the outbox and calls merchant URLs with retries.</li>
+</ul>
+<p>This works for a few hundred payments per second.</p>
+<hr />
+<h2>9. Architecture, version 2 (at scale)</h2>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    M[&quot;Merchants&quot;] --&gt; GW[&quot;API Gateway (auth, rate limit)&quot;]
+    GW --&gt; API[&quot;Payment Service&quot;]
+    API --&gt; R[&quot;Redis (idempotency cache)&quot;]
+    API --&gt; RISK[&quot;Risk check&quot;]
+    API --&gt; DB[&quot;Payments DB, sharded by merchant_id&quot;]
+    API --&gt; RT[&quot;Router (pick bank)&quot;]
+    subgraph pci[&quot;PCI zone&quot;]
+        V[&quot;Card vault + HSM&quot;]
+        BC[&quot;Bank connectors&quot;]
+    end
+    RT --&gt; BC
+    BC --&gt; V
+    BC --&gt; B[&quot;Banks, card networks, UPI&quot;]
+    DB --&gt;|&quot;outbox&quot;| K[&quot;Kafka&quot;]
+    K --&gt; W[&quot;Webhook workers&quot;]
+    K --&gt; L[&quot;Ledger service&quot;]
+    F[&quot;Settlement files (SFTP)&quot;] --&gt; REC[&quot;Reconciliation jobs&quot;]
+    REC --&gt; DB
+</pre></figure>
+<p><strong>What changed and why:</strong></p>
+<ul>
+<li><strong>API Gateway:</strong> checks merchant API keys and rate limits each merchant. See Rate limiting.</li>
+<li><strong>Redis idempotency cache:</strong> a fast check for repeat keys. The DB unique key is still the final guard.</li>
+<li><strong>Sharded DB by <code>merchant_id</code>:</strong> writes grew past one primary. One merchant's payments stay on one shard. See Partitioning and sharding.</li>
+<li><strong>Router:</strong> picks the bank with the best success rate right now. If HDFC is failing, send to ICICI. Circuit breaker per bank. See Circuit breaker.</li>
+<li><strong>HSM</strong> (hardware security module, a locked box that holds encryption keys): the vault's keys never leave it.</li>
+<li><strong>Kafka:</strong> fans out events to webhooks, ledger and analytics. A slow merchant cannot block payments.</li>
+<li><strong>Reconciliation jobs:</strong> read bank settlement files and match them with our rows.</li>
+</ul>
+<hr />
+<h2>10. Step-by-step flows</h2>
+<p><strong>Card payment, auto-capture, with a timeout case:</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Merchant
+    participant Checkout
+    participant Vault
+    participant API
+    participant DB
+    participant Bank
+    Merchant-&gt;&gt;API: POST /payments (Idempotency-Key)
+    API-&gt;&gt;DB: insert payment CREATED + key
+    API--&gt;&gt;Merchant: pay_7Hk2
+    Checkout-&gt;&gt;Vault: card number
+    Vault--&gt;&gt;Checkout: tok_4f9a
+    Checkout-&gt;&gt;API: confirm(pay_7Hk2, tok_4f9a)
+    API-&gt;&gt;DB: status PENDING + attempt row
+    API-&gt;&gt;Bank: authorize and capture (ref = attempt id)
+    alt bank answers in time
+        Bank--&gt;&gt;API: approved, bank_ref
+        API-&gt;&gt;DB: CAPTURED + ledger rows + outbox (one transaction)
+        API--&gt;&gt;Checkout: success
+    else timeout, result unknown
+        API--&gt;&gt;Checkout: processing
+        API-&gt;&gt;Bank: status check later (ref = attempt id)
+        Bank--&gt;&gt;API: approved or failed
+        API-&gt;&gt;DB: final status + outbox
+    end
+    DB--&gt;&gt;Merchant: webhook payment.captured (via outbox)
+</pre></figure>
+<p><strong>UPI payment (async result):</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant App
+    participant API
+    participant DB
+    participant UPI
+    participant Merchant
+    App-&gt;&gt;API: confirm(pay_7Hk2, upi_id)
+    API-&gt;&gt;DB: status PENDING
+    API-&gt;&gt;UPI: collect request (ref = attempt id)
+    UPI--&gt;&gt;API: accepted, waiting for user
+    API--&gt;&gt;App: show &quot;approve in your UPI app&quot;
+    Note over UPI: user enters UPI PIN in the bank app
+    UPI-&gt;&gt;API: callback SUCCESS (ref, bank_ref)
+    API-&gt;&gt;DB: CAPTURED + outbox (only if still PENDING)
+    API--&gt;&gt;Merchant: webhook payment.captured
+</pre></figure>
+<ul>
+<li>The UPI callback can come late, twice, or never. The handler is idempotent (checks the current status). A poller asks for status if no callback comes in time.</li>
+</ul>
+<hr />
+<h2>11. Deep dives</h2>
+<h3>(a) Idempotency keys, end to end</h3>
+<p><em>Idempotency</em> means doing the same thing twice gives the same result as doing it once. See Idempotency.</p>
+<p>There are <strong>three hops</strong>. Each one needs its own guard.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Hop</th>
+<th>Key</th>
+<th>Guard</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Merchant → us</td>
+<td>merchant's <code>Idempotency-Key</code></td>
+<td><code>PRIMARY KEY (merchant_id, key)</code></td>
+</tr>
+<tr>
+<td>Us → bank</td>
+<td>our <code>attempt_id</code> as the bank reference</td>
+<td>Bank rejects a repeat reference. We also ask status before retrying.</td>
+</tr>
+<tr>
+<td>Us → merchant (webhook)</td>
+<td>our <code>event_id</code></td>
+<td>Merchant stores seen <code>event_id</code>s and skips repeats.</td>
+</tr>
+</tbody>
+</table></div>
+<p>How the first hop works:</p>
+<ol>
+<li>Merchant sends <code>Idempotency-Key: ord_9821-pay-1</code>.</li>
+<li>We insert into <code>idempotency_keys</code> with a hash of the body. Insert and payment row are in one transaction.</li>
+<li>A retry with the same key hits the unique key. We return the saved response.</li>
+<li>Same key, different body hash → <code>409 Conflict</code>.</li>
+<li>Two requests at the same moment? Only one insert wins. The other waits a little and reads the saved result.</li>
+<li>Keep keys at least 24 hours. Stripe documents the same 24-hour minimum, and it replays the first response (<a href="https://docs.stripe.com/api/idempotent_requests">Stripe docs</a>).</li>
+</ol>
+<pre><code class="language-sql">INSERT INTO idempotency_keys (merchant_id, key, request_hash, created_at)
+VALUES (:m, :k, :hash, now())
+ON CONFLICT (merchant_id, key) DO NOTHING;   -- 0 rows inserted = this is a retry
+</code></pre>
+<p><strong>Exactly-once is not possible over a network.</strong> We do <em>at-least-once</em> sending plus idempotent handling. The effect is "once".</p>
+<h3>(b) Timeouts and unknown states</h3>
+<p>This is the question that separates good answers from weak ones.</p>
+<p>The bank call timed out after 30 seconds. Three things may have happened:</p>
+<ul>
+<li>The request never reached the bank. No money moved.</li>
+<li>The bank charged the card, but the reply got lost.</li>
+<li>The bank is still working on it.</li>
+</ul>
+<p><strong>We cannot tell which one.</strong> So:</p>
+<ol>
+<li><strong>Write before you call.</strong> The payment is PENDING and the attempt row exists <em>before</em> the bank call. If our server crashes mid-call, the row is still there.</li>
+<li><strong>Never retry blindly</strong> with a new reference. That could charge twice.</li>
+<li><strong>Ask, don't guess.</strong> A <em>status poller</em> job finds PENDING attempts older than N seconds. It calls the bank's status API with our attempt id.</li>
+<li><strong>Back off.</strong> Poll at 10 s, 30 s, 1 min, 5 min... See Retry with backoff and jitter.</li>
+<li><strong>Tell the user the truth.</strong> Show "Payment processing. We will confirm in a few minutes." Do not show "failed".</li>
+<li><strong>Give up safely.</strong> If still unknown after hours, reconciliation (next deep dive) decides. If money came but we marked it failed, we auto-refund.</li>
+</ol>
+<p>Set each bank call's timeout from measured p99 latency (99% of calls finish faster), not a random number. See Timeouts.</p>
+<h3>(c) Reconciliation with bank settlement files</h3>
+<p><em>Reconciliation</em> means matching our records with the bank's records, line by line.</p>
+<p>Why: our DB says what we <em>think</em> happened. The bank's settlement file says what <em>really</em> happened to the money. The bank wins.</p>
+<p>How it works, every day:</p>
+<ol>
+<li>Bank drops a settlement file (CSV) on SFTP (a secure file server): <code>bank_ref, amount, status, date</code>.</li>
+<li>Job loads it into a staging table.</li>
+<li>Join with <code>payment_attempts</code> on <code>bank_ref</code>.</li>
+<li>Put each row in a bucket:</li>
+</ol>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Our side</th>
+<th>Bank side</th>
+<th>Meaning</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CAPTURED</td>
+<td>settled</td>
+<td>All good</td>
+<td>Mark reconciled</td>
+</tr>
+<tr>
+<td>PENDING or FAILED</td>
+<td>settled</td>
+<td>Money came, we missed it</td>
+<td>Mark captured and send webhook, or refund</td>
+</tr>
+<tr>
+<td>CAPTURED</td>
+<td>missing</td>
+<td>We think money came, it did not</td>
+<td>Raise alert, hold merchant payout</td>
+</tr>
+<tr>
+<td>amount A</td>
+<td>amount B</td>
+<td>Amount mismatch</td>
+<td>Manual review queue</td>
+</tr>
+</tbody>
+</table></div>
+<ol start="5">
+<li>Totals must also match: sum of our captured amounts for the day = sum in the bank file, minus fees.</li>
+<li>Unmatched rows go to an operations queue with a dashboard.</li>
+</ol>
+<p>The merchant payout (sending money to the merchant's bank) uses only <strong>reconciled</strong> payments. This stops us paying out money we never got.</p>
+<h3>(d) Webhooks to merchants</h3>
+<p>Webhooks are our "push" to the merchant. They fail often: merchant servers go down, return 500, or are slow.</p>
+<ul>
+<li><strong>At-least-once:</strong> an event stays in the outbox until the merchant returns <code>2xx</code>.</li>
+<li><strong>Retries with backoff:</strong> 1 min, 5 min, 30 min, 2 h, ... up to about 3 days. Then mark it failed and show it in the merchant dashboard.</li>
+<li><strong>Timeout per call:</strong> 5–10 seconds. One slow merchant must not hold our worker threads. Use a separate pool per merchant or per shard. See Bulkhead.</li>
+<li><strong>Order is not guaranteed.</strong> <code>payment.refunded</code> may arrive before <code>payment.captured</code>. Merchants should call <code>GET /payments/{id}</code> for the latest truth.</li>
+<li><strong>Signature:</strong> we sign the body with a secret shared only with that merchant. The merchant checks it, so nobody can fake a "paid" webhook.</li>
+</ul>
+<p>Merchant side check (HMAC means a hash made with a secret key):</p>
+<pre><code class="language-java">boolean isValid(String body, String header, String secret) throws Exception {
+    // header looks like: t=1731744000,v1=5f2b...e9
+    String ts = header.split(&quot;,&quot;)[0].substring(2);
+    String sig = header.split(&quot;,&quot;)[1].substring(3);
+    if (Math.abs(Instant.now().getEpochSecond() - Long.parseLong(ts)) &gt; 300) {
+        return false; // older than 5 min: maybe a replay attack
+    }
+    Mac mac = Mac.getInstance(&quot;HmacSHA256&quot;);
+    mac.init(new SecretKeySpec(secret.getBytes(UTF_8), &quot;HmacSHA256&quot;));
+    byte[] expected = mac.doFinal((ts + &quot;.&quot; + body).getBytes(UTF_8)); // sign time + body
+    return MessageDigest.isEqual(expected, HexFormat.of().parseHex(sig)); // constant-time compare
+}
+</code></pre>
+<hr />
+<h2>12. Follow-up questions interviewers ask</h2>
+<ul>
+<li><strong>Our service crashed after the bank charged, before we saved "captured". What now?</strong> We wrote PENDING before calling. The status poller finds it and asks the bank. Reconciliation catches anything left.</li>
+<li><strong>The user double-clicks "Pay". What happens?</strong> The checkout sends the same idempotency key both times. The second call gets the first result.</li>
+<li><strong>A bank is down. What do you do?</strong> Circuit breaker opens for that bank. The router sends new payments to another bank. Payments already PENDING at the down bank stay PENDING until we can ask.</li>
+<li><strong>How long do you keep idempotency keys?</strong> At least 24 hours. Longer for flows that retry over days, like refunds.</li>
+<li><strong>Can Kafka exactly-once save us?</strong> No. It covers Kafka-to-Kafka only. The bank call is outside Kafka. We still need idempotency keys and status checks.</li>
+<li><strong>Which database and why?</strong> PostgreSQL. ACID transactions (all-or-nothing writes) and unique keys. Shard by <code>merchant_id</code> when writes grow. See SQL vs NoSQL.</li>
+<li><strong>How do you store card data?</strong> We don't, outside the vault. Tokens everywhere else. CVV is never stored.</li>
+<li><strong>Refund larger than the payment?</strong> Lock the payment row, sum existing refunds, reject if the total goes over captured amount. See Optimistic vs pessimistic locking.</li>
+<li><strong>How do merchants test?</strong> A test mode with test keys and a fake bank. Same API, separate data.</li>
+<li><strong>What do you monitor?</strong> Success rate per bank and per method, and p99 latency. Also PENDING payments older than 10 minutes, webhook failures and reconciliation mismatches.</li>
+</ul>
+<hr />
+<h2>13. What can go wrong</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>What we do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Bank call times out</td>
+<td>Keep PENDING. Status poller. Never retry with a new reference.</td>
+</tr>
+<tr>
+<td>Bank says "failed" but money moved anyway</td>
+<td>Reconciliation finds it. Auto-refund or mark captured.</td>
+</tr>
+<tr>
+<td>Duplicate UPI callback</td>
+<td>Status check in the <code>UPDATE ... WHERE status='PENDING'</code>. Second one changes 0 rows.</td>
+</tr>
+<tr>
+<td>Merchant webhook endpoint down</td>
+<td>Retries with backoff for days. Merchant can also poll the status API.</td>
+</tr>
+<tr>
+<td>Webhook secret leaked</td>
+<td>Merchant rotates the secret in the dashboard. We sign with both old and new for a short time.</td>
+</tr>
+<tr>
+<td>Our DB primary dies</td>
+<td>Promote a replica with synchronous replication (no lost commits). Payments in flight are PENDING and get resolved by the poller.</td>
+</tr>
+<tr>
+<td>Kafka down</td>
+<td>Events wait in the outbox table. Payments still work.</td>
+</tr>
+<tr>
+<td>One huge merchant (sale day)</td>
+<td>Per-merchant rate limit. Its shard may need its own DB.</td>
+</tr>
+<tr>
+<td>Settlement file late or broken</td>
+<td>Alert. Hold payouts for that bank. Rerun when the file comes.</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>14. Trade-offs</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>We chose</th>
+<th>We get</th>
+<th>We give up</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SQL with transactions</td>
+<td>Exact money logic, unique keys</td>
+<td>Manual sharding later</td>
+</tr>
+<tr>
+<td>Write PENDING before every bank call</td>
+<td>Never lose a payment</td>
+<td>One extra write per call</td>
+</tr>
+<tr>
+<td>Status poller + reconciliation, not blind retries</td>
+<td>No double charges</td>
+<td>Some payments stay "processing" for minutes</td>
+</tr>
+<tr>
+<td>Async webhooks with retries</td>
+<td>Slow merchants can't hurt us</td>
+<td>Merchants must handle duplicates and wrong order</td>
+</tr>
+<tr>
+<td>Small PCI zone (vault + connectors)</td>
+<td>Smaller audit, less risk</td>
+<td>One more network hop per card payment</td>
+</tr>
+<tr>
+<td>Smart routing across banks</td>
+<td>Higher success rate</td>
+<td>More connectors to build and keep</td>
+</tr>
+<tr>
+<td>Shard by <code>merchant_id</code></td>
+<td>A merchant's reports hit one shard</td>
+<td>A very large merchant can make one shard hot</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>15. Say this in the interview</h2>
+<blockquote>
+<p>"We are the gateway. We support cards and UPI, with refunds. 10 million payments a day is about 100 per second, and 1,000 at peak. So the hard part is correctness, not scale.
+Every payment follows a state machine: created, pending, authorized, captured, refunded or failed. We only move it with a conditional update.
+Merchants send an idempotency key. We store it with a unique constraint and replay the first response on retry. We send our attempt id to the bank as its reference.
+We write PENDING before calling the bank. If the call times out, we never retry blindly. A poller asks the bank for status.
+Every day we reconcile with the bank settlement file. The bank's file is the final truth.
+Merchants get signed webhooks from an outbox, with retries for days. Card numbers live only in a small PCI vault. Everyone else sees a token."</p>
+</blockquote>
+<hr />
+<h2>16. Mid vs senior vs staff</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Mid</th>
+<th>Senior</th>
+<th>Staff</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Draws API, Payment Service, DB, bank call</td>
+<td>Adds the state machine with conditional updates</td>
+<td>Talks about routing across banks by live success rate</td>
+</tr>
+<tr>
+<td>Mentions idempotency key on the API</td>
+<td>Idempotency on all 3 hops: merchant, bank, webhook</td>
+<td>Designs the reconciliation buckets and the payout hold</td>
+</tr>
+<tr>
+<td>Says "retry on failure"</td>
+<td>Handles timeout as UNKNOWN: write first, poll status, never retry blindly</td>
+<td>Plans multi-region: which data must be synchronous, what happens to PENDING during failover</td>
+</tr>
+<tr>
+<td>Uses SQL</td>
+<td>Explains why SQL, and shards by <code>merchant_id</code></td>
+<td>Thinks about one huge merchant on a sale day, and per-merchant limits and isolation</td>
+</tr>
+<tr>
+<td>Knows webhooks exist</td>
+<td>Signed webhooks, retries with backoff, dedupe by <code>event_id</code></td>
+<td>Keeps PCI scope small on purpose, HSM for keys, key rotation</td>
+</tr>
+<tr>
+<td></td>
+<td>Uses an outbox for events</td>
+<td>Defines what to monitor and alert on: PENDING age, mismatch count, success rate per bank</td>
+</tr>
+</tbody>
+</table></div></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="payment-gateway-razorpay-stripe-style-a-idempotency-keys-end-to-end.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Payment gateway (Razorpay / Stripe style): (a) Idempotency keys, end to end</span><span class="lv s">ADV</span></a><a href="payment-gateway-razorpay-stripe-style-b-timeouts-and-unknown-states.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Payment gateway (Razorpay / Stripe style): (b) Timeouts and unknown states</span><span class="lv s">ADV</span></a><a href="payment-gateway-razorpay-stripe-style-c-reconciliation-with-bank-settlement-file.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Payment gateway (Razorpay / Stripe style): (c) Reconciliation with bank settlement files</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>System design</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Testing async code and @Scheduled jobs · Techno</title>
+<meta name="description" content="Testing async code and @Scheduled jobs — Intermediate Spring &amp; Spring Boot interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="testing-async-code-and-scheduled-jobs" data-track="spring">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-leaf"/></svg><a href="../topics.html#spring">Spring &amp; Spring Boot</a><svg class="i sm"><use href="#i-chev"/></svg><span>Testing Java and Spring Boot apps</span></div>
+<h1>Testing async code and @Scheduled jobs</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Testing Java and Spring Boot apps</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Call scheduled job methods directly with a fixed <code>Clock</code>; for async code, wait with Awaitility instead of <code>Thread.sleep</code>.</p>
+<p>Background on the jobs themselves: Scheduling and background jobs.</p>
+<p><strong>Story:</strong> To test a night-shift watchman, you don't wait until 2 AM.
+You set the clock on the wall to 2 AM and say "start your round" (call the method with a fixed clock).
+To check a courier, you don't wait exactly 30 minutes; you check the door every minute, up to one hour (Awaitility).</p>
+<p><strong>How it works:</strong>
+1. <strong>The job logic:</strong> call <code>job.run()</code> directly in a unit test, with a fixed <code>Clock</code>. Don't wait for the cron.
+2. <strong>The cron expression:</strong> test it alone with <code>CronExpression.parse(...).next(...)</code>.
+3. <strong>Turn scheduling off in most tests,</strong> so jobs don't fire in the middle of other tests. For example, put <code>@EnableScheduling</code> on a config with <code>@ConditionalOnProperty("app.scheduling.enabled")</code>.
+4. <strong><code>@Async</code>, events, listeners:</strong> use Awaitility: <code>await().atMost(5, SECONDS).untilAsserted(...)</code>. It polls every 100 ms by default.</p>
+<p><strong>Example: job logic and cron</strong></p>
+<pre><code class="language-java">@Test
+void deletesCartsOlderThanSevenDays() {
+    Clock clock = Clock.fixed(Instant.parse(&quot;2026-11-16T10:00:00Z&quot;), ZoneOffset.UTC);
+    CartRepository carts = mock(CartRepository.class);
+
+    new CartCleanupJob(carts, clock).run();             // call the method, no waiting for cron
+
+    then(carts).should().deleteByUpdatedAtBefore(Instant.parse(&quot;2026-11-09T10:00:00Z&quot;));
+}
+
+@Test
+void reportRunsAt2amOnWeekdaysOnly() {
+    var cron = CronExpression.parse(&quot;0 0 2 * * MON-FRI&quot;);
+
+    assertThat(cron.next(LocalDateTime.parse(&quot;2026-11-14T10:00&quot;)))   // a Saturday
+        .isEqualTo(LocalDateTime.parse(&quot;2026-11-16T02:00&quot;));          // next Monday 2 AM
+}
+</code></pre>
+<p><strong>Example: async with Awaitility</strong></p>
+<pre><code class="language-java">@Test
+void sendsWelcomeEmailAsync() {
+    signupService.register(&quot;ravi@example.com&quot;);         // the email is sent by an @Async method
+
+    await().atMost(Duration.ofSeconds(5))
+           .untilAsserted(() -&gt; then(emailClient).should().send(any()));   // emailClient is a @MockitoBean
+}
+</code></pre>
+<p><strong>Diagram: sleep vs await</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart TD
+    S[&quot;Start async work&quot;] --&gt; Q{&quot;Result ready?&quot;}
+    Q --&gt;|&quot;yes&quot;| P[&quot;Pass at once&quot;]
+    Q --&gt;|&quot;no&quot;| W[&quot;Wait 100 ms&quot;]
+    W --&gt; L{&quot;Waited more than 5 s?&quot;}
+    L --&gt;|&quot;no&quot;| Q
+    L --&gt;|&quot;yes&quot;| F[&quot;Fail with a clear message&quot;]
+</pre></figure>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Fixed <code>Clock</code> injected into the job</td>
+<td><code>LocalDate.now()</code> inside the job: the test breaks at midnight</td>
+</tr>
+<tr>
+<td>Awaitility with a time limit</td>
+<td><code>Thread.sleep(3000)</code>: slow on a fast laptop, flaky on a slow CI</td>
+</tr>
+<tr>
+<td>Scheduling off in most tests</td>
+<td>A real job deletes test data in the middle of another test</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>I don't test scheduled jobs by waiting for the cron. I call the job method directly with a fixed <code>Clock</code>, and I test the cron expression on its own with <code>CronExpression.next</code>. For <code>@Async</code> code and event listeners, I use Awaitility to poll until the result appears, with a time limit. <code>Thread.sleep</code> in tests is either slow or flaky, usually both.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>How to make <code>@Async</code> synchronous in tests?</strong> Provide a <code>TaskExecutor</code> bean that runs tasks on the calling thread (<code>SyncTaskExecutor</code>) in the test config. Then no waiting is needed. But you no longer test real threading.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="context-caching-why-spring-tests-get-slow.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Context caching: why Spring tests get slow</span><span class="lv m">INT</span></a><a href="test-data-builders.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Test data builders</span><span class="lv m">INT</span></a><a href="flaky-tests-causes-and-fixes-2.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Flaky tests: causes and fixes</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Spring &amp; Spring Boot</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

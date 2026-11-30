@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Saga pattern · Techno</title>
+<meta name="description" content="Saga pattern — Advanced Microservices &amp; messaging interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="saga-pattern" data-track="microservices">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-boxes"/></svg><a href="../topics.html#microservices">Microservices &amp; messaging</a><svg class="i sm"><use href="#i-chev"/></svg><span>Microservices patterns</span></div>
+<h1>Saga pattern</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Microservices patterns</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> A saga is a chain of local transactions across services. If one step fails, you run "undo" steps (compensations) for the steps that already finished.</p>
+<p><strong>Story:</strong> A wedding planner books a hall, then a caterer, then a band.
+- The band is not free on that date.
+- You cannot "roll back" the world. The planner must <strong>call</strong> the hall and cancel, then call the caterer and cancel.
+- Each cancel is a new action, maybe with a fee. That is a <strong>compensating action</strong>.</p>
+<p><strong>How it works (our shop):</strong>
+1. <strong>Order Service:</strong> create order with status <code>PENDING</code>.
+2. <strong>Payment Service:</strong> charge the card.
+3. <strong>Inventory Service:</strong> reserve the items.
+4. <strong>Shipping Service:</strong> create the shipment.
+5. If step 3 fails (out of stock), run compensations backwards: <strong>refund payment</strong>, then <strong>cancel order</strong>.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Action</th>
+<th>Compensation (undo)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Order</td>
+<td>Create order (PENDING)</td>
+<td>Mark order CANCELLED</td>
+</tr>
+<tr>
+<td>Payment</td>
+<td>Charge card</td>
+<td>Refund</td>
+</tr>
+<tr>
+<td>Inventory</td>
+<td>Reserve items</td>
+<td>Release items</td>
+</tr>
+<tr>
+<td>Shipping</td>
+<td>Create shipment</td>
+<td>Cancel shipment (only before it leaves)</td>
+</tr>
+</tbody>
+</table></div>
+<p>Each step is a normal local transaction inside one service and one database.</p>
+<p><strong>Two styles:</strong></p>
+<p><strong>1. Choreography</strong> (no boss; each service reacts to events):</p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    O[&quot;Order Service&quot;] --&gt;|&quot;OrderCreated&quot;| P[&quot;Payment Service&quot;]
+    P --&gt;|&quot;PaymentDone&quot;| I[&quot;Inventory Service&quot;]
+    I --&gt;|&quot;ItemsReserved&quot;| S[&quot;Shipping Service&quot;]
+    I --&gt;|&quot;OutOfStock&quot;| P2[&quot;Payment: refund&quot;]
+    P2 --&gt;|&quot;PaymentRefunded&quot;| O2[&quot;Order: cancel&quot;]
+</pre></figure>
+<p>Like a group chat: each vendor does their job when they see the previous message.</p>
+<p><strong>2. Orchestration</strong> (one boss tells each service what to do):</p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Orc as Order Saga (orchestrator)
+    participant Pay as Payment
+    participant Inv as Inventory
+    Orc-&gt;&gt;Pay: Charge 500 rupees
+    Pay--&gt;&gt;Orc: Charged
+    Orc-&gt;&gt;Inv: Reserve 2 items
+    Inv--&gt;&gt;Orc: Out of stock
+    Orc-&gt;&gt;Pay: Refund 500 rupees
+    Pay--&gt;&gt;Orc: Refunded
+    Orc-&gt;&gt;Orc: Mark order CANCELLED
+</pre></figure>
+<p>Like the wedding planner: one person knows the full plan and the current step.</p>
+<p><strong>Architecture:</strong> The orchestrator sends commands on Kafka topics, and each service replies on <code>saga-replies</code>.</p>
+<figure class="mmd"><pre class="mermaid">flowchart TD
+    subgraph orderBox[&quot;Order Service&quot;]
+        ORC[&quot;Saga orchestrator&quot;] --&gt; ODB[&quot;Order DB (orders + saga_state + outbox)&quot;]
+    end
+    ORC --&gt;|&quot;command&quot;| T1[&quot;Topic: payment-commands&quot;]
+    ORC --&gt;|&quot;command&quot;| T2[&quot;Topic: inventory-commands&quot;]
+    ORC --&gt;|&quot;command&quot;| T3[&quot;Topic: shipping-commands&quot;]
+    T1 --&gt; PAY[&quot;Payment Service&quot;]
+    T2 --&gt; INV[&quot;Inventory Service&quot;]
+    T3 --&gt; SHP[&quot;Shipping Service&quot;]
+    PAY --&gt; PDB[&quot;Payment DB&quot;]
+    INV --&gt; IDB[&quot;Inventory DB&quot;]
+    SHP --&gt; SDB[&quot;Shipping DB&quot;]
+    PAY -.-&gt;|&quot;reply&quot;| T4[&quot;Topic: saga-replies&quot;]
+    INV -.-&gt;|&quot;reply&quot;| T4
+    SHP -.-&gt;|&quot;reply&quot;| T4
+    T4 -.-&gt;|&quot;next step or undo&quot;| ORC
+</pre></figure>
+<p>Each service changes only its own DB. The orchestrator saves its current step in <code>saga_state</code>, so a crash does not lose progress.</p>
+<p><strong>Example:</strong> Orchestrator state is saved in a table, so a crash does not lose progress.</p>
+<pre><code class="language-java">public void onInventoryResult(UUID orderId, boolean reserved) {
+    var saga = sagaRepo.findById(orderId).orElseThrow();
+    if (reserved) {
+        saga.setStep(Step.SHIPPING);
+        commands.send(&quot;shipping-commands&quot;, new CreateShipment(orderId));
+    } else {
+        saga.setStep(Step.COMPENSATING);
+        commands.send(&quot;payment-commands&quot;, new RefundPayment(orderId)); // undo the earlier step
+    }
+    sagaRepo.save(saga); // save progress; use the outbox so save + send are safe together
+}
+</code></pre>
+<p><strong>Good and bad:</strong>
+| | Good | Bad |
+|---|---|---|
+| <strong>Choreography</strong> | No central service, very loose coupling | Hard to see the full flow; logic is spread across services |
+| | Simple for 2-3 steps | Risk of event loops and "who handles this?" questions |
+| <strong>Orchestration</strong> | Full flow in one place, easy to read and monitor | The orchestrator is one more service to build and run |
+| | Easy to add timeouts and retries per step | Risk of putting too much business logic in the orchestrator |</p>
+<p><strong>Why not 2PC (two-phase commit)?</strong> 2PC is a protocol where a coordinator asks every database "ready?" and then says "commit" to all.
+- It holds locks in all services while it waits. Slow and blocks other users.
+- If the coordinator dies in the middle, databases can stay locked.
+- Kafka and many NoSQL databases do not support it (no XA support, the standard for 2PC).
+- All services must be up at the same time. That kills the main benefit of microservices.</p>
+<p><strong>Tools:</strong> You can build a simple orchestrator yourself with a state table. For bigger flows, use a workflow engine:
+- <strong>Temporal</strong>: you write the workflow as normal Java code. It saves every step and resumes after a crash.
+- <strong>Camunda</strong>: BPMN (a drawn flowchart that the engine runs). Good when business people want to see the flow.
+- <strong>Spring Statemachine</strong>: a library for states and transitions inside your own app.</p>
+<p><strong>When to use / when not to use:</strong>
+- Use choreography for short flows (2-3 steps).
+- Use orchestration for 4+ steps, or when you need timeouts, a clear status page, or audits.
+- Do not use a saga if the data can live in one service and one database. A local transaction is much simpler.</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"Across services I cannot use one database transaction, and 2PC is slow and fragile. So I use a saga: each service does a local transaction and publishes an event. If a later step fails, I run compensations, like a refund. For short flows I use choreography. For longer flows I use an orchestrator like Temporal, so the whole flow is visible in one place."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>What if a compensation fails?</strong> Retry it, because it must be idempotent. If it still fails, send it to a dead letter queue and alert a human.
+- <strong>What about dirty reads during the saga?</strong> Other users may see the order before it is final. Use a status like <code>PENDING</code> (a <em>semantic lock</em>) so others know it is not final.
+- <strong>What if a step cannot be undone, like a parcel that already left?</strong> Put such steps last. After that point, the saga only moves forward.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="transactional-outbox-pattern.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Transactional outbox pattern</span><span class="lv m">INT</span></a><a href="idempotency.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Idempotency</span><span class="lv s">ADV</span></a><a href="retry-with-exponential-backoff-and-jitter.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Retry with exponential backoff and jitter</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Microservices &amp; messaging</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

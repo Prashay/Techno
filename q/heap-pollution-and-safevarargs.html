@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Heap pollution and @SafeVarargs · Techno</title>
+<meta name="description" content="Heap pollution and @SafeVarargs — Intermediate Core Java interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="heap-pollution-and-safevarargs" data-track="core-java">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cup"/></svg><a href="../topics.html#core-java">Core Java</a><svg class="i sm"><use href="#i-chev"/></svg><span>Generics</span></div>
+<h1>Heap pollution and @SafeVarargs</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Generics</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> <em>Heap pollution</em> is when a variable of a generic type points to an object of the wrong type; generic varargs can cause it, and <code>@SafeVarargs</code> is your promise that a method does not.</p>
+<p><strong>Story:</strong> A box labelled "only apples" gets an orange inside because someone used an unlabelled crate on the way. Nobody notices until a customer bites into it.</p>
+<p><strong>How it works:</strong>
+1. Varargs <code>T... items</code> creates an array. But <code>new T[]</code> is impossible after erasure, so the compiler creates <code>Object[]</code> (or the erased bound).
+2. If the method <em>returns</em> or <em>stores</em> that array, a caller expecting <code>String[]</code> gets an <code>Object[]</code> and fails with <code>ClassCastException</code>.
+3. The compiler warns: "Possible heap pollution from parameterized vararg type T".
+4. <code>@SafeVarargs</code> says "I only read the array". It is allowed on static, final and private methods and constructors (private since Java 9).</p>
+<p><strong>Example (real output):</strong></p>
+<pre><code class="language-java">import java.util.*;
+
+public class HeapPollution {
+    static &lt;T&gt; T[] asArray(T... items) {           // warning: possible heap pollution
+        return items;                              // leaks the varargs array: unsafe
+    }
+    static &lt;T&gt; T[] pickTwo(T a, T b) {
+        return asArray(a, b);                      // T is erased: creates Object[]
+    }
+    @SafeVarargs                                   // safe: we only read the array
+    static &lt;T&gt; List&lt;T&gt; listOf(T... items) {
+        return List.of(items);
+    }
+    public static void main(String[] args) {
+        System.out.println(listOf(&quot;a&quot;, &quot;b&quot;));      // [a, b]
+        try {
+            String[] pair = pickTwo(&quot;a&quot;, &quot;b&quot;);     // Object[] cannot be cast to String[]
+        } catch (ClassCastException e) {
+            System.out.println(&quot;CCE: &quot; + e.getMessage());
+        }
+    }
+}
+// CCE: class [Ljava.lang.Object; cannot be cast to class [Ljava.lang.String; ...
+</code></pre>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"Generic varargs create an array of the erased type. If the method leaks that array, the caller can get a ClassCastException in a place with no cast in the source. That is heap pollution. I put SafeVarargs only on methods that just read the array, like List.of does."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Why does <code>List.of(E... elements)</code> not warn?</strong> It has <code>@SafeVarargs</code> and copies the items, never exposing the array.</p>
+<hr /></div></div>
+
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Core Java</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

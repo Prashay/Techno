@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EventEmitter in depth · Techno</title>
+<meta name="description" content="EventEmitter in depth — Intermediate Frontend interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="eventemitter-in-depth" data-track="frontend">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layout"/></svg><a href="../topics.html#frontend">Frontend</a><svg class="i sm"><use href="#i-chev"/></svg><span>Node.js for backend engineers</span></div>
+<h1>EventEmitter in depth</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Node.js for backend engineers</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> An EventEmitter keeps listeners per event name and calls them <strong>synchronously</strong>, in order, on <code>emit</code>.</p>
+<p><strong>Story:</strong> A school bell.
+- Teachers "subscribe" by standing near the bell (<code>on</code>).
+- When the peon rings it (<code>emit</code>), every teacher hears it <strong>at that same moment</strong>, one after another. The peon waits until the last teacher has heard it.
+- A teacher who only wants the first bell of the day uses <code>once</code>.
+- If a fire alarm rings (<code>'error'</code>) and no one is assigned to it, the whole school is evacuated (the process crashes).</p>
+<p><strong>How it works:</strong>
+1. <code>on(name, fn)</code> adds <code>fn</code> to the list for <code>name</code>. <code>once</code> adds a wrapper that removes itself after the first call. <code>off</code> (same as <code>removeListener</code>) removes it.
+2. <code>emit(name, ...args)</code> calls every listener <strong>right now</strong>, on the same call stack. It is <strong>not</strong> async. <code>emit</code> returns <code>true</code> if there were listeners.
+3. A slow listener blocks the emitter and the event loop. Do heavy work later (<code>setImmediate</code>, a queue).
+4. <strong><code>'error'</code> is special.</strong> If you emit <code>'error'</code> and nobody listens, Node throws the error and the process exits.
+5. <strong>Leak warning:</strong> more than <strong>10</strong> listeners for one event prints <code>MaxListenersExceededWarning</code>. It is only a warning, but it usually means you add a listener per request and never remove it. Raise the limit with <code>setMaxListeners(n)</code> only if you really need more.
+6. <strong>Async listeners:</strong> if an <code>async</code> listener rejects, the emitter does not see it. Use <code>new EventEmitter({ captureRejections: true })</code> to route the rejection to <code>'error'</code>.
+7. <strong>Promise helpers:</strong> <code>events.once(emitter, name, { signal })</code> returns a promise. <code>events.on(emitter, name, { signal })</code> returns an async iterator. Both stop when the <code>AbortSignal</code> fires.
+8. Streams, HTTP servers, sockets and <code>process</code> are all EventEmitters.</p>
+<p><strong>Example (run with Node 24).</strong></p>
+<pre><code class="language-javascript">const { EventEmitter, once } = require('node:events');
+
+const orders = new EventEmitter();
+orders.on('created', (o) =&gt; console.log('listener 1 got', o.id));
+orders.on('created', (o) =&gt; console.log('listener 2 got', o.id));
+console.log('before emit');
+orders.emit('created', { id: 7 });              // runs both listeners now, synchronously
+console.log('after emit');
+
+for (let i = 0; i &lt; 11; i++) orders.on('paid', () =&gt; {}); // 11 &gt; default 10: leak warning
+
+orders.on('error', (err) =&gt; console.log('handled:', err.message)); // without this: crash
+orders.emit('error', new Error('payment gateway down'));
+
+(async () =&gt; {
+  const ac = new AbortController();
+  setTimeout(() =&gt; ac.abort(), 50);             // stop waiting after 50 ms
+  try { await once(orders, 'shipped', { signal: ac.signal }); }
+  catch (err) { console.log('stopped waiting:', err.name); }
+})();
+</code></pre>
+<p>Real output:</p>
+<pre><code class="language-text">before emit
+listener 1 got 7
+listener 2 got 7
+after emit
+handled: payment gateway down
+(node:PID) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 paid listeners added to [EventEmitter]. MaxListeners is 10. ...
+stopped waiting: AbortError
+</code></pre>
+<p><code>after emit</code> comes after both listeners. That proves <code>emit</code> is synchronous.</p>
+<p><strong>Why <code>process.nextTick</code> is used with emitters:</strong> a constructor that emits an event right away fires before the caller can attach a listener. Emitting inside <code>process.nextTick</code> gives the caller time to call <code>.on()</code> first.</p>
+<p><strong>Good and bad:</strong>
+| Good | Bad |
+|---|---|
+| Simple, decoupled: the emitter does not know who listens | Listeners run synchronously; one slow listener slows everyone |
+| Built into streams, sockets and servers | Forgotten listeners are a classic memory leak |
+| <code>once()</code> and <code>on()</code> with <code>AbortSignal</code> work with <code>await</code> | Errors in async listeners are lost unless <code>captureRejections</code> is on |
+| Good for in-process events | Not durable: if the process dies, events are gone. Use Kafka or a queue across services |</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"EventEmitter keeps a list of listeners per event and calls them synchronously, in order, when you emit. So a slow listener blocks the emitter. The 'error' event is special: with no listener the process crashes, so I always attach one to streams and sockets. The max listeners warning at 10 usually means a leak, like adding a listener per request. For async code I use events.once with an AbortSignal, so I never wait forever."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Is <code>emit</code> async?</strong> No. Listeners run before <code>emit</code> returns. Only if a listener itself schedules async work does anything happen later.
+- <strong>EventEmitter vs Kafka?</strong> EventEmitter is in-memory, in one process, with no retry or storage. Kafka is durable and works across services. See kafka.md.
+- <strong>How do you remove a listener added with <code>once</code>?</strong> <code>off(name, sameFn)</code> works, because Node remembers the original function inside the wrapper. With <code>AbortSignal</code> you can also pass <code>{ signal }</code> to <code>events.on</code>/<code>events.once</code>.
+- <strong>What is <code>EventTarget</code>?</strong> The browser-style API (<code>addEventListener</code>). Node has it too, and <code>AbortSignal</code> is one. EventEmitter is the older Node-only API.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="buffers-and-binary-data.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Buffers and binary data</span><span class="lv m">INT</span></a><a href="async-error-handling.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Async error handling</span><span class="lv m">INT</span></a><a href="modules-commonjs-es-modules-and-package-json.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Modules: CommonJS, ES modules and package.json</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Frontend</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

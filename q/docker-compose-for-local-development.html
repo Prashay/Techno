@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Docker Compose for local development · Techno</title>
+<meta name="description" content="Docker Compose for local development — Intermediate DevOps &amp; cloud interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="docker-compose-for-local-development" data-track="devops">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cloud"/></svg><a href="../topics.html#devops">DevOps &amp; cloud</a><svg class="i sm"><use href="#i-chev"/></svg><span>Docker and Kubernetes for backend engineers</span></div>
+<h1>Docker Compose for local development</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Docker and Kubernetes for backend engineers</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Docker Compose starts your app and all its dependencies (Postgres, Redis, Kafka) from one <code>compose.yaml</code> file with one command.</p>
+<p><strong>Story:</strong> A movie night checklist: projector, snacks, chairs, friends. Instead of setting each one up by hand every time, you write the list once. Then <code>docker compose up</code> sets up the whole room.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    DEV[&quot;docker compose up&quot;] --&gt; APP[&quot;app (built from Dockerfile)&quot;]
+    APP --&gt; PG[&quot;postgres:18 + volume&quot;]
+    APP --&gt; RD[&quot;redis:8&quot;]
+    APP --&gt; KF[&quot;kafka (KRaft, no ZooKeeper)&quot;]
+    PG --&gt;|&quot;healthcheck: pg_isready&quot;| APP
+</pre></figure>
+<p><strong>Example:</strong> <code>compose.yaml</code> (the top-level <code>version:</code> key is obsolete; leave it out).</p>
+<pre><code class="language-yaml">services:
+  app:
+    build: .
+    ports: [&quot;8080:8080&quot;]
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/shop   # service name = host name
+      SPRING_DATASOURCE_USERNAME: shop
+      SPRING_DATASOURCE_PASSWORD: secret
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on:
+      postgres: { condition: service_healthy }   # wait until the DB really accepts connections
+      redis: { condition: service_started }
+      kafka: { condition: service_started }
+  postgres:
+    image: postgres:18
+    environment: { POSTGRES_DB: shop, POSTGRES_USER: shop, POSTGRES_PASSWORD: secret }
+    ports: [&quot;127.0.0.1:5432:5432&quot;]               # only reachable from this laptop
+    volumes: [&quot;pgdata:/var/lib/postgresql&quot;]
+    healthcheck:
+      test: [&quot;CMD-SHELL&quot;, &quot;pg_isready -U shop -d shop&quot;]
+      interval: 5s
+      retries: 10
+  redis:
+    image: redis:8
+volumes:
+  pgdata:
+</code></pre>
+<p>Kafka service (single node, KRaft mode). Add it under <code>services:</code>:</p>
+<pre><code class="language-yaml">  kafka:
+    image: apache/kafka:4.4.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092     # the name other containers use
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1               # one broker, so replication 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+</code></pre>
+<p><strong>How it works:</strong>
+1. Compose creates one network for the project. Each service name is a DNS name.
+2. <code>depends_on</code> alone only waits for the container to <strong>start</strong>, not to be <strong>ready</strong>. Add a <code>healthcheck</code> and <code>condition: service_healthy</code>.
+3. Your app should still retry connections. Ready at startup does not mean ready forever.
+4. Useful commands: <code>docker compose up -d</code>, <code>logs -f app</code>, <code>ps</code>, <code>down</code> (keeps volumes), <code>down -v</code> (deletes volumes), <code>watch</code> (rebuild or sync files on change).
+5. <strong>Spring Boot extras:</strong>
+   - <code>spring-boot-docker-compose</code> starts <code>compose.yaml</code> when the app starts and wires connection details for you.
+   - For tests, prefer Testcontainers. See Testcontainers and @ServiceConnection.</p>
+<p><strong>Good and bad:</strong>
+| Good | Bad |
+|---|---|
+| One command to get a full local stack | Using Compose as the production platform for a multi-server system |
+| Healthchecks + <code>service_healthy</code> | <code>sleep 30</code> in a start script and hoping |</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"I use Docker Compose for local development: the app plus Postgres, Redis and Kafka in one file, with named volumes and healthchecks. depends_on only orders the start, so I add a healthcheck with condition service_healthy, and the app still retries. For tests I use Testcontainers, and in production Kubernetes, not Compose."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Compose in production?</strong> Fine for one small server (a side project, an internal tool). For many servers, rolling updates and self-healing, use Kubernetes or a managed container service.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="image-security.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Image security</span><span class="lv m">INT</span></a><a href="debugging-containers.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Debugging containers</span><span class="lv m">INT</span></a><a href="why-kubernetes.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Why Kubernetes</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>DevOps &amp; cloud</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

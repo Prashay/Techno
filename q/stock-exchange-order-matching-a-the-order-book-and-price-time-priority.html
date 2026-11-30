@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stock exchange (order matching): (a) The order book and price-time priority · Techno</title>
+<meta name="description" content="Stock exchange (order matching): (a) The order book and price-time priority — Advanced System design interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="stock-exchange-order-matching-a-the-order-book-and-price-time-priority" data-track="system-design">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-network"/></svg><a href="../topics.html#system-design">System design</a><svg class="i sm"><use href="#i-chev"/></svg><span>HLD case studies</span></div>
+<h1>Stock exchange (order matching): (a) The order book and price-time priority</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">HLD case studies</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>Rule:</strong> best price first. At the same price, the earliest order first.</p>
+<p>Example. The ask side has:</p>
+<ul>
+<li>₹101: 100 shares (order A, 9:15:01)</li>
+<li>₹102: 200 shares (order B, 9:15:03)</li>
+</ul>
+<p>A buy order arrives: 250 shares at ₹102.</p>
+<ol>
+<li>Best ask is ₹101 ≤ ₹102. Trade 100 at ₹101 with A. A is filled.</li>
+<li>Next best ask is ₹102 ≤ ₹102. Trade 150 at ₹102 with B. B has 50 left.</li>
+<li>Buy order is fully filled. B stays on the book with 50.</li>
+</ol>
+<p>The trade price is always the <strong>resting</strong> order's price (the one already in the book).</p>
+<p><strong>Data structure:</strong></p>
+<pre><code class="language-java">// Bids: highest price first. Asks: lowest price first. Prices in paise.
+NavigableMap&lt;Long, ArrayDeque&lt;Order&gt;&gt; bids = new TreeMap&lt;&gt;(Comparator.reverseOrder());
+NavigableMap&lt;Long, ArrayDeque&lt;Order&gt;&gt; asks = new TreeMap&lt;&gt;();
+Map&lt;Long, Order&gt; byId = new HashMap&lt;&gt;();   // for fast cancel
+
+void matchBuy(Order buy) {
+    while (buy.remaining &gt; 0 &amp;&amp; !asks.isEmpty()) {
+        var best = asks.firstEntry();                     // lowest ask
+        if (best.getKey() &gt; buy.price) break;             // too expensive: stop
+        Order sell = best.getValue().peekFirst();         // earliest order at this price
+        long qty = Math.min(buy.remaining, sell.remaining);
+        emitTrade(buy, sell, best.getKey(), qty);         // price = resting order's price
+        buy.remaining -= qty;
+        sell.remaining -= qty;
+        if (sell.remaining == 0) {
+            best.getValue().pollFirst();
+            byId.remove(sell.id);
+            if (best.getValue().isEmpty()) asks.pollFirstEntry();
+        }
+    }
+    if (buy.remaining &gt; 0) rest(bids, buy);               // leftover waits in the book
+}
+</code></pre>
+<ul>
+<li><code>TreeMap</code> gives the best price in O(log n). The queue at each price keeps time order.</li>
+<li><strong>Cancel:</strong> find the order in <code>byId</code>. Real engines use a linked list per price level so they can remove from the middle in O(1).</li>
+<li>A <strong>market order</strong> is the same loop with no price limit. Whatever is not filled is cancelled, not rested.</li>
+<li>Real engines use arrays and preallocated objects instead of <code>TreeMap</code> and <code>new</code>, to avoid garbage collection pauses. The idea is the same.</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="stock-exchange-order-matching-b-one-thread-per-symbol-and-the-sequencer.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Stock exchange (order matching): (b) One thread per symbol, and the sequencer</span><span class="lv s">ADV</span></a><a href="stock-exchange-order-matching-c-event-sourcing-write-ahead-log-and-recovery.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Stock exchange (order matching): (c) Event sourcing, write-ahead log and recovery</span><span class="lv s">ADV</span></a><a href="stock-exchange-order-matching-d-risk-checks-and-market-data-fan-out.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Stock exchange (order matching): (d) Risk checks and market data fan-out</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>System design</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

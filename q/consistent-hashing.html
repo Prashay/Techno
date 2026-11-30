@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Consistent hashing · Techno</title>
+<meta name="description" content="Consistent hashing — Advanced System design interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="consistent-hashing" data-track="system-design">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-network"/></svg><a href="../topics.html#system-design">System design</a><svg class="i sm"><use href="#i-chev"/></svg><span>Building blocks</span></div>
+<h1>Consistent hashing</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Building blocks</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Consistent hashing puts servers and keys on the same circle. A key goes to the first server clockwise from it. When a server joins or leaves, only the keys next to it move. All other keys stay where they are.</p>
+<p><strong>Story:</strong> A ring road has 100 houses, numbered 0 to 99. After house 99 comes house 0 again.
+Three post offices stand on the road: <strong>A</strong> at house 10, <strong>B</strong> at house 40, <strong>C</strong> at house 75.
+The rule is simple: every house walks <strong>forward</strong> (clockwise) to the <strong>first post office</strong> it meets.
+House 23 walks forward and meets B at 40. House 84 walks forward, passes 99, comes round to 0, and meets A at 10.
+Now a new post office <strong>D</strong> opens at house 60.
+Who changes? Only houses 41 to 60. They used to walk all the way to C. Now they meet D first.
+House 23 still goes to B. House 84 still goes to A. Nobody else changes.
+That is consistent hashing. The houses are your <strong>keys</strong>. The post offices are your <strong>servers</strong>.</p>
+<h4>Part 1: The problem with <code>hash % N</code></h4>
+<p>The simple way to pick a server is <code>server = hash(key) % N</code>, where N is the number of servers.
+It spreads keys evenly. It breaks when N changes.</p>
+<p><strong>Example:</strong> 10 keys. Their hash values are 7, 12, 23, 35, 48, 51, 66, 70, 84, 97. We go from 3 servers to 4.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Key hash</th>
+<th><code>% 3</code> (3 servers)</th>
+<th><code>% 4</code> (4 servers)</th>
+<th>Moved?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>7</td>
+<td>server 1</td>
+<td>server 3</td>
+<td><strong>yes</strong></td>
+</tr>
+<tr>
+<td>12</td>
+<td>server 0</td>
+<td>server 0</td>
+<td>no</td>
+</tr>
+<tr>
+<td>23</td>
+<td>server 2</td>
+<td>server 3</td>
+<td><strong>yes</strong></td>
+</tr>
+<tr>
+<td>35</td>
+<td>server 2</td>
+<td>server 3</td>
+<td><strong>yes</strong></td>
+</tr>
+<tr>
+<td>48</td>
+<td>server 0</td>
+<td>server 0</td>
+<td>no</td>
+</tr>
+<tr>
+<td>51</td>
+<td>server 0</td>
+<td>server 3</td>
+<td><strong>yes</strong></td>
+</tr>
+<tr>
+<td>66</td>
+<td>server 0</td>
+<td>server 2</td>
+<td><strong>yes</strong></td>
+</tr>
+<tr>
+<td>70</td>
+<td>server 1</td>
+<td>server 2</td>
+<td><strong>yes</strong></td>
+</tr>
+<tr>
+<td>84</td>
+<td>server 0</td>
+<td>server 0</td>
+<td>no</td>
+</tr>
+<tr>
+<td>97</td>
+<td>server 1</td>
+<td>server 1</td>
+<td>no</td>
+</tr>
+</tbody>
+</table></div>
+<p>We added <strong>one</strong> server, and <strong>6 of 10</strong> keys moved.
+With 100,000 real keys (tested): 3 → 4 servers moved <strong>75%</strong> of keys. 4 → 5 servers moved <strong>80%</strong>.
+The rule: going from N to N+1 servers moves about <strong>N/(N+1)</strong> of all keys. More servers makes it worse, not better.</p>
+<p><strong>Why this hurts:</strong> say these are cache servers.
+- The app does 100,000 reads per second. The cache hit rate is 99%, so the database gets only about 1,000 reads per second.
+- You add one cache server (4 → 5). 80% of keys now point to a server that does not have them. They all miss.
+- The database suddenly gets about <strong>80,000 reads per second</strong> instead of 1,000. It slows down or falls over. This is a flood of cache misses, like a <strong>cache stampede</strong>, but on almost every key at once.
+- The same thing happens when a cache server <strong>dies</strong>: N goes from 5 to 4, and again most keys move.</p>
+<p>What we want: add or remove one server, and only about <strong>1/N</strong> of the keys move.</p>
+<h4>Part 2: The ring, step by step</h4>
+<ol>
+<li>Take a big number range and join its two ends into a circle. Real systems use 0 to 2^32 − 1, or 0 to 2^64 − 1. In our example we use <strong>0 to 99</strong>.</li>
+<li>Hash each <strong>server</strong> name (like <code>"10.0.0.5:6379"</code>) to a point on the circle.</li>
+<li>Hash each <strong>key</strong> (like <code>"user:42"</code>) to a point on the same circle.</li>
+<li>To find a key's server: start at the key's point and walk <strong>clockwise</strong>. The <strong>first server</strong> you meet owns the key.</li>
+<li>If you pass the top (99), wrap around to 0 and keep walking.</li>
+</ol>
+<p><strong>Our ring:</strong> servers A at 10, B at 40, C at 75. Same 10 keys as before.
+Read it like a clock: start at 0 at the top, go down the right side, then up the left side, back to 0.</p>
+<pre><code class="language-text">                     0
+           97 •      |      • 7
+                               [A] 10
+     84 •                          • 12
+
+ [C] 75                              • 23
+
+     70 •                            • 35
+                               [B] 40
+        66 •                   • 48
+                 51 •
+                     50
+</code></pre>
+<p><strong>Who owns which key:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Server</th>
+<th>Owns the arc</th>
+<th>Keys it holds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A (at 10)</td>
+<td>76 → 99, then 0 → 10 (wraps around)</td>
+<td>84, 97, 7</td>
+</tr>
+<tr>
+<td>B (at 40)</td>
+<td>11 → 40</td>
+<td>12, 23, 35</td>
+</tr>
+<tr>
+<td>C (at 75)</td>
+<td>41 → 75</td>
+<td>48, 51, 66, 70</td>
+</tr>
+</tbody>
+</table></div>
+<p>Each server owns the arc <strong>between the server before it and itself</strong>.</p>
+<h4>Part 3: Add a server</h4>
+<p>Server <strong>D</strong> joins and hashes to point <strong>60</strong>. It lands inside C's arc (41 → 75).</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Server</th>
+<th>Arc before</th>
+<th>Arc after</th>
+<th>Keys after</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A</td>
+<td>76 → 10</td>
+<td>76 → 10 (same)</td>
+<td>84, 97, 7 (same)</td>
+</tr>
+<tr>
+<td>B</td>
+<td>11 → 40</td>
+<td>11 → 40 (same)</td>
+<td>12, 23, 35 (same)</td>
+</tr>
+<tr>
+<td><strong>D (new)</strong></td>
+<td>—</td>
+<td><strong>41 → 60</strong></td>
+<td><strong>48, 51</strong></td>
+</tr>
+<tr>
+<td>C</td>
+<td>41 → 75</td>
+<td>61 → 75 (smaller)</td>
+<td>66, 70</td>
+</tr>
+</tbody>
+</table></div>
+<p>Only <strong>2 of 10</strong> keys moved, and both came from C. Keys on A and B did not move at all.
+Compare: <code>hash % N</code> moved 6 of 10 for the same change.</p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    subgraph BEFORE[&quot;Before: 3 servers&quot;]
+        A1[&quot;A owns 76 to 10&quot;]
+        B1[&quot;B owns 11 to 40&quot;]
+        C1[&quot;C owns 41 to 75&quot;]
+    end
+    subgraph AFTER[&quot;After D joins at 60&quot;]
+        A2[&quot;A owns 76 to 10 (no change)&quot;]
+        B2[&quot;B owns 11 to 40 (no change)&quot;]
+        D2[&quot;D owns 41 to 60 (new)&quot;]
+        C2[&quot;C owns 61 to 75&quot;]
+    end
+    A1 --&gt; A2
+    B1 --&gt; B2
+    C1 --&gt;|&quot;keys 41 to 60 move&quot;| D2
+    C1 --&gt;|&quot;keys 61 to 75 stay&quot;| C2
+</pre></figure>
+<h4>Part 4: Remove a server</h4>
+<p>Go back to A, B, C. Now <strong>B crashes</strong>.
+B's keys (12, 23, 35) walk clockwise past where B was, and the next server they meet is <strong>C</strong>.
+A's keys do not move. C's own keys do not move. Only B's keys move: about <strong>1/N</strong> of all keys.</p>
+<p>But look at C now: it holds 7 of the 10 keys (12, 23, 35, 48, 51, 66, 70). A holds only 3.
+Two real problems show up here:
+- <strong>Uneven load.</strong> With only one point per server, arcs are random sizes. One server can get a huge arc by bad luck.
+- <strong>Chain failure.</strong> All of B's traffic lands on <strong>one</strong> neighbour. If C was already busy, C may fall over too. Then all of it lands on A.</p>
+<p>Virtual nodes fix both.</p>
+<h4>Part 5: Virtual nodes</h4>
+<p><strong>Idea:</strong> put each server on the ring at <strong>many points</strong>, not one. Hash <code>"A#0"</code>, <code>"A#1"</code>, … <code>"A#99"</code> to get 100 points for server A. Same for B and C.
+Now each server owns <strong>many small arcs</strong> spread all around the ring, instead of one big arc.</p>
+<ul>
+<li><strong>Even load:</strong> many small random arcs average out. One big random arc does not.</li>
+<li><strong>Shared rescue:</strong> when B dies, each of B's small arcs goes to whatever server comes next at <strong>that</strong> spot. Sometimes A, sometimes C. B's load is shared by everyone.</li>
+<li><strong>Fair joining:</strong> a new server D takes small arcs from <strong>every</strong> old server, not a big piece from one.</li>
+<li><strong>Bigger machines:</strong> give a server with 2× the memory 2× the points. It gets about 2× the keys.</li>
+</ul>
+<p><strong>Tested with 100,000 keys and 3 servers (A, B, C):</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Points per server</th>
+<th>Keys on A / B / C</th>
+<th>After adding D</th>
+<th>When B is removed, B's keys go to</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><strong>3% / 57% / 40%</strong></td>
+<td>D takes 55%, all from B</td>
+<td>100% to C</td>
+</tr>
+<tr>
+<td>10</td>
+<td>25% / 46% / 30%</td>
+<td>D takes 26%, from A, B and C</td>
+<td>A 27%, C 73%</td>
+</tr>
+<tr>
+<td>100</td>
+<td>32% / 34% / 34%</td>
+<td>D takes 24%, from A, B and C</td>
+<td>A 53%, C 47%</td>
+</tr>
+</tbody>
+</table></div>
+<p>With 1 point, B got about 19 times more keys than A. With 100 points, all three are close to one-third.
+In all cases, keys only moved <strong>to</strong> the new server. No key moved between A, B and C.</p>
+<p><strong>How many points?</strong> Usually 100 to 200 per server. Memcached clients using the <strong>ketama</strong> method use 160.
+More points = more even, but a bigger ring in memory and a bit slower lookup.
+Cassandra calls them <strong>tokens</strong> (<code>num_tokens</code>). Its default was 256 per node. Since Cassandra 4.0 it is <strong>16</strong>, and a smarter token picker (added in 3.0) is now turned on by default, so the load stays even with fewer points.</p>
+<h4>Part 6: A small ring in Java</h4>
+<p><code>TreeMap</code> keeps the points sorted. <code>ceilingEntry(h)</code> finds the first point <strong>≥ h</strong>: that is "walk clockwise". If there is none, wrap around to the first point.</p>
+<pre><code class="language-java">import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.Map;
+import java.util.NavigableMap;
+import java.util.TreeMap;
+
+public class HashRing {
+    private final NavigableMap&lt;Long, String&gt; ring = new TreeMap&lt;&gt;(); // point on ring -&gt; server
+    private final int pointsPerServer;
+
+    public HashRing(int pointsPerServer) {
+        this.pointsPerServer = pointsPerServer;
+    }
+
+    public void addServer(String server) {
+        for (int i = 0; i &lt; pointsPerServer; i++) {
+            ring.put(hash(server + &quot;#&quot; + i), server); // virtual nodes: A#0, A#1, ...
+        }
+    }
+
+    public void removeServer(String server) {
+        for (int i = 0; i &lt; pointsPerServer; i++) {
+            ring.remove(hash(server + &quot;#&quot; + i));
+        }
+    }
+
+    public String serverFor(String key) {
+        if (ring.isEmpty()) throw new IllegalStateException(&quot;no servers&quot;);
+        Map.Entry&lt;Long, String&gt; e = ring.ceilingEntry(hash(key)); // first point clockwise
+        return (e != null ? e : ring.firstEntry()).getValue();    // none? wrap around to 0
+    }
+
+    // Must give the same number on every machine and every JVM, and spread values evenly.
+    // MD5 is fine for this (ketama uses it). MurmurHash3 or xxHash are faster.
+    static long hash(String s) {
+        try {
+            byte[] d = MessageDigest.getInstance(&quot;MD5&quot;).digest(s.getBytes(StandardCharsets.UTF_8));
+            long h = 0;
+            for (int i = 0; i &lt; 8; i++) h = (h &lt;&lt; 8) | (d[i] &amp; 0xff); // first 8 bytes as a long
+            return h;
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+}
+</code></pre>
+<pre><code class="language-java">HashRing ring = new HashRing(100);
+ring.addServer(&quot;cache-a:6379&quot;);
+ring.addServer(&quot;cache-b:6379&quot;);
+ring.addServer(&quot;cache-c:6379&quot;);
+
+String node = ring.serverFor(&quot;user:42&quot;); // same key -&gt; same node, on every app server
+</code></pre>
+<p><strong>Lookup cost:</strong> binary search over all points, so <strong>O(log(N × V))</strong>, where N = servers and V = points per server. With 50 servers × 200 points = 10,000 points, that is about 14 steps.</p>
+<p><strong>Thread safety:</strong> <code>TreeMap</code> is not safe if one thread changes the ring while others read it. Servers change rarely, so build a <strong>new</strong> ring and swap it in with one <code>volatile</code> field (or an <code>AtomicReference</code>). Readers never see a half-built ring.</p>
+<h4>Part 7: Replicas on the ring</h4>
+<p>Databases keep 2 or 3 copies of each key. The ring tells you where:
+- The first server clockwise holds the <strong>first copy</strong>.
+- Keep walking clockwise. The next <strong>different physical</strong> servers hold the copies.
+- Skip points that belong to a server you already picked. With virtual nodes, the next point is often the same machine again, and two copies on one machine is not a real backup.</p>
+<p>Example with A (10), B (40), D (60), C (75) and 3 copies: key 23 → <strong>B</strong>, then <strong>D</strong>, then <strong>C</strong>.</p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    K[&quot;key 23&quot;] --&gt;|&quot;first server clockwise&quot;| B[&quot;B at 40: copy 1&quot;]
+    B --&gt;|&quot;next different server&quot;| D[&quot;D at 60: copy 2&quot;]
+    D --&gt;|&quot;next different server&quot;| C[&quot;C at 75: copy 3&quot;]
+</pre></figure>
+<p>This is how Amazon's Dynamo paper (2007) describes it, and how Cassandra's <code>SimpleStrategy</code> places replicas.
+In Cassandra, all copies are equal (no leader): a write goes to all of them, and any copy can answer a read.
+Cassandra's <code>NetworkTopologyStrategy</code> also tries to put copies in <strong>different racks</strong>, so one rack failure does not lose all copies. This works fully only when you have at least as many racks as copies.</p>
+<h4>Part 8: Where it fits in a real system</h4>
+<p><strong>1. Cache client picks the node (most common in interviews).</strong>
+Each app server has the ring inside its cache client library. No extra network hop.</p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    APP1[&quot;App server 1&quot;] --&gt; RING1[&quot;Ring in cache client&quot;]
+    APP2[&quot;App server 2&quot;] --&gt; RING2[&quot;Ring in cache client&quot;]
+    CFG[&quot;Config: list of cache nodes&quot;] -.-&gt;|&quot;same list for everyone&quot;| RING1
+    CFG -.-&gt;|&quot;same list for everyone&quot;| RING2
+    RING1 --&gt;|&quot;user:42&quot;| NA[&quot;Cache node A&quot;]
+    RING1 --&gt;|&quot;order:9&quot;| NC[&quot;Cache node C&quot;]
+    RING2 --&gt;|&quot;user:42&quot;| NA
+    RING2 --&gt;|&quot;cart:7&quot;| NB[&quot;Cache node B&quot;]
+</pre></figure>
+<p>All app servers <strong>must have the same server list</strong>. If app server 1 thinks there are 3 nodes and app server 2 thinks there are 4, the same key goes to two different nodes. One of them serves old data. Keep the list in one place (config service, ZooKeeper, etcd) and keep TTLs on cache entries.</p>
+<p><strong>2. Distributed database.</strong> Cassandra puts every node on a ring of tokens (Murmur3 hash, range −2^63 to 2^63 − 1). Nodes learn the ring from each other through <strong>gossip</strong>. Any node can take a request and forward it to the owners.</p>
+<p><strong>3. Load balancer with sticky routing.</strong> Send the same user or the same URL to the same backend, so its local cache stays warm. Nginx: <code>hash $request_uri consistent;</code> (uses ketama). HAProxy: <code>hash-type consistent</code>. Envoy: <code>RING_HASH</code> or <code>MAGLEV</code>.</p>
+<p><strong>Moving data:</strong> for a <strong>cache</strong>, a moved key is just a miss; the new node fills up from the database. For a <strong>database</strong>, the new node must first <strong>copy</strong> the data of its new arcs from the old owners, and only then start serving them. Cassandra calls this bootstrap streaming.</p>
+<h4>Other ways to solve the same problem</h4>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Method</th>
+<th>How it works</th>
+<th>Good</th>
+<th>Bad</th>
+<th>Used in</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>hash % N</code></td>
+<td>Divide by number of servers</td>
+<td>Simplest, even</td>
+<td>Most keys move when N changes</td>
+<td>Fixed-size setups</td>
+</tr>
+<tr>
+<td>Ring + virtual nodes</td>
+<td>First server clockwise</td>
+<td>Only ~1/N moves; servers can join anywhere</td>
+<td>Ring must be shared; uneven with few points</td>
+<td>Cassandra, Dynamo, ketama, Nginx</td>
+</tr>
+<tr>
+<td>Fixed hash slots</td>
+<td><code>CRC16(key) % 16384</code> → slot; a table maps slot → node</td>
+<td>Move whole slots on purpose; easy to see who owns what</td>
+<td>Need the slot table on every client</td>
+<td>Redis Cluster</td>
+</tr>
+<tr>
+<td>Rendezvous (HRW) hashing</td>
+<td>Score every server with <code>hash(key + server)</code>, pick the highest</td>
+<td>No ring, very simple, only ~1/N moves</td>
+<td>O(N) work per lookup</td>
+<td>GitHub's load balancer (GLB), Apache Ignite</td>
+</tr>
+<tr>
+<td>Jump consistent hash</td>
+<td>Short math formula, no memory</td>
+<td>Perfectly even, very fast</td>
+<td>Servers are numbered 0..N−1; you can only add or remove the last one</td>
+<td>Sharded storage where shards never leave</td>
+</tr>
+<tr>
+<td>Bounded loads</td>
+<td>Ring, but a full server passes the key to the next one</td>
+<td>Caps any server at, say, 1.25× the average</td>
+<td>A bit more complex</td>
+<td>HAProxy <code>hash-balance-factor</code>, Google</td>
+</tr>
+</tbody>
+</table></div>
+<p>Redis Cluster is not a ring, but it solves the same problem: the key → slot rule <strong>never changes</strong>. When you add a node, you move some slots to it. This is the same trick as the "1,024 logical shards" idea in <a href="#partitioning-and-sharding">sharding</a>.</p>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Adding or removing a server moves only ~1/N of the keys</td>
+<td>More complex than <code>hash % N</code></td>
+</tr>
+<tr>
+<td>No huge cache-miss flood when scaling or when a node dies</td>
+<td>Without virtual nodes, load is very uneven</td>
+</tr>
+<tr>
+<td>Servers can join and leave often (autoscaling, failures)</td>
+<td>All clients must agree on the server list</td>
+</tr>
+<tr>
+<td>Replicas come for free: just keep walking clockwise</td>
+<td>Does <strong>not</strong> fix one very hot key: one key still lives on one server</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Common mistakes:</strong>
+- Using Java's <code>hashCode()</code>. <code>Object.hashCode()</code> can differ between runs. <code>String.hashCode()</code> is stable but spreads badly: <code>"A#1"</code> and <code>"A#2"</code> land right next to each other on the ring. Use a hash like MurmurHash3, xxHash or MD5.
+- Forgetting the wrap-around. A key after the last server must go to the <strong>first</strong> server.
+- One point per server. Load becomes 3% / 57% / 40% like in the test above.
+- Two copies on the same machine because virtual nodes were not skipped.
+- Thinking it fixes hot keys. It spreads <strong>many</strong> keys. For one hot key, add a small local cache, or copy the key to several nodes (<code>hot:key#1</code> … <code>hot:key#10</code>) and read a random one.</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"With hash mod N, adding one server moves most keys. For a cache, that is a flood of misses on the database.
+So I use consistent hashing. Servers and keys go on the same ring, and a key belongs to the first server clockwise.
+When a server joins or leaves, only its neighbouring keys move, about 1/N of them.
+I give each server 100 to 200 virtual nodes so the load is even, and when a server dies its keys spread over all the others.
+For replicas, I keep walking clockwise to the next 2 different servers."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Why virtual nodes?</strong> With one point per server, arcs are random sizes. In a test with 3 servers, one got 3% of keys and another got 57%. With 100 points each, all got about 33%. Virtual nodes also spread a dead server's keys over many servers instead of one.
+- <strong>How much data moves when you add a server?</strong> About 1/(N+1) of all keys. Going from 3 to 4 servers moves about 25%, and all of it goes <strong>to</strong> the new server.
+- <strong>How do all app servers agree on the ring?</strong> They build it from the same server list. Keep the list in one place: a config service, ZooKeeper or etcd, or gossip like Cassandra. If two clients have different lists, the same key goes to two nodes.
+- <strong>What hash function?</strong> One that spreads evenly and gives the same answer everywhere: MurmurHash3 (Cassandra's default), xxHash or MD5 (ketama). It does not need to be a secure hash.
+- <strong>How fast is a lookup?</strong> O(log(N × V)) with a sorted map or binary search over a sorted array.
+- <strong>Consistent hashing vs Redis Cluster?</strong> Redis Cluster uses 16,384 fixed slots: <code>CRC16(key) % 16384</code>. The slot of a key never changes; you move slots between nodes. Same goal, no ring. Use hash tags like <code>{user42}:cart</code> and <code>{user42}:orders</code> to put related keys in the same slot.
+- <strong>Does it fix a hot key?</strong> No. One key always maps to one server. Use a local cache, or copy the hot key to a few nodes and read from a random one.
+- <strong>Where did it come from?</strong> A 1997 MIT paper by Karger and others, for web caching. It became the base of Akamai's CDN. Amazon's Dynamo paper (2007) made it famous for databases.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="part-1-the-problem-with-hash-n.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Part 1: The problem with `hash % N`</span><span class="lv m">INT</span></a><a href="part-2-the-ring-step-by-step.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Part 2: The ring, step by step</span><span class="lv m">INT</span></a><a href="part-3-add-a-server.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Part 3: Add a server</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>System design</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

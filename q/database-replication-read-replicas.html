@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Database replication (read replicas) · Techno</title>
+<meta name="description" content="Database replication (read replicas) — Advanced System design interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="database-replication-read-replicas" data-track="system-design">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-network"/></svg><a href="../topics.html#system-design">System design</a><svg class="i sm"><use href="#i-chev"/></svg><span>Building blocks</span></div>
+<h1>Database replication (read replicas)</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Building blocks</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Replication keeps copies of the database on other machines. One leader takes writes. Followers copy them and serve reads.</p>
+<p><strong>Story:</strong> A school principal writes a new notice on the main notice board.
+A peon copies it to the notice boards on each floor.
+Students on floor 3 read their floor's board. It saves them a walk.
+But for a few minutes, the floor 3 board may still show the old notice. That delay is <strong>replication lag</strong>.</p>
+<p><strong>How it works:</strong>
+1. <strong>Leader</strong> (also called primary or master): all writes go here.
+2. <strong>Followers</strong> (also called replicas): they copy every change from the leader's log.
+3. Reads can go to followers. This spreads read load.
+4. If the leader dies, one follower is <strong>promoted</strong> to be the new leader (failover).
+5. <strong>Async replication</strong> (default in PostgreSQL and MySQL): leader does not wait for followers. Fast, but a few writes can be lost on failover.
+6. <strong>Sync replication:</strong> leader waits for at least one follower to confirm. Safer, but each write is slower.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    APP[&quot;App&quot;] --&gt;|&quot;writes&quot;| L[&quot;Leader DB&quot;]
+    L --&gt;|&quot;copy changes&quot;| F1[&quot;Follower 1&quot;]
+    L --&gt;|&quot;copy changes&quot;| F2[&quot;Follower 2&quot;]
+    APP --&gt;|&quot;reads&quot;| F1
+    APP --&gt;|&quot;reads&quot;| F2
+</pre></figure>
+<p><strong>Where it fits:</strong> in a real setup, each copy lives in a different zone (data center). Copies arrive a little late. That delay is the lag. Heavy reports run on a follower, so they never slow down the leader.</p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    APP[&quot;App servers&quot;] --&gt;|&quot;all writes&quot;| L[&quot;Leader, zone A&quot;]
+    L --&gt;|&quot;async copy, lag: ms to seconds&quot;| F1[&quot;Follower, zone B&quot;]
+    L --&gt;|&quot;async copy, lag: ms to seconds&quot;| F2[&quot;Follower, zone C&quot;]
+    APP --&gt;|&quot;normal reads&quot;| F1
+    APP --&gt;|&quot;normal reads&quot;| F2
+    REP[&quot;Reports and analytics&quot;] --&gt;|&quot;heavy queries&quot;| F2
+</pre></figure>
+<p>If zone A goes down, the follower in zone B is promoted to be the new leader.</p>
+<p><strong>Example:</strong> 1,200 reads and 120 writes per second.
+- One leader handles all 120 writes.
+- 2 followers share the 1,200 reads (600 each).
+- Lag is usually milliseconds, but can be seconds under heavy load.</p>
+<p><strong>The read-your-own-writes problem:</strong>
+- A user changes their address. The write goes to the leader.
+- 50 ms later, the page reloads. The read goes to a follower that has not copied the change yet.
+- The user sees the <strong>old</strong> address and thinks the save failed.</p>
+<p>Fixes:
+- After a user writes, send <strong>that user's</strong> reads to the leader for a short time (for example, 10 seconds).
+- Always read the user's own profile or orders from the leader. Other users' data can come from followers.
+- Track the write's position in the log. Read from a follower only if it has caught up to that position.</p>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>More read capacity</td>
+<td>Does not help with write load</td>
+</tr>
+<tr>
+<td>A ready copy if the leader dies</td>
+<td>Replication lag gives stale reads</td>
+</tr>
+<tr>
+<td>Run reports on a follower, not on the leader</td>
+<td>Failover with async replication can lose the last few writes</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>When to use / when not to use:</strong>
+- Use when reads are much more than writes. Most apps are like this.
+- Always use at least one follower in another zone, for safety.
+- Not a fix for too many writes. For that, see sharding.</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"Writes go to the leader, and reads go to 2 read replicas in other zones.
+Replication is async, so there is some lag.
+For read-your-own-writes, I send a user's reads to the leader for about 10 seconds after they write."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>What happens on failover?</strong> A follower is promoted. Apps reconnect to the new leader (managed services like AWS RDS change the DNS name). With async replication, the last few writes may be lost.
+- <strong>What is multi-leader replication?</strong> Writes can go to more than one leader, for example one per region. It is faster for global users, but two leaders can change the same row. You then need conflict rules.
+- <strong>How do you route reads in Spring?</strong> Use two DataSources and an <code>AbstractRoutingDataSource</code>. Send <code>@Transactional(readOnly = true)</code> methods to the replica.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="partitioning-and-sharding.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Partitioning and sharding</span><span class="lv s">ADV</span></a><a href="part-1-partitioning-one-machine.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Part 1: Partitioning (one machine)</span><span class="lv m">INT</span></a><a href="part-2-sharding-many-machines.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Part 2: Sharding (many machines)</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>System design</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

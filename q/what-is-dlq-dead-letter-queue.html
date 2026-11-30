@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is DLQ (Dead Letter Queue) · Techno</title>
+<meta name="description" content="What is DLQ (Dead Letter Queue) — Beginner Microservices &amp; messaging interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-dlq-dead-letter-queue" data-track="microservices">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-boxes"/></svg><a href="../topics.html#microservices">Microservices &amp; messaging</a><svg class="i sm"><use href="#i-chev"/></svg><span>Kafka</span></div>
+<h1>What is DLQ (Dead Letter Queue)</h1>
+<div class="qmeta"><span class="lv j">BEGINNER</span><span class="tag">Kafka</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>What is a Dead Letter Queue in Simple Terms?</h3>
+<p>A <strong>Dead Letter Queue (DLQ)</strong> (commonly designated as a <strong>Dead Letter Topic - DLT</strong> in Apache Kafka) is a dedicated secondary quarantine topic to which unprocessable messages are redirected after exhausting all configured retry attempts.</p>
+<p>Unlike traditional message brokers (e.g., RabbitMQ or AWS SQS) where DLQ routing is an automated, native broker feature, <strong>the Apache Kafka broker has no native internal concept of a DLQ</strong>. A Kafka partition is strictly an immutable append-only log. Therefore, in Kafka, a DLQ is a <strong>client-side architectural pattern</strong> implemented within the consumer application or framework (e.g., Spring Kafka, Kafka Connect).</p>
+<pre><code>Standard Processing Pipeline:
+[Topic: orders] ──► Consumer ──► Attempt 1 (Failure)
+                                 Attempt 2 (Failure)
+                                 Attempt 3 (Failure)
+                                       │
+                                       ▼ (Retries Exhausted)
+[Topic: orders.DLT] &lt;── Consumer publishes failed message to DLQ
+[Topic: orders]     ──► Consumer commits original offset and moves to the next record!
+</code></pre>
+<hr />
+<h3>Why a DLQ is Indispensable</h3>
+<ol>
+<li><strong>Neutralizes "Poison Pills":</strong> If a malformed JSON payload or incompatible Protobuf/Avro record enters a topic, a consumer without a DLQ will crash indefinitely, deadlocking the partition and halting all subsequent valid messages.</li>
+<li><strong>Isolates Failures Without Pipeline Disruption:</strong> Diverting defective records to a DLQ allows the consumer to safely commit the problematic offset on the main topic and continue processing healthy downstream traffic.</li>
+<li><strong>Preserves Data for Post-Mortem Audits:</strong> No records are dropped or deleted. Engineering teams can examine the exact failure payload, patch the underlying bug, and replay the messages back into the production pipeline.</li>
+</ol>
+<hr />
+<h3>Basic Spring Kafka Configuration</h3>
+<pre><code class="language-java">@Configuration
+public class KafkaListenerConfig {
+
+    @Bean
+    public DefaultErrorHandler errorHandler(KafkaOperations&lt;Object, Object&gt; template) {
+        // Publishes failed records to &lt;originalTopic&gt;.DLT with enriched diagnostic headers
+        DeadLetterPublishingRecoverer recoverer = new DeadLetterPublishingRecoverer(template);
+
+        // 3 retry attempts with a 1-second backoff before routing to DLT
+        FixedBackOff backOff = new FixedBackOff(1000L, 3);
+
+        return new DefaultErrorHandler(recoverer, backOff);
+    }
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Metadata Enrichment (Header Injection)</h3>
+<p>Simply forwarding the raw payload into a DLQ is an architectural anti-pattern. Without context, an engineer inspecting the DLQ cannot determine which service failed, what exception was thrown, or what original offset caused the crash.</p>
+<p>When publishing to a DLQ, the client or framework must enrich the record with diagnostic metadata headers:</p>
+<pre><code class="language-java">public ProducerRecord&lt;String, String&gt; enrichForDlq(
+        ConsumerRecord&lt;String, String&gt; originalRecord, 
+        Exception exception) {
+
+    ProducerRecord&lt;String, String&gt; dlqRecord = new ProducerRecord&lt;&gt;(
+        originalRecord.topic() + &quot;.DLT&quot;,
+        originalRecord.key(),
+        originalRecord.value()
+    );
+
+    // Inject indispensable diagnostic tracing headers
+    Headers headers = dlqRecord.headers();
+    headers.add(&quot;x-original-topic&quot;, originalRecord.topic().getBytes(StandardCharsets.UTF_8));
+    headers.add(&quot;x-original-partition&quot;, ByteBuffer.allocate(4).putInt(originalRecord.partition()).array());
+    headers.add(&quot;x-original-offset&quot;, ByteBuffer.allocate(8).putLong(originalRecord.offset()).array());
+    headers.add(&quot;x-original-timestamp&quot;, ByteBuffer.allocate(8).putLong(originalRecord.timestamp()).array());
+    headers.add(&quot;x-exception-fqcn&quot;, exception.getClass().getName().getBytes(StandardCharsets.UTF_8));
+    headers.add(&quot;x-exception-message&quot;, String.valueOf(exception.getMessage()).getBytes(StandardCharsets.UTF_8));
+    headers.add(&quot;x-failed-at-host&quot;, getHostName().getBytes(StandardCharsets.UTF_8));
+
+    return dlqRecord;
+}
+</code></pre>
+<p>In Spring Kafka, <code>DeadLetterPublishingRecoverer</code> manages this automatically, populating:
+- <code>KafkaHeaders.DLT_ORIGINAL_TOPIC</code>
+- <code>KafkaHeaders.DLT_ORIGINAL_PARTITION</code>
+- <code>KafkaHeaders.DLT_ORIGINAL_OFFSET</code>
+- <code>KafkaHeaders.DLT_EXCEPTION_FQCN</code>
+- <code>KafkaHeaders.DLT_EXCEPTION_MESSAGE</code>
+- <code>KafkaHeaders.DLT_EXCEPTION_STACKTRACE</code></p>
+<hr />
+<h3>Architectural DLQ Topologies</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Topology Pattern</th>
+<th style="text-align: left;">Topic Naming Convention</th>
+<th style="text-align: left;">Advantages</th>
+<th style="text-align: left;">Disadvantages</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Shared DLQ per App</strong></td>
+<td style="text-align: left;"><code>app-common.DLT</code></td>
+<td style="text-align: left;">Simple to provision; single monitoring point</td>
+<td style="text-align: left;">Difficult to deserialize polymorphic schemas; mixed SLAs</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Per-Topic DLT</strong></td>
+<td style="text-align: left;"><code>orders.DLT</code>, <code>payments.DLT</code></td>
+<td style="text-align: left;"><strong>Recommended Enterprise Standard</strong>. Isolated schemas, ACLs, and replay logic</td>
+<td style="text-align: left;">Increases total cluster topic and partition count</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Per-Error DLT</strong></td>
+<td style="text-align: left;"><code>orders-schema.DLT</code>, <code>orders-timeout.DLT</code></td>
+<td style="text-align: left;">Automated routing: schema bugs to devs, timeouts to auto-replay</td>
+<td style="text-align: left;">Highly complex operational topology</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>Broker DLQ Topic Configurations</h3>
+<p>Dead Letter Topics require specific cluster configurations:
+1. <strong>Retention Period (<code>retention.ms</code>):</strong> Never set to infinite. Typically configure between 7 to 30 days. This provides sufficient time for engineers to investigate without exhausting broker disk space.
+2. <strong>Cleanup Policy:</strong> Strictly <strong><code>delete</code></strong>. Log compaction (<code>compact</code>) is prohibited because it would overwrite sequential failure events sharing the same business key.
+3. <strong>Replication Factor:</strong> Must match the primary topic (minimum 3 in production) to prevent losing failed incident records during broker outages.</p>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>The Ordering and Causality Breakdown Hazard</h3>
+<p>The most insidious side-effect of routing failed messages into a DLQ is the <strong>destruction of strict message ordering (Causality)</strong>:</p>
+<pre><code>Orders Partition Log (Key = OrderID 777):
+Offset 10: Event &quot;CREATED&quot;   ──► Processed successfully (Order inserted into DB)
+Offset 11: Event &quot;PAYMENT&quot;   ──► Fails (Payment gateway timeout) ──► Diverted to DLQ!
+Offset 12: Event &quot;CANCELLED&quot; ──► Processed successfully (Order status set to CANCELLED)
+
+Hours later, an operator initiates a DLQ Replay for Offset 11:
+Event &quot;PAYMENT&quot; executes AFTER Event &quot;CANCELLED&quot;!
+Result: Customer account is charged for an order that was already cancelled (System Invariant Violated).
+</code></pre>
+<h4>Architectural Solutions:</h4>
+<ol>
+<li><strong>Circuit Breaker / Stop Partition Consumption:</strong> For mission-critical transactional domains (e.g., ledger balances, inventory reserves), DLQ routing is <strong>strictly forbidden</strong>. When an error occurs, the consumer halts partition consumption (<code>consumer.pause()</code>), firing alerts for immediate on-call intervention so ordering is never broken.</li>
+<li><strong>Idempotent State Machine (Saga Pattern):</strong> The processing service validates aggregate state before executing replayed actions. If an order is already <code>CANCELLED</code>, a delayed <code>PAYMENT</code> event replayed from the DLQ is rejected by business validation rules.</li>
+</ol>
+<hr />
+<h3>DLQ Replay Pipeline Architecture</h3>
+<p>Diverting records to a DLQ is only half the battle; systems must provide an automated mechanism to re-ingest corrected data:</p>
+<pre><code>                                  DLQ REPLAY ARCHITECTURE
+
+   [orders.DLT] 
+        │
+        ▼
+   DLQ Consumer Service (or Management UI: AKHQ, Provectus, Kpow)
+        │
+        ├── 1. Automated Replay (Transient Outages Resolved):
+        │      Inspects headers, validates downstream service health,
+        │      strips DLT headers, and publishes back to primary topic &quot;orders&quot;.
+        │
+        ├── 2. Manual Patching:
+        │      Engineers correct corrupted JSON fields via UI and re-publish.
+        │
+        └── 3. Parking Lot / Final Quarantine:
+               If replayed records fail repeatedly, route to &quot;orders-parking-lot&quot;
+               for permanent manual accounting write-off.
+</code></pre>
+<hr />
+<h3>Transactional Safety in DLQ Publishing</h3>
+<p>To ensure that a consumer crash never causes silent message loss or duplicate writes into the DLQ:
+- The consumer must bind message ingestion, DLQ publication, and offset commitment into a single <strong>Atomic Kafka Transaction</strong>:</p>
+<pre><code class="language-java">producer.beginTransaction();
+try {
+    process(record);
+} catch (Exception fatalError) {
+    ProducerRecord&lt;String, String&gt; dlqRecord = enrichForDlq(record, fatalError);
+    producer.send(dlqRecord);
+}
+// Commit offset strictly within the transaction boundaries
+producer.sendOffsetsToTransaction(
+    Map.of(new TopicPartition(record.topic(), record.partition()), new OffsetAndMetadata(record.offset() + 1)),
+    consumerGroupMetadata
+);
+producer.commitTransaction();
+</code></pre>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Does the Apache Kafka broker natively support a DLQ at the server level (like RabbitMQ or AWS SQS)?</h3>
+<p><strong>Answer:</strong>
+<strong>No. Apache Kafka brokers have zero native awareness or implementation of a DLQ.</strong>
+In RabbitMQ, the broker engine evaluates delivery attempt counters and automatically routes rejected messages (<code>basic.nack(requeue=false)</code>) into a dead-letter exchange. In Kafka, the broker is a passive append-only log that knows nothing about consumer processing states. The DLQ pattern in Kafka is implemented <strong>exclusively on the client side</strong>: the consumer client catches the failure, acts as a producer to publish the record to a <code>.DLT</code> topic, and only advances its committed offset once the DLQ publication succeeds.</p>
+<hr />
+<h3>2. What happens if the DLQ topic is unreachable or rejects the record (e.g., <code>message.max.bytes</code> exceeded)?</h3>
+<p><strong>Answer:</strong>
+1. The client's produce call (<code>template.send(dlqRecord).get()</code>) fails with an exception (<code>TimeoutException</code>, <code>RecordTooLargeException</code>, or <code>KafkaException</code>).
+2. In a well-architected error handler (<code>DefaultErrorHandler</code>), this exception propagates up to the consumer listener container.
+3. The failed record's offset on the primary topic <strong>is NOT committed</strong>.
+4. The consumer pauses or retries reading the same offset on the subsequent <code>poll()</code> iteration.
+5. <strong>Critical Anti-Pattern:</strong> Swallowing the DLQ produce exception in an empty <code>catch</code> block and proceeding to commit offsets causes permanent <strong>Silent Data Loss</strong>—the record vanished from the main topic and never reached the DLQ.</p>
+<hr />
+<h3>3. How does Spring Kafka's <code>DeadLetterPublishingRecoverer</code> pick the destination partition in the DLQ topic, and what fatal misconfiguration can arise?</h3>
+<p><strong>Answer:</strong>
+By default, <code>DeadLetterPublishingRecoverer</code> attempts to route the failed message <strong>to the exact same partition index</strong> in the DLQ topic as the original record:
+$$\text{Partition}<em>{\text{DLQ}} = \text{Partition}</em>{\text{Original}}$$
+- <strong>The Configuration Trap:</strong> If <code>orders</code> has 16 partitions, but the auto-created <code>orders.DLT</code> topic is provisioned with Kafka's default 3 partitions, any failed record arriving from partitions 3 through 15 will crash with:
+  <code>KafkaException: Partition 7 is not valid for topic orders.DLT</code>!
+- <strong>Remedy:</strong> Either explicitly pre-provision the DLT topic with the identical partition count, or configure a custom destination resolver that falls back to standard key-based hashing or partition 0:
+  <code>new DeadLetterPublishingRecoverer(template, (rec, ex) -&gt; new TopicPartition(rec.topic() + ".DLT", -1))</code>.</p>
+<hr />
+<h3>4. What is a "DLQ Storm" and how do you protect cluster storage from catastrophic exhaustion?</h3>
+<p><strong>Answer:</strong>
+A <strong>DLQ Storm</strong> occurs when a critical shared backend dependency (e.g., master SQL database or auth service) crashes completely, or a producer deploys a bug publishing millions of unparseable records:
+1. Millions of incoming messages exhaust retries and are simultaneously redirected into the DLQ topic at full ingest speed (hundreds of thousands of RPS).
+2. Broker disk storage hosting the DLQ partitions is rapidly consumed.
+3. If disks reach 100% capacity, brokers transition to read-only or crash outright with disk I/O errors, paralyzing the entire cluster.
+4. <strong>Remediation &amp; Defense:</strong>
+   - Implement a <strong>Circuit Breaker</strong> (e.g., Resilience4j): if consumer error rates cross 50%, pause main topic polling entirely rather than flooding the DLQ.
+   - Configure alert thresholds on DLQ production rate (<code>rate(kafka_topic_messages_total{topic=~".*DLT"}[1m])</code>).
+   - Enforce bounded <code>retention.ms</code> and <code>retention.bytes</code> limits on all DLQ topics.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Core Concepts</h3>
+<ul>
+<li><strong>Definition:</strong> A client-side architectural quarantine topic for unprocessable records after retries fail.</li>
+<li><strong>Broker Invariant:</strong> Kafka brokers do not have built-in DLQ mechanisms; routing is executed entirely by the consumer.</li>
+<li><strong>Header Enrichment:</strong> DLQ records must be tagged with original topic, partition, offset, timestamp, and full exception stack traces.</li>
+<li><strong>Ordering Hazard:</strong> Diverting failed records to a DLQ breaks FIFO causal ordering for that partition key upon replay.</li>
+<li><strong>Retention Rules:</strong> DLQ topics must use <code>cleanup.policy = delete</code> (never <code>compact</code>) and bounded <code>retention.ms</code> (e.g., 14 days).</li>
+</ul>
+<h3>Production Monitoring Metrics</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">JMX / Prometheus Metric</th>
+<th style="text-align: left;">Production Meaning</th>
+<th style="text-align: left;">Alert Threshold</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>rate(kafka_topic_messages_in_total{topic=~".*DLT"}[1m])</code></strong></td>
+<td style="text-align: left;">Ingress rate into DLQ topics</td>
+<td style="text-align: left;">$&gt; 0$ triggers investigation; large spikes indicate DLQ storm</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>kafka_consumergroup_lag{topic=~".*DLT"}</code></strong></td>
+<td style="text-align: left;">Lag of DLQ processing services</td>
+<td style="text-align: left;">Growing lag means backlog is unmonitored</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>disk_used_percent</code> (Brokers)</strong></td>
+<td style="text-align: left;">Disk utilization on broker nodes hosting DLQs</td>
+<td style="text-align: left;">$&gt; 80\%$ critical alert</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Red Flags to Avoid</h3>
+<ul>
+<li>❌ <em>"Kafka brokers automatically move dead messages to a DLQ when consumers reject them."</em> (Brokers are passive logs; client applications must handle DLQ publishing).</li>
+<li>❌ <em>"A DLQ only needs to store the message payload."</em> (Without diagnostic headers like original topic, offset, and exception stack trace, post-mortems are impossible).</li>
+<li>❌ <em>"Enabling DLQ never impacts message ordering."</em> (Replaying a DLQ record later can cause out-of-order execution against subsequent events with the same key).</li>
+<li>❌ <em>"You should enable log compaction on DLQ topics to save disk space."</em> (Compaction erases historical failure records sharing the same key, destroying audit trails).</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>How to Handle Errors When Reading Messages — Comprehensive consumer error handling</li>
+<li>How to Monitor Consumer Lag — Monitoring lag and pipeline health</li>
+<li>What is Retention Policy — Log retention and cleanup policies</li>
+<li>How Does Offset Commit Work — Offset commit mechanics</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="how-to-monitor-consumer-lag.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How to Monitor Consumer Lag</span><span class="lv m">INT</span></a><a href="what-is-retention-policy.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Retention Policy</span><span class="lv j">BEG</span></a><a href="how-are-old-messages-deleted-from-a-topic.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How are Old Messages Deleted from a Topic</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Microservices &amp; messaging</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Beginner</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

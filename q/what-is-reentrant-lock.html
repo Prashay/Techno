@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is reentrant lock · Techno</title>
+<meta name="description" content="What is reentrant lock — Intermediate Concurrency interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-reentrant-lock" data-track="concurrency">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-git"/></svg><a href="../topics.html#concurrency">Concurrency</a><svg class="i sm"><use href="#i-chev"/></svg><span>Multithreading</span></div>
+<h1>What is reentrant lock</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Multithreading</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>30-Second Summary</h3>
+<p>A <strong>Reentrant Lock</strong> (recursive mutex) is a synchronization primitive that allows a thread already holding a lock to re-enter any code block protected by the same lock without triggering a self-deadlock.</p>
+<p>In the Java ecosystem, the term applies in two contexts:
+1. <strong>Conceptual Property:</strong> Built-in Java synchronization constructs—both the intrinsic <code>synchronized</code> monitor and explicit lock implementations—are reentrant by design.
+2. <strong>Standard Library Class <code>java.util.concurrent.locks.ReentrantLock</code>:</strong> An explicit lock implementation built on <code>AbstractQueuedSynchronizer</code> (AQS) that provides capabilities beyond <code>synchronized</code>, such as non-blocking lock attempts (<code>tryLock</code>), timed acquisitions, interruptible acquisitions (<code>lockInterruptibly</code>), fairness policies, and multiple condition variables (<code>Condition</code>).</p>
+<p>Every re-entrant acquisition increments an internal <strong>hold count</strong>, and each release decrements it. The lock is only released to other competing threads when the hold count returns to zero.</p>
+<hr />
+<h3>Why Reentrancy Is Essential</h3>
+<p>Without reentrancy, any nested method call guarded by the same lock would cause the executing thread to block itself indefinitely:</p>
+<pre><code class="language-java">public class SelfDeadlockPrevention {
+    // If locks were NOT reentrant:
+    public synchronized void outer() {
+        // Current thread acquires monitor
+        inner(); // THREAD DEADLOCKS ITSELF WAITING FOR ITS OWN LOCK!
+    }
+
+    public synchronized void inner() {
+        // Safe execution thanks to reentrancy
+    }
+}
+</code></pre>
+<hr />
+<h3>Idiomatic Java 21 Example with <code>ReentrantLock</code></h3>
+<pre><code class="language-java">import java.util.concurrent.locks.ReentrantLock;
+
+public class BankAccount {
+    private final ReentrantLock lock = new ReentrantLock();
+    private int balance = 1000;
+
+    public void deposit(int amount) {
+        // ⚠️ CRITICAL: lock() MUST be called BEFORE the try block
+        lock.lock();
+        try {
+            // Critical section
+            balance += amount;
+        } finally {
+            // ⚠️ CRITICAL: unlock() MUST ALWAYS reside in finally!
+            lock.unlock();
+        }
+    }
+
+    public int getBalance() {
+        lock.lock();
+        try {
+            return balance;
+        } finally {
+            lock.unlock();
+        }
+    }
+}
+</code></pre>
+<blockquote>
+<p>[!WARNING]
+Calling <code>lock.unlock()</code> <strong>must strictly reside inside a <code>finally</code> block</strong>. If an unhandled exception occurs inside the critical section without a <code>finally</code> block, the lock remains permanently held, hanging all other competing threads in the application.</p>
+</blockquote>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Internal Architecture: AbstractQueuedSynchronizer (AQS)</h3>
+<p>Unlike <code>synchronized</code>, which is handled natively by JVM HotSpot via object header Mark Words, <code>ReentrantLock</code> is implemented entirely in standard Java library code using <strong>AQS (<code>AbstractQueuedSynchronizer</code>)</strong>.</p>
+<p>Core components of the AQS engine:
+- <strong><code>volatile int state</code>:</strong> The synchronization state. In <code>ReentrantLock</code>, <code>state == 0</code> signifies an unlocked state. Any value <code>state &gt;= 1</code> represents the current recursive hold count.
+- <strong><code>Thread exclusiveOwnerThread</code>:</strong> A reference to the thread that currently holds exclusive ownership of the lock.
+- <strong>Double-Linked CLH FIFO Queue:</strong> A linked list of <code>Node</code> objects where threads descheduled by contention wait for their turn.</p>
+<pre><code>       ┌───────────────────────────────────────────────────────┐
+       │                  ReentrantLock (AQS)                  │
+       │  exclusiveOwnerThread = Thread-1                      │
+       │  state = 2 (Reentrant Hold Count)                     │
+       └───────────────────────────────────────────────────────┘
+                                   │
+                CLH FIFO Contention Queue (Doubly-Linked)
+       ┌────────┐      prev      ┌────────┐      prev      ┌────────┐
+ head  │ Node 1 │ &lt;───────────── │ Node 2 │ &lt;───────────── │  tail  │
+       │ Thread-2│ ─────────────&gt; │ Thread-3│ ─────────────&gt; │        │
+       └────────┘      next      └────────┘      next      └────────┘
+</code></pre>
+<hr />
+<h3>Fair vs. Non-Fair Mode</h3>
+<p><code>ReentrantLock</code> supports two acquisition policies via its constructor:</p>
+<pre><code class="language-java">ReentrantLock nonFairLock = new ReentrantLock();     // Default: fair = false
+ReentrantLock fairLock    = new ReentrantLock(true); // Fair: fair = true
+</code></pre>
+<h4>1. Non-Fair Mode (Default / Barging):</h4>
+<ul>
+<li>When an incoming thread calls <code>lock()</code>, it immediately attempts an atomic CAS acquisition (<code>compareAndSetState(0, 1)</code>).</li>
+<li>If the lock was just released by the previous owner, the incoming thread seizes it immediately, bypassing threads queued in the CLH wait queue (<strong>Barging</strong>).</li>
+<li><strong>Advantage:</strong> Delivers <strong>2x to 10x higher throughput</strong> by avoiding the CPU latency of waking up a parked thread (saving ~1,000–5,000 ns context switches).</li>
+<li><strong>Disadvantage:</strong> Possibility of thread starvation under high contention.</li>
+</ul>
+<h4>2. Fair Mode (Strict FIFO):</h4>
+<ul>
+<li>Incoming threads check <code>hasQueuedPredecessors()</code>. If prior threads are already waiting in the AQS queue, the incoming thread enqueues itself at the tail without attempting CAS acquisition.</li>
+<li><strong>Advantage:</strong> Strict FIFO ordering guarantees absolute absence of thread starvation.</li>
+<li><strong>Disadvantage:</strong> Substantial drop in overall throughput due to continuous thread parking and OS context switching.</li>
+</ul>
+<hr />
+<h3>Advanced Capabilities of <code>ReentrantLock</code></h3>
+<h4>1. Non-Blocking &amp; Timed Acquisitions (<code>tryLock</code>)</h4>
+<pre><code class="language-java">// Immediate non-blocking acquisition
+if (lock.tryLock()) {
+    try {
+        processTask();
+    } finally {
+        lock.unlock();
+    }
+} else {
+    // Lock unavailable: fallback without blocking
+    handleBusy();
+}
+
+// Timed acquisition (Deadlock mitigation)
+if (lock.tryLock(500, TimeUnit.MILLISECONDS)) {
+    try {
+        processTask();
+    } finally {
+        lock.unlock();
+    }
+}
+</code></pre>
+<h4>2. Interruptible Lock Acquisition (<code>lockInterruptibly</code>)</h4>
+<p>A thread can abort waiting for a lock if signaled via <code>Thread.interrupt()</code>, throwing <code>InterruptedException</code>, unlike <code>synchronized</code> which blocks indefinitely.</p>
+<h4>3. Multiple Wait-Sets via <code>Condition</code></h4>
+<p>Unlike intrinsic monitors which offer only a single wait-set per object (<code>wait()</code>/<code>notify()</code>), a single <code>ReentrantLock</code> can spawn multiple distinct condition queues:</p>
+<pre><code class="language-java">public class BoundedBuffer&lt;E&gt; {
+    private final ReentrantLock lock = new ReentrantLock();
+    private final Condition notFull  = lock.newCondition();
+    private final Condition notEmpty = lock.newCondition();
+
+    public void put(E item) throws InterruptedException {
+        lock.lock();
+        try {
+            while (isFull()) {
+                notFull.await(); // Producer waits only on space availability
+            }
+            enqueue(item);
+            notEmpty.signal(); // Wakes up ONLY waiting consumers!
+        } finally {
+            lock.unlock();
+        }
+    }
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Under the Hood: AQS Fast Path vs Slow Path</h3>
+<p>In OpenJDK source code, non-fair lock acquisition splits into an optimized Fast Path and a fallback Slow Path:</p>
+<pre><code class="language-java">// NonfairSync implementation:
+final void lock() {
+    // Fast path: Atomic CAS attempt on unowned lock
+    if (compareAndSetState(0, 1))
+        setExclusiveOwnerThread(Thread.currentThread());
+    else
+        acquire(1); // Slow path fallback via AQS
+}
+</code></pre>
+<h4>Slow Path &amp; OS Parking Pipeline:</h4>
+<ol>
+<li>Calls <code>tryAcquire(1)</code>. If the current thread is already the owner, <code>state</code> increments recursively (<code>state + 1</code>).</li>
+<li>If owned by another thread, an exclusive <code>Node</code> is created and atomically enqueued at the tail (<code>enq()</code>).</li>
+<li>The thread enters an adaptive spin loop in <code>acquireQueued</code>, evaluating whether its node has become the queue head.</li>
+<li>If still blocked, the predecessor node's status is updated to <code>Node.SIGNAL</code> ("wake me up when you finish").</li>
+<li>The thread is descheduled via <code>LockSupport.park(this)</code>, which translates into an OS kernel syscall (<code>futex(FUTEX_WAIT)</code> on Linux).</li>
+</ol>
+<hr />
+<h3>ReentrantLock and Virtual Threads (Project Loom, Java 21)</h3>
+<p>The introduction of Virtual Threads (JEP 444) in Java 21 turned the choice between <code>synchronized</code> and <code>ReentrantLock</code> into a critical architectural decision:</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Criterion</th>
+<th style="text-align: left;"><code>synchronized</code> (Java 21)</th>
+<th style="text-align: left;"><code>ReentrantLock</code> (Java 21)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Blocking Mechanism</strong></td>
+<td style="text-align: left;"><strong>Pins</strong> the underlying OS Carrier Thread</td>
+<td style="text-align: left;"><strong>Unmounts</strong> Virtual Thread from Carrier Thread</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Scalability Impact</strong></td>
+<td style="text-align: left;">Blocks a real platform thread from <code>ForkJoinPool</code></td>
+<td style="text-align: left;">Frees the Carrier Thread to execute other virtual tasks</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Architecture Recommendation</strong></td>
+<td style="text-align: left;">Avoid for long critical sections or blocking calls</td>
+<td style="text-align: left;"><strong>Strongly recommended</strong> for blocking critical sections</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p>[!IMPORTANT]
+In Java 21, blocking inside a <code>synchronized</code> block pins the virtual thread to its OS carrier thread, preventing the carrier thread from executing other virtual threads. <code>ReentrantLock</code> uses <code>LockSupport.park()</code>, which Loom intercepts natively: the virtual thread's stack frames are parked on the JVM heap, leaving the carrier thread free to execute other work.</p>
+</blockquote>
+<hr />
+<h3>Detailed Comparison: <code>synchronized</code> vs <code>ReentrantLock</code></h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Metric</th>
+<th style="text-align: left;"><code>synchronized</code></th>
+<th style="text-align: left;"><code>ReentrantLock</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Implementation Layer</strong></td>
+<td style="text-align: left;">JVM HotSpot Bytecode (<code>monitorenter</code>/<code>monitorexit</code>)</td>
+<td style="text-align: left;">Java API Class (<code>AbstractQueuedSynchronizer</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Release Mechanism</strong></td>
+<td style="text-align: left;">Automatic (guaranteed by bytecode <code>Exception table</code>)</td>
+<td style="text-align: left;">Manual (developer must provide <code>try-finally</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Timed Acquisition</strong></td>
+<td style="text-align: left;">❌ Not supported</td>
+<td style="text-align: left;">✅ <code>tryLock(timeout, unit)</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Interruption Support</strong></td>
+<td style="text-align: left;">❌ Uninterruptible</td>
+<td style="text-align: left;">✅ <code>lockInterruptibly()</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Fairness Option</strong></td>
+<td style="text-align: left;">❌ Non-fair only</td>
+<td style="text-align: left;">✅ Optional (<code>new ReentrantLock(true)</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Condition Variables</strong></td>
+<td style="text-align: left;">Single wait-set (<code>wait</code>/<code>notify</code>)</td>
+<td style="text-align: left;">Multiple isolated conditions (<code>Condition</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Virtual Thread Friendly</strong></td>
+<td style="text-align: left;">❌ Pins carrier thread</td>
+<td style="text-align: left;">✅ Fully non-pinning</td>
+</tr>
+</tbody>
+</table></div>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. What happens if <code>lock.unlock()</code> is called more times or fewer times than <code>lock.lock()</code>?</h3>
+<p><strong>Answer:</strong>
+- <strong>Extra <code>unlock()</code> calls:</strong> If <code>unlock()</code> is invoked when the hold count is already 0, or if called by a thread that does not currently own the lock, an <strong><code>IllegalMonitorStateException</code></strong> is thrown immediately.
+- <strong>Fewer <code>unlock()</code> calls:</strong> Each call to <code>unlock()</code> decrements <code>state</code>. If <code>unlock()</code> is called fewer times than <code>lock()</code>, <code>state</code> remains greater than 0. The calling thread <strong>remains the exclusive owner</strong> of the lock, and all other competing threads will block indefinitely, causing application starvation or deadlock.</p>
+<hr />
+<h3>2. Why does calling <code>lock.tryLock()</code> with no arguments violate fairness even on a <code>new ReentrantLock(true)</code> instance?</h3>
+<p><strong>Answer:</strong>
+This is intentional, documented behavior known as <strong>barging <code>tryLock</code></strong>. In the JDK implementation:</p>
+<pre><code class="language-java">public boolean tryLock() {
+    return sync.nonfairTryAcquire(1); // Unconditionally invokes nonfair acquisition!
+}
+</code></pre>
+<p>Parameterless <code>tryLock()</code> immediately performs a CAS check on the current state. If the lock happens to be free at that exact instant, it takes ownership immediately—even if other threads have been waiting in the fair FIFO queue. To perform a strictly fair <code>tryLock</code>, you must pass a zero timeout: <code>lock.tryLock(0, TimeUnit.SECONDS)</code>.</p>
+<hr />
+<h3>3. What is the fundamental architectural advantage of <code>Condition</code> over <code>wait()</code>/<code>notify()</code>?</h3>
+<p><strong>Answer:</strong>
+Intrinsic object monitors provide only a single implicit wait-set. When multiple thread roles (e.g., both data producers and data consumers) wait on the same monitor, calling <code>notify()</code> risks waking the wrong role, while calling <code>notifyAll()</code> wakes <strong>every waiting thread simultaneously</strong> (causing the Thundering Herd Problem and massive context-switch churn).<br />
+<code>ReentrantLock</code> allows creating multiple isolated <code>Condition</code> instances (e.g., <code>notFull</code> and <code>notEmpty</code>). Calling <code>notEmpty.signal()</code> targets and awakens <strong>only</strong> a consumer thread, eliminating wasted wakeups and reducing CPU context-switch overhead to $O(1)$.</p>
+<hr />
+<h3>4. Why is <code>ReentrantLock</code> strongly favored over <code>synchronized</code> when using Virtual Threads in Java 21?</h3>
+<p><strong>Answer:</strong>
+In Java 21, when a virtual thread encounters contention on a <code>synchronized</code> block or executes <code>Object.wait()</code>, it cannot unmount from its underlying carrier thread (<strong>Virtual Thread Pinning</strong>). This ties up an OS platform thread in the carrier <code>ForkJoinPool</code>. If multiple virtual threads pin carrier threads simultaneously, the entire carrier pool becomes exhausted, negating the throughput benefits of Project Loom.<br />
+Conversely, <code>ReentrantLock</code> utilizes <code>LockSupport.park()</code>. The Loom runtime intercepts <code>LockSupport.park()</code>, serializes the virtual thread's continuation to the heap, unmounts it, and allows the carrier thread to immediately execute other virtual threads.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Core Concepts Matrix</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Feature</th>
+<th style="text-align: left;"><code>synchronized</code></th>
+<th style="text-align: left;"><code>ReentrantLock</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Reentrant</strong></td>
+<td style="text-align: left;">Yes (Built-in)</td>
+<td style="text-align: left;">Yes (Hold count via <code>state</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Release Guarantee</strong></td>
+<td style="text-align: left;">Compiler-enforced</td>
+<td style="text-align: left;">Developer-enforced via <code>finally</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Timeout Support</strong></td>
+<td style="text-align: left;">None</td>
+<td style="text-align: left;"><code>tryLock(time, unit)</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Interruption</strong></td>
+<td style="text-align: left;">Unresponsive</td>
+<td style="text-align: left;"><code>lockInterruptibly()</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Fairness</strong></td>
+<td style="text-align: left;">Unfair only</td>
+<td style="text-align: left;">Configurable (Fair/Non-fair)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Condition Queues</strong></td>
+<td style="text-align: left;">1 (<code>wait</code>/<code>notify</code>)</td>
+<td style="text-align: left;">Arbitrary (<code>newCondition()</code>)</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>Key Takeaways</h3>
+<ul>
+<li><strong>Mandatory Idiom:</strong> Always invoke <code>lock.lock()</code> immediately <strong>before</strong> the <code>try</code> block and <code>lock.unlock()</code> inside <code>finally</code>.</li>
+<li><strong>Performance Tradeoff:</strong> Non-fair locking (barging) provides drastically higher throughput by avoiding OS thread descheduling latency. Fair locking should only be used when starvation is a proven issue.</li>
+<li><strong>Targeted Wakeups:</strong> Use multiple <code>Condition</code> objects to wake specific consumer or producer threads, eliminating the Thundering Herd Problem.</li>
+<li><strong>Loom Compatibility:</strong> In Java 21, replace <code>synchronized</code> with <code>ReentrantLock</code> around blocking operations to prevent virtual thread carrier pinning.</li>
+</ul>
+<hr />
+<h3>Red Flags &amp; Anti-Patterns to Avoid</h3>
+<ul>
+<li>❌ <strong>Placing <code>lock.lock()</code> inside the <code>try</code> block:</strong> If <code>lock()</code> fails or throws an exception, the <code>finally</code> block executes <code>unlock()</code> on an unacquired lock, throwing <code>IllegalMonitorStateException</code> and masking the real exception.</li>
+<li>❌ <strong>Omitting the <code>finally</code> block:</strong> Forgetting <code>unlock()</code> inside <code>finally</code> guarantees permanent deadlocks on unexpected runtime exceptions.</li>
+<li>❌ <strong>Defaulting to <code>new ReentrantLock(true)</code> everywhere:</strong> Fair mode destroys throughput under contention; use default non-fair locking unless FIFO ordering is an absolute domain requirement.</li>
+<li>❌ <strong>Assuming <code>tryLock()</code> is always fair:</strong> <code>tryLock()</code> without arguments barges through the queue regardless of the fairness setting.</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>What is the difference between synchronized and volatile</li>
+<li>What is monitor in Java</li>
+<li>How does synchronized work at monitor level</li>
+<li>What is the difference between synchronized method and synchronized block</li>
+<li>What are Atomic classes</li>
+<li>What is CAS (Compare-And-Swap)</li>
+<li>What is deadlock</li>
+<li>What are Virtual Threads in Java 21</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-are-atomic-classes.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What are Atomic classes</span><span class="lv m">INT</span></a><a href="what-is-cas-compare-and-swap.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is CAS (Compare-And-Swap)</span><span class="lv s">ADV</span></a><a href="how-do-atomicinteger-atomiclong-work.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How do AtomicInteger, AtomicLong work</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Concurrency</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

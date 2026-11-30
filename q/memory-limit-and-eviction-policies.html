@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Memory limit and eviction policies · Techno</title>
+<meta name="description" content="Memory limit and eviction policies — Intermediate Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="memory-limit-and-eviction-policies" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Redis for backend engineers</span></div>
+<h1>Memory limit and eviction policies</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Redis for backend engineers</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> <code>maxmemory</code> sets how much RAM Redis may use, and the eviction policy decides what to throw out when it is full.</p>
+<p><strong>Story:</strong> A small fridge in a hostel room.
+When it is full and you bring a new bottle, you must decide what goes out.
+The item nobody touched for weeks (LRU)? The item used least often (LFU)? Only items with an expiry date (volatile)? Or you refuse the new bottle (noeviction).</p>
+<p><strong>How it works:</strong>
+1. Set <code>maxmemory</code> (for example 75% of the machine's RAM). Leave room for forks during persistence and for fragmentation.
+2. When a write needs memory and Redis is full, it applies <code>maxmemory-policy</code>.
+3. Redis does not track exact LRU for every key. It samples a few keys (<code>maxmemory-samples</code>, default 5) and evicts the best candidate. It is close enough and cheap.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Policy</th>
+<th>What it evicts</th>
+<th>Use when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>noeviction</code> (default)</td>
+<td>Nothing. Writes fail with an OOM error</td>
+<td>Redis holds data you must not lose (queues, locks, sessions)</td>
+</tr>
+<tr>
+<td><code>allkeys-lru</code></td>
+<td>Least recently used key, any key</td>
+<td>Pure cache. Safe common choice</td>
+</tr>
+<tr>
+<td><code>allkeys-lfu</code></td>
+<td>Least frequently used key, any key</td>
+<td>Cache with a stable set of popular keys</td>
+</tr>
+<tr>
+<td><code>volatile-lru</code></td>
+<td>Least recently used key <strong>that has a TTL</strong></td>
+<td>Mixed: cache keys have TTL, important keys do not</td>
+</tr>
+<tr>
+<td><code>volatile-lfu</code></td>
+<td>Least frequently used key with a TTL</td>
+<td>Same as above, frequency based</td>
+</tr>
+<tr>
+<td><code>volatile-ttl</code></td>
+<td>Key with the shortest TTL left</td>
+<td>Rare</td>
+</tr>
+<tr>
+<td><code>allkeys-lrm</code> / <code>volatile-lrm</code> (Redis 8.6+)</td>
+<td>Least recently <strong>modified</strong> key (reads do not count)</td>
+<td>Read-heavy cache where you want to drop data nobody updates</td>
+</tr>
+<tr>
+<td><code>allkeys-random</code> / <code>volatile-random</code></td>
+<td>Random key</td>
+<td>Rare</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart TD
+    W[&quot;Write command arrives&quot;] --&gt; F{&quot;Used memory over maxmemory?&quot;}
+    F --&gt;|&quot;no&quot;| OK[&quot;Store the value&quot;]
+    F --&gt;|&quot;yes&quot;| P{&quot;Which policy?&quot;}
+    P --&gt;|&quot;noeviction&quot;| ERR[&quot;Return OOM error to the client&quot;]
+    P --&gt;|&quot;allkeys-lru or allkeys-lfu&quot;| EV[&quot;Evict a sampled key from all keys&quot;]
+    P --&gt;|&quot;volatile-lru or volatile-lfu&quot;| T{&quot;Any keys with TTL?&quot;}
+    T --&gt;|&quot;yes&quot;| EV2[&quot;Evict a sampled key that has a TTL&quot;]
+    T --&gt;|&quot;no&quot;| ERR
+    EV --&gt; OK
+    EV2 --&gt; OK
+</pre></figure>
+<p><strong>Example:</strong></p>
+<pre><code class="language-conf">maxmemory 6gb                    # on an 8 GB machine: leave room for fork and OS
+maxmemory-policy allkeys-lfu     # pure cache with popular keys
+</code></pre>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Separate Redis for cache (<code>allkeys-lru</code>) and for data (<code>noeviction</code>)</td>
+<td>One Redis for both, with <code>allkeys-lru</code>: your locks and sessions get evicted</td>
+</tr>
+<tr>
+<td>Alert at 80% memory</td>
+<td>Finding out from OOM errors in the app logs</td>
+</tr>
+<tr>
+<td><code>volatile-*</code> only when keys you can lose have a TTL</td>
+<td><code>volatile-lru</code> when no key has a TTL: it acts like <code>noeviction</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>For a pure cache I use <code>allkeys-lru</code> or <code>allkeys-lfu</code>, with <code>maxmemory</code> around 70–75% of RAM.
+For data I cannot lose, like sessions or queues, I use <code>noeviction</code> on a separate instance.
+Redis LRU is approximate. It samples a few keys, which is cheap and good enough.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>LRU vs LFU?</strong> LRU throws out what was not used recently. One full scan of old keys can push out popular ones. LFU keeps keys that are used often, so it handles that better.
+- <strong>What is the default <code>maxmemory</code> policy?</strong> <code>noeviction</code>. Many managed services pick a different default, so always check.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="caching-patterns.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Caching patterns</span><span class="lv m">INT</span></a><a href="cache-problems-stampede-penetration-avalanche-hot-key-big-key.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Cache problems: stampede, penetration, avalanche, hot key, big key</span><span class="lv s">ADV</span></a><a href="keeping-the-cache-and-the-database-consistent.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Keeping the cache and the database consistent</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

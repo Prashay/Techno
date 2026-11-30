@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Protocol Buffers: the message format · Techno</title>
+<meta name="description" content="Protocol Buffers: the message format — Intermediate APIs &amp; web interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="protocol-buffers-the-message-format" data-track="apis">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-plug"/></svg><a href="../topics.html#apis">APIs &amp; web</a><svg class="i sm"><use href="#i-chev"/></svg><span>gRPC: what it is and why</span></div>
+<h1>Protocol Buffers: the message format</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">gRPC: what it is and why</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Protobuf is a binary format where each field is sent as a small number tag plus its value, not as a name.</p>
+<p><strong>Story:</strong> A railway reservation form. Box 1 is the name, box 2 is the age, box 3 is the berth. The clerk does not write "Name:" each time. Both sides know box 1 is the name. If a box is empty, it is skipped.</p>
+<p><strong>How it works:</strong>
+1. You define messages in a <code>.proto</code> file. Each field has a type, a name and a <strong>field number</strong>.
+2. On the wire, only the field number and a <em>wire type</em> (how to read the value) are sent, packed into one <em>tag</em>: <code>tag = (field_number &lt;&lt; 3) | wire_type</code>.
+3. Numbers use <em>varint</em> encoding: small numbers take fewer bytes. Field numbers 1 to 15 fit the tag in one byte, so use them for the most frequent fields.
+4. Strings and nested messages are sent as length + bytes.
+5. In proto3, a field equal to its default (0, "", false) is not sent at all. Use <code>optional</code> when you must know "not set" vs "set to 0".
+6. Unknown field numbers are skipped and kept by the parser. That is what makes adding fields safe.</p>
+<p><strong>Example (<code>order.proto</code>, we ran it with Node and <code>@grpc/grpc-js</code>):</strong></p>
+<pre><code class="language-protobuf">syntax = &quot;proto3&quot;;
+package shop.order.v1;                       // version in the package name
+option java_multiple_files = true;
+option java_package = &quot;com.shop.order.v1&quot;;
+
+message Order {
+  string id = 1;                             // field number, not the name, goes on the wire
+  int64 total_paise = 2;                     // money as integer paise, never float
+  Status status = 3;
+  repeated Item items = 4;                   // a list
+  optional string coupon = 5;                // can tell &quot;not set&quot; from &quot;&quot;
+  reserved 6;                                // number of a deleted field, never reuse
+  reserved &quot;gift_note&quot;;
+}
+
+enum Status {
+  STATUS_UNSPECIFIED = 0;                    // first value must be 0 = &quot;unknown&quot;
+  STATUS_PLACED = 1;
+  STATUS_SHIPPED = 2;
+}
+
+message Item { string sku = 1; int32 qty = 2; }
+</code></pre>
+<p><strong>The wire format in simple words.</strong> We encoded <code>Order{id:"42", total_paise:49900, status:PLACED}</code> with protobufjs:</p>
+<pre><code class="language-text">0a 02 34 32     field 1, length-delimited, 2 bytes: &quot;42&quot;
+10 ec 85 03     field 2, varint: 49900
+18 01           field 3, varint: 1 (STATUS_PLACED)
+= 10 bytes.  The same data as JSON with field names: 56 bytes.
+</code></pre>
+<p><strong>Why it is small and fast:</strong>
+- No field names on the wire, only small numbers.
+- Varints: small values take 1 byte.
+- Default values are not sent.
+- Parsing is reading numbers and lengths, not scanning text for quotes and commas.</p>
+<p><strong>Editions (the newer syntax):</strong>
+- Protobuf now has <em>editions</em>. The file starts with <code>edition = "2023";</code> instead of <code>syntax = "proto3";</code>.
+- Editions replace the fixed proto2/proto3 rules with <em>features</em> (switches) that each have a default, for example <code>field_presence</code>.
+- protobuf.dev says the latest released edition is <strong>2024</strong>. Edition 2023 needs protoc 27 or newer; edition 2024 needs protoc 32 or newer. Edition 2026 was announced in July 2026 and is still being built, so check protobuf.dev before using it.
+- The wire format does not change. A proto3 file and an editions file can import each other.
+- proto3 files still work and most gRPC examples still use proto3. In an interview, know proto3 well and say "editions replace the syntax keyword with feature flags".</p>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Often several times smaller than JSON</td>
+<td>You need the schema to read the bytes</td>
+</tr>
+<tr>
+<td>Generated, typed classes in many languages</td>
+<td>Generated code is big; builds need a plugin</td>
+</tr>
+<tr>
+<td>Safe evolution with field numbers</td>
+<td>Rules are strict (never reuse numbers)</td>
+</tr>
+<tr>
+<td>JSON mapping exists for debugging and gateways</td>
+<td>Hard limit of about 2 GB per message; real limits are much lower</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"Protobuf sends field numbers, not names. Each field is a small tag plus a value, numbers are varints, and default values are skipped, so messages are much smaller than JSON.
+The field number is the real identity of a field. Unknown fields are skipped, which is why adding fields is safe and reusing numbers is never safe.
+Newer files can use editions, which turn proto2 and proto3 rules into feature flags with the same wire format."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Why money as <code>int64 total_paise</code> and not <code>double</code>?</strong> Floating point cannot store 0.1 exactly. Use integer minor units or <code>google.type.Money</code>.
+- <strong>What are well-known types?</strong> Ready messages like <code>google.protobuf.Timestamp</code>, <code>Duration</code>, <code>Empty</code>, <code>Any</code> and wrapper types (<code>Int32Value</code>) for nullable numbers.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="schema-evolution-changing-proto-files-safely.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Schema evolution: changing .proto files safely</span><span class="lv m">INT</span></a><a href="code-generation-from-proto-to-java-and-typescript.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Code generation: from .proto to Java and TypeScript</span><span class="lv m">INT</span></a><a href="the-four-kinds-of-rpc.html"><svg class="i"><use href="#i-msg-q"/></svg><span>The four kinds of RPC</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>APIs &amp; web</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

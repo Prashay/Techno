@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How to Combine Results of Multiple CompletableFutures · Techno</title>
+<meta name="description" content="How to Combine Results of Multiple CompletableFutures — Intermediate Concurrency interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-to-combine-results-of-multiple-completablefutures" data-track="concurrency">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-git"/></svg><a href="../topics.html#concurrency">Concurrency</a><svg class="i sm"><use href="#i-chev"/></svg><span>CompletableFuture and Asynchrony</span></div>
+<h1>How to Combine Results of Multiple CompletableFutures</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">CompletableFuture and Asynchrony</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p>Modern distributed applications frequently require coordinating multiple independent asynchronous operations: parallel HTTP requests to microservices, concurrent reads from cache and databases, or aggregating results from external payment gateways.</p>
+<p><code>CompletableFuture</code> provides three primary patterns for combining futures:</p>
+<h3>1. Combining Two Independent Tasks (<code>thenCombine</code>)</h3>
+<p>When two tasks run concurrently and their results must be merged into a single object once <strong>both</strong> are finished:</p>
+<pre><code class="language-java">CompletableFuture&lt;User&gt; userFuture = CompletableFuture.supplyAsync(() -&gt; userService.getUser(userId));
+CompletableFuture&lt;List&lt;Order&gt;&gt; ordersFuture = CompletableFuture.supplyAsync(() -&gt; orderService.getOrders(userId));
+
+// Executed in parallel. Latency = max(time(user), time(orders))
+CompletableFuture&lt;UserProfile&gt; profileFuture = userFuture.thenCombine(
+    ordersFuture,
+    (user, orders) -&gt; new UserProfile(user, orders)
+);
+</code></pre>
+<h3>2. Awaiting Multiple ($N$) Tasks (<code>allOf</code>)</h3>
+<p>When an arbitrary number of parallel tasks are triggered and the application must await completion of <strong>all</strong> of them:</p>
+<pre><code class="language-java">CompletableFuture&lt;Void&gt; allDone = CompletableFuture.allOf(cf1, cf2, cf3, cf4);
+
+allDone.thenRun(() -&gt; {
+    // At this point, ALL 4 futures are guaranteed to be complete
+    System.out.println(&quot;All asynchronous requests completed!&quot;);
+});
+</code></pre>
+<h3>3. Racing Tasks to the First Response (<code>anyOf</code>)</h3>
+<p>When the result of the <strong>first task to complete</strong> is sufficient (e.g., querying redundant replicas or in-memory caches):</p>
+<pre><code class="language-java">// Returns the result of the fastest responder
+CompletableFuture&lt;Object&gt; fastest = CompletableFuture.anyOf(cacheFuture, replica1Future, replica2Future);
+fastest.thenAccept(data -&gt; System.out.println(&quot;First response received: &quot; + data));
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Systematics of Combination Methods</h3>
+<p>The <code>CompletionStage</code> interface categorizes multi-future operations into <strong>logical AND (Both)</strong> and <strong>logical OR (Either)</strong> relationships:</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Relationship Type</th>
+<th style="text-align: left;">Transformation Method</th>
+<th style="text-align: left;">Consumer Method</th>
+<th style="text-align: left;">Side-Effect Method</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Both Finished (AND)</strong></td>
+<td style="text-align: left;"><code>thenCombine(other, BiFunction)</code></td>
+<td style="text-align: left;"><code>thenAcceptBoth(other, BiConsumer)</code></td>
+<td style="text-align: left;"><code>runAfterBoth(other, Runnable)</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Either Finished (OR)</strong></td>
+<td style="text-align: left;"><code>applyToEither(other, Function)</code></td>
+<td style="text-align: left;"><code>acceptEither(other, Consumer)</code></td>
+<td style="text-align: left;"><code>runAfterEither(other, Runnable)</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>All $N$ Finished (AND)</strong></td>
+<td style="text-align: left;"><code>CompletableFuture.allOf(...)</code></td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">—</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Any of $N$ Finished (OR)</strong></td>
+<td style="text-align: left;"><code>CompletableFuture.anyOf(...)</code></td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">—</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Idiomatic Pattern: Collecting <code>allOf</code> into <code>List&lt;T&gt;</code></h3>
+<p><code>CompletableFuture.allOf()</code> returns <code>CompletableFuture&lt;Void&gt;</code>. To collect typed results into a <code>CompletableFuture&lt;List&lt;T&gt;&gt;</code> non-blockingly:</p>
+<pre><code class="language-java">public &lt;T&gt; CompletableFuture&lt;List&lt;T&gt;&gt; sequence(List&lt;CompletableFuture&lt;T&gt;&gt; futures) {
+    CompletableFuture&lt;Void&gt; allDone = CompletableFuture.allOf(
+        futures.toArray(new CompletableFuture[0])
+    );
+
+    return allDone.thenApply(v -&gt; 
+        futures.stream()
+            // join() is safe and completely non-blocking here 
+            // because allOf guarantees every future is already completed!
+            .map(CompletableFuture::join)
+            .toList()
+    );
+}
+</code></pre>
+<h3>Error Isolation in <code>allOf</code></h3>
+<p>If any individual future in <code>allOf</code> fails, the aggregated future also completes exceptionally. To prevent a single non-critical failure from aborting the entire batch, isolate errors locally before aggregation:</p>
+<pre><code class="language-java">CompletableFuture&lt;Weather&gt; weatherFuture = weatherService.getWeatherAsync()
+    .exceptionally(ex -&gt; Weather.UNKNOWN); // Local fallback
+
+CompletableFuture&lt;Traffic&gt; trafficFuture = trafficService.getTrafficAsync()
+    .exceptionally(ex -&gt; Traffic.NORMAL); // Local fallback
+
+// allOf is guaranteed not to fail due to a single sub-task error:
+CompletableFuture.allOf(weatherFuture, trafficFuture)
+    .thenAccept(v -&gt; renderCityDashboard(weatherFuture.join(), trafficFuture.join()));
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Internal Architecture: <code>BiCompletion</code> and Dual Registration</h3>
+<p>Under the hood, pairwise combining operators use nodes extending <code>BiCompletion</code>:</p>
+<pre><code class="language-java">abstract static class BiCompletion&lt;T, U, V&gt; extends UniCompletion&lt;T, V&gt; {
+    CompletableFuture&lt;U&gt; snd; // Reference to the second antecedent future
+}
+</code></pre>
+<ol>
+<li>When calling <code>cf1.thenCombine(cf2, fn)</code>:
+   - A <code>BiApply</code> completion node is created and pushed onto the dependency Treiber stacks of <strong>both futures simultaneously</strong> (<code>cf1</code> and <code>cf2</code>).
+   - Its <code>tryFire(mode)</code> method checks whether both inputs are ready: <code>src.result != null &amp;&amp; snd.result != null</code>.
+   - Whichever thread completes the <strong>second (last)</strong> of the two futures triggers <code>tryFire</code>, claiming the node via CAS and executing the combinator function <code>fn</code>.</li>
+<li><strong>Preventing Memory Leaks</strong>:
+   - Once <code>tryFire</code> succeeds, internal references to antecedent stages are cleared to allow garbage collection of large dependency graphs.</li>
+</ol>
+<h3>Resource Hazards with <code>anyOf</code> in Distributed Systems</h3>
+<p>The "racing" pattern implemented by <code>anyOf</code> introduces serious resource management concerns:
+- <strong>No Automatic Cancellation</strong>: When the fastest future wins the race, the remaining $N - 1$ tasks <strong>continue executing in the background</strong>, consuming worker threads, database connections, and network sockets.
+- In high-throughput systems, manual cancellation must be implemented:</p>
+<pre><code class="language-java">public static &lt;T&gt; CompletableFuture&lt;T&gt; firstOfWithCancel(List&lt;CompletableFuture&lt;T&gt;&gt; futures) {
+    CompletableFuture&lt;T&gt; promise = new CompletableFuture&lt;&gt;();
+
+    for (CompletableFuture&lt;T&gt; f : futures) {
+        f.whenComplete((val, ex) -&gt; {
+            if (ex == null &amp;&amp; promise.complete(val)) {
+                // Cancel all remaining competitors in the race!
+                futures.forEach(other -&gt; {
+                    if (other != f) other.cancel(true);
+                });
+            }
+        });
+    }
+    return promise;
+}
+</code></pre>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why does <code>CompletableFuture.allOf(...)</code> return <code>CompletableFuture&lt;Void&gt;</code> rather than a typed list or tuple?</h3>
+<p><strong>Answer:</strong>
+<code>allOf</code> accepts a varargs parameter of arbitrary types: <code>CompletableFuture&lt;?&gt;... cfs</code>. The supplied futures can hold entirely different, unrelated data types (e.g., <code>CompletableFuture&lt;User&gt;</code>, <code>CompletableFuture&lt;Order&gt;</code>, <code>CompletableFuture&lt;Integer&gt;</code>).
+Java's type system cannot statically represent a heterogeneous tuple of arbitrary size <code>(User, Order, Integer)</code>. The only universal, type-safe return type is <code>Void</code>. As a result, the caller is responsible for extracting individual results via <code>.join()</code>.</p>
+<h3>2. If two futures fail with different exceptions in <code>CompletableFuture.allOf(cf1, cf2, cf3)</code>, which exception is thrown by <code>allOf.join()</code>? What happens to the second exception?</h3>
+<p><strong>Answer:</strong>
+<code>allOf.join()</code> throws a <code>CompletionException</code> whose cause is the exception of <strong>whichever future failed first chronologically</strong>.
+The second failure is <strong>not propagated</strong> by <code>allOf</code> and is <strong>not attached as a suppressed exception</strong>! It remains stored strictly inside the <code>result</code> field of its own <code>CompletableFuture</code> instance. To inspect all errors across the batch, code must iterate over the original list of futures and inspect <code>f.isCompletedExceptionally()</code>.</p>
+<h3>3. Does <code>CompletableFuture.anyOf(cf1, cf2)</code> automatically cancel the losing future once the winning future completes?</h3>
+<p><strong>Answer:</strong>
+<strong>No, absolutely not.</strong>
+<code>anyOf</code> only guarantees that the returned future transitions to completed when the first task finishes. The remaining futures continue running undisturbed in background threads or I/O loops until their natural completion. If resource conservation is required, cancellation must be wired manually.</p>
+<h3>4. Which thread executes the combiner function <code>(a, b) -&gt; a + b</code> in <code>cf1.thenCombine(cf2, fn)</code>?</h3>
+<p><strong>Answer:</strong>
+The combiner function executes:
+- On <strong>the thread that completes whichever future finishes LAST</strong> (since both results are required before <code>fn</code> can execute).
+- Or on <strong>the caller thread</strong>, if both <code>cf1</code> and <code>cf2</code> were already completed at the moment <code>thenCombine</code> was invoked.
+If the combiner performs blocking operations or CPU-intensive computation, use <code>thenCombineAsync(cf2, fn, executor)</code> to offload execution to a dedicated thread pool.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Summary in 60 Seconds</h3>
+<ul>
+<li>For 2 independent parallel tasks: <code>thenCombine</code> (transform), <code>thenAcceptBoth</code> (consume), <code>runAfterBoth</code> (side effect). Latency = $\max(t_1, t_2)$.</li>
+<li>For $N$ tasks: <code>CompletableFuture.allOf()</code> (waits for all, returns <code>Void</code>), <code>CompletableFuture.anyOf()</code> (waits for fastest, returns <code>Object</code>).</li>
+<li>Unpack <code>allOf</code>: use <code>futures.stream().map(CompletableFuture::join).toList()</code>. Calling <code>join()</code> here is safe and non-blocking because all futures are already finished.</li>
+<li><code>anyOf</code> does not cancel remaining tasks; uncancelled tasks leak background resources unless explicitly cancelled.</li>
+<li>If multiple tasks fail in <code>allOf</code>, only the chronologically first failure is reported.</li>
+</ul>
+<h3>Common Interview Mistakes</h3>
+<ul>
+<li>Confusing <code>thenCombine</code> (parallel independent tasks) with <code>thenCompose</code> (sequential dependent tasks).</li>
+<li>Assuming <code>allOf</code> returns a <code>CompletableFuture&lt;List&lt;T&gt;&gt;</code> out of the box.</li>
+<li>Forgetting to attach localized <code>.exceptionally()</code> handlers before passing futures to <code>allOf</code>, causing a single sub-task failure to invalidate the entire batch.</li>
+</ul>
+<h3>Related Questions</h3>
+<ul>
+<li>What Does allOf() Method Do and When to Use It</li>
+<li>What Does anyOf() Method Do and When is It Useful</li>
+<li>What is the Difference Between thenCombine() and thenCompose()</li>
+<li>How to Properly Execute Multiple Parallel Requests to Microservices</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-does-allof-method-do-and-when-to-use-it.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What Does allOf() Method Do and When to Use It</span><span class="lv j">BEG</span></a><a href="what-does-anyof-method-do-and-when-is-it-useful.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What does anyOf() method do and when is it useful</span><span class="lv j">BEG</span></a><a href="what-is-the-difference-between-thenapply-and-thenapplyasync.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is the difference between thenApply() and thenApplyAsync()</span><span class="lv j">BEG</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Concurrency</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

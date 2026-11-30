@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Physical clocks and NTP drift · Techno</title>
+<meta name="description" content="Physical clocks and NTP drift — Intermediate System design interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="physical-clocks-and-ntp-drift" data-track="system-design">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-network"/></svg><a href="../topics.html#system-design">System design</a><svg class="i sm"><use href="#i-chev"/></svg><span>Distributed systems fundamentals</span></div>
+<h1>Physical clocks and NTP drift</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Distributed systems fundamentals</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Every server has its own quartz clock that runs a little fast or slow, so two servers never agree on the exact time.</p>
+<p><strong>Story:</strong> Ten friends set their watches together on Monday. By Friday, one is 2 minutes fast and one is 1 minute slow.
+If they decide "who arrived first" by their own watches, they will argue.
+Servers have the same problem, only in milliseconds.</p>
+<p><strong>How it works:</strong>
+1. <strong>Time-of-day clock</strong> (wall clock): <code>System.currentTimeMillis()</code>, <code>Instant.now()</code>. It can <strong>jump</strong> forward or <strong>backward</strong> when NTP corrects it.
+2. <strong>Monotonic clock:</strong> <code>System.nanoTime()</code>. It only moves forward. Use it to measure durations, never to compare across machines.
+3. <strong>NTP</strong> (Network Time Protocol) syncs the clock with time servers. Accuracy is often a few milliseconds inside a data centre, and worse over the internet.
+4. <strong>Drift:</strong> quartz crystals run at slightly wrong speeds. Google has assumed up to 200 ppm (parts per million). That is about 17 seconds a day if never synced.
+5. <strong>Leap seconds</strong> and VM pauses also make clocks jump. Cloud providers often "smear" the leap second over a day.
+6. <strong>Google Spanner</strong> uses GPS and atomic clocks (TrueTime). It returns a time range, not a point, and waits out the uncertainty before commit.</p>
+<p><strong>Diagram:</strong> why wall-clock ordering lies.</p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant A as ServerA
+    participant B as ServerB
+    Note over A: clock is 30 ms fast
+    A-&gt;&gt;B: write x = 1 at 10:00:00.130
+    Note over B: clock is correct
+    B-&gt;&gt;B: write x = 2 at 10:00:00.110
+    Note over A,B: x = 2 happened later in real life, but has the smaller timestamp
+</pre></figure>
+<p><strong>Example:</strong></p>
+<pre><code class="language-java">long start = System.nanoTime();               // monotonic: safe for durations
+callService();
+long tookMs = (System.nanoTime() - start) / 1_000_000;
+
+Instant createdAt = Instant.now();            // wall clock: fine for display,
+                                              // NOT for ordering events across servers
+</code></pre>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>nanoTime()</code> for timeouts and latency</td>
+<td><code>currentTimeMillis()</code> differences for timeouts (can go negative)</td>
+</tr>
+<tr>
+<td>Monitor clock offset as a metric</td>
+<td>Assume all servers agree on the time</td>
+</tr>
+<tr>
+<td>Order events with sequence numbers or logical clocks</td>
+<td>Order events across servers by timestamp</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>Every server's clock drifts, and NTP fixes it by jumping it, sometimes backward.
+So I use the monotonic clock for durations and never order events across machines by wall-clock time.
+For ordering I use sequence numbers from one place, or logical clocks.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>How does Spanner get global ordering?</strong> TrueTime gives a time interval with a known error. Spanner waits until the interval passes before it commits, so commit times are in real order.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="lamport-clocks.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Lamport clocks</span><span class="lv m">INT</span></a><a href="vector-clocks.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Vector clocks</span><span class="lv m">INT</span></a><a href="hybrid-logical-clocks.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Hybrid logical clocks</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>System design</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

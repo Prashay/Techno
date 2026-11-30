@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is Producer Acknowledgment and What Modes Exist (acks=0, 1, all) · Techno</title>
+<meta name="description" content="What is Producer Acknowledgment and What Modes Exist (acks=0, 1, all) — Beginner Microservices &amp; messaging interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-producer-acknowledgment-and-what-modes-exist-acks-0-1-all" data-track="microservices">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-boxes"/></svg><a href="../topics.html#microservices">Microservices &amp; messaging</a><svg class="i sm"><use href="#i-chev"/></svg><span>Kafka</span></div>
+<h1>What is Producer Acknowledgment and What Modes Exist (acks=0, 1, all)</h1>
+<div class="qmeta"><span class="lv j">BEGINNER</span><span class="tag">Kafka</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>30-Second Summary</h3>
+<p><strong>Producer Acknowledgment (<code>acks</code>)</strong> is a fundamental producer configuration parameter in Apache Kafka that determines how many partition replicas must persist a message to their local log before the broker returns a success confirmation to the producer client:</p>
+<ol>
+<li><strong><code>acks=0</code> (Fire-and-Forget):</strong> The producer does not wait for any response from the broker. The record is treated as sent the moment it is written to the local OS network socket buffer. Provides maximum throughput and lowest latency at the cost of high data loss risk.</li>
+<li><strong><code>acks=1</code> (Leader Only):</strong> The producer waits for confirmation strictly from the partition Leader broker. If the Leader appends the record to its local log and crashes before follower replicas replicate it, the record is permanently lost.</li>
+<li><strong><code>acks=all</code> (or <code>acks=-1</code>) (Leader + ISR Quorum):</strong> The producer blocks until the Leader and <strong>all currently active In-Sync Replicas (ISR)</strong> have written the record to their logs. Guarantees zero data loss when paired with <code>min.insync.replicas &gt;= 2</code>.</li>
+</ol>
+<p>Starting with <strong>Kafka 3.0</strong>, the default configuration changed from <code>acks=1</code> to <strong><code>acks=all</code></strong> combined with producer idempotence enabled by default (<code>enable.idempotence=true</code>).</p>
+<hr />
+<h3>Real-World Analogy</h3>
+<ul>
+<li><strong><code>acks=0</code> (Dropping a letter into a street mailbox):</strong> You drop the letter into the slot and walk away. There is no postal receipt; if the mailbox is vandalized or burns down, the letter is lost forever.</li>
+<li><strong><code>acks=1</code> (Handing a package directly to the courier):</strong> The courier signs your receipt. Fast and personal, but if the courier's delivery van gets into an accident before reaching the distribution sorting facility, your parcel is lost.</li>
+<li><strong><code>acks=all</code> (Bank deposit box requiring three separate keys):</strong> The bank vault manager (Leader) and all authorized co-signers (ISR) verify and stamp the deposit in their independent physical logbooks. Only after every co-signer confirms the entry is a certificate of deposit issued to the customer.</li>
+</ul>
+<hr />
+<h3>Java Producer Configuration</h3>
+<pre><code class="language-java">Properties props = new Properties();
+props.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, &quot;localhost:9092&quot;);
+props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
+props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
+
+// Enterprise Production Durability Standard
+props.put(ProducerConfig.ACKS_CONFIG, &quot;all&quot;);
+props.put(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, &quot;true&quot;);
+props.put(ProducerConfig.RETRIES_CONFIG, Integer.MAX_VALUE);
+
+KafkaProducer&lt;String, String&gt; producer = new KafkaProducer&lt;&gt;(props);
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Architectural Mechanics of ACKS Modes</h3>
+<pre><code>acks=0:
+  Producer ---- [Message] ----&gt; (Socket Buffer) ----&gt; Immediate Success! (No broker response)
+
+acks=1:
+  Producer ---- [Message] ----&gt; Broker Leader (Append to PageCache) ----&gt; Success!
+                                      |
+                               (Followers replicate asynchronously in background)
+
+acks=all:
+  Producer ---- [Message] ----&gt; Broker Leader (Log.appendAsLeader)
+                                      |-- Replicated to Follower 1 (ACK)
+                                      |-- Replicated to Follower 2 (ACK)
+                                      v
+                               Only after all ISR members confirm ----&gt; Success!
+</code></pre>
+<hr />
+<h3>Why <code>acks=all</code> Fails Without <code>min.insync.replicas</code></h3>
+<p>The <code>acks=all</code> parameter guarantees acknowledgment from all members of the <strong>active ISR set</strong>, not the total configured <code>replication.factor</code>.
+- Suppose a topic has <code>replication.factor = 3</code>, but two follower brokers crash.
+- The cluster controller shrinks the ISR set down to <strong>only one broker</strong> (the Leader itself).
+- In this degraded state, <code>acks=all</code> requires confirmation from only that single Leader, effectively collapsing the durability guarantee down to <code>acks=1</code>!
+- If that lone surviving Leader suffers a power loss or hardware failure before the other brokers recover, all acknowledged records are permanently destroyed.</p>
+<p><strong>The Golden Production Triad:</strong>
+1. <code>replication.factor = 3</code>
+2. <code>min.insync.replicas = 2</code>
+3. <code>acks = all</code></p>
+<p>When $|\text{ISR}| &lt; \text{min.insync.replicas}$, the Leader immediately rejects the write with a <code>NotEnoughReplicasException</code>, safeguarding consistency over availability.</p>
+<hr />
+<h3>Comparison of ACKS Modes</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Parameter</th>
+<th style="text-align: left;">Acknowledged By</th>
+<th style="text-align: left;">Latency</th>
+<th style="text-align: left;">Throughput</th>
+<th style="text-align: left;">Data Loss Risk</th>
+<th style="text-align: left;">Retries Supported</th>
+<th style="text-align: left;">Typical Use Case</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>acks=0</code></strong></td>
+<td style="text-align: left;">None (Local socket buffer)</td>
+<td style="text-align: left;">&lt; 1 ms</td>
+<td style="text-align: left;">Maximum</td>
+<td style="text-align: left;">Very High</td>
+<td style="text-align: left;">❌ No (Blind fire)</td>
+<td style="text-align: left;">High-volume telemetry, clickstream, IoT sensor pings</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>acks=1</code></strong></td>
+<td style="text-align: left;">Leader Replica only</td>
+<td style="text-align: left;">2–5 ms</td>
+<td style="text-align: left;">High</td>
+<td style="text-align: left;">Moderate (Leader crashes prior to sync)</td>
+<td style="text-align: left;">✅ Yes</td>
+<td style="text-align: left;">System logs, cache invalidation events</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>acks=all</code></strong></td>
+<td style="text-align: left;">Leader + All ISR members</td>
+<td style="text-align: left;">5–20 ms</td>
+<td style="text-align: left;">High (with batching)</td>
+<td style="text-align: left;">Zero (with <code>min.insync.replicas &gt;= 2</code>)</td>
+<td style="text-align: left;">✅ Yes</td>
+<td style="text-align: left;">Financial transactions, orders, billing, state events</td>
+</tr>
+</tbody>
+</table></div>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Broker Internal Architecture: DelayedProduce and Purgatory</h3>
+<p>When a partition Leader receives a <code>ProduceRequest</code> configured with <code>acks=all</code>, it does not block the active I/O network thread (<code>KafkaRequestHandler</code>):</p>
+<ol>
+<li><strong>Local Append:</strong> The Leader calls <code>Log.appendAsLeader()</code>, writing the batch to the local OS PageCache.</li>
+<li><strong>Enqueue in Purgatory:</strong> A <code>DelayedProduce</code> tracking object is registered in the broker's <strong><code>DelayedOperationPurgatory</code></strong> (an internal hierarchical timing wheel data structure).</li>
+<li><strong>Follower Replication:</strong> Follower replicas issue <code>FetchRequest</code> RPCs. As their fetch offsets (<code>LEO</code>) reach the newly appended batch, the Leader updates its in-memory replication tracker.</li>
+<li><strong>Advancing High Watermark:</strong> Once every member of the active ISR has fetched up to the batch offset, the Leader advances its <strong>High Watermark (HW)</strong>.</li>
+<li><strong>Callback Completion:</strong> The Purgatory triggers the completion callback, compiles the <code>ProduceResponse</code>, and returns <code>RecordMetadata</code> (offset and timestamp) to the waiting producer client.</li>
+</ol>
+<pre><code>Producer                     Broker (Leader)                   Follower (ISR)
+   |                                |                                 |
+   |--- ProduceRequest (acks=all) -&gt;|                                 |
+   |                                |-- 1. Log.appendAsLeader()       |
+   |                                |-- 2. Register DelayedProduce    |
+   |                                |      in Purgatory               |
+   |                                |                                 |
+   |                                |&lt;--- FetchRequest (LEO update) --|
+   |                                |--- FetchResponse --------------&gt;|
+   |                                |                                 |
+   |                                |-- 3. HW advanced to match LEO   |
+   |                                |-- 4. Complete DelayedProduce    |
+   |                                |      and release from Purgatory |
+   |&lt;-- ProduceResponse (Success) --|                                 |
+</code></pre>
+<hr />
+<h3>Interaction Between ACKS, Idempotence, and In-Flight Requests</h3>
+<p>To achieve end-to-end delivery guarantees without duplicate records during retries:
+- <code>enable.idempotence = true</code> mandates:
+  - <code>acks = all</code> (or <code>-1</code>)
+  - <code>retries &gt; 0</code>
+  - <code>max.in.flight.requests.per.connection &lt;= 5</code>
+- The producer assigns a monotonic <code>SequenceNumber</code> to each batch per <code>ProducerId</code> (PID).
+- If the broker successfully commits the batch but the network ACK is dropped, the producer retries. Upon re-receiving the batch, the Leader detects duplicate sequence numbers, replies with a successful ACK, and <strong>silently skips re-appending the duplicate to disk</strong>.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why can the combination of <code>acks=all</code> and <code>replication.factor=3</code> without <code>min.insync.replicas</code> still cause data loss?</h3>
+<p><strong>Answer:</strong>
+- By default or through misconfiguration, topics may be created with <code>min.insync.replicas = 1</code>.
+- If two follower brokers in a 3-replica topic crash or experience network partitions, the cluster controller shrinks the ISR to just the Leader (<code>ISR = [Leader]</code>).
+- A producer sending records with <code>acks=all</code> asks: <em>"Did all current members of the active ISR acknowledge?"</em>. Since the ISR contains only the Leader, the write is confirmed immediately with no replication.
+- If that Leader broker experiences a subsequent power failure or kernel panic before the followers recover, the newly written data is <strong>permanently lost</strong>.
+- Setting <code>min.insync.replicas = 2</code> enforces that the Leader must reject writes with <code>NotEnoughReplicasException</code> whenever the ISR size is less than 2, guaranteeing resilience against single-broker loss.</p>
+<hr />
+<h3>2. Can a producer configured with <code>acks=0</code> exhaust memory and crash with an <code>OutOfMemoryError</code> or block?</h3>
+<p><strong>Answer:</strong>
+- <strong>Yes, it can.</strong>
+- While <code>acks=0</code> prevents the client from waiting for broker network responses, calls to <code>producer.send()</code> do not bypass client memory buffers. Records must still pass into the internal <code>RecordAccumulator</code> buffer pool before being transmitted by the background <code>Sender</code> I/O thread.
+- If the application produces records faster than the network socket or network interface can physically flush them, the internal buffer (<code>buffer.memory</code>, default 32 MB) will fill completely.
+- Once full, subsequent <code>producer.send()</code> calls <strong>block</strong> for up to <code>max.block.ms</code> (default: 60,000 ms / 60 seconds). If memory cannot be reclaimed, the producer throws a <code>TimeoutException</code>. If the calling application continually holds unmanaged references to these failed records in the heap, it will ultimately trigger an <code>OutOfMemoryError</code>.</p>
+<hr />
+<h3>3. A broker suffers a prolonged Stop-the-World GC pause. How does this affect producers configured with <code>acks=all</code>?</h3>
+<p><strong>Answer:</strong>
+- <strong>If an In-Sync Follower pauses:</strong>
+  - The Leader waits for the follower to fetch the pending batch, holding the producer's request inside the <code>DelayedProduce Purgatory</code>.
+  - Producer latency spikes significantly, bounded by <code>request.timeout.ms</code> (default: 30s).
+  - After <code>replica.lag.time.max.ms</code> (default: 30s) elapses without a fetch, the Leader evicts the lagging follower from the ISR (<strong>ISR Shrink</strong>).
+  - Once the ISR shrinks, the Leader re-evaluates the pending request. If the remaining ISR satisfies <code>min.insync.replicas</code>, the Leader advances the High Watermark and immediately sends a successful response to the producer.
+- <strong>If the Leader itself pauses:</strong>
+  - The producer blocks until <code>request.timeout.ms</code> expires, throws a <code>TimeoutException</code>, and executes an automated retry against cluster metadata.</p>
+<hr />
+<h3>4. What is the difference between <code>NotEnoughReplicasException</code> and <code>NotEnoughReplicasAfterAppendException</code>?</h3>
+<p><strong>Answer:</strong>
+- <strong><code>NotEnoughReplicasException</code>:</strong> Returned <strong>before</strong> any disk append occurs. The Leader inspected the current ISR size upon receiving the <code>ProduceRequest</code>, observed that $|\text{ISR}| &lt; \text{min.insync.replicas}$, and immediately rejected the request. The Leader's local log remains completely clean and unmodified.
+- <strong><code>NotEnoughReplicasAfterAppendException</code>:</strong> The Leader inspected the ISR at request arrival and verified that $|\text{ISR}| \ge \text{min.insync.replicas}$. It successfully appended the batch to its local disk log. However, while waiting in Purgatory for followers to fetch the batch, one or more followers timed out, shrinking the ISR below <code>min.insync.replicas</code>.
+- The message exists in the Leader's log but cannot be safely acknowledged. When the producer retries with idempotence enabled, the Leader deduplicates the sequence number without appending twice.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Core Concepts</h3>
+<ul>
+<li><strong><code>acks=0</code>:</strong> Fire-and-forget; highest throughput, lowest latency, zero delivery guarantee, no retries.</li>
+<li><strong><code>acks=1</code>:</strong> Leader-only acknowledgment; balanced latency, vulnerable to un-replicated Leader crashes.</li>
+<li><strong><code>acks=all</code> (or <code>-1</code>):</strong> Quorum acknowledgment across all active ISR members; required for enterprise zero data loss.</li>
+<li><strong>Kafka 3.0 Default Shift:</strong> Defaults to <code>acks=all</code> with <code>enable.idempotence=true</code> for out-of-the-box durability.</li>
+<li><strong>The Durability Standard:</strong> <code>replication.factor = 3</code> + <code>min.insync.replicas = 2</code> + <code>acks = all</code>.</li>
+</ul>
+<h3>Mode Comparison Matrix</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Parameter</th>
+<th style="text-align: left;"><code>acks=0</code></th>
+<th style="text-align: left;"><code>acks=1</code></th>
+<th style="text-align: left;"><code>acks=all</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Acknowledged By</strong></td>
+<td style="text-align: left;">Local socket buffer</td>
+<td style="text-align: left;">Leader Replica only</td>
+<td style="text-align: left;">Leader + All active ISR members</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Delivery Guarantee</strong></td>
+<td style="text-align: left;">At-most-once</td>
+<td style="text-align: left;">At-least-once (with risk)</td>
+<td style="text-align: left;">At-least-once / Exactly-once (with idempotence)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Data Loss on Leader Crash</strong></td>
+<td style="text-align: left;">Highly Probable</td>
+<td style="text-align: left;">Possible</td>
+<td style="text-align: left;">Eliminated (with ISR $\ge 2$)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Default in Kafka Version</strong></td>
+<td style="text-align: left;">Kafka 0.8.x</td>
+<td style="text-align: left;">Kafka 0.9.x – 2.8.x</td>
+<td style="text-align: left;">Kafka 3.0+</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Red Flags to Avoid</h3>
+<ul>
+<li>❌ <em>"With <code>acks=all</code>, the producer communicates directly with all brokers in parallel."</em> (The producer communicates exclusively with the partition Leader; the Leader manages replication).</li>
+<li>❌ <em>"Setting <code>acks=all</code> completely eliminates duplicate records."</em> (<code>acks=all</code> guarantees durability; duplicate prevention requires <code>enable.idempotence=true</code>).</li>
+<li>❌ <em>"Messages published with <code>acks=all</code> are immediately readable by consumers."</em> (Consumers can only read messages committed up to the High Watermark after ISR replication completes).</li>
+</ul>
+<h3>Related Questions</h3>
+<ul>
+<li>What is Replication in Kafka — Replication architecture and durability</li>
+<li>What is ISR (In-Sync Replicas) — In-Sync Replicas mechanics</li>
+<li>What is Idempotent Producer — Deduplication and sequence numbering</li>
+<li>What Message Delivery Guarantees Does Kafka Provide — Delivery semantics</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-batch-in-kafka-producer.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Batch in Kafka Producer</span><span class="lv j">BEG</span></a><a href="how-does-message-compression-work.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How Does Message Compression Work</span><span class="lv m">INT</span></a><a href="what-is-idempotent-producer.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Idempotent Producer</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Microservices &amp; messaging</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Beginner</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

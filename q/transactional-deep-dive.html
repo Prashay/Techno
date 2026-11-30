@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>@Transactional deep dive · Techno</title>
+<meta name="description" content="@Transactional deep dive — Advanced Spring &amp; Spring Boot interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="transactional-deep-dive" data-track="spring">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-leaf"/></svg><a href="../topics.html#spring">Spring &amp; Spring Boot</a><svg class="i sm"><use href="#i-chev"/></svg><span>Spring Data</span></div>
+<h1>@Transactional deep dive</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Spring Data</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> <code>@Transactional</code> makes a method run in one database transaction: all changes are saved together, or none are.</p>
+<p><strong>Story:</strong> A bank has a teller and a clerk.
+When you go to the teller, she opens a "transaction folder". The clerk does the work. Then the teller stamps it "done" (commit) or tears it up (rollback).
+But if the clerk walks to a colleague's desk directly, skipping the teller, nobody opens a folder.
+The teller is Spring's <strong>proxy</strong>. The clerk is your real bean.</p>
+<p><strong>How the proxy works:</strong>
+1. At startup, Spring sees <code>@Transactional</code> and creates a <em>proxy</em> around your bean. Spring Boot uses CGLIB proxies by default (a generated subclass of your class).
+2. Other beans get the proxy injected, not your real object.
+3. A call comes in. The proxy asks the transaction manager (<code>JpaTransactionManager</code>) to start a transaction. It takes a DB connection and binds it to the current thread.
+4. The proxy calls your real method.
+5. If the method returns normally, the proxy commits. If it throws a <code>RuntimeException</code>, it rolls back.
+6. The connection goes back to the pool.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Controller
+    participant Proxy
+    participant Service
+    participant DB
+    Controller-&gt;&gt;Proxy: placeOrder(cmd)
+    Proxy-&gt;&gt;DB: BEGIN
+    Proxy-&gt;&gt;Service: placeOrder(cmd)
+    Service-&gt;&gt;DB: INSERT order, UPDATE stock
+    Service--&gt;&gt;Proxy: return or throw
+    Proxy-&gt;&gt;DB: COMMIT, or ROLLBACK on RuntimeException
+    Proxy--&gt;&gt;Controller: result
+</pre></figure>
+<p><strong>Propagation (what happens if a transaction is already running):</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Propagation</th>
+<th>If a transaction exists</th>
+<th>If none exists</th>
+<th>Use for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>REQUIRED</code> (default)</td>
+<td>Join it</td>
+<td>Start a new one</td>
+<td>Almost everything</td>
+</tr>
+<tr>
+<td><code>REQUIRES_NEW</code></td>
+<td>Pause it, start a new separate one</td>
+<td>Start a new one</td>
+<td>Audit log that must be saved even if the main work fails</td>
+</tr>
+<tr>
+<td><code>NESTED</code></td>
+<td>Create a <em>savepoint</em> (a bookmark to roll back to) inside it</td>
+<td>Start a new one</td>
+<td>Partial rollback. Works with JDBC; limited support with JPA</td>
+</tr>
+<tr>
+<td><code>SUPPORTS</code></td>
+<td>Join it</td>
+<td>Run without one</td>
+<td>Read methods that do not care</td>
+</tr>
+<tr>
+<td><code>MANDATORY</code></td>
+<td>Join it</td>
+<td>Throw an exception</td>
+<td>Methods that must be called inside a transaction</td>
+</tr>
+<tr>
+<td><code>NOT_SUPPORTED</code></td>
+<td>Pause it, run without one</td>
+<td>Run without one</td>
+<td>Long work that should not hold a transaction</td>
+</tr>
+<tr>
+<td><code>NEVER</code></td>
+<td>Throw an exception</td>
+<td>Run without one</td>
+<td>Rare</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong><code>REQUIRES_NEW</code> warning:</strong> the new transaction needs a <strong>second DB connection</strong> while the first one waits.
+With a pool of 10 and 10 busy requests, every request waits for an 11th connection. Nobody can finish. This is a pool deadlock.</p>
+<p><strong>Rollback rules:</strong>
+- By default, <strong><code>RuntimeException</code> and <code>Error</code> roll back</strong>. <strong>Checked exceptions commit!</strong>
+- So <code>throws IOException</code> from a <code>@Transactional</code> method still commits the changes made before it.
+- Fix per method: <code>@Transactional(rollbackFor = Exception.class)</code>.
+- Fix for the whole app (Spring 6.2+): <code>@EnableTransactionManagement(rollbackOn = RollbackOn.ALL_EXCEPTIONS)</code>.
+- If you catch an exception and swallow it, the proxy never sees it. It commits.
+- <code>UnexpectedRollbackException</code>: an inner <code>REQUIRED</code> method threw. That marked the shared transaction "rollback-only". The outer method caught the error and tried to commit. Spring rolls back and tells you.</p>
+<p><strong><code>readOnly = true</code>:</strong>
+- A hint for read methods.
+- Hibernate skips dirty checking and does not keep snapshot copies, so it saves memory and CPU.
+- Some setups send read-only transactions to a read replica, using a routing data source.
+- A common pattern: <code>@Transactional(readOnly = true)</code> on the class, and plain <code>@Transactional</code> on write methods.</p>
+<p><strong>Example:</strong></p>
+<pre><code class="language-java">@Service
+@Transactional(readOnly = true)                   // default for all methods: read-only
+class OrderService {
+
+    private final OrderRepository orders;
+    private final AuditService audit;              // another bean, so its proxy is used
+
+    @Transactional                                 // write method: normal transaction
+    public Order place(PlaceOrder cmd) {
+        Order order = orders.save(Order.from(cmd));
+        audit.log(&quot;ORDER_PLACED&quot;, order.getId());  // REQUIRES_NEW inside AuditService
+        return order;
+    }
+}
+
+@Service
+class AuditService {
+    @Transactional(propagation = Propagation.REQUIRES_NEW)   // saved even if place() rolls back
+    public void log(String type, long id) { /* insert audit row */ }
+}
+</code></pre>
+<p><strong>The self-invocation problem:</strong></p>
+<pre><code class="language-java">@Service
+class ReportService {
+    public void runAll() {
+        this.saveReport();          // &quot;this&quot; is the real object, not the proxy: NO transaction
+    }
+    @Transactional
+    public void saveReport() { /* ... */ }
+}
+</code></pre>
+<p>The call skips the proxy, so <code>@Transactional</code> is ignored. There is no error and no warning.
+Fixes, best first:
+1. Move <code>saveReport()</code> to another bean and inject that bean.
+2. Use <code>TransactionTemplate</code> in code: <code>tx.execute(status -&gt; ...)</code>.
+3. Inject the bean into itself with <code>@Lazy</code> and call <code>self.saveReport()</code>. It works, but it looks strange.
+4. Use AspectJ weaving mode (changes the bytecode, so no proxy is needed). Rarely worth it.</p>
+<p><strong>Private and final methods:</strong> a proxy is a subclass. It cannot override <code>private</code> or <code>final</code> methods, so <code>@Transactional</code> on them is <strong>silently ignored</strong>.
+Since Spring 6, <code>protected</code> and package-private methods work with class-based proxies. <code>public</code> is still the safe choice.</p>
+<p><strong><code>@Transactional</code> on tests:</strong> Spring starts a transaction for each test method and <strong>rolls it back</strong> at the end. The DB stays clean.
+But be careful:
+- Your code may never <em>flush</em> (send SQL to the DB), so constraint errors do not show up.
+- <code>LazyInitializationException</code> cannot happen, because the test keeps the transaction open.
+- With <code>@SpringBootTest(webEnvironment = RANDOM_PORT)</code>, the server runs in another thread. The test transaction does not cover it, and nothing rolls back.</p>
+<p><strong>Never call Kafka or HTTP inside a DB transaction:</strong>
+- <strong>Send, then rollback:</strong> the message is out, but the order is not in the DB. A "ghost" event.
+- <strong>Commit, then the send fails:</strong> the order is saved, but no event is sent. A lost event.
+- <strong>Slow HTTP call:</strong> the DB connection is held for seconds while you wait.
+- Fix: the transactional outbox pattern. Save the event in an outbox table in the same transaction, and publish it after.
+- For in-app side effects, <code>@TransactionalEventListener(phase = AFTER_COMMIT)</code> runs code only after a successful commit. It is not safe for events that must never be lost.</p>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>@Transactional</code> on service methods</td>
+<td>On controllers, or on every repository call</td>
+</tr>
+<tr>
+<td>Short transactions: read, change, commit</td>
+<td>HTTP calls, Kafka sends, or file uploads inside the transaction</td>
+</tr>
+<tr>
+<td><code>rollbackFor = Exception.class</code> or <code>ALL_EXCEPTIONS</code></td>
+<td>Expecting checked exceptions to roll back</td>
+</tr>
+<tr>
+<td>Call transactional methods from another bean</td>
+<td><code>this.method()</code> and wondering why nothing rolled back</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p><code>@Transactional</code> works through a proxy. The proxy starts the transaction, calls my method, and commits or rolls back. Because of that, self-calls and private methods get no transaction. The default propagation is REQUIRED, which joins the current transaction. REQUIRES_NEW starts a separate one, for example for audit logs, but it uses a second connection. By default only runtime exceptions roll back, so I set rollbackFor for checked ones. I never call Kafka or other services inside a transaction. I use the outbox pattern instead.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>How do you enable transactions in Spring Boot?</strong> Spring Boot turns it on automatically when you have a data starter. Just add <code>@Transactional</code>. In plain Spring, add <code>@EnableTransactionManagement</code>.
+- <strong>Spring <code>@Transactional</code> vs <code>jakarta.transaction.Transactional</code>?</strong> Both work. Spring's version has more options: <code>readOnly</code>, <code>propagation</code>, <code>isolation</code>, <code>timeout</code>.
+- <strong>How do you set isolation level?</strong> <code>@Transactional(isolation = Isolation.REPEATABLE_READ)</code>. See transactions and isolation levels.
+- <strong>Can a transaction cover two microservices?</strong> Not with <code>@Transactional</code>. Use a saga with compensating steps.
+- <strong>Does the transaction pass to an <code>@Async</code> method?</strong> No. It is bound to the thread. The new thread has no transaction.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="spring-data-for-redis-mongodb-and-elasticsearch.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Spring Data for Redis, MongoDB and Elasticsearch</span><span class="lv m">INT</span></a><a href="database-migrations-with-flyway-or-liquibase.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Database migrations with Flyway or Liquibase</span><span class="lv m">INT</span></a><a href="connection-pooling-with-hikaricp.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Connection pooling with HikariCP</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Spring &amp; Spring Boot</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

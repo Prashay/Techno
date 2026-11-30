@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How to Handle Exceptions in CompletableFuture Chain · Techno</title>
+<meta name="description" content="How to Handle Exceptions in CompletableFuture Chain — Intermediate Concurrency interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-to-handle-exceptions-in-completablefuture-chain" data-track="concurrency">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-git"/></svg><a href="../topics.html#concurrency">Concurrency</a><svg class="i sm"><use href="#i-chev"/></svg><span>CompletableFuture and Asynchrony</span></div>
+<h1>How to Handle Exceptions in CompletableFuture Chain</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">CompletableFuture and Asynchrony</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p>In synchronous code, errors are handled using traditional <code>try-catch-finally</code> blocks. In <code>CompletableFuture</code>, computations execute asynchronously across different worker threads, meaning a surrounding <code>try-catch</code> block around the chain initialization cannot intercept runtime failures occurring inside asynchronous tasks.</p>
+<p>To handle errors declaratively, <code>CompletableFuture</code> provides <strong>three core methods</strong>:</p>
+<ol>
+<li><strong><code>exceptionally(Function&lt;Throwable, T&gt; fallback)</code></strong> (analogous to <code>catch</code>):
+   - Invoked <strong>only when an exception occurs</strong>.
+   - Intercepts the failure and returns a default fallback value of type <code>T</code>, restoring the pipeline to normal execution.</li>
+<li><strong><code>handle(BiFunction&lt;T, Throwable, R&gt; fn)</code></strong> (universal transformer):
+   - Invoked <strong>always</strong> — both on success and on failure.
+   - Inspects both arguments (<code>result</code> and <code>throwable</code>) and transforms the outcome into a new type <code>R</code>.</li>
+<li><strong><code>whenComplete(BiConsumer&lt;T, Throwable&gt; action)</code></strong> (analogous to <code>finally</code>):
+   - Invoked <strong>always</strong> to execute side effects (logging, closing resources, telemetry metrics).
+   - <strong>Does not modify</strong> the result or exception of the stage (transparent observer).</li>
+</ol>
+<h3>Code Example</h3>
+<pre><code class="language-java">CompletableFuture.supplyAsync(() -&gt; {
+    if (new Random().nextBoolean()) {
+        throw new IllegalStateException(&quot;Remote service failed&quot;);
+    }
+    return &quot;Valid response&quot;;
+})
+// Catch error and return a safe fallback value:
+.exceptionally(ex -&gt; {
+    System.err.println(&quot;Error encountered: &quot; + ex.getMessage());
+    return &quot;Cached fallback&quot;;
+})
+// The next stage receives either the normal result or the fallback:
+.thenAccept(data -&gt; System.out.println(&quot;Result: &quot; + data));
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>The <code>CompletionException</code> Wrapper</h3>
+<p>Any checked or runtime exception thrown inside a stage lambda is automatically wrapped by the runtime inside a <strong><code>java.util.concurrent.CompletionException</code></strong>:</p>
+<pre><code class="language-java">CompletableFuture.supplyAsync(() -&gt; {
+    throw new IllegalArgumentException(&quot;Invalid ID&quot;);
+}).exceptionally(ex -&gt; {
+    // ex is a CompletionException wrapping the real error
+    Throwable rootCause = (ex instanceof CompletionException) ? ex.getCause() : ex;
+    System.out.println(&quot;Root cause: &quot; + rootCause.getClass().getSimpleName()); // IllegalArgumentException
+    return &quot;Default Value&quot;;
+});
+</code></pre>
+<h3>Pipeline Short-Circuiting</h3>
+<p>When an exception occurs at any intermediate stage:
+1. All subsequent standard data transformation stages (<code>thenApply</code>, <code>thenAccept</code>, <code>thenCompose</code>) are <strong>immediately skipped</strong>.
+2. The pipeline remains in an exceptional state until a recovery node (<code>exceptionally</code> or <code>handle</code>) is reached.
+3. Once recovered, subsequent standard stages resume normal execution.</p>
+<pre><code class="language-java">CompletableFuture.supplyAsync(() -&gt; &quot;Step 1&quot;)
+    .thenApply(s -&gt; { 
+        throw new RuntimeException(&quot;Crash&quot;); // Step 2 fails
+    })
+    .thenApply(s -&gt; s + &quot; -&gt; Step 3&quot;) // SKIPPED!
+    .thenApply(s -&gt; s + &quot; -&gt; Step 4&quot;) // SKIPPED!
+    .exceptionally(ex -&gt; &quot;Recovered&quot;) // Catches error and restores pipeline!
+    .thenApply(s -&gt; s + &quot; -&gt; Step 5&quot;) // EXECUTES: &quot;Recovered -&gt; Step 5&quot;
+    .thenAccept(System.out::println);
+</code></pre>
+<h3>Asynchronous Fallbacks: <code>exceptionallyCompose</code> (Java 12+)</h3>
+<p>Prior to Java 12, <code>exceptionally</code> only permitted returning a synchronous value $T$. If error recovery required calling a secondary asynchronous service, cumbersome workarounds were required.</p>
+<p>Java 12 added <strong><code>exceptionallyCompose</code></strong> (the error equivalent of <code>thenCompose</code>):</p>
+<pre><code class="language-java">primaryService.fetchDataAsync(id)
+    .exceptionallyCompose(ex -&gt; {
+        log.warn(&quot;Primary service unreachable, failing over to backup...&quot;, ex);
+        return backupService.fetchDataAsync(id); // Returns CompletableFuture&lt;Data&gt;
+    });
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Internal Propagation Mechanics: <code>AltResult</code> and <code>postComplete</code></h3>
+<p><code>CompletableFuture</code> does not use JVM stack unwinding for asynchronous error propagation:
+1. When a task in an executor throws <code>Throwable t</code>, the internal runner catches it via <code>catch (Throwable ex)</code>.
+2. It constructs an internal marker: <code>AltResult(ex instanceof CompletionException ? ex : new CompletionException(ex))</code>.
+3. The internal <code>result</code> field is atomically updated to this <code>AltResult</code> instance using CAS.
+4. <code>postComplete()</code> traverses the dependent Treiber stack. For stages like <code>UniApply</code>, <code>UniAccept</code>, and <code>UniCompose</code>, their <code>tryFire()</code> implementation checks <code>if (result instanceof AltResult)</code>. If true, the user lambda is <strong>not invoked</strong>; instead, the <code>AltResult</code> reference is propagated directly to the downstream stage.
+5. Only recovery stages (<code>UniExceptionally</code>, <code>UniHandle</code>) intercept <code>AltResult</code>, unpack the underlying exception, and pass it to user code.</p>
+<h3>Exception Conflicts in <code>whenComplete</code>: Suppressed Exceptions</h3>
+<p>The <code>whenComplete</code> method takes a <code>BiConsumer&lt;T, Throwable&gt;</code>. What happens if the antecedent future failed with exception $E_1$, and the consumer lambda inside <code>whenComplete</code> throws another exception $E_2$?</p>
+<p><code>CompletableFuture</code> preserves both exceptions using Java's suppressed exception mechanism:</p>
+<pre><code class="language-java">CompletableFuture&lt;String&gt; cf = CompletableFuture.failedFuture(new IOException(&quot;Disk read error&quot;));
+
+CompletableFuture&lt;String&gt; result = cf.whenComplete((val, ex) -&gt; {
+    throw new IllegalStateException(&quot;Metrics logging crashed&quot;);
+});
+
+try {
+    result.join();
+} catch (CompletionException e) {
+    Throwable cause = e.getCause(); // IllegalStateException (from whenComplete)
+    Throwable[] suppressed = cause.getSuppressed(); // Contains IOException (&quot;Disk read error&quot;)!
+}
+</code></pre>
+<p>The exception thrown from <code>whenComplete</code> takes precedence as the primary cause, while the antecedent exception is attached via <code>addSuppressed()</code>.</p>
+<h3>Root Cause Unwrapping Utility</h3>
+<p>In complex distributed architectures, exceptions can be wrapped multiple times in nested <code>CompletionException</code> and <code>ExecutionException</code> layers:</p>
+<pre><code class="language-java">public static Throwable unwrap(Throwable ex) {
+    Throwable current = ex;
+    while (current instanceof CompletionException || current instanceof ExecutionException) {
+        if (current.getCause() == null) break;
+        current = current.getCause();
+    }
+    return current;
+}
+</code></pre>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. What happens if a new unchecked exception is thrown inside an <code>.exceptionally(fn)</code> lambda?</h3>
+<p><strong>Answer:</strong>
+If the <code>exceptionally</code> handler itself throws an exception, the returned <code>CompletableFuture</code> transitions to an exceptional state containing the <strong>new</strong> exception (wrapped in <code>CompletionException</code>). The original antecedent error is superseded, and the new exception cascades downstream until intercepted by another downstream <code>exceptionally</code> or <code>handle</code> stage.</p>
+<h3>2. What is the difference in exception behavior between <code>cf.join()</code> and <code>cf.get()</code>?</h3>
+<p><strong>Answer:</strong>
+- <code>get()</code> is defined in <code>Future&lt;T&gt;</code>. On failure, it throws the checked exception <code>ExecutionException</code>, requiring an explicit <code>try-catch (ExecutionException | InterruptedException e)</code>. If interrupted while waiting, it throws <code>InterruptedException</code>.
+- <code>join()</code> is defined in <code>CompletableFuture&lt;T&gt;</code>. On failure, it throws the unchecked exception <code>CompletionException</code>. If interrupted, the calling thread's interrupt status is restored via <code>Thread.currentThread().interrupt()</code>, and a <code>CompletionException(new InterruptedException())</code> is thrown. This makes <code>join()</code> ergonomic within Stream API pipelines.</p>
+<h3>3. Does <code>.whenComplete(action)</code> execute if the <code>CompletableFuture</code> is cancelled via <code>cf.cancel(true)</code>?</h3>
+<p><strong>Answer:</strong>
+<strong>Yes, it executes unconditionally.</strong>
+Cancellation in <code>CompletableFuture</code> is modeled as exceptional completion with <code>java.util.concurrent.CancellationException</code>. In the <code>whenComplete((res, ex) -&gt; ...)</code> callback, <code>res</code> will be <code>null</code> and <code>ex</code> will contain an instance of <code>CancellationException</code>. This ensures resources, file handles, and network sockets are reliably cleaned up even upon cancellation.</p>
+<h3>4. How can you implement an asynchronous fallback (calling a secondary service) in Java 8 prior to <code>exceptionallyCompose</code>?</h3>
+<p><strong>Answer:</strong>
+In Java 8, this was achieved by combining <code>handle</code> with manual flattening using <code>thenCompose</code>:</p>
+<pre><code class="language-java">// Java 8 asynchronous fallback pattern:
+primaryService.fetchAsync()
+    .handle((res, ex) -&gt; {
+        if (ex != null) {
+            return backupService.fetchAsync(); // Returns CompletableFuture&lt;Data&gt;
+        }
+        return CompletableFuture.completedFuture(res);
+    })
+    .thenCompose(Function.identity()); // Flattens CompletableFuture&lt;CompletableFuture&lt;Data&gt;&gt;
+</code></pre>
+<p>Java 12 replaced this cumbersome two-step pattern with native <code>exceptionallyCompose</code>.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Summary in 60 Seconds</h3>
+<ul>
+<li>Asynchronous exceptions skip normal transformation stages (<code>thenApply</code>, <code>thenAccept</code>) and are encapsulated in <code>CompletionException</code>.</li>
+<li><code>exceptionally(fn)</code> acts like <code>catch</code>: runs only on error, returns fallback value.</li>
+<li><code>handle(fn)</code> acts as a universal stage: runs on both success and failure, returns new transformed value.</li>
+<li><code>whenComplete(action)</code> acts like <code>finally</code>: runs on both outcomes for side effects; does not alter return values or swallow errors. If it throws an exception, the original error is attached as a suppressed exception.</li>
+<li>Use <code>exceptionallyCompose</code> (Java 12+) to trigger an asynchronous fallback service upon error.</li>
+</ul>
+<h3>Common Interview Mistakes</h3>
+<ul>
+<li>Expecting <code>whenComplete</code> to swallow exceptions or return fallback values (it accepts <code>BiConsumer</code> and returns <code>void</code>).</li>
+<li>Confusing checked <code>ExecutionException</code> thrown by <code>get()</code> with unchecked <code>CompletionException</code> thrown by <code>join()</code>.</li>
+<li>Assuming cancellation bypasses <code>whenComplete</code> (it triggers <code>whenComplete</code> with <code>CancellationException</code>).</li>
+</ul>
+<h3>Related Questions</h3>
+<ul>
+<li>What is the Difference Between handle(), exceptionally() and whenComplete()</li>
+<li>What Happens If an Exception Occurs in CompletableFuture Chain</li>
+<li>How to Implement Retry Logic with CompletableFuture</li>
+<li>What Does join() Method Do and How Does It Differ from get()</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-the-difference-between-handle-exceptionally-and-whencomplete.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is the Difference Between handle(), exceptionally() and whenComplete()</span><span class="lv m">INT</span></a><a href="how-to-combine-results-of-multiple-completablefutures.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How to Combine Results of Multiple CompletableFutures</span><span class="lv m">INT</span></a><a href="what-does-allof-method-do-and-when-to-use-it.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What Does allOf() Method Do and When to Use It</span><span class="lv j">BEG</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Concurrency</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

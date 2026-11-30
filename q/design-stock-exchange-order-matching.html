@@ -1,0 +1,702 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Design Stock exchange (order matching) · Techno</title>
+<meta name="description" content="Design Stock exchange (order matching) — Advanced System design interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="design-stock-exchange-order-matching" data-track="system-design">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-network"/></svg><a href="../topics.html#system-design">System design</a><svg class="i sm"><use href="#i-chev"/></svg><span>HLD case studies</span></div>
+<h1>Design Stock exchange (order matching)</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">HLD case studies</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p>← System design basics · ← Main README</p>
+<p><strong>In one line:</strong> Give every order a number and match buyers and sellers in memory, one thread per stock. Write every event to a log, so you can rebuild after a crash.</p>
+<p><strong>Story:</strong> Think of a vegetable mandi at 6 AM.
+Sellers shout "tomatoes, ₹20 a kilo". Buyers shout "I'll pay ₹18".
+The best buyer and the best seller meet first. If two sellers ask the same price, the one who came first sells first.
+A clerk writes every deal in a register, in order. If the clerk faints, his helper reads the register and knows exactly who owns what.
+A stock exchange is this mandi, but with millions of orders per second and a computer as the clerk.</p>
+<hr />
+<h2>1. How the interviewer asks it</h2>
+<p>Common wordings:</p>
+<ul>
+<li>"Design a stock exchange matching engine."</li>
+<li>"Design the order book for a trading platform."</li>
+<li>"Design order placement for an app like Zerodha or Robinhood."</li>
+<li>"How would you make the matching engine fair and recoverable after a crash?"</li>
+</ul>
+<p>No company-specific source was found. It comes up in fintech and trading-firm loops.</p>
+<p><strong>Important:</strong> Zerodha, Groww and Robinhood are <strong>brokers</strong>, not exchanges.
+A broker takes your order, checks your money, and sends the order to an exchange (NSE or BSE in India).
+The <strong>exchange</strong> runs the order book and matches. Ask the interviewer which side they want.</p>
+<p><strong>What they are really testing:</strong></p>
+<ul>
+<li>Do you know the order book and price-time priority?</li>
+<li>Do you see why one thread per stock gives fairness and the same result every time? And why a DB in the hot path is too slow?</li>
+<li>Can you recover the exact state after a crash (sequencer, write-ahead log, replay)?</li>
+</ul>
+<hr />
+<h2>2. Questions to ask (with assumed answers)</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Why it matters</th>
+<th>What we assume</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Exchange or broker?</td>
+<td>Very different systems.</td>
+<td>The exchange. Brokers are our clients.</td>
+</tr>
+<tr>
+<td>Which order types?</td>
+<td>Each type adds matching rules.</td>
+<td>Limit and market orders, plus cancel. Stop-loss and auctions out of scope.</td>
+</tr>
+<tr>
+<td>Matching rule?</td>
+<td>The core of fairness.</td>
+<td>Price-time priority (best price first, then first come first served).</td>
+</tr>
+<tr>
+<td>How many stocks (symbols)?</td>
+<td>Sharding unit.</td>
+<td>About 5,000 symbols.</td>
+</tr>
+<tr>
+<td>How many orders?</td>
+<td>Hot path speed.</td>
+<td>1 million orders/s at peak across all symbols. One hot symbol up to 50,000/s.</td>
+</tr>
+<tr>
+<td>Latency target?</td>
+<td>Decides "no DB in the hot path".</td>
+<td>Under 1 ms inside the exchange. Real exchanges work in microseconds.</td>
+</tr>
+<tr>
+<td>Who gets market data?</td>
+<td>Fan-out design.</td>
+<td>Brokers and data vendors connect directly. They fan out to retail users.</td>
+</tr>
+<tr>
+<td>Risk checks?</td>
+<td>Must happen before matching.</td>
+<td>Basic checks at the exchange. Margin and balance checks at the broker.</td>
+</tr>
+<tr>
+<td>Settlement?</td>
+<td>Separate system.</td>
+<td>Out of scope. A clearing corporation settles trades later (T+1 in India).</td>
+</tr>
+<tr>
+<td>Trading hours?</td>
+<td>Gives a daily reset window.</td>
+<td>One session, about 6 hours. The book is cleared at day end.</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>3. Assumptions</h2>
+<ol>
+<li>We build the exchange, not the broker.</li>
+<li>Limit and market orders, and cancels.</li>
+<li>Price-time priority.</li>
+<li>5,000 symbols. 1M orders/s total peak. Hot symbol 50,000/s.</li>
+<li>Under 1 ms from order in to trade out.</li>
+<li>Must be deterministic: same input order → same trades, every time.</li>
+<li>Settlement and clearing are out of scope.</li>
+</ol>
+<hr />
+<h2>4. Requirements</h2>
+<p><strong>Functional:</strong></p>
+<ul>
+<li>Brokers send new orders, cancels and modifies.</li>
+<li>Match buy and sell orders by price-time priority.</li>
+<li>Send execution reports (fills) back to both brokers.</li>
+<li>Publish market data: trades and order book changes.</li>
+<li>Reject orders that fail risk checks.</li>
+</ul>
+<p><strong>Non-functional:</strong></p>
+<ul>
+<li><strong>Fair:</strong> orders are handled in the order they arrive. No one jumps the line.</li>
+<li><strong>Deterministic:</strong> replaying the same input gives the same trades.</li>
+<li><strong>Low latency:</strong> under 1 ms, and steady (no long pauses).</li>
+<li><strong>Never lose an accepted order or trade.</strong></li>
+<li><strong>High availability during trading hours:</strong> fail over in seconds, with no lost or duplicate trades.</li>
+<li>Market data reaches all subscribers at the same time, as far as possible.</li>
+</ul>
+<hr />
+<h2>5. Numbers</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>What</th>
+<th>Calculation</th>
+<th>Result</th>
+<th>Decision it drives</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Orders, peak</td>
+<td>given</td>
+<td>1M/s total</td>
+<td>No database can sit in this path.</td>
+</tr>
+<tr>
+<td>Time per order</td>
+<td>1 s ÷ 50,000 (hot symbol)</td>
+<td>20 µs budget per order</td>
+<td>Matching must be in memory, no network calls, no locks.</td>
+</tr>
+<tr>
+<td>One thread's speed</td>
+<td>LMAX reports ~6M orders/s on one Java thread</td>
+<td>far above 50,000/s</td>
+<td>One thread per symbol is enough. No need to split one symbol.</td>
+</tr>
+<tr>
+<td>Symbols per engine</td>
+<td>5,000 symbols ÷ ~50 engines</td>
+<td>~100 symbols each</td>
+<td>Shard by symbol. Spread hot symbols across engines.</td>
+</tr>
+<tr>
+<td>Event log size</td>
+<td>1M/s × ~100 bytes</td>
+<td>~100 MB/s</td>
+<td>Sequential disk writes handle this. Replicate it too.</td>
+</tr>
+<tr>
+<td>Log per day</td>
+<td>~200,000/s average × 25,000 s × 100 bytes</td>
+<td>~500 GB/day</td>
+<td>Archive each day's log. Rebuild trade history from it.</td>
+</tr>
+<tr>
+<td>Order book memory</td>
+<td>100,000 open orders × 100 bytes per symbol</td>
+<td>~10 MB per symbol</td>
+<td>All books fit in RAM easily.</td>
+</tr>
+</tbody>
+</table></div>
+<p>The LMAX number is from <a href="https://martinfowler.com/articles/lmax.html">Martin Fowler's article on LMAX</a>. It is their reported figure, not a promise for every system.</p>
+<hr />
+<h2>6. APIs</h2>
+<p>Real exchanges use binary protocols or FIX (a standard text protocol for trading) over leased lines. We show JSON for clarity.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>API</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>NewOrder</code></td>
+<td>Place a limit or market order.</td>
+</tr>
+<tr>
+<td><code>CancelOrder</code></td>
+<td>Cancel the rest of an open order.</td>
+</tr>
+<tr>
+<td><code>ModifyOrder</code></td>
+<td>Change price or quantity. Loses time priority if price changes or quantity goes up.</td>
+</tr>
+<tr>
+<td><code>ExecutionReport</code> (out)</td>
+<td>Sent to the broker: accepted, partly filled, filled, cancelled, rejected.</td>
+</tr>
+<tr>
+<td>Market data feed (out)</td>
+<td>Trades and book changes, each with a sequence number.</td>
+</tr>
+</tbody>
+</table></div>
+<p>New order (broker to exchange):</p>
+<pre><code class="language-json">{ &quot;client_order_id&quot;: &quot;zx-771-0091&quot;, &quot;broker_id&quot;: &quot;BRK12&quot;, &quot;symbol&quot;: &quot;TCS&quot;,
+  &quot;side&quot;: &quot;BUY&quot;, &quot;type&quot;: &quot;LIMIT&quot;, &quot;price&quot;: 412550, &quot;qty&quot;: 50 }
+</code></pre>
+<ul>
+<li><code>price</code> is in paise. 412550 = ₹4,125.50. Prices are never floats.</li>
+<li><code>client_order_id</code> is unique per broker. A repeat is rejected as a duplicate.</li>
+</ul>
+<p>Execution report (exchange to broker):</p>
+<pre><code class="language-json">{ &quot;order_id&quot;: &quot;TCS-000918273&quot;, &quot;client_order_id&quot;: &quot;zx-771-0091&quot;, &quot;status&quot;: &quot;PARTIALLY_FILLED&quot;,
+  &quot;filled_qty&quot;: 30, &quot;last_price&quot;: 412550, &quot;seq&quot;: 918274 }
+</code></pre>
+<hr />
+<h2>7. Data model</h2>
+<p><strong>Hot path: in memory, not in a database.</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Structure</th>
+<th>What it holds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Order book (per symbol)</td>
+<td>Two sides: bids (buy) and asks (sell). Each side is a sorted map of price → queue of orders.</td>
+</tr>
+<tr>
+<td>Order index (per symbol)</td>
+<td><code>order_id → order</code> hash map. Makes cancel fast.</td>
+</tr>
+<tr>
+<td>Event log (journal)</td>
+<td>Every input event in sequence order, on disk and replicated. The source of truth.</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Order book picture for TCS:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Bids (buy)</th>
+<th></th>
+<th>Asks (sell)</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Price</td>
+<td>Orders in time order</td>
+<td>Price</td>
+<td>Orders in time order</td>
+</tr>
+<tr>
+<td>₹4,125.00</td>
+<td>30, 20</td>
+<td>₹4,125.50</td>
+<td>30</td>
+</tr>
+<tr>
+<td>₹4,124.50</td>
+<td>100</td>
+<td>₹4,126.00</td>
+<td>10, 40</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>Best bid = highest buy price. Best ask = lowest sell price.</li>
+<li>A trade happens when a buy price ≥ the best ask, or a sell price ≤ the best bid.</li>
+</ul>
+<p><strong>Downstream: normal databases</strong> (filled from the event log, not in the hot path):</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Table</th>
+<th>Main columns</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>trades</code></td>
+<td><code>trade_id</code>, <code>symbol</code>, <code>buy_order_id</code>, <code>sell_order_id</code>, <code>price</code>, <code>qty</code>, <code>seq</code>, <code>at</code></td>
+</tr>
+<tr>
+<td><code>orders</code></td>
+<td><code>order_id</code>, <code>broker_id</code>, <code>symbol</code>, <code>side</code>, <code>price</code>, <code>qty</code>, <code>filled_qty</code>, <code>status</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Order state machine:</strong></p>
+<figure class="mmd"><pre class="mermaid">stateDiagram-v2
+    [*] --&gt; NEW : passed risk checks
+    [*] --&gt; REJECTED : failed risk checks
+    NEW --&gt; PARTIALLY_FILLED : some quantity traded
+    NEW --&gt; FILLED : all quantity traded
+    PARTIALLY_FILLED --&gt; FILLED : rest traded
+    NEW --&gt; CANCELLED : cancel request
+    PARTIALLY_FILLED --&gt; CANCELLED : cancel the rest
+    FILLED --&gt; [*]
+    CANCELLED --&gt; [*]
+    REJECTED --&gt; [*]
+</pre></figure>
+<hr />
+<h2>8. Architecture, version 1 (simple)</h2>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    B[&quot;Brokers&quot;] --&gt; GW[&quot;Order gateway&quot;]
+    GW --&gt; RC[&quot;Risk checks&quot;]
+    RC --&gt; SQ[&quot;Sequencer&quot;]
+    SQ --&gt; J[&quot;Event log (journal)&quot;]
+    SQ --&gt; ME[&quot;Matching engine (one thread per symbol)&quot;]
+    ME --&gt; MD[&quot;Market data publisher&quot;]
+    ME --&gt;|&quot;execution reports&quot;| GW
+    ME --&gt; TS[&quot;Trade store (DB, async)&quot;]
+</pre></figure>
+<ul>
+<li><strong>Order gateway:</strong> brokers connect here. Checks login, message format and per-broker rate limits.</li>
+<li><strong>Risk checks:</strong> price within today's band, quantity within limits, broker within its limit.</li>
+<li><strong>Sequencer:</strong> gives every event the next number (1, 2, 3...). This sets the official order.</li>
+<li><strong>Event log:</strong> the sequencer writes each event here before matching. This is the <em>write-ahead log</em>.</li>
+<li><strong>Matching engine:</strong> the order book in memory. One thread. No locks, no DB calls.</li>
+<li><strong>Market data publisher:</strong> sends trades and book changes to everyone.</li>
+<li><strong>Trade store:</strong> a normal database filled after the fact, for reports. Not in the hot path.</li>
+</ul>
+<hr />
+<h2>9. Architecture, version 2 (at scale)</h2>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    B[&quot;Brokers (Zerodha, Groww, ...)&quot;] --&gt; GW[&quot;Order gateways (many)&quot;]
+    GW --&gt; RC[&quot;Risk checks&quot;]
+    RC --&gt; RT[&quot;Route by symbol&quot;]
+    subgraph shardA[&quot;Symbol shard A (e.g. TCS, INFY ...)&quot;]
+        SQ[&quot;Sequencer + replicated journal&quot;]
+        P[&quot;Engine primary&quot;]
+        S[&quot;Engine hot standby&quot;]
+    end
+    RT --&gt; SQ
+    SQ --&gt; P
+    SQ --&gt; S
+    RT --&gt; SB[&quot;Symbol shard B ... N&quot;]
+    P --&gt; MD[&quot;Market data publisher&quot;]
+    MD --&gt;|&quot;UDP multicast&quot;| B
+    P --&gt; PT[&quot;Post-trade stream&quot;]
+    PT --&gt; DB[&quot;Trade DB, reports&quot;]
+    PT --&gt; CC[&quot;Clearing corporation&quot;]
+</pre></figure>
+<p><strong>What changed and why:</strong></p>
+<ul>
+<li><strong>Shard by symbol:</strong> each symbol lives on exactly one engine. Engines run in parallel. A hot symbol gets its own core.</li>
+<li><strong>Many gateways:</strong> brokers connect to several. A gateway crash does not stop trading.</li>
+<li><strong>Replicated journal:</strong> the sequencer writes each event to local disk and to the standby's machine before matching.</li>
+<li><strong>Hot standby engine:</strong> reads the same sequenced events and builds the same book in memory. It does not send output. On failover it takes over in seconds.</li>
+<li><strong>UDP multicast for market data:</strong> one packet goes to all subscribers at once. Fair and fast. Each packet has a sequence number, so receivers can spot gaps and ask for a resend.</li>
+<li><strong>Post-trade stream:</strong> trades go to databases, reports and the clearing corporation. Slow systems live here, away from matching.</li>
+</ul>
+<hr />
+<h2>10. Step-by-step flows</h2>
+<p><strong>A buy order that matches partly:</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Broker
+    participant Gateway
+    participant Risk
+    participant Sequencer
+    participant Journal
+    participant Engine
+    participant MarketData
+    Broker-&gt;&gt;Gateway: NewOrder BUY 50 TCS at 4125.50
+    Gateway-&gt;&gt;Risk: check price band, qty, broker limit
+    alt check fails
+        Risk--&gt;&gt;Broker: REJECTED
+    else check passes
+        Risk-&gt;&gt;Sequencer: order
+        Sequencer-&gt;&gt;Journal: write event seq 918273 (and replicate)
+        Journal--&gt;&gt;Sequencer: stored
+        Sequencer-&gt;&gt;Engine: event seq 918273
+        Engine-&gt;&gt;Engine: match 30 at 4125.50, rest 20 joins bids
+        Engine--&gt;&gt;Broker: PARTIALLY_FILLED 30 (via gateway)
+        Engine-&gt;&gt;MarketData: trade 30 at 4125.50, book update
+        MarketData--&gt;&gt;Broker: multicast to all
+    end
+</pre></figure>
+<p><strong>Engine crash and failover:</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Sequencer
+    participant Primary
+    participant Standby
+    participant Monitor
+    Sequencer-&gt;&gt;Primary: events up to seq 1000
+    Sequencer-&gt;&gt;Standby: same events up to seq 1000
+    Note over Primary: crashes after seq 1000
+    Monitor-&gt;&gt;Standby: no heartbeat from primary, take over
+    Standby-&gt;&gt;Standby: book already built up to seq 1000
+    Standby-&gt;&gt;Sequencer: I am primary, send from seq 1001
+    Sequencer-&gt;&gt;Standby: events from seq 1001
+</pre></figure>
+<hr />
+<h2>11. Deep dives</h2>
+<h3>(a) The order book and price-time priority</h3>
+<p><strong>Rule:</strong> best price first. At the same price, the earliest order first.</p>
+<p>Example. The ask side has:</p>
+<ul>
+<li>₹101: 100 shares (order A, 9:15:01)</li>
+<li>₹102: 200 shares (order B, 9:15:03)</li>
+</ul>
+<p>A buy order arrives: 250 shares at ₹102.</p>
+<ol>
+<li>Best ask is ₹101 ≤ ₹102. Trade 100 at ₹101 with A. A is filled.</li>
+<li>Next best ask is ₹102 ≤ ₹102. Trade 150 at ₹102 with B. B has 50 left.</li>
+<li>Buy order is fully filled. B stays on the book with 50.</li>
+</ol>
+<p>The trade price is always the <strong>resting</strong> order's price (the one already in the book).</p>
+<p><strong>Data structure:</strong></p>
+<pre><code class="language-java">// Bids: highest price first. Asks: lowest price first. Prices in paise.
+NavigableMap&lt;Long, ArrayDeque&lt;Order&gt;&gt; bids = new TreeMap&lt;&gt;(Comparator.reverseOrder());
+NavigableMap&lt;Long, ArrayDeque&lt;Order&gt;&gt; asks = new TreeMap&lt;&gt;();
+Map&lt;Long, Order&gt; byId = new HashMap&lt;&gt;();   // for fast cancel
+
+void matchBuy(Order buy) {
+    while (buy.remaining &gt; 0 &amp;&amp; !asks.isEmpty()) {
+        var best = asks.firstEntry();                     // lowest ask
+        if (best.getKey() &gt; buy.price) break;             // too expensive: stop
+        Order sell = best.getValue().peekFirst();         // earliest order at this price
+        long qty = Math.min(buy.remaining, sell.remaining);
+        emitTrade(buy, sell, best.getKey(), qty);         // price = resting order's price
+        buy.remaining -= qty;
+        sell.remaining -= qty;
+        if (sell.remaining == 0) {
+            best.getValue().pollFirst();
+            byId.remove(sell.id);
+            if (best.getValue().isEmpty()) asks.pollFirstEntry();
+        }
+    }
+    if (buy.remaining &gt; 0) rest(bids, buy);               // leftover waits in the book
+}
+</code></pre>
+<ul>
+<li><code>TreeMap</code> gives the best price in O(log n). The queue at each price keeps time order.</li>
+<li><strong>Cancel:</strong> find the order in <code>byId</code>. Real engines use a linked list per price level so they can remove from the middle in O(1).</li>
+<li>A <strong>market order</strong> is the same loop with no price limit. Whatever is not filled is cancelled, not rested.</li>
+<li>Real engines use arrays and preallocated objects instead of <code>TreeMap</code> and <code>new</code>, to avoid garbage collection pauses. The idea is the same.</li>
+</ul>
+<h3>(b) One thread per symbol, and the sequencer</h3>
+<p><strong>Why a single thread?</strong></p>
+<ul>
+<li>With many threads on one book, you need locks. Locks add waiting and make the result depend on thread timing.</li>
+<li>Two runs with the same input could give different trades. That is unfair and impossible to audit.</li>
+<li>One thread processes events one by one. No locks. The result depends only on the input order. That is <strong>deterministic</strong>.</li>
+<li>One thread is fast enough. The work per order is tiny and all in memory. LMAX reports about 6M orders/s on one Java thread.</li>
+</ul>
+<p><strong>Why a sequencer?</strong></p>
+<ul>
+<li>Many gateways receive orders at the same time. Someone must decide the official order.</li>
+<li>The sequencer gives each event a number: 918273, 918274... That number <em>is</em> time priority.</li>
+<li>Everything downstream (engine, standby, market data) sees events in that exact order.</li>
+</ul>
+<p><strong>How the engine gets events:</strong> a ring buffer (a fixed-size circular array shared between threads, like the LMAX Disruptor). The sequencer writes, the engine thread reads. No locks, very low delay.</p>
+<p><strong>Scaling:</strong> you never split one symbol across threads. You add more symbols per machine, or more machines. Put very busy symbols on their own core.</p>
+<h3>(c) Event sourcing, write-ahead log and recovery</h3>
+<p><em>Event sourcing</em> means we store the list of events (orders, cancels), not just the current state. The state (the order book) can be rebuilt by replaying the events.</p>
+<ol>
+<li>Sequencer numbers the event.</li>
+<li>It writes the event to the <strong>journal</strong> (the write-ahead log) on local disk.</li>
+<li>It sends the same event to the standby machine.</li>
+<li>Only after both have it does the engine process it. So no accepted order is lost.</li>
+<li>The engine's output (trades) can always be rebuilt from the input log, because the engine is deterministic.</li>
+</ol>
+<p><strong>Snapshots:</strong> replaying a whole day can take time. Every few minutes, save the full book to disk with its sequence number. Recovery = load snapshot + replay events after it.</p>
+<p><strong>Why no database in the hot path?</strong></p>
+<ul>
+<li>A DB write over the network takes about a millisecond. Our budget per order is about 20 microseconds.</li>
+<li>A local, append-only log is a sequential disk write. That is fast.</li>
+<li>Databases are still used, but downstream, filled from the log for reports and history.</li>
+</ul>
+<p><strong>Duplicate outputs after failover:</strong> each output carries its sequence number. Brokers and downstream systems ignore a seq they already have.</p>
+<h3>(d) Risk checks and market data fan-out</h3>
+<p><strong>Risk checks (before the sequencer):</strong></p>
+<ul>
+<li><strong>Price band:</strong> reject a price far from the last trade (for example, more than 10% away). This catches "fat finger" mistakes.</li>
+<li><strong>Quantity limit:</strong> reject absurd sizes.</li>
+<li><strong>Broker limits:</strong> a broker cannot send more than its allowed exposure or message rate.</li>
+<li><strong>Duplicate check:</strong> same <code>client_order_id</code> from the same broker → reject.</li>
+<li>These checks must be fast and in memory too. They run on the gateway side, so the engine stays simple.</li>
+<li><strong>The broker does the customer checks.</strong> Does the user have enough money or margin? Does she own the shares she is selling? That is Zerodha's or Groww's job, before the order reaches the exchange.</li>
+</ul>
+<p><strong>Market data fan-out:</strong></p>
+<ul>
+<li>Every trade and book change becomes a market data message with a sequence number.</li>
+<li>The exchange sends it by <strong>UDP multicast</strong> to brokers and data vendors. One send reaches all, at the same moment. That is fair.</li>
+<li>UDP can drop packets. Receivers watch sequence numbers. On a gap, they ask a recovery server for the missing ones, or take a fresh snapshot.</li>
+<li><strong>Retail users are not on the exchange feed.</strong> The broker receives the feed and fans out to millions of app users over WebSockets. See Long polling vs WebSockets vs SSE.</li>
+<li>The broker can <em>conflate</em> (send only the latest price every 200 ms or so). A phone screen does not need every tick.</li>
+</ul>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    E[&quot;Matching engine&quot;] --&gt; MD[&quot;Market data publisher&quot;]
+    MD --&gt;|&quot;multicast&quot;| BR[&quot;Broker feed handlers&quot;]
+    MD --&gt;|&quot;multicast&quot;| DV[&quot;Data vendors&quot;]
+    BR --&gt; WS[&quot;Broker WebSocket servers&quot;]
+    WS --&gt; U[&quot;Millions of app users (conflated ticks)&quot;]
+</pre></figure>
+<hr />
+<h2>12. Follow-up questions interviewers ask</h2>
+<ul>
+<li><strong>The matching engine crashes. What now?</strong> The hot standby has the same book, built from the same events. It takes over from the next sequence number. Nothing is lost because the journal had every event before matching.</li>
+<li><strong>How do you make it fair?</strong> The sequencer stamps every order with a number. The engine handles them in that order. Market data goes out by multicast, so everyone gets it at once.</li>
+<li><strong>One symbol is very hot. Can you split it?</strong> No. Splitting breaks price-time priority. Give it its own core and machine. One thread is fast enough.</li>
+<li><strong>Why not use Kafka or a database?</strong> Both add milliseconds. Our budget is microseconds. We use a local journal and in-memory state. Kafka is fine for the post-trade stream.</li>
+<li><strong>Java has garbage collection pauses. Is Java OK?</strong> Yes, LMAX did it in Java. Preallocate objects, reuse them, avoid creating garbage in the hot path. Some teams pick C++ or Rust too.</li>
+<li><strong>How does cancel work fast?</strong> A hash map from <code>order_id</code> to the order. Remove it from its price level in O(1) with a linked list.</li>
+<li><strong>What if the sequencer dies?</strong> It also has a standby that reads the same journal. It continues from the last written number. Gateways resend anything not acknowledged. Duplicate check by <code>client_order_id</code> stops double orders.</li>
+<li><strong>How does Zerodha fit in?</strong> Zerodha is a broker. It checks your margin, then sends the order to NSE or BSE. The exchange matches. The clearing corporation settles the money and shares later.</li>
+<li><strong>What about circuit breakers on prices?</strong> If a stock or index moves too far, trading in it is halted for a while. The engine supports a "halted" state per symbol.</li>
+<li><strong>How do you test it?</strong> Replay a full real day's log into a new build. Compare the trades. They must match exactly, because the engine is deterministic.</li>
+</ul>
+<hr />
+<h2>13. What can go wrong</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>What we do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Engine process crashes</td>
+<td>Hot standby takes over from the next sequence number.</td>
+</tr>
+<tr>
+<td>Whole data centre fails</td>
+<td>A standby site receives the replicated journal. Failover takes longer. Trading may pause briefly.</td>
+</tr>
+<tr>
+<td>Disk is slow, journal writes lag</td>
+<td>Monitor write latency. Use fast SSDs and a separate disk for the journal.</td>
+</tr>
+<tr>
+<td>GC pause stalls matching</td>
+<td>Preallocated objects, no garbage in the hot path, tuned low-pause GC.</td>
+</tr>
+<tr>
+<td>Market data packets dropped</td>
+<td>Sequence numbers, gap detection, recovery server and snapshots.</td>
+</tr>
+<tr>
+<td>A broker floods orders</td>
+<td>Per-broker rate limit at the gateway. See Rate limiting.</td>
+</tr>
+<tr>
+<td>Fat-finger order (wrong price)</td>
+<td>Price band check rejects it.</td>
+</tr>
+<tr>
+<td>Same order sent twice after a reconnect</td>
+<td>Reject repeat <code>client_order_id</code>.</td>
+</tr>
+<tr>
+<td>Clock differences between machines</td>
+<td>Fairness comes from sequence numbers, not wall-clock time.</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>14. Trade-offs</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>We chose</th>
+<th>We get</th>
+<th>We give up</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>In-memory order book</td>
+<td>Microsecond matching</td>
+<td>Must rebuild from the log after a crash</td>
+</tr>
+<tr>
+<td>One thread per symbol</td>
+<td>No locks, deterministic, fair</td>
+<td>One symbol cannot use more than one core</td>
+</tr>
+<tr>
+<td>Sequencer + journal before matching</td>
+<td>No lost orders, exact replay</td>
+<td>One extra step on every order</td>
+</tr>
+<tr>
+<td>Hot standby replaying the same events</td>
+<td>Fast failover</td>
+<td>Double the hardware</td>
+</tr>
+<tr>
+<td>Shard by symbol</td>
+<td>Easy parallelism</td>
+<td>Orders that touch many symbols (baskets) need care</td>
+</tr>
+<tr>
+<td>UDP multicast for market data</td>
+<td>Fair, one send to all</td>
+<td>Receivers must handle gaps</td>
+</tr>
+<tr>
+<td>Databases only post-trade</td>
+<td>Fast hot path</td>
+<td>Reports are a little behind</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>15. Say this in the interview</h2>
+<blockquote>
+<p>"I am designing the exchange, not the broker. Zerodha-style brokers check the customer's money and send orders to us.
+Each symbol has an order book in memory, with bids and asks. Each side maps a price to a queue of orders. Matching uses price-time priority.
+A peak of 1 million orders per second means no database in the hot path. Each symbol is handled by one thread, so there are no locks and the result is deterministic.
+A sequencer numbers every incoming event and writes it to a replicated journal before matching. That journal is the source of truth.
+A hot standby reads the same events and keeps the same book. If the primary dies, the standby continues from the next sequence number.
+Risk checks like price bands run before the sequencer. Market data goes out by multicast with sequence numbers. Brokers fan it out to users over WebSockets. Trades flow downstream to databases and clearing."</p>
+</blockquote>
+<hr />
+<h2>16. Mid vs senior vs staff</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Mid</th>
+<th>Senior</th>
+<th>Staff</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Order book with buy and sell sides, basic matching</td>
+<td>Price-time priority, correct data structures, fast cancel</td>
+<td>Explains order types, modify rules (loses priority), halts and price bands</td>
+</tr>
+<tr>
+<td>Stores orders in a DB</td>
+<td>No DB in the hot path, with the latency math</td>
+<td>Discusses GC, preallocation, ring buffers, CPU pinning</td>
+</tr>
+<tr>
+<td>Uses threads and locks</td>
+<td>One thread per symbol, deterministic by design</td>
+<td>Sequencer design, its failover, and gateway resend rules</td>
+</tr>
+<tr>
+<td>Mentions "replicas"</td>
+<td>Event log before matching, snapshots, replay</td>
+<td>Hot standby, gap-free failover, duplicate output handling by seq</td>
+</tr>
+<tr>
+<td>Pushes prices to users</td>
+<td>Multicast feed with sequence numbers</td>
+<td>Separates exchange feed from broker fan-out, conflation, fairness</td>
+</tr>
+<tr>
+<td></td>
+<td>Knows broker vs exchange</td>
+<td>Testing by replaying production logs and comparing outputs</td>
+</tr>
+</tbody>
+</table></div></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="stock-exchange-order-matching-a-the-order-book-and-price-time-priority.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Stock exchange (order matching): (a) The order book and price-time priority</span><span class="lv s">ADV</span></a><a href="stock-exchange-order-matching-b-one-thread-per-symbol-and-the-sequencer.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Stock exchange (order matching): (b) One thread per symbol, and the sequencer</span><span class="lv s">ADV</span></a><a href="stock-exchange-order-matching-c-event-sourcing-write-ahead-log-and-recovery.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Stock exchange (order matching): (c) Event sourcing, write-ahead log and recovery</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>System design</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

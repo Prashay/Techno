@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Load balancing gRPC · Techno</title>
+<meta name="description" content="Load balancing gRPC — Intermediate APIs &amp; web interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="load-balancing-grpc" data-track="apis">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-plug"/></svg><a href="../topics.html#apis">APIs &amp; web</a><svg class="i sm"><use href="#i-chev"/></svg><span>gRPC: what it is and why</span></div>
+<h1>Load balancing gRPC</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">gRPC: what it is and why</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> gRPC uses one long-lived connection, so an L4 load balancer sends all calls to one pod; balance per call in the client or an L7 proxy.</p>
+<p><strong>Story:</strong> A company sends all its staff to a canteen with 5 counters. The guard assigns a counter when the bus arrives, not per person. One full bus (one connection) goes to one counter, and four counters stay idle. You need someone who sends each person (each call) to the shortest queue.</p>
+<p><strong>Why L4 breaks:</strong>
+1. An L4 load balancer (like a Kubernetes <code>ClusterIP</code> Service with kube-proxy) picks a pod when the <strong>TCP connection</strong> opens.
+2. HTTP/1.1 clients open many short connections, so load spreads out.
+3. A gRPC client opens <strong>one</strong> connection and sends thousands of calls on it. All go to the same pod.
+4. New pods after a scale-up get no traffic, because old connections never move.</p>
+<p><strong>The fixes:</strong>
+- <strong>Client-side LB (thick client):</strong> the client gets all pod IPs and picks one per call (<code>round_robin</code>).
+  - In Kubernetes, use a <strong>headless Service</strong> (<code>clusterIP: None</code>). DNS then returns all pod IPs, not one virtual IP.
+  - Target <code>dns:///orders-headless.shop.svc.cluster.local:9090</code> with the <code>round_robin</code> policy. grpc-java's default is <code>pick_first</code>; Spring Boot 4.1 channels default to <code>round_robin</code>.
+  - Set server <code>MAX_CONNECTION_AGE</code> (for example 5 minutes), so clients reconnect and see new pods. DNS is not polled all the time.
+- <strong>Proxy (L7) LB:</strong> Envoy, NGINX, an L7 cloud load balancer, or a gRPC-aware ingress. The proxy understands HTTP/2 and balances each stream. One extra hop.
+- <strong>Service mesh:</strong> Istio or Linkerd put an L7 sidecar (or node proxy) next to each pod. It balances per call and adds mTLS. See Service mesh.
+- <strong>Look-aside LB with xDS:</strong> a control plane (for example Istio's istiod or Traffic Director) sends the endpoint list and policies to the gRPC client using the xDS protocol. The client balances by itself. This is <em>proxyless</em> gRPC: no sidecar hop.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart TD
+    subgraph Broken[&quot;L4 balancer&quot;]
+        C1[&quot;Client: one HTTP/2 connection&quot;] --&gt; L4[&quot;L4 load balancer&quot;]
+        L4 --&gt;|&quot;all calls&quot;| P1[&quot;Pod 1: hot&quot;]
+        L4 -.-&gt;|&quot;nothing&quot;| P2[&quot;Pod 2: idle&quot;]
+    end
+    subgraph Fixed[&quot;Client-side or L7&quot;]
+        C2[&quot;Client with round_robin&quot;] --&gt;|&quot;DNS of headless Service&quot;| D[&quot;All pod IPs&quot;]
+        C2 --&gt;|&quot;call 1&quot;| Q1[&quot;Pod 1&quot;]
+        C2 --&gt;|&quot;call 2&quot;| Q2[&quot;Pod 2&quot;]
+        C2 --&gt;|&quot;call 3&quot;| Q3[&quot;Pod 3&quot;]
+    end
+</pre></figure>
+<p><strong>Example (Kubernetes headless Service + Spring Boot channel):</strong></p>
+<pre><code class="language-yaml">apiVersion: v1
+kind: Service
+metadata: { name: orders-headless, namespace: shop }
+spec:
+  clusterIP: None              # headless: DNS returns every pod IP
+  selector: { app: orders }
+  ports: [{ name: grpc, port: 9090 }]
+</code></pre>
+<pre><code class="language-properties">spring.grpc.client.channel.orders.target=dns:///orders-headless.shop.svc.cluster.local:9090
+spring.grpc.client.channel.orders.default.load-balancing-policy=round_robin
+# on the orders server: force reconnects so new pods get traffic
+spring.grpc.server.keepalive.connection.max-age=5m
+</code></pre>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Client-side + headless DNS</td>
+<td>No extra hop, simple</td>
+<td>Every language does it; slow to notice new pods</td>
+</tr>
+<tr>
+<td>L7 proxy (Envoy, ingress)</td>
+<td>Clients stay simple</td>
+<td>Extra hop and one more thing to run</td>
+</tr>
+<tr>
+<td>Service mesh</td>
+<td>Per-call LB, mTLS, retries for all services</td>
+<td>CPU and memory per pod, more moving parts</td>
+</tr>
+<tr>
+<td>Proxyless xDS</td>
+<td>Mesh features without sidecar</td>
+<td>Newer; needs a control plane</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"gRPC multiplexes all calls over one long-lived connection, so an L4 balancer like a ClusterIP Service pins a client to one pod and new pods stay idle.
+I balance per call instead: client-side round_robin over a headless Service, or an L7 proxy like Envoy, or a service mesh. For proxyless setups the client gets endpoints from an xDS control plane.
+I also set max connection age on the server so clients reconnect and spread over new pods."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>How does the client learn about a new pod?</strong> DNS is resolved again when a connection drops or GOAWAY arrives. That is why max connection age helps. xDS pushes changes directly.
+- <strong>Does a mesh fix it without code changes?</strong> Yes. The sidecar terminates HTTP/2 and balances each request. See Service mesh: Istio and Linkerd.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="keepalive-and-connection-management.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Keepalive and connection management</span><span class="lv m">INT</span></a><a href="security-tls-mtls-and-call-credentials.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Security: TLS, mTLS and call credentials</span><span class="lv m">INT</span></a><a href="grpc-in-java-and-spring-boot.html"><svg class="i"><use href="#i-msg-q"/></svg><span>gRPC in Java and Spring Boot</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>APIs &amp; web</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

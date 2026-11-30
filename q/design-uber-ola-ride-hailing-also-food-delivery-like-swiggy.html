@@ -1,0 +1,668 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Design Uber / Ola (ride hailing), also food delivery like Swiggy · Techno</title>
+<meta name="description" content="Design Uber / Ola (ride hailing), also food delivery like Swiggy — Advanced System design interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="design-uber-ola-ride-hailing-also-food-delivery-like-swiggy" data-track="system-design">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-network"/></svg><a href="../topics.html#system-design">System design</a><svg class="i sm"><use href="#i-chev"/></svg><span>HLD case studies</span></div>
+<h1>Design Uber / Ola (ride hailing), also food delivery like Swiggy</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">HLD case studies</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p>← System design basics · ← Main README</p>
+<p><strong>In one line:</strong> Keep every online driver's location in memory and find the nearest free ones fast. Give each driver only one ride at a time.</p>
+<p><strong>Story:</strong> At a busy railway station, a man with a whistle manages the auto-rickshaw line.
+He can see which autos are free and close to the gate.
+A passenger walks up. He waves the nearest free auto over. That auto is now "taken" and he won't wave it again.
+If the driver says no, he waves the next one.
+A ride app is this man, but for a whole city, with autos that move every few seconds.</p>
+<hr />
+<h2>1. How the interviewer asks it</h2>
+<p>Common wordings:</p>
+<ul>
+<li>"Design Uber / Ola."</li>
+<li>"Design the driver matching (dispatch) system."</li>
+<li>"Design a food delivery app like Swiggy or Zomato."</li>
+<li>"Design an event-driven architecture for Swiggy orders."</li>
+</ul>
+<p>Reported at Uber (candidate reports on Blind and Glassdoor), Meta (as a Product Architecture example) and Swiggy (order event flow). These are candidate reports, not official lists.</p>
+<p><strong>What they are really testing:</strong></p>
+<ul>
+<li>Can you handle a very high rate of location writes without a normal database?</li>
+<li>Can you search "drivers near me" fast (geohash, quadtree, H3)?</li>
+<li>Can you make sure one driver never gets two rides at once, even with crashes and timeouts?</li>
+</ul>
+<hr />
+<h2>2. Questions to ask (with assumed answers)</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Why it matters</th>
+<th>What we assume</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Which features?</td>
+<td>Keeps scope small.</td>
+<td>Rider: fare estimate, request, track driver. Driver: go online, accept/decline, update trip.</td>
+</tr>
+<tr>
+<td>What is out of scope?</td>
+<td>Say it out loud.</td>
+<td>Ratings, pool rides, scheduled rides, payment details.</td>
+</tr>
+<tr>
+<td>How many drivers online at peak?</td>
+<td>Drives location write rate.</td>
+<td>1 million drivers online.</td>
+</tr>
+<tr>
+<td>How often does a driver send location?</td>
+<td>Same.</td>
+<td>Every 4 seconds.</td>
+</tr>
+<tr>
+<td>How many rides a day?</td>
+<td>Drives trip DB size.</td>
+<td>10 million rides a day.</td>
+</tr>
+<tr>
+<td>How fast must matching be?</td>
+<td>Sets timeouts.</td>
+<td>Under 1 minute: a driver or "no driver found".</td>
+</tr>
+<tr>
+<td>Can a driver get two offers at once?</td>
+<td>Core consistency rule.</td>
+<td>No. One offer at a time per driver.</td>
+</tr>
+<tr>
+<td>How does the rider see the car move?</td>
+<td>Push vs poll.</td>
+<td>Live updates every few seconds over a WebSocket.</td>
+</tr>
+<tr>
+<td>One country or many?</td>
+<td>Sharding by region.</td>
+<td>Many cities. Each ride stays inside one city.</td>
+</tr>
+<tr>
+<td>Surge pricing?</td>
+<td>Adds a pricing service.</td>
+<td>Yes, simple version.</td>
+</tr>
+<tr>
+<td>Food delivery too?</td>
+<td>Adds restaurants and prep time.</td>
+<td>Covered as a "what changes" section in deep dives.</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>3. Assumptions</h2>
+<ol>
+<li>1M drivers online at peak. Location every 4 s.</li>
+<li>10M rides a day. Peak 5x in evening rush and rain.</li>
+<li>Match in under 1 minute. Offer to one driver at a time, 10 s to accept.</li>
+<li>A driver can never have two active offers or trips.</li>
+<li>Live locations are in memory only. Old values expire.</li>
+<li>Rides are inside one city. Shard by city/region.</li>
+<li>ETA comes from a maps/routing service. We do not build maps.</li>
+</ol>
+<hr />
+<h2>4. Requirements</h2>
+<p><strong>Functional:</strong></p>
+<ul>
+<li>Rider sees nearby cars and a fare estimate.</li>
+<li>Rider requests a ride. We find a driver and send an offer.</li>
+<li>Driver accepts or declines. On decline or timeout, try the next driver.</li>
+<li>Rider sees the driver moving, live.</li>
+<li>Trip moves through states: requested, matched, arrived, started, completed or cancelled.</li>
+</ul>
+<p><strong>Non-functional:</strong></p>
+<ul>
+<li><strong>Location writes:</strong> handle hundreds of thousands per second.</li>
+<li><strong>Nearby search:</strong> under 100 ms.</li>
+<li><strong>Strong consistency for assignment:</strong> never two rides for one driver.</li>
+<li><strong>Matching:</strong> under 1 minute end to end.</li>
+<li><strong>High availability:</strong> if matching is down, the city has no rides. Losing a few location pings is fine.</li>
+<li>Trips and payments must be durable. Location pings need not be.</li>
+</ul>
+<hr />
+<h2>5. Numbers</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>What</th>
+<th>Calculation</th>
+<th>Result</th>
+<th>Decision it drives</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Location writes</td>
+<td>1M drivers ÷ 4 s</td>
+<td>~250,000/s</td>
+<td>No SQL DB can take this. Keep locations in memory.</td>
+</tr>
+<tr>
+<td>Location size</td>
+<td>~50 bytes × 1M drivers</td>
+<td>~50 MB</td>
+<td>The whole live map fits in RAM on one machine. We shard for write rate and safety, not size.</td>
+</tr>
+<tr>
+<td>Rides, average</td>
+<td>10M ÷ 100,000 s</td>
+<td>~100/s</td>
+<td>Small. Trip DB is plain PostgreSQL.</td>
+</tr>
+<tr>
+<td>Rides, peak</td>
+<td>100 × 5</td>
+<td>~500/s</td>
+<td>Matching load is small too.</td>
+</tr>
+<tr>
+<td>Nearby searches</td>
+<td>riders opening the app, ~10× rides</td>
+<td>~5,000/s peak</td>
+<td>Read from the in-memory index.</td>
+</tr>
+<tr>
+<td>Location history</td>
+<td>250,000 × 50 bytes</td>
+<td>~12 MB/s, ~1 TB/day</td>
+<td>Don't keep it in the hot path. Stream to cheap storage for trip paths and disputes.</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Key point:</strong> the hard number is 250,000 location writes per second. Everything else is small.</p>
+<hr />
+<h2>6. APIs</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>API</th>
+<th>Who</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST /v1/fare-estimates</code></td>
+<td>Rider</td>
+<td>Price for pickup → drop. Returns an estimate id valid for a few minutes.</td>
+</tr>
+<tr>
+<td><code>POST /v1/rides</code></td>
+<td>Rider</td>
+<td>Request a ride. Needs <code>Idempotency-Key</code>.</td>
+</tr>
+<tr>
+<td><code>GET /v1/rides/{id}</code></td>
+<td>Rider, driver</td>
+<td>Ride status.</td>
+</tr>
+<tr>
+<td><code>POST /v1/rides/{id}/cancel</code></td>
+<td>Rider, driver</td>
+<td>Cancel.</td>
+</tr>
+<tr>
+<td><code>POST /v1/drivers/me/location</code></td>
+<td>Driver</td>
+<td>Location ping (or sent over the WebSocket).</td>
+</tr>
+<tr>
+<td><code>POST /v1/offers/{id}/accept</code> and <code>/decline</code></td>
+<td>Driver</td>
+<td>Answer an offer.</td>
+</tr>
+<tr>
+<td><code>PATCH /v1/rides/{id}</code></td>
+<td>Driver</td>
+<td><code>ARRIVED</code>, <code>STARTED</code>, <code>COMPLETED</code>.</td>
+</tr>
+<tr>
+<td>WebSocket <code>/v1/stream</code></td>
+<td>Both</td>
+<td>Server pushes offers, driver location, status changes.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Request a ride:</p>
+<pre><code class="language-http">POST /v1/rides
+Idempotency-Key: 1f7a0c2e-9b6d-4e21-a8f3-5c1d0e7b2a90
+
+{ &quot;fare_estimate_id&quot;: &quot;fe_771&quot;, &quot;pickup&quot;: { &quot;lat&quot;: 12.9716, &quot;lng&quot;: 77.5946 },
+  &quot;drop&quot;: { &quot;lat&quot;: 12.9352, &quot;lng&quot;: 77.6245 }, &quot;type&quot;: &quot;AUTO&quot; }
+</code></pre>
+<pre><code class="language-json">{ &quot;ride_id&quot;: &quot;ride_5521&quot;, &quot;status&quot;: &quot;REQUESTED&quot; }
+</code></pre>
+<p>Driver location ping (over the WebSocket, every 4 s):</p>
+<pre><code class="language-json">{ &quot;lat&quot;: 12.9721, &quot;lng&quot;: 77.5933, &quot;heading&quot;: 90, &quot;speed_kmph&quot;: 18, &quot;ts&quot;: 1731744000 }
+</code></pre>
+<hr />
+<h2>7. Data model</h2>
+<p>Two kinds of data, two kinds of storage.</p>
+<p><strong>Hot, short-lived data → Redis (in memory):</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Value</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>drivers:geo:{city}</code></td>
+<td>Redis GEO set: driver_id → lat/lng</td>
+<td><code>GEOADD</code> on every ping. <code>GEOSEARCH</code> for nearby.</td>
+</tr>
+<tr>
+<td><code>driver:{id}:state</code></td>
+<td><code>FREE</code> / <code>OFFERED</code> / <code>ON_TRIP</code>, last ping time</td>
+<td>Expires if no ping for 30 s. Driver is then treated as offline.</td>
+</tr>
+<tr>
+<td><code>driver:{id}:lock</code></td>
+<td><code>ride_id</code></td>
+<td>Set with <code>NX</code> and a 10 s TTL (time to live: it deletes itself). The lease (see deep dive b).</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Durable data → PostgreSQL, sharded by city:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Table</th>
+<th>Main columns</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>rides</code></td>
+<td><code>ride_id</code>, <code>city_id</code>, <code>rider_id</code>, <code>driver_id</code>, <code>status</code>, <code>pickup</code>, <code>drop</code>, <code>fare_paise</code>, <code>surge</code>, <code>version</code>, <code>created_at</code></td>
+</tr>
+<tr>
+<td><code>ride_events</code></td>
+<td><code>ride_id</code>, <code>from_status</code>, <code>to_status</code>, <code>at</code> (append-only history)</td>
+</tr>
+<tr>
+<td><code>offers</code></td>
+<td><code>offer_id</code>, <code>ride_id</code>, <code>driver_id</code>, <code>status</code>, <code>sent_at</code>, <code>answered_at</code></td>
+</tr>
+<tr>
+<td><code>drivers</code></td>
+<td><code>driver_id</code>, <code>city_id</code>, <code>vehicle_type</code>, <code>rating</code>, <code>status</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Location history → Kafka → cheap storage</strong> (object storage or Cassandra). Used for trip path, fare disputes and ML. Not read during matching.</p>
+<p><strong>Trip state machine:</strong></p>
+<figure class="mmd"><pre class="mermaid">stateDiagram-v2
+    [*] --&gt; REQUESTED
+    REQUESTED --&gt; MATCHING : find drivers
+    MATCHING --&gt; DRIVER_ASSIGNED : driver accepts
+    MATCHING --&gt; NO_DRIVER : nobody in 1 min
+    DRIVER_ASSIGNED --&gt; ARRIVED : driver at pickup
+    ARRIVED --&gt; IN_PROGRESS : OTP checked, trip started
+    IN_PROGRESS --&gt; COMPLETED : driver ends trip
+    REQUESTED --&gt; CANCELLED : rider cancels
+    MATCHING --&gt; CANCELLED : rider cancels
+    DRIVER_ASSIGNED --&gt; CANCELLED : rider or driver cancels
+    ARRIVED --&gt; CANCELLED : no show
+    COMPLETED --&gt; [*]
+    CANCELLED --&gt; [*]
+    NO_DRIVER --&gt; [*]
+</pre></figure>
+<p>Every change is a conditional update: <code>UPDATE rides SET status='ARRIVED' WHERE ride_id=? AND status='DRIVER_ASSIGNED'</code>. Duplicate or late events change 0 rows.</p>
+<hr />
+<h2>8. Architecture, version 1 (simple)</h2>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    R[&quot;Rider app&quot;] --&gt; GW[&quot;API Gateway + WebSocket servers&quot;]
+    D[&quot;Driver app&quot;] --&gt; GW
+    GW --&gt; L[&quot;Location Service&quot;]
+    L --&gt; RG[&quot;Redis GEO (live locations)&quot;]
+    GW --&gt; RS[&quot;Ride Service&quot;]
+    RS --&gt; M[&quot;Matching Service&quot;]
+    M --&gt; RG
+    RS --&gt; DB[&quot;Rides DB (PostgreSQL)&quot;]
+</pre></figure>
+<ul>
+<li><strong>WebSocket servers:</strong> keep a live connection to each app. Pings come in, offers and updates go out. See Long polling vs WebSockets vs SSE.</li>
+<li><strong>Location Service:</strong> writes each ping to Redis GEO. Nothing else.</li>
+<li><strong>Ride Service:</strong> owns the trip state machine and the Rides DB.</li>
+<li><strong>Matching Service:</strong> finds nearby free drivers, locks one, sends the offer.</li>
+</ul>
+<p>This works for one or two cities.</p>
+<hr />
+<h2>9. Architecture, version 2 (at scale)</h2>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    R[&quot;Rider app&quot;] --&gt; GW[&quot;API Gateway&quot;]
+    D[&quot;Driver app&quot;] --&gt; WS[&quot;WebSocket gateway&quot;]
+    WS --&gt; L[&quot;Location Service&quot;]
+    L --&gt; K[&quot;Kafka (locations, by city)&quot;]
+    subgraph city[&quot;Per city / region cell&quot;]
+        RG[&quot;Redis GEO shards + driver locks&quot;]
+        M[&quot;Matching workers&quot;]
+        RS[&quot;Ride Service + Rides DB shard&quot;]
+    end
+    L --&gt; RG
+    GW --&gt; RS
+    RS --&gt;|&quot;ride requested&quot;| Q[&quot;Kafka (ride requests)&quot;]
+    Q --&gt; M
+    M --&gt; RG
+    M --&gt; WS
+    GW --&gt; P[&quot;Pricing (fare, surge)&quot;]
+    P --&gt; ETA[&quot;ETA / Maps service&quot;]
+    K --&gt; H[&quot;Location history (object storage)&quot;]
+</pre></figure>
+<p><strong>What changed and why:</strong></p>
+<ul>
+<li><strong>Separate WebSocket gateway:</strong> 1M driver connections need their own fleet. Each server holds ~50,000 connections. A registry (Redis) maps <code>driver_id → server</code>.</li>
+<li><strong>Shard by city/region:</strong> a ride never crosses cities. Each city gets its own Redis, matchers and DB shard. Big cities (Mumbai, Bengaluru) are split into region cells. See Partitioning and sharding.</li>
+<li><strong>Kafka for ride requests:</strong> a spike after a cricket match or rain fills the queue, not the matchers. Matchers scale out. A crash does not lose requests (offset not committed). See Kafka partitions and consumer groups.</li>
+<li><strong>Kafka for locations:</strong> copies pings to history storage and to pricing (supply counts per area).</li>
+<li><strong>Pricing and ETA services:</strong> separate, cached by area.</li>
+</ul>
+<hr />
+<h2>10. Step-by-step flows</h2>
+<p><strong>Request a ride, with decline/timeout:</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Rider
+    participant RideSvc
+    participant Matcher
+    participant Redis
+    participant Driver
+    Rider-&gt;&gt;RideSvc: POST /rides (Idempotency-Key)
+    RideSvc-&gt;&gt;RideSvc: save REQUESTED, publish request
+    RideSvc--&gt;&gt;Rider: ride_5521 REQUESTED
+    Matcher-&gt;&gt;Redis: GEOSEARCH 2 km around pickup
+    Redis--&gt;&gt;Matcher: 15 drivers by distance
+    Matcher-&gt;&gt;Redis: SET driver:42:lock ride_5521 NX PX 10000
+    Redis--&gt;&gt;Matcher: OK (lock won)
+    Matcher-&gt;&gt;Driver: offer ride_5521 (WebSocket)
+    alt driver accepts within 10 s
+        Driver-&gt;&gt;RideSvc: accept
+        RideSvc-&gt;&gt;RideSvc: MATCHING to DRIVER_ASSIGNED (conditional update)
+        RideSvc--&gt;&gt;Rider: driver 42 is coming
+    else declines or no answer
+        Matcher-&gt;&gt;Redis: delete lock
+        Matcher-&gt;&gt;Redis: lock next driver
+    end
+</pre></figure>
+<p><strong>Live tracking during the trip:</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Driver
+    participant WS
+    participant Location
+    participant Redis
+    participant Rider
+    loop every 4 s
+        Driver-&gt;&gt;WS: location ping
+        WS-&gt;&gt;Location: ping
+        Location-&gt;&gt;Redis: GEOADD drivers:geo:blr
+        Location-&gt;&gt;WS: forward to this ride's rider
+        WS--&gt;&gt;Rider: driver position
+    end
+</pre></figure>
+<hr />
+<h2>11. Deep dives</h2>
+<h3>(a) Location updates and nearby search</h3>
+<p><strong>Why not SQL?</strong> 250,000 writes/s, each overwriting the last value. And a query like <code>WHERE lat BETWEEN ... AND lng BETWEEN ...</code> is slow even with indexes. Old values are useless after 4 seconds anyway.</p>
+<p><strong>Idea: split the map into cells.</strong> See Geohash and quadtree.</p>
+<ul>
+<li><strong>Geohash:</strong> turns lat/lng into a short string. Nearby points share a prefix. A 6-character geohash is a cell of about 1.2 km × 0.6 km.</li>
+<li><strong>Quadtree:</strong> splits a square into 4 until each box has few drivers. Good for uneven density (city centre vs outskirts).</li>
+<li><strong>H3:</strong> Uber's hexagon grid with 16 resolutions and 64-bit cell ids. Every neighbour of a hexagon is the same distance away, so search rings are cleaner (<a href="https://www.uber.com/blog/h3/">Uber blog</a>).</li>
+</ul>
+<p><strong>Simple choice for the interview: Redis GEO.</strong></p>
+<ul>
+<li>Redis GEO stores points in a sorted set, scored by a geohash. Updates and searches are fast, in memory.</li>
+<li><code>GEOADD drivers:geo:blr 77.5933 12.9721 driver:42</code> on each ping.</li>
+<li><code>GEOSEARCH drivers:geo:blr FROMLONLAT 77.5946 12.9716 BYRADIUS 2 km ASC COUNT 20</code> to find the nearest 20.</li>
+<li>Filter out drivers whose <code>state</code> is not <code>FREE</code>, or whose last ping is older than 30 s.</li>
+</ul>
+<p><strong>Edge problem:</strong> a driver 50 m away may be in the next cell. Always search the rider's cell <strong>plus its 8 neighbours</strong> (or an H3 ring). <code>GEOSEARCH</code> by radius does this for you.</p>
+<p><strong>Reduce the write rate:</strong> the app sends less often when the driver is parked or offline, and more often near a pickup.</p>
+<p><strong>Redis node dies?</strong> The live map rebuilds itself within one ping cycle (4 s), because drivers keep sending. Use a replica to cut even that gap.</p>
+<h3>(b) Matching without double assignment</h3>
+<p>Problem: two matchers (or two riders) pick the same nearest driver at the same moment. Both send an offer. The driver accepts one; the other rider waits for nothing. Worse, both get "assigned".</p>
+<p><strong>Fix: a short lease (lock with expiry) per driver.</strong></p>
+<pre><code>SET driver:42:lock ride_5521 NX PX 10000
+</code></pre>
+<ul>
+<li><code>NX</code> = set only if the key does not exist. Only one matcher wins.</li>
+<li><code>PX 10000</code> = the lock disappears after 10 s. If the matcher crashes, the driver is free again soon. No stuck drivers.</li>
+<li>The winner sends the offer. Losers move to the next driver on their list.</li>
+<li>On accept, the Ride Service does a <strong>conditional update in the DB</strong> as the final guard:</li>
+</ul>
+<pre><code class="language-sql">UPDATE rides SET status = 'DRIVER_ASSIGNED', driver_id = 42, version = version + 1
+WHERE ride_id = 'ride_5521' AND status = 'MATCHING';
+-- and in the same transaction, check the driver has no other active ride
+</code></pre>
+<ul>
+<li>The Redis lock stops double <strong>offers</strong>. The DB check stops double <strong>assignment</strong>. Two layers.</li>
+<li>Offer one driver at a time, nearest first. Send to 2–3 at once only if match rates are low, and accept the first "yes".</li>
+<li>After a decline or timeout, add that driver to the ride's "skip" list.</li>
+</ul>
+<p><strong>Timer for the 10 s offer:</strong> the lock's TTL is the timer. For crash safety, a delayed message (or a workflow engine like Temporal) wakes the matcher to move on.</p>
+<h3>(c) Trip state machine and pushing updates to apps</h3>
+<ul>
+<li>The Ride Service is the only writer of ride status. Everyone else sends commands or events.</li>
+<li>Each change writes <code>rides</code> + <code>ride_events</code> + an outbox row in one transaction. See Transactional outbox.</li>
+<li>The outbox goes to Kafka, keyed by <code>ride_id</code>, so events for one ride stay in order. See Kafka message ordering.</li>
+<li>A push service reads events and sends them over the app's WebSocket. It finds the right server from the <code>user_id → server</code> registry.</li>
+<li><strong>If the WebSocket is down</strong> (phone in a tunnel), send a mobile push notification for key events (driver arrived). The app also polls <code>GET /rides/{id}</code> when it reconnects.</li>
+<li><strong>Driver app loses network mid-trip:</strong> the trip stays IN_PROGRESS. The app buffers pings and sends them later. Fare uses the buffered path.</li>
+</ul>
+<h3>(d) ETA, surge and food delivery (simple level)</h3>
+<p><strong>ETA (estimated time of arrival):</strong></p>
+<ul>
+<li>A routing service runs shortest path on a road graph, with live traffic speeds per road segment.</li>
+<li>For "nearest drivers", straight-line distance is a fine first filter. Then ask ETA for the top 10 only.</li>
+<li>Cache ETAs between cell pairs for a minute.</li>
+</ul>
+<p><strong>Surge pricing:</strong></p>
+<ul>
+<li>Every minute, per cell: count open requests (demand) and free drivers (supply).</li>
+<li>If demand ÷ supply goes above a threshold, multiply the fare: 1.2x, 1.5x...</li>
+<li>Store the multiplier in Redis per cell. The fare estimate locks the price for a few minutes, so it does not change while the rider decides.</li>
+<li>Surge does two jobs: fewer riders request, and more drivers come to that area.</li>
+</ul>
+<p><strong>Food delivery (Swiggy / Zomato): what changes:</strong></p>
+<ul>
+<li>Three parties, not two: customer, restaurant, delivery partner.</li>
+<li>The order flow is an event chain: placed → restaurant accepted → food ready → picked up → delivered. Each step is an event on Kafka.</li>
+<li><strong>Assign just in time:</strong> don't send the rider at order time. Use the restaurant's prep time. Assign so the rider arrives when food is ready.</li>
+<li><strong>Batching:</strong> one rider can carry 2 orders from the same or nearby restaurants going the same way.</li>
+<li>The location and matching parts stay the same: geo index, lease lock, offer timeout.</li>
+</ul>
+<hr />
+<h2>12. Follow-up questions interviewers ask</h2>
+<ul>
+<li><strong>A driver is 50 m away but in the next geohash cell?</strong> Search the cell and its 8 neighbours, or use a radius search.</li>
+<li><strong>The matching service crashes mid-offer?</strong> The ride request is still in Kafka (offset not committed). The driver lock expires in 10 s. Another matcher picks it up.</li>
+<li><strong>How do you reduce 250,000 writes per second?</strong> Adaptive ping rate on the phone. Drop pings that moved less than 10 m. Shard Redis by city.</li>
+<li><strong>Redis with locations dies?</strong> Fail over to a replica. Even without one, drivers resend within 4 s, so the map rebuilds itself.</li>
+<li><strong>Shard by city: what about Mumbai being huge?</strong> Split big cities into region cells. Uber's early dispatch was sharded by city, and they moved to finer geo sharding as it grew (<a href="https://highscalability.com/how-uber-scales-their-real-time-market-platform/">High Scalability summary</a>).</li>
+<li><strong>Rider and driver both cancel at the same time?</strong> Conditional update. The first one wins. The second gets "already cancelled".</li>
+<li><strong>How does the rider see cars on the map before booking?</strong> Show approximate positions from the geo index, refreshed every few seconds. They don't need to be exact.</li>
+<li><strong>What about a surge in requests after a concert?</strong> The Kafka queue absorbs it. Matchers scale out. Surge pricing cuts demand and pulls in drivers.</li>
+<li><strong>How do you make sure a driver gets paid exactly once?</strong> Trip completion writes an outbox event. Payment uses <code>ride_id</code> as the idempotency key. See Payment gateway.</li>
+</ul>
+<hr />
+<h2>13. What can go wrong</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>What we do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Two riders get the same driver</td>
+<td>Redis <code>SET NX</code> lease plus conditional DB update.</td>
+</tr>
+<tr>
+<td>Matcher crashes after locking a driver</td>
+<td>Lock TTL (10 s) frees the driver. Request stays in Kafka.</td>
+</tr>
+<tr>
+<td>Driver's phone goes offline</td>
+<td>No ping for 30 s → state expires → not offered rides. Active trip continues, app catches up later.</td>
+</tr>
+<tr>
+<td>WebSocket server dies</td>
+<td>Apps reconnect to another server. Registry is updated. They fetch the latest ride state.</td>
+</tr>
+<tr>
+<td>Location Redis dies</td>
+<td>Replica takes over. Map refills within one ping cycle.</td>
+</tr>
+<tr>
+<td>Spike after rain or a match</td>
+<td>Kafka queue, more matchers, surge pricing.</td>
+</tr>
+<tr>
+<td>Duplicate "accept" tap</td>
+<td>Conditional update. The second one changes 0 rows.</td>
+</tr>
+<tr>
+<td>Maps/ETA service slow</td>
+<td>Timeout, fall back to straight-line distance. See Timeouts.</td>
+</tr>
+<tr>
+<td>City shard DB down</td>
+<td>Only that city is hit. Promote a standby. Other cities keep working.</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>14. Trade-offs</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>We chose</th>
+<th>We get</th>
+<th>We give up</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Live locations only in memory (Redis)</td>
+<td>250,000 writes/s, fast search</td>
+<td>A few seconds of pings lost on a crash</td>
+</tr>
+<tr>
+<td>Redis GEO, not a custom quadtree or H3</td>
+<td>Simple, well known</td>
+<td>Less control over cell shape and density</td>
+</tr>
+<tr>
+<td>Shard by city/region</td>
+<td>Rides stay local, a failure hits one city</td>
+<td>Big cities need finer splits. Trips near borders are tricky</td>
+</tr>
+<tr>
+<td>One offer at a time</td>
+<td>No wasted driver time, simple</td>
+<td>Slower match if many drivers decline</td>
+</tr>
+<tr>
+<td>Redis lease + DB conditional update</td>
+<td>No double assignment, no stuck drivers</td>
+<td>Two systems to keep in step</td>
+</tr>
+<tr>
+<td>WebSocket for live updates</td>
+<td>Low delay, server can push</td>
+<td>Many open connections to run</td>
+</tr>
+<tr>
+<td>Kafka queue for requests</td>
+<td>Survives spikes and crashes</td>
+<td>A little extra latency</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>15. Say this in the interview</h2>
+<blockquote>
+<p>"Riders request rides, drivers accept, and the rider tracks the driver live. Ratings, pool and payments are out of scope.
+The hard number is location writes: 1 million drivers every 4 seconds is 250,000 writes per second. So live locations stay in memory, in Redis GEO, sharded by city. Old pings expire.
+To find drivers, I search a radius around the pickup, including neighbour cells, then filter free drivers.
+To avoid double assignment, the matcher locks the driver in Redis with SET NX and a 10-second TTL. Then it sends one offer. On accept, a conditional update in the Rides DB is the final guard. On decline or timeout, the lock expires and we try the next driver.
+The ride follows a state machine in PostgreSQL. Status changes go through an outbox to Kafka, and a push service sends them over WebSockets.
+Ride requests go through Kafka so spikes and crashes don't lose them. Surge pricing compares demand and supply per cell."</p>
+</blockquote>
+<hr />
+<h2>16. Mid vs senior vs staff</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Mid</th>
+<th>Senior</th>
+<th>Staff</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Rider, driver, ride service, DB, a "location service"</td>
+<td>Does the write math and moves locations to memory</td>
+<td>Adaptive ping rates, region cells for big cities, cost of 1M WebSocket connections</td>
+</tr>
+<tr>
+<td>Mentions geohash</td>
+<td>Explains cell edges and neighbour search, Redis GEO commands</td>
+<td>Compares geohash, quadtree and H3 for density and surge areas</td>
+</tr>
+<tr>
+<td>Picks the nearest driver</td>
+<td>Lease lock with TTL plus conditional DB update</td>
+<td>Offer strategy (one vs many at once), timers that survive crashes</td>
+</tr>
+<tr>
+<td>Trip has a status</td>
+<td>Full state machine, conditional updates, outbox events</td>
+<td>Failure of a whole city shard, and how to fail over without double rides</td>
+</tr>
+<tr>
+<td>Uses polling</td>
+<td>WebSockets with push fallback</td>
+<td>Food delivery: just-in-time assignment and batching</td>
+</tr>
+<tr>
+<td></td>
+<td>Surge and ETA at a simple level</td>
+<td>Measures match rate, time to match and cancel rate, and tunes from them</td>
+</tr>
+</tbody>
+</table></div></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="uber-ola-ride-hailing-also-food-delivery-like-swiggy-a-location-updates-and-near.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Uber / Ola (ride hailing), also food delivery like Swiggy: (a) Location updates and nearby search</span><span class="lv s">ADV</span></a><a href="uber-ola-ride-hailing-also-food-delivery-like-swiggy-b-matching-without-double-a.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Uber / Ola (ride hailing), also food delivery like Swiggy: (b) Matching without double assignment</span><span class="lv s">ADV</span></a><a href="uber-ola-ride-hailing-also-food-delivery-like-swiggy-c-trip-state-machine-and-pu.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Uber / Ola (ride hailing), also food delivery like Swiggy: (c) Trip state machine and pushing updates to apps</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>System design</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

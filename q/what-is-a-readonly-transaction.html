@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is a ReadOnly Transaction · Techno</title>
+<meta name="description" content="What is a ReadOnly Transaction — Beginner Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-a-readonly-transaction" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Transactions</span></div>
+<h1>What is a ReadOnly Transaction</h1>
+<div class="qmeta"><span class="lv j">BEGINNER</span><span class="tag">Transactions</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p>A <strong><code>readonly</code> transaction</strong> is a transaction configured with the <code>readOnly = true</code> attribute:</p>
+<pre><code class="language-java">@Transactional(readOnly = true)
+</code></pre>
+<p>It explicitly signals to the Spring Framework, the persistence provider (Hibernate/JPA), and the database JDBC driver that only <strong>read operations</strong> (<code>SELECT</code>) will be executed within this execution scope, and <strong>no data modifications</strong> (<code>INSERT</code>, <code>UPDATE</code>, <code>DELETE</code>, DDL) will take place.</p>
+<h3>The Essence in 30 Seconds</h3>
+<p>Key advantages of annotating methods with <code>readOnly = true</code>:
+1. <strong>Major Memory &amp; CPU Optimization (Hibernate):</strong> Hibernate disables the <strong>Dirty Checking</strong> mechanism. It no longer creates memory snapshots of loaded entities upon hydration or traverses/compares entity fields during commit.
+2. <strong>Database Engine Optimizations:</strong> The JDBC driver switches the connection into <code>READ ONLY</code> mode (<code>SET TRANSACTION READ ONLY</code>), allowing the DBMS engine to skip allocating transaction write logs (Undo/WAL write segments) and optimize query execution plans.
+3. <strong>Dynamic Read Replica Routing:</strong> In distributed architectures, queries executed within <code>readOnly = true</code> are routed to read replicas, significantly offloading the primary write master.
+4. <strong>Safety Against Accidental Mutations:</strong> If application code inadvertently executes modifying SQL statements, the database engine aborts the transaction with an error.</p>
+<pre><code class="language-java">package com.example.service;
+
+import com.example.dto.UserProfileDto;
+import com.example.repository.UserRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+public class UserQueryService {
+
+    private final UserRepository userRepository;
+
+    // Recommended enterprise standard for all query methods:
+    @Transactional(readOnly = true)
+    public UserProfileDto getUserProfile(Long userId) {
+        var user = userRepository.findById(userId)
+                .orElseThrow(() -&gt; new IllegalArgumentException(&quot;User not found: &quot; + userId));
+        return new UserProfileDto(user.getId(), user.getUsername(), user.getEmail());
+    }
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Hibernate Optimizations: FlushMode.MANUAL</h3>
+<p>When a method is annotated with <code>@Transactional(readOnly = true)</code>, Spring switches the current Hibernate Session to <strong><code>FlushMode.MANUAL</code></strong> (historically <code>FlushMode.NEVER</code>):
+- <strong>Standard Transaction (<code>readOnly = false</code>):</strong> Operating under <code>FlushMode.AUTO</code>, Hibernate is required before executing queries and before transaction commit to scan every managed entity in the first-level cache (<code>PersistenceContext</code>), compare every field against its original hydration snapshot (<em>dirty checking</em>), and issue queued SQL <code>UPDATE</code> statements to the database.
+- <strong>Read-Only Transaction (<code>readOnly = true</code>):</strong> Hibernate completely disables automated dirty checking. The commit phase completes almost instantaneously because Hibernate wastes zero CPU cycles on diff comparisons and skips executing any SQL <code>flush()</code>.</p>
+<figure class="mmd"><pre class="mermaid">flowchart TD
+    subgraph StandardTransaction[&quot;Standard Transaction (readOnly = false)&quot;]
+        A1[SELECT Query] --&gt; B1[Load into PersistenceContext]
+        B1 --&gt; C1[Create Entity Snapshot in Memory]
+        C1 --&gt; D1[Execute Business Logic]
+        D1 --&gt; E1[Perform Dirty Checking Scan across all entities]
+        E1 --&gt; F1[Generate &amp; Flush SQL UPDATE statements]
+        F1 --&gt; G1[COMMIT to Database]
+    end
+
+    subgraph ReadOnlyTransaction[&quot;Read-Only Transaction (readOnly = true)&quot;]
+        A2[SELECT Query] --&gt; B2[Load into PersistenceContext]
+        B2 --&gt; C2[Execute Business Logic]
+        C2 --&gt; D2[Dirty Checking DISABLED]
+        D2 --&gt; E2[Flush SKIPPED]
+        E2 --&gt; F2[Instant COMMIT]
+    end
+</pre></figure>
+<blockquote>
+<p>[!WARNING]
+<strong>Subtle Trap:</strong> If an application modifies an entity field via a setter inside a <code>readOnly = true</code> method:
+<code>java
+user.setEmail("new@example.com");</code>
+Hibernate <strong>does not throw any exception</strong>. It silently retains the mutated state in JVM memory and ignores it during commit, meaning no <code>UPDATE</code> statement is issued to the database.</p>
+</blockquote>
+<h3>DBMS &amp; JDBC Driver Optimizations</h3>
+<p>Upon entering a <code>readOnly</code> transaction boundary, Spring calls the standard JDBC method:</p>
+<pre><code class="language-java">connection.setReadOnly(true);
+</code></pre>
+<p>The exact behavior depends on the database engine and JDBC driver implementation:</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Database Engine</th>
+<th style="text-align: left;">Action Taken by Driver / Engine</th>
+<th style="text-align: left;">Consequence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>PostgreSQL</strong></td>
+<td style="text-align: left;">Executes <code>SET TRANSACTION READ ONLY</code>.</td>
+<td style="text-align: left;">Any attempt to perform DML (<code>INSERT</code>, <code>UPDATE</code>, <code>DELETE</code>, <code>TRUNCATE</code>, DDL) immediately throws a fatal exception: <code>ERROR: cannot execute UPDATE in a read-only transaction</code>.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>MySQL (InnoDB)</strong></td>
+<td style="text-align: left;">Optimizes internal engine accounting.</td>
+<td style="text-align: left;">InnoDB skips allocating a transaction identifier (<code>TRX_ID</code>), saving internal rollback segment slots and lock manager overhead.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Oracle</strong></td>
+<td style="text-align: left;">Enforces transaction-level read consistency.</td>
+<td style="text-align: left;">All queries within the transaction see data as of the moment the transaction started (consistent multiversion read view).</td>
+</tr>
+</tbody>
+</table></div>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Dynamic Read Replica Routing Architecture</h3>
+<p>In high-throughput enterprise systems with Primary-Replica (Master-Slave) topologies, <code>@Transactional(readOnly = true)</code> acts as the routing trigger to steer incoming database queries away from the primary writer to read replicas using Spring's <code>AbstractRoutingDataSource</code>.</p>
+<figure class="mmd"><pre class="mermaid">flowchart TD
+    Req[Incoming Service Request] --&gt; Proxy[Spring @Transactional Proxy]
+    Proxy --&gt;|readOnly = false| MasterDS[Master DataSource]
+    Proxy --&gt;|readOnly = true| ReplicaDS[Replica DataSource]
+    MasterDS --&gt; PrimaryDB[(Primary Database - Read / Write)]
+    ReplicaDS --&gt; ReadReplica[(Read Replica - Read Only)]
+</pre></figure>
+<h4>Spring Implementation:</h4>
+<pre><code class="language-java">package com.example.datasource;
+
+import org.springframework.jdbc.datasource.lookup.AbstractRoutingDataSource;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+public class DynamicRoutingDataSource extends AbstractRoutingDataSource {
+
+    @Override
+    protected Object determineCurrentLookupKey() {
+        // Inspect current thread-local transaction attributes:
+        boolean isReadOnly = TransactionSynchronizationManager.isCurrentTransactionReadOnly();
+        return isReadOnly ? &quot;REPLICA&quot; : &quot;MASTER&quot;;
+    }
+}
+</code></pre>
+<h3>The Critical Pitfall: LazyConnectionDataSourceProxy</h3>
+<p>If you simply configure <code>DynamicRoutingDataSource</code> directly as your application <code>DataSource</code>, read replica routing <strong>fails silently</strong>:
+- <strong>Why It Fails:</strong> By default, Spring's transaction manager claims a physical database <code>Connection</code> from the pool <strong>before</strong> the transaction interceptor sets the <code>currentTransactionReadOnly</code> flag in <code>TransactionSynchronizationManager</code>. When <code>determineCurrentLookupKey()</code> is called, it executes too early, observes <code>readOnly = false</code>, and perpetually routes to the <code>MASTER</code> pool!
+- <strong>Senior Solution:</strong> Wrap the routing datasource in a <strong><code>LazyConnectionDataSourceProxy</code></strong>:</p>
+<pre><code class="language-java">@Configuration
+public class DataSourceConfig {
+
+    @Bean
+    public DataSource dataSource(DynamicRoutingDataSource routingDataSource) {
+        // Defers fetching a physical connection from the pool until the
+        // first actual JDBC Statement or SQL query is executed!
+        return new LazyConnectionDataSourceProxy(routingDataSource);
+    }
+}
+</code></pre>
+<p>With <code>LazyConnectionDataSourceProxy</code>, the physical connection lookup is deferred until <code>SELECT</code> execution, by which time <code>isCurrentTransactionReadOnly() == true</code> is guaranteed to be set in <code>ThreadLocal</code>.</p>
+<h3>Mitigating Replica Lag (Read-Your-Own-Writes)</h3>
+<p>Asynchronous database replication introduces <strong>Replica Lag</strong> (typically 20–500 ms):
+1. A user updates their profile: <code>POST /profile</code> (<code>@Transactional</code> $\rightarrow$ commits to Primary/Master).
+2. The UI immediately redirects to view the profile: <code>GET /profile</code> (<code>@Transactional(readOnly = true)</code> $\rightarrow$ queries Read Replica).
+3. <strong>Problem:</strong> If the replica has not yet replayed the primary's binlog/WAL, the user observes stale data!
+4. <strong>Resolution Pattern (Read-Your-Own-Writes Consistency):</strong> Store a timestamp of the last write in a user session or signed client cookie (<code>last_write_timestamp</code>). If an incoming read request arrives within the synchronization window (e.g., within 2 seconds of the write), force the routing layer to direct the read query to the Master database, bypassing the read replica despite <code>readOnly = true</code>.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Interview Questions</span><div class="prose"><h3>1. Does Hibernate throw an exception if an entity field is mutated via setter inside <code>@Transactional(readOnly = true)</code>?</h3>
+<p><strong>Answer:</strong><br />
+<strong>No, Hibernate will not throw any exception.</strong><br />
+Under <code>readOnly = true</code>, Hibernate sets <code>FlushMode.MANUAL</code>. The entity object's fields in JVM heap memory are modified, but Hibernate completely bypasses dirty checking and skips the automatic <code>flush()</code> phase during transaction commit. The modified values are simply discarded from persistence context synchronization without errors.<br />
+However, if the developer explicitly calls <code>entityManager.flush()</code>, Hibernate is forced to generate and execute the SQL <code>UPDATE</code> statement. At that exact point, the database engine (e.g., PostgreSQL with <code>SET TRANSACTION READ ONLY</code>) aborts with an exception: <code>PSQLException: ERROR: cannot execute UPDATE in a read-only transaction</code>.</p>
+<h3>2. What happens if an outer method with <code>@Transactional(readOnly = true)</code> calls an inner method on another service annotated with plain <code>@Transactional</code> (default <code>REQUIRED</code>) that executes writes?</h3>
+<p><strong>Answer:</strong><br />
+The write operation fails with a database exception:
+- PostgreSQL throws: <code>PSQLException: ERROR: cannot execute UPDATE in a read-only transaction</code>.
+- Spring Data JPA throws: <code>TransactionRequiredException</code> or data integrity failure on <code>@Modifying</code> queries.</p>
+<p><strong>Root Cause:</strong> With <code>Propagation.REQUIRED</code>, the child method joins the already opened parent physical transaction. The parent has already configured the underlying JDBC connection to <code>readOnly = true</code>. Because no new transaction is created, the child inherits the read-only constraint. To allow the inner method to perform independent writes, it must declare <strong><code>@Transactional(propagation = Propagation.REQUIRES_NEW)</code></strong> to suspend the parent transaction and open a distinct physical database connection without the read-only flag.</p>
+<h3>3. Does <code>@Transactional(readOnly = true)</code> provide any noticeable performance improvement when using pure <code>JdbcTemplate</code> or jOOQ (without Hibernate)?</h3>
+<p><strong>Answer:</strong><br />
+The performance gain in raw JDBC or <code>JdbcTemplate</code> is <strong>negligible or practically nonexistent</strong>.<br />
+The massive performance improvement in Spring applications comes from Hibernate bypassing entity snapshot creation and JVM heap dirty checking scans. Pure <code>JdbcTemplate</code> or jOOQ has no persistence context or dirty checking overhead.<br />
+The only effect of <code>readOnly = true</code> in pure JDBC is passing the hint <code>connection.setReadOnly(true)</code> to the driver (which executes <code>SET TRANSACTION READ ONLY</code> in PostgreSQL). While this may slightly reduce engine lock management overhead in some databases, single <code>SELECT</code> execution latency remains essentially unchanged. The primary value for <code>JdbcTemplate</code> is <strong>architectural safety</strong> (blocking accidental DML) and enabling <strong>read replica routing</strong>.</p>
+<h3>4. Why is <code>SET TRANSACTION READ ONLY DEFERRABLE</code> recommended in PostgreSQL for heavy analytical reports under <code>Repeatable Read</code> or <code>Serializable</code> isolation?</h3>
+<p><strong>Answer:</strong><br />
+In PostgreSQL, long-running analytical read-only transactions running under <code>Repeatable Read</code> or <code>Serializable</code> can fail with serialization errors (<code>SQLSTATE 40001: serialization_failure</code>) if they conflict with concurrent writing transactions.<br />
+Specifying the <strong><code>DEFERRABLE</code></strong> modifier (<code>SET TRANSACTION READ ONLY DEFERRABLE</code>):
+- Delays the actual initiation of the read-only transaction until a clean snapshot state is reached where no concurrent writing transactions can cause a serialization conflict.
+- Once the deferrable transaction starts, it is <strong>guaranteed never to abort with a serialization failure</strong> and cannot cause any concurrent writer transactions to abort due to SSI (Serializable Snapshot Isolation) conflicts.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Summary</h3>
+<blockquote>
+<p>"<code>@Transactional(readOnly = true)</code> informs Spring, Hibernate, and the database driver that a method performs strictly read operations. Its biggest performance win occurs in Hibernate, where it switches the session to <code>FlushMode.MANUAL</code> and completely disables <strong>dirty checking</strong>, eliminating snapshot comparisons on commit. At the JDBC level, it invokes <code>connection.setReadOnly(true)</code> (<code>SET TRANSACTION READ ONLY</code>), safeguarding against accidental writes. In distributed systems, this flag is leveraged by <code>AbstractRoutingDataSource</code> in combination with <code>LazyConnectionDataSourceProxy</code> to seamlessly direct query traffic to <strong>read replicas</strong>."</p>
+</blockquote>
+<h3>Key Concepts Checklist</h3>
+<ol>
+<li><strong>Hibernate Optimization:</strong> Disables dirty checking, switches to <code>FlushMode.MANUAL</code>, skips auto-flush.</li>
+<li><strong>JDBC Driver Behavior:</strong> Calls <code>connection.setReadOnly(true)</code> $\rightarrow$ <code>SET TRANSACTION READ ONLY</code> on PostgreSQL.</li>
+<li><strong>Read Replica Routing:</strong> <code>AbstractRoutingDataSource</code> checks <code>TransactionSynchronizationManager.isCurrentTransactionReadOnly()</code>.</li>
+<li><strong>Mandatory Companion:</strong> <code>LazyConnectionDataSourceProxy</code> is required to defer physical connection acquisition until query execution.</li>
+<li><strong>Memory Mutation Trap:</strong> Entity setters modify heap objects without throwing exceptions, but changes are never persisted unless <code>entityManager.flush()</code> is called explicitly.</li>
+</ol>
+<h3>Common Pitfalls &amp; Red Flags</h3>
+<ul>
+<li>❌ <em>"Setting <code>readOnly = true</code> makes Java entity objects immutable in JVM memory."</em> (False: setters work fine; Hibernate simply skips dirty checking).</li>
+<li>❌ <em>"Spring automatically routes queries to read replicas out of the box when you set <code>readOnly = true</code>."</em> (False: requires explicit <code>AbstractRoutingDataSource</code> and <code>LazyConnectionDataSourceProxy</code> configuration).</li>
+<li>❌ <em>"A write method with <code>REQUIRED</code> called from a <code>readOnly = true</code> method will succeed."</em> (False: it joins the read-only transaction and crashes on DML).</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>At What Level Can Transactional Be Used — Class vs. method semantics</li>
+<li>What is the Transactional Annotation — Transaction attributes</li>
+<li>What is Transaction Propagation in Spring — Propagation behaviors</li>
+<li>What Happens When Calling a Transactional Method from Another Method in the Same Class — Self-invocation proxy bypass</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-happens-when-calling-a-transactional-method-from-another-method-in-the-same.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What Happens When Calling a Transactional Method from Another Method in the Same Class</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Beginner</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

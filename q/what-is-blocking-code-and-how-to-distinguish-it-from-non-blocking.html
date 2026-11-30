@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is blocking code and how to distinguish it from non-blocking · Techno</title>
+<meta name="description" content="What is blocking code and how to distinguish it from non-blocking — Beginner Concurrency interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-blocking-code-and-how-to-distinguish-it-from-non-blocking" data-track="concurrency">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-git"/></svg><a href="../topics.html#concurrency">Concurrency</a><svg class="i sm"><use href="#i-chev"/></svg><span>CompletableFuture and Asynchrony</span></div>
+<h1>What is blocking code and how to distinguish it from non-blocking</h1>
+<div class="qmeta"><span class="lv j">BEGINNER</span><span class="tag">CompletableFuture and Asynchrony</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p><strong>Blocking code</strong> is code whose execution suspends (freezes) the current operating system thread until an external operation completes (e.g., disk I/O, database queries, socket reads, or awaiting a mutex lock). During this wait period, the thread is parked in a wait state and cannot execute any other work.</p>
+<p><strong>Non-blocking code</strong> initiates an operation and <strong>immediately returns control</strong> to the caller. The thread remains free to execute other concurrent tasks. When the asynchronous operation finishes, the result is delivered via a callback, a <code>CompletableFuture</code>, or a reactive stream.</p>
+<h3>Direct Code Comparison</h3>
+<pre><code class="language-java">// BLOCKING CODE:
+// Thread freezes for ~200ms awaiting incoming network bytes.
+// The OS thread sits idle, holding ~1MB of stack memory.
+InputStream in = socket.getInputStream();
+int data = in.read(); 
+
+// BLOCKING INVOCATION IN ASYNC CODE:
+CompletableFuture&lt;String&gt; future = service.fetchAsync();
+String result = future.get(); // CALLER THREAD IS BLOCKED WAITING FOR RESPONSE
+
+// NON-BLOCKING CODE:
+// Request is dispatched; the caller thread is immediately released.
+// The callback runs only when bytes actually arrive on the socket.
+httpClient.sendAsync(request, HttpResponse.BodyHandlers.ofString())
+    .thenAccept(response -&gt; System.out.println(&quot;Payload: &quot; + response.body()));
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Catalog of Common Blocking Operations in Java</h3>
+<p>Many developers mistakenly believe blocking only occurs during explicit <code>Thread.sleep()</code> or <code>future.get()</code> calls. In enterprise Java systems, blocking occurs across multiple layers:</p>
+<ol>
+<li><strong>Classic Java I/O (<code>java.io.*</code>)</strong>: <code>FileInputStream</code>, <code>FileOutputStream</code>, <code>BufferedReader.readLine()</code>, <code>Socket.getInputStream()</code>.</li>
+<li><strong>Relational Database Access via JDBC</strong>: <code>Connection.prepareStatement()</code>, <code>Statement.executeQuery()</code>, Hibernate/JPA queries (traditional JDBC drivers synchronously block the calling OS thread).</li>
+<li><strong>Synchronization Primitives</strong>: Entering a <code>synchronized</code> block, acquiring <code>ReentrantLock.lock()</code>, <code>CountDownLatch.await()</code>, <code>BlockingQueue.take()</code>.</li>
+<li><strong>Synchronous Logging</strong>: Standard Logback or Log4j appenders (<code>FileAppender</code>, <code>ConsoleAppender</code>) acquire internal synchronized locks and perform synchronous disk or console writes.</li>
+<li><strong>DNS Lookups</strong>: <code>InetAddress.getByName(host)</code> blocks the calling thread during remote DNS resolution.</li>
+</ol>
+<h3>Distinguishing Blocking from Non-Blocking Code</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Characteristic</th>
+<th style="text-align: left;">Blocking Code</th>
+<th style="text-align: left;">Non-Blocking Code</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Control Return</strong></td>
+<td style="text-align: left;">Only after operation finishes</td>
+<td style="text-align: left;">Immediately (returns <code>Future</code>, <code>Stage</code>, or <code>void</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Thread State in OS</strong></td>
+<td style="text-align: left;"><code>WAITING</code>, <code>TIMED_WAITING</code>, <code>BLOCKED</code> (or <code>D-state</code> in Linux)</td>
+<td style="text-align: left;"><code>RUNNABLE</code> (actively executing CPU instructions)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Network Clients</strong></td>
+<td style="text-align: left;"><code>java.net.Socket</code>, Apache HttpClient, <code>RestTemplate</code></td>
+<td style="text-align: left;">Java 11 <code>HttpClient.sendAsync()</code>, Netty, Spring <code>WebClient</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Database Access</strong></td>
+<td style="text-align: left;">JDBC, Spring Data JPA, MyBatis</td>
+<td style="text-align: left;">R2DBC, Vert.x Reactive SQL, Mongo Reactive Streams</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p>[!WARNING]
+A method returning <code>CompletableFuture&lt;T&gt;</code> <strong>does not guarantee</strong> that the method is non-blocking!</p>
+</blockquote>
+<pre><code class="language-java">// THE FAKE ASYNC ANTI-PATTERN:
+public CompletableFuture&lt;User&gt; getUser(Long id) {
+    // Blocking JDBC executed directly on the calling thread before returning!
+    User user = jdbcTemplate.queryForObject(&quot;SELECT ...&quot;, id); 
+    return CompletableFuture.completedFuture(user);
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>OS Kernel Mechanics: <code>read()</code> Syscalls vs <code>epoll()</code> Multiplexing</h3>
+<p>The distinction between blocking and non-blocking I/O is rooted in OS kernel system calls:</p>
+<ol>
+<li><strong>Synchronous Blocking I/O (<code>read</code> / <code>recvfrom</code>)</strong>:
+   - The thread invokes <code>read(fd)</code>.
+   - The Linux kernel transitions the process into sleep (<code>TASK_UNINTERRUPTIBLE</code> or <code>TASK_INTERRUPTIBLE</code>), placing it on the socket's wait queue and context-switching to another thread.
+   - Each thread retains its full call stack (~1 MB via <code>-Xss</code>).
+   - Sizing limit: 10,000 concurrent sockets require 10,000 OS threads (~10 GB RAM just for thread stacks, accompanied by severe context-switching overhead).</li>
+<li><strong>Non-Blocking Multiplexed I/O (<code>epoll</code> / <code>kqueue</code> / Java NIO)</strong>:
+   - Sockets are registered with an <code>epoll</code> selector.
+   - A single EventLoop thread (as in Netty) invokes <code>epoll_wait()</code>, polling readiness across thousands of file descriptors.
+   - When packets arrive on the network interface card (NIC), the kernel wakes the EventLoop, which reads the ready bytes and triggers downstream <code>CompletableFuture</code> stages.
+   - Sizing limit: A single EventLoop thread comfortably handles 50,000+ active concurrent connections.</li>
+</ol>
+<h3>Automated Detection of Hidden Blocking: BlockHound</h3>
+<p>In reactive and non-blocking architectures, manual code reviews cannot catch every blocking call. Project Reactor provides <strong>BlockHound</strong>, a Java bytecode agent that intercepts blocking system calls and throws an exception if a non-blocking thread is blocked:</p>
+<pre><code class="language-java">// Initialize during application startup or in test suites:
+BlockHound.install();
+
+// If code inside ForkJoinPool or a Netty EventLoop thread calls Thread.sleep() or JDBC,
+// BlockHound immediately fails fast:
+// reactor.blockhound.BlockingOperationError: Blocking call! java.io.FileInputStream#readBytes
+</code></pre>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Is standard logging via <code>log.info("Order: {}", id)</code> considered a blocking operation? What risk does it pose to asynchronous pipelines?</h3>
+<p><strong>Answer:</strong>
+<strong>Yes, in standard configurations, it is blocking!</strong>
+Default Logback and Log4j appenders (<code>ConsoleAppender</code>, <code>FileAppender</code>) synchronously format the log message, acquire an internal synchronization monitor lock (<code>synchronized</code>), and perform I/O writes to disk or the OS stdout buffer. In high-concurrency <code>CompletableFuture</code> pipelines, heavy logging can induce severe thread contention and disk I/O wait states across shared worker threads.
+<em>Solution:</em> Always configure asynchronous loggers (<code>AsyncAppender</code> in Logback or LMAX <code>Disruptor</code>-based logging in Log4j2).</p>
+<h3>2. If a method is declared as <code>public CompletableFuture&lt;String&gt; getDataAsync()</code>, how can you prove conclusively that it does not block the caller thread?</h3>
+<p><strong>Answer:</strong>
+1. <strong>Source Code Inspection</strong>: Verify that no blocking I/O (JDBC, sockets, files) occurs prior to returning the future, and that tasks are dispatched to non-blocking drivers (Netty, WebClient) or offloaded via <code>supplyAsync(..., dedicatedExecutor)</code>.
+2. <strong>Dynamic Instrumentation</strong>: Run the code under <strong>BlockHound</strong> with the calling thread marked as non-blocking.
+3. <strong>Thread ID &amp; Latency Sampling</strong>: Measure <code>Thread.currentThread().getId()</code> and execution duration across the method call. If the method takes more than a few microseconds to return to the caller, blocking initialization code is executing inline.</p>
+<h3>3. What are the differences between thread states <code>BLOCKED</code>, <code>WAITING</code>, and <code>TIMED_WAITING</code> in thread dumps?</h3>
+<p><strong>Answer:</strong>
+- <strong><code>BLOCKED</code></strong>: The thread is waiting to acquire an intrinsic monitor lock (<code>synchronized</code>) that is currently held by another thread.
+- <strong><code>WAITING</code></strong>: The thread voluntarily yielded the CPU and is waiting indefinitely for an explicit notification from another thread (<code>Object.wait()</code>, <code>Thread.join()</code>, or <code>LockSupport.park()</code> as used in <code>CompletableFuture.get()</code>).
+- <strong><code>TIMED_WAITING</code></strong>: The thread is waiting with a defined timeout and will automatically unpark when the duration expires: <code>Thread.sleep(ms)</code>, <code>Object.wait(timeout)</code>, or <code>CompletableFuture.get(timeout, unit)</code>.</p>
+<h3>4. How did Java 21 Virtual Threads radically redefine the relationship between blocking code and scalability?</h3>
+<p><strong>Answer:</strong>
+Prior to Java 21, blocking code blocked an <strong>expensive native OS thread (carrier thread)</strong>, pinning ~1 MB of stack memory and wasting kernel scheduling time.
+In Java 21, when a <strong>Virtual Thread</strong> encounters a blocking operation (socket read, file I/O, <code>LockSupport.park()</code>), the JVM runtime <strong>unmounts</strong> the virtual thread from its underlying OS carrier thread. The carrier thread immediately executes other virtual threads. Blocking on a virtual thread becomes virtually free, achieving reactive-level scalability using simple, sequential, imperative blocking code.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Summary in 60 Seconds</h3>
+<ul>
+<li>Blocking code halts the OS thread (via <code>read</code>, <code>recv</code>, or <code>park</code>), putting it in a wait state where it consumes memory but does no CPU work.</li>
+<li>Non-blocking code initiates work and immediately returns, utilizing OS multiplexing (<code>epoll</code>) or callbacks.</li>
+<li>Common blocking operations: traditional <code>java.io</code>, JDBC, <code>Thread.sleep()</code>, <code>future.get()</code>, <code>synchronized</code> monitors, and synchronous file logging.</li>
+<li><code>CompletableFuture</code> return types can disguise blocking operations if blocking code executes prior to returning or within the caller thread.</li>
+<li>Java 21 Virtual Threads unmount from carrier threads during blocking I/O, rendering traditional blocking code non-blocking at the OS level.</li>
+</ul>
+<h3>Common Interview Mistakes</h3>
+<ul>
+<li>Equating blocking exclusively with <code>Thread.sleep()</code>.</li>
+<li>Assuming wrapping blocking code in <code>CompletableFuture.supplyAsync()</code> makes the code non-blocking (it merely shifts the block to a pool worker thread).</li>
+<li>Overlooking the blocking overhead of synchronous logging and JDBC drivers.</li>
+</ul>
+<h3>Related Questions</h3>
+<ul>
+<li>Why is it important to avoid blocking operations in CompletableFuture</li>
+<li>What thread pool is used by default for async methods</li>
+<li>How to specify your own Executor for CompletableFuture</li>
+<li>What is the difference between thenApply() and thenApplyAsync()</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="why-is-it-important-to-avoid-blocking-operations-in-completablefuture.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Why is it important to avoid blocking operations in CompletableFuture</span><span class="lv m">INT</span></a><a href="how-to-properly-execute-multiple-parallel-requests-to-microservices.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How to properly execute multiple parallel requests to microservices</span><span class="lv m">INT</span></a><a href="what-does-supplyasync-method-do-and-when-to-use-it.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What does supplyAsync() method do and when to use it</span><span class="lv j">BEG</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Concurrency</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Beginner</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

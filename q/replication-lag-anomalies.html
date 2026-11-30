@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Replication lag anomalies · Techno</title>
+<meta name="description" content="Replication lag anomalies — Advanced System design interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="replication-lag-anomalies" data-track="system-design">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-network"/></svg><a href="../topics.html#system-design">System design</a><svg class="i sm"><use href="#i-chev"/></svg><span>Distributed systems fundamentals</span></div>
+<h1>Replication lag anomalies</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Distributed systems fundamentals</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> With async replicas, a reader can see data that is older than what they just wrote, go back in time, or see answers before questions.</p>
+<p><strong>Story:</strong> You post a photo on a social app, refresh, and it is gone. Refresh again, and it is back.
+That is not a bug in the app code. Your reads hit different replicas with different lag.</p>
+<p><strong>How it works:</strong> three common anomalies and their fixes.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Anomaly</th>
+<th>What the user sees</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Read-your-writes</strong> fails</td>
+<td>"I saved my profile but it shows the old one"</td>
+<td>Read your own recent data from the leader (for example for 10 s after a write), or wait until the replica reaches your write's position (LSN, oplog time)</td>
+</tr>
+<tr>
+<td><strong>Monotonic reads</strong> fail</td>
+<td>Comment appears, then disappears on refresh</td>
+<td>Stick each user to one replica (hash user id), or track the last position seen</td>
+</tr>
+<tr>
+<td><strong>Consistent prefix</strong> fails</td>
+<td>Answer appears before the question</td>
+<td>Write related data to the same partition, or use causal tokens</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Diagram (read-your-writes broken):</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant U as User
+    participant L as Leader
+    participant R as Replica
+    U-&gt;&gt;L: update name = Ankit
+    L--&gt;&gt;U: ok
+    L--)R: replicate (2 s lag)
+    U-&gt;&gt;R: read profile
+    R--&gt;&gt;U: old name, looks like a bug
+</pre></figure>
+<p><strong>Example (read-your-writes in Spring, routing by a flag):</strong></p>
+<pre><code class="language-java">public Profile getProfile(long userId) {
+    boolean recentWrite = writeTracker.wroteWithin(userId, Duration.ofSeconds(10));
+    return recentWrite
+        ? leaderRepo.findById(userId)      // read own write from the leader
+        : replicaRepo.findById(userId);    // normal reads go to replicas
+}
+</code></pre>
+<ul>
+<li>MongoDB gives this out of the box with <strong>causally consistent sessions</strong>. See MongoDB read and write concern.</li>
+</ul>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Measure replica lag as a metric</td>
+<td>Assume replicas are "nearly instant"</td>
+</tr>
+<tr>
+<td>Leader reads after a write by the same user</td>
+<td>All reads from random replicas</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>Async replicas cause three anomalies: you do not see your own write, you go back in time between reads, or you see effects before causes.
+For read-your-writes, I read from the leader just after a user writes.
+For monotonic reads, I stick each user to one replica. For consistent prefix, I keep related writes in one partition.</p>
+</blockquote>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="consistency-models-ladder.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Consistency models ladder</span><span class="lv s">ADV</span></a><a href="pacelc-beyond-cap.html"><svg class="i"><use href="#i-msg-q"/></svg><span>PACELC beyond CAP</span><span class="lv m">INT</span></a><a href="two-phase-commit-and-three-phase-commit.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Two-phase commit and three-phase commit</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>System design</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

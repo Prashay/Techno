@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The persistence context (first-level cache) · Techno</title>
+<meta name="description" content="The persistence context (first-level cache) — Intermediate Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="the-persistence-context-first-level-cache" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Hibernate and JPA deep dive</span></div>
+<h1>The persistence context (first-level cache)</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Hibernate and JPA deep dive</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Inside one transaction, Hibernate keeps loaded entities in a map by ID, so each row is read only once.</p>
+<p><strong>Story:</strong> A waiter writes your order on a notepad.
+If you ask "what did I order?" twice, he looks at the notepad. He does not walk to the kitchen again.
+When you leave, the notepad page is torn off. The next customer gets a fresh page.</p>
+<p><strong>How it works:</strong>
+1. <code>find(Order.class, 5)</code> first looks in the persistence context map (key = entity type + ID).
+2. Not there: run SQL, build the object, put it in the map, and keep a <strong>snapshot</strong> (a copy of the loaded values).
+3. A second <code>find(5)</code> returns the <strong>same object</strong> from the map. No SQL.
+4. The map lives as long as the <code>EntityManager</code>. In Spring that is one transaction (or one web request with Open Session In View).</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Service
+    participant EM as EntityManager
+    participant Ctx as Context
+    participant DB
+    Service-&gt;&gt;EM: find(Order, 5)
+    EM-&gt;&gt;Ctx: lookup Order 5
+    Ctx--&gt;&gt;EM: not found
+    EM-&gt;&gt;DB: select from orders where id = 5
+    EM-&gt;&gt;Ctx: store object and snapshot
+    Service-&gt;&gt;EM: find(Order, 5) again
+    EM-&gt;&gt;Ctx: lookup Order 5
+    Ctx--&gt;&gt;EM: same object, no SQL
+</pre></figure>
+<p><strong>Important details:</strong>
+- <strong>Identity guarantee:</strong> <code>find(5) == find(5)</code> is <code>true</code> inside one context. This is why <code>==</code> works there.
+- <strong>Queries still hit the DB.</strong> A JPQL query always runs SQL. But if a returned row is already in the context, Hibernate keeps the object it already has. New column values from the DB are ignored.
+- <strong>Memory grows.</strong> Load 100,000 entities in one transaction and all of them, plus their snapshots, stay in memory. Use <code>clear()</code> in batch jobs.
+- <strong>Not shared.</strong> Two requests never share a persistence context. The shared cache is the <a href="#second-level-cache-and-query-cache">second-level cache</a>.</p>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Short transactions, small contexts</td>
+<td>One transaction that loads half the table</td>
+</tr>
+<tr>
+<td><code>flush()</code> then <code>clear()</code> every N rows in batch jobs</td>
+<td>Expecting a query to "refresh" an entity that is already loaded</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>The persistence context is the first-level cache. It is always on and lives for one EntityManager, usually one transaction.
+It guarantees one Java object per row and keeps a snapshot for dirty checking.
+It is not shared between requests. It grows with every entity I load, so in batch jobs I flush and clear it.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Can you turn the first-level cache off?</strong> No. But a <code>StatelessSession</code> has no persistence context at all. It is good for big batch jobs.
+- <strong>How do you reload fresh data for an entity already in the context?</strong> <code>em.refresh(entity)</code>.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="dirty-checking-and-flush-when-sql-really-runs.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Dirty checking and flush: when SQL really runs</span><span class="lv m">INT</span></a><a href="save-vs-persist-vs-merge-getreferencebyid-vs-findbyid.html"><svg class="i"><use href="#i-msg-q"/></svg><span>save vs persist vs merge, getReferenceById vs findById</span><span class="lv m">INT</span></a><a href="id-generation-identity-sequence-and-uuid-v7.html"><svg class="i"><use href="#i-msg-q"/></svg><span>ID generation: IDENTITY, SEQUENCE and UUID v7</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

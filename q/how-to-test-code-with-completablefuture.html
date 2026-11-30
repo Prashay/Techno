@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How to test code with CompletableFuture · Techno</title>
+<meta name="description" content="How to test code with CompletableFuture — Intermediate Concurrency interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-to-test-code-with-completablefuture" data-track="concurrency">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-git"/></svg><a href="../topics.html#concurrency">Concurrency</a><svg class="i sm"><use href="#i-chev"/></svg><span>CompletableFuture and Asynchrony</span></div>
+<h1>How to test code with CompletableFuture</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">CompletableFuture and Asynchrony</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p>Testing asynchronous code differs fundamentally from testing synchronous code because test frameworks (JUnit, TestNG) execute on the main test runner thread. If the test thread terminates before background <code>CompletableFuture</code> computations complete, the test exits prematurely with a false positive, leaving assertions unexecuted.</p>
+<h3>Basic Synchronization: Awaiting the Result</h3>
+<p>In unit tests, use <code>.join()</code> (which avoids boilerplate checked exceptions) or bounded <code>.get(timeout, unit)</code> to hold the test runner thread until completion:</p>
+<pre><code class="language-java">@Test
+void shouldCalculateDiscountSuccessfully() {
+    CompletableFuture&lt;Double&gt; future = pricingService.calculateDiscountAsync(orderId);
+
+    // Block the test runner thread until the result is available:
+    Double discount = future.join();
+
+    // Verify assertions:
+    assertEquals(0.15, discount, 0.001);
+}
+</code></pre>
+<h3>Mocking Dependencies with <code>completedFuture</code></h3>
+<p>When the unit under test calls external asynchronous dependencies (clients, repositories), stub them using Mockito with <strong><code>CompletableFuture.completedFuture()</code></strong>:</p>
+<pre><code class="language-java">@Test
+void shouldLoadUserProfile() {
+    User mockUser = new User(&quot;Alice&quot;, &quot;alice@example.com&quot;);
+    // Mock the asynchronous repository call:
+    when(userRepository.findByIdAsync(1L))
+        .thenReturn(CompletableFuture.completedFuture(mockUser));
+
+    UserProfile profile = userFacade.getProfileAsync(1L).join();
+
+    assertNotNull(profile);
+    assertEquals(&quot;Alice&quot;, profile.getName());
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>1. Testing Exceptional Flows and <code>CompletionException</code></h3>
+<p>Because <code>.join()</code> encapsulates failures inside an unchecked <code>CompletionException</code>, assertions must inspect the underlying <code>cause</code>:</p>
+<pre><code class="language-java">@Test
+void shouldHandleErrorWhenUserNotFound() {
+    // Stub an immediate failure:
+    when(userRepository.findByIdAsync(99L))
+        .thenReturn(CompletableFuture.failedFuture(new UserNotFoundException(&quot;User 99 not found&quot;)));
+
+    // Assert using AssertJ:
+    assertThatThrownBy(() -&gt; userFacade.getProfileAsync(99L).join())
+        .isInstanceOf(CompletionException.class)
+        .hasCauseInstanceOf(UserNotFoundException.class)
+        .hasMessageContaining(&quot;User 99 not found&quot;);
+}
+</code></pre>
+<h3>2. Eliminating Flaky Tests: Direct Executor Injection (<code>Runnable::run</code>)</h3>
+<p>The cleanest pattern for testing asynchronous pipelines is constructor dependency injection of the <code>Executor</code>, supplying a <strong>direct synchronous executor</strong> in unit tests:</p>
+<pre><code class="language-java">@Test
+void testAsyncPipelineSynchronously() {
+    // Inject a same-thread direct executor in tests:
+    Executor directExecutor = Runnable::run; // Executes the task directly on the current test thread!
+
+    OrderService service = new OrderService(orderRepo, directExecutor);
+
+    CompletableFuture&lt;Receipt&gt; future = service.processOrderAsync(order);
+
+    // The future is already completed because directExecutor ran synchronously:
+    assertTrue(future.isDone());
+    assertEquals(&quot;PAID&quot;, future.join().getStatus());
+}
+</code></pre>
+<p><em>Advantage:</em> The test runs 100% deterministically in microseconds without thread scheduling jitter, eliminating flaky test failures in CI/CD environments.</p>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Testing Eventual Consistency and Side Effects with Awaitility</h3>
+<p>When an asynchronous method returns <code>CompletableFuture&lt;Void&gt;</code> or triggers background side effects in distributed architectures, blocking via <code>Thread.sleep()</code> is an anti-pattern. Instead, leverage <strong>Awaitility</strong>:</p>
+<pre><code class="language-java">@Test
+void shouldEventuallyUpdateOrderStatus() {
+    orderService.submitOrderAsync(new Order(42L));
+
+    // Poll the target state with bounded polling:
+    await()
+        .atMost(5, TimeUnit.SECONDS)
+        .pollInterval(100, TimeUnit.MILLISECONDS)
+        .untilAsserted(() -&gt; {
+            OrderStatus status = database.findStatus(42L);
+            assertThat(status).isEqualTo(OrderStatus.COMPLETED);
+        });
+}
+</code></pre>
+<h3>Testing Timeout Scenarios (<code>orTimeout</code>)</h3>
+<p>To verify that an operation properly aborts when an external gateway hangs:</p>
+<pre><code class="language-java">@Test
+void shouldTimeoutWhenGatewayHangs() {
+    // An uncompleted promise that simulates a hanging upstream dependency:
+    CompletableFuture&lt;Response&gt; hangingFuture = new CompletableFuture&lt;&gt;();
+    when(externalGateway.callAsync()).thenReturn(hangingFuture);
+
+    // Invoke client with a short 100ms deadline:
+    CompletableFuture&lt;Response&gt; result = clientService.executeWithTimeout(Duration.ofMillis(100));
+
+    assertThatThrownBy(result::join)
+        .isInstanceOf(CompletionException.class)
+        .hasCauseInstanceOf(TimeoutException.class);
+}
+</code></pre>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why is passing <code>Runnable::run</code> (Direct Executor) considered a best practice in unit tests?</h3>
+<p><strong>Answer:</strong>
+Passing <code>Runnable::run</code> causes methods like <code>supplyAsync(supplier, exec)</code> and <code>thenApplyAsync(fn, exec)</code> to execute <strong>synchronously on the test runner thread</strong>, bypassing operating system thread context switches.
+This provides three major benefits:
+1. <strong>Total Determinism</strong>: Eliminates race conditions, timing dependencies, and flaky CI/CD test failures.
+2. <strong>Speed</strong>: Executes in microseconds without thread scheduling latency.
+3. <strong>Context Preservation</strong>: Retains <code>ThreadLocal</code> storage, security contexts, Mockito verifications, and transactional boundaries on the same test thread.</p>
+<h3>2. If the asynchronous method throws <code>MyCustomException</code>, why will <code>assertThrows(MyCustomException.class, () -&gt; service.call().join())</code> fail?</h3>
+<p><strong>Answer:</strong>
+Because <code>.join()</code> catches checked and runtime exceptions thrown inside asynchronous pipeline stages and wraps them in a <strong><code>java.util.concurrent.CompletionException</code></strong>.
+<code>MyCustomException</code> is stored as the nested <code>cause</code>. The test must either assert <code>CompletionException</code> and inspect <code>e.getCause() instanceof MyCustomException</code>, or use AssertJ's fluent assertion: <code>assertThatThrownBy(...).hasCauseInstanceOf(MyCustomException.class)</code>.</p>
+<h3>3. Why is using <code>Thread.sleep(1000)</code> to synchronize asynchronous tests strongly prohibited in code reviews?</h3>
+<p><strong>Answer:</strong>
+1. <strong>Flaky CI/CD Builds</strong>: On overloaded continuous integration workers with limited CPU shares, 1 second may not be enough, causing spurious, intermittent test failures.
+2. <strong>Build Time Inflation</strong>: In a test suite with 500 tests, sleeping 1 second each adds over 8 minutes of idle waiting to every build, even if the actual operations complete in 5 milliseconds. Always prefer explicit synchronization via <code>.join()</code>, bounded <code>.get(timeout)</code>, or <code>Awaitility.await()</code>.</p>
+<h3>4. How do you test error recovery branches (<code>whenComplete</code> or <code>exceptionally</code>) without introducing real delays?</h3>
+<p><strong>Answer:</strong>
+Use the factory method <strong><code>CompletableFuture.failedFuture(new MyException())</code></strong> (introduced in Java 9) or an uncompleted future completed immediately via <code>completeExceptionally()</code>. This supplies a pre-failed future synchronously without spinning worker threads, allowing instant validation of fallback and compensation logic.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Summary in 60 Seconds</h3>
+<ul>
+<li>In unit tests, always synchronize asynchronous futures using <code>.join()</code> or bounded <code>.get(timeout, unit)</code> to keep the test runner thread alive until assertions execute.</li>
+<li>Always enforce timeouts (via <code>@Timeout</code> or <code>.get(timeout)</code>) so hung futures do not stall CI pipelines.</li>
+<li>Mock asynchronous dependencies using <code>CompletableFuture.completedFuture(payload)</code> (success) or <code>CompletableFuture.failedFuture(ex)</code> (failure).</li>
+<li>Best practice for unit tests: inject <code>Executor</code> and supply <code>Runnable::run</code> to execute asynchronous pipelines synchronously on the test thread.</li>
+<li>For testing background side effects, use <code>Awaitility.await()</code>, never <code>Thread.sleep()</code>.</li>
+</ul>
+<h3>Common Interview Traps</h3>
+<ul>
+<li>Forgetting to call <code>.join()</code>, causing tests to pass while assertions never actually execute.</li>
+<li>Expecting business exceptions directly from <code>.join()</code> instead of unwrapping <code>CompletionException</code>.</li>
+<li>Using arbitrary <code>Thread.sleep()</code> durations instead of reactive or polling synchronization.</li>
+</ul>
+<h3>Related Questions</h3>
+<ul>
+<li>What does join() method do and how does it differ from get()</li>
+<li>How to create a CompletableFuture that is already completed with result</li>
+<li>How to handle exceptions in CompletableFuture chain</li>
+<li>How to specify custom Executor for CompletableFuture</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="when-is-it-better-to-use-completablefuture-vs-reactive-programming.html"><svg class="i"><use href="#i-msg-q"/></svg><span>When is it better to use CompletableFuture vs reactive programming</span><span class="lv s">ADV</span></a><a href="what-does-join-method-do-and-how-does-it-differ-from-get.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What does join() method do and how does it differ from get()</span><span class="lv j">BEG</span></a><a href="can-you-manually-complete-a-completablefuture-with-a-result.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Can you manually complete a CompletableFuture with a result</span><span class="lv j">BEG</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Concurrency</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

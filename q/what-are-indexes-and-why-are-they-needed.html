@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What are indexes and why are they needed · Techno</title>
+<meta name="description" content="What are indexes and why are they needed — Intermediate Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-are-indexes-and-why-are-they-needed" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Databases SQL PostgreSQL</span></div>
+<h1>What are indexes and why are they needed</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Databases SQL PostgreSQL</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p><strong>Indexes</strong> are auxiliary data structures in a relational database that dramatically accelerate data retrieval operations at the cost of additional disk storage and slower write operations (<code>INSERT</code>, <code>UPDATE</code>, <code>DELETE</code>).</p>
+<h3>Simple Analogy</h3>
+<p>Imagine a 1,000-page technical textbook without a table of contents or an index at the back. To find where "PostgreSQL transactions" are discussed, you would have to scan every single page from beginning to end. An index in a database works exactly like the back-of-the-book alphabetical index: you look up the search term, get the exact page numbers, and jump straight to the relevant content.</p>
+<h3>Core Idea</h3>
+<ul>
+<li><strong>Without an index:</strong> The database engine scans the entire table row by row (<strong>Sequential Scan / Seq Scan</strong>), reading every data block from disk or buffer cache into memory.</li>
+<li><strong>With an index:</strong> The database engine navigates a compact, sorted search structure (typically a B-Tree) to directly pinpoint the physical location of the matching rows (<strong>Index Scan</strong>).</li>
+</ul>
+<pre><code class="language-sql">-- Without an index: Reads all 1,000,000 rows sequentially (~250 ms)
+SELECT * FROM users WHERE email = 'alex@example.com';
+
+-- Create an index on the email column
+CREATE INDEX idx_users_email ON users(email);
+
+-- With an index: Navigates 3–4 B-tree levels and fetches the exact row (~0.05 ms)
+SELECT * FROM users WHERE email = 'alex@example.com';
+</code></pre>
+<h3>What Happens Internally</h3>
+<p>The SQL query remains identical, but the execution plan generated by the PostgreSQL planner changes completely:
+1. Instead of reading thousands of 8 KB heap pages sequentially, PostgreSQL traverses 3–4 levels of the B-Tree index.
+2. The leaf page of the B-Tree contains the indexed value and a physical pointer to the table row called a <strong>TID (Tuple Identifier)</strong>, formatted as <code>(block_number, tuple_offset)</code>.
+3. The engine uses this TID to directly read the specific row from the table heap.</p>
+<h3>When to Create an Index</h3>
+<ul>
+<li>Columns frequently filtered in <code>WHERE</code> clauses.</li>
+<li>Foreign Key columns and join keys used in <code>JOIN ... ON</code> conditions.</li>
+<li>Columns used for sorting (<code>ORDER BY</code>) or grouping (<code>GROUP BY</code>).</li>
+<li>Tables with thousands to millions of rows where queries filter down to a small fraction of the total rows.</li>
+</ul>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>How It Works: Physical Storage &amp; Pointers</h3>
+<p>In PostgreSQL, table data is stored in physical 8 KB blocks called <strong>Heap Pages</strong>. Rows (<strong>tuples</strong>) inside a heap page are unordered. An index stores column values in a <strong>strictly sorted order</strong>, accompanied by an <strong>ItemPointerData (TID)</strong> pointing to the physical location of the row in the heap:</p>
+<pre><code>B-Tree Leaf Page:
+┌──────────────────────────────┬──────────────────────────────┐
+│  Key: 'alex@example.com'     │  Key: 'bob@example.com'      │
+│  TID: (Block 42, Offset 3)   │  TID: (Block 115, Offset 1)  │
+└──────────────┬───────────────┴──────────────┬───────────────┘
+               │                              │
+               ▼                              ▼
+      Heap Page 42, Row 3           Heap Page 115, Row 1
+</code></pre>
+<h3>Index Types in PostgreSQL</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Index Type</th>
+<th style="text-align: left;">Primary Use Cases</th>
+<th style="text-align: left;">Supported Operators</th>
+<th style="text-align: left;">Internal Mechanism</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>B-Tree</strong></td>
+<td style="text-align: left;">General-purpose (default), unique constraints, ranges</td>
+<td style="text-align: left;"><code>&lt;</code>, <code>&lt;=</code>, <code>=</code>, <code>&gt;=</code>, <code>&gt;</code>, <code>BETWEEN</code>, <code>IN</code>, <code>IS NULL</code></td>
+<td style="text-align: left;">Balanced multi-way search tree (Lehman &amp; Yao B-link tree)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Hash</strong></td>
+<td style="text-align: left;">Exact equality lookups only</td>
+<td style="text-align: left;"><code>=</code></td>
+<td style="text-align: left;">Bucket array using 32-bit hash codes (WAL-logged since PG 10)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>GIN</strong> (Generalized Inverted)</td>
+<td style="text-align: left;">Arrays, JSONB documents, Full-Text Search</td>
+<td style="text-align: left;"><code>@&gt;</code>, <code>?</code>, <code>?&amp;</code>, <code>?\|</code>, <code>@@</code></td>
+<td style="text-align: left;">Inverted index mapping individual elements/lexemes to posting lists of TIDs</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>GiST</strong> (Generalized Search Tree)</td>
+<td style="text-align: left;">Geometric objects, PostGIS geospatial, ranges</td>
+<td style="text-align: left;"><code>&amp;&amp;</code>, <code>@&gt;</code>, <code>&lt;@</code>, <code>&lt;&lt;</code>, <code>&gt;&gt;</code>, <code>&lt;-&gt;</code> (k-NN)</td>
+<td style="text-align: left;">Lossy/lossless balanced tree for multidimensional data</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>BRIN</strong> (Block Range Index)</td>
+<td style="text-align: left;">Massive append-only tables (&gt;50 GB) with physical data correlation</td>
+<td style="text-align: left;"><code>&lt;</code>, <code>&lt;=</code>, <code>=</code>, <code>&gt;=</code>, <code>&gt;</code>, <code>BETWEEN</code></td>
+<td style="text-align: left;">Stores summary metadata (min/max values) for physical block ranges (default 128 pages)</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Scan Types in PostgreSQL Query Plans</h3>
+<p>Understanding scan types in <code>EXPLAIN (ANALYZE, BUFFERS)</code> is essential for query tuning:</p>
+<ol>
+<li><strong>Sequential Scan (<code>Seq Scan</code>):</strong> Reads the heap sequentially block by block. Chosen for small tables (&lt; 1,000 rows) or low-selectivity queries fetching a large percentage (&gt; 15–20%) of the table.</li>
+<li><strong>Index Scan:</strong> Traverses the B-Tree index to find matching TIDs, then performs random I/O reads on the heap pages to fetch the full row tuples.</li>
+<li><strong>Index Only Scan:</strong> Satisfies the query entirely from the index leaf pages without accessing heap pages at all. <strong>Prerequisite:</strong> All requested columns must exist in the index, AND the heap page must be marked as all-visible in the <strong>Visibility Map</strong>.</li>
+<li><strong>Bitmap Index Scan:</strong> 
+   - Phase 1 (<code>Bitmap Index Scan</code>): Gathers all matching TIDs from the index and constructs an in-memory bitmap array of physical heap block IDs.
+   - Phase 2 (<code>Bitmap Heap Scan</code>): Reads the heap blocks in physical sequential disk order, eliminating chaotic random disk seeks. Ideal when hundreds or thousands of matching rows are scattered across the table.</li>
+</ol>
+<h3>Common Pitfalls and Anti-Patterns</h3>
+<ol>
+<li><strong>Applying Functions or Expressions to Indexed Columns:</strong>
+   ```sql
+   -- ❌ Standard B-Tree on 'created_at' CANNOT be used!
+   SELECT * FROM orders WHERE DATE(created_at) = '2026-01-01';</li>
+</ol>
+<p>-- ✅ Solution 1: Rewrite as a sargable range query
+   SELECT * FROM orders 
+   WHERE created_at &gt;= '2026-01-01 00:00:00' AND created_at &lt; '2026-01-02 00:00:00';</p>
+<p>-- ✅ Solution 2: Create an Expression Index
+   CREATE INDEX idx_orders_created_date ON orders(DATE(created_at));
+   ```</p>
+<ol start="2">
+<li><strong>Querying Trailing Columns of a Composite Index:</strong>
+   ```sql
+   -- Composite index on (company_id, user_role)
+   CREATE INDEX idx_users_comp_role ON users(company_id, user_role);</li>
+</ol>
+<p>-- ❌ Cannot effectively use the B-Tree index (violates leftmost prefix rule)
+   SELECT * FROM users WHERE user_role = 'ADMIN';
+   ```</p>
+<ol start="3">
+<li><strong>Over-Indexing (Write Amplification):</strong>
+   Every <code>INSERT</code>, <code>UPDATE</code>, and <code>DELETE</code> must modify every index on the table. Adding 10 indexes to an OLTP table will turn a 1 ms insert into a 15 ms disk-bound bottleneck.</li>
+</ol>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>B-Tree Internal Architecture: Lehman &amp; Yao B-Link Algorithm</h3>
+<p>PostgreSQL implements the <strong>Lehman &amp; Yao high-concurrency B-link tree algorithm</strong>:
+- <strong>Right-Link Pointers (<code>P_NEXT</code>):</strong> Every internal and leaf page maintains a horizontal pointer to its right sibling on the same tree level.
+- <strong>High Key:</strong> Every page defines an upper boundary value representing the maximum key allowed on that page.
+- <strong>Lock-Free Downward Traversal:</strong> Concurrent readers do not take locks on entire parent subtrees. A reader traverses downward taking short-term shared buffer content latches, releasing them immediately. If an ongoing concurrent insert splits a leaf page while a reader is in-flight, the reader detects that its search key exceeds the page's High Key and follows the <code>P_NEXT</code> link rightward without backtracking to the root.</p>
+<pre><code>Page Structure:
+Meta-Page (Block 0: Root pointer, Fastroot, B-tree version)
+   └── Root Page
+        ├── Internal Pages (Keys + Pointers to lower pages)
+        └── Leaf Pages (Keys + TIDs to Heap + High Key + P_NEXT / P_PREV)
+</code></pre>
+<h3>Advanced Indexing Strategies</h3>
+<h4>1. Covering Indexes (<code>INCLUDE</code> Clause)</h4>
+<p>Introduced in PostgreSQL 11, the <code>INCLUDE</code> clause appends non-key payload attributes directly to the leaf pages of a B-Tree:</p>
+<pre><code class="language-sql">CREATE INDEX idx_orders_customer_include 
+ON orders(customer_id) INCLUDE (total_amount, status);
+</code></pre>
+<ul>
+<li><strong>Benefit:</strong> Queries filtering on <code>customer_id</code> and projecting <code>total_amount</code> perform an <strong>Index Only Scan</strong>.</li>
+<li><strong>Advantage over Composite Index:</strong> The included columns do not participate in B-Tree sorting or root/internal page routing, keeping upper B-Tree pages compact and cache-friendly.</li>
+</ul>
+<h4>2. Partial Indexes</h4>
+<p>Index only a relevant subset of rows to save 90%+ storage and write I/O:</p>
+<pre><code class="language-sql">-- Indexes only unprocessed queue records
+CREATE INDEX idx_orders_unprocessed 
+ON orders(created_at) 
+WHERE status = 'PENDING';
+</code></pre>
+<p>The query planner automatically uses this index whenever the query includes <code>WHERE status = 'PENDING'</code>.</p>
+<h4>3. Production Online Index Creation (<code>CREATE INDEX CONCURRENTLY</code>)</h4>
+<p>Standard <code>CREATE INDEX</code> acquires a table-level <code>SHARE</code> lock, blocking all concurrent <code>INSERT</code>, <code>UPDATE</code>, and <code>DELETE</code> operations until completion.</p>
+<pre><code class="language-sql">-- Non-blocking index build for 24/7 highload environments
+CREATE INDEX CONCURRENTLY idx_users_email ON users(email);
+</code></pre>
+<p><strong>Operational Invariants:</strong>
+1. Cannot run inside an explicit transaction block (<code>BEGIN ... COMMIT</code>).
+2. Performs <strong>two separate table scans</strong> and waits for all active concurrent writing transactions to terminate.
+3. If interrupted (timeout, deadlocks, manual cancel), it leaves behind an <strong>INVALID index</strong> that consumes disk space and write I/O without being used by the planner.</p>
+<h3>MVCC and HOT (Heap-Only Tuple) Optimization</h3>
+<p>In PostgreSQL MVCC, an <code>UPDATE</code> writes a brand new row version into the table heap. Normally, every index on that table must also be updated to point to the new tuple's TID.</p>
+<p><strong>HOT (Heap-Only Tuple)</strong> optimization completely eliminates index updates during modifications:
+- <strong>Condition 1:</strong> The <code>UPDATE</code> statement does <strong>not modify any column referenced by any index</strong> on the table.
+- <strong>Condition 2:</strong> The new tuple version physically fits inside the <strong>same 8 KB heap page</strong> as the old tuple version.
+- <strong>Mechanism:</strong> The old tuple's header is transformed into a pointer (<code>t_ctid</code>) leading directly to the new tuple on the same page. Index leaf nodes continue pointing to the original TID.</p>
+<blockquote>
+<p>[!WARNING]
+Adding an unnecessary index on a frequently updated column (e.g., <code>last_active_at</code>) permanently breaks HOT optimization for that table, causing severe write amplification, WAL bloat, and runaway index degradation.</p>
+</blockquote>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Under what circumstances will an <code>Index Only Scan</code> still read from the heap table?</h3>
+<p><strong>Answer:</strong><br />
+When the <strong>Visibility Map (VM)</strong> indicates that the targeted heap page is not marked as <strong>all-visible</strong>.<br />
+In PostgreSQL, index tuples do not store MVCC transaction metadata (<code>xmin</code>, <code>xmax</code>). To ensure a tuple returned by an index is visible to the current transaction snapshot, PostgreSQL checks the Visibility Map. If the bit corresponding to that heap block is <code>0</code> (meaning dead tuples or concurrent uncommitted modifications exist), the engine must fetch the heap page to verify visibility. Frequent <code>VACUUM</code> runs keep the Visibility Map up to date, ensuring true index-only execution.</p>
+<h3>2. How does <code>CREATE INDEX CONCURRENTLY</code> work internally, and how do you remediate a failed attempt?</h3>
+<p><strong>Answer:</strong><br />
+<code>CREATE INDEX CONCURRENTLY</code> executes in three distinct phases:
+1. <strong>Phase 1:</strong> Creates the catalog entry and builds the index structure while registering it with concurrent transactions so they begin maintaining it for new writes.
+2. <strong>Phase 2 (Scan 1):</strong> Scans the heap table and populates the index with existing data, then waits for all transactions that started before this scan to finish.
+3. <strong>Phase 3 (Scan 2):</strong> Performs a second scan to catch any changes made during the build, updates missing entries, and waits for prior transactions to terminate before marking the index valid (<code>indisvalid = true</code>).</p>
+<p>If it fails or is killed, it remains in the catalog with <code>indisvalid = false</code>. It continues to consume write I/O on every insert but is never chosen by the planner.<br />
+<em>Remediation:</em> Detect and drop invalid indexes:</p>
+<pre><code class="language-sql">SELECT indexrelid::regclass, indrelid::regclass FROM pg_index WHERE NOT indisvalid;
+DROP INDEX CONCURRENTLY idx_users_email; -- Clean up invalid index
+</code></pre>
+<h3>3. Why does the query planner choose a <code>Seq Scan</code> even when an index exists and the query filters by <code>WHERE id = 42</code>?</h3>
+<p><strong>Answer:</strong><br />
+There are four common root causes:
+1. <strong>Small Table Size:</strong> If the table occupies only a few pages (e.g., &lt; 100 pages), <code>seq_page_cost</code> (default 1.0) is much lower than <code>random_page_cost</code> (default 4.0) plus index navigation overhead. Sequential reading is physically faster.
+2. <strong>Stale Statistics:</strong> If <code>ANALYZE</code> has not run recently, <code>pg_statistic</code> may report an incorrect row count or skewed distribution, leading the cost-based optimizer to overestimate index costs.
+3. <strong>Data Type Mismatch (Implicit Cast):</strong> If the column is <code>BIGINT</code> and the parameter is passed as <code>NUMERIC</code> or <code>VARCHAR</code>, PostgreSQL inserts an implicit type conversion function <code>WHERE CAST(id AS numeric) = 42</code>, which invalidates the standard B-Tree index on <code>id</code>.
+4. <strong>Low Selectivity:</strong> If <code>id</code> has low cardinality (or duplicate values) and the condition matches a large percentage (&gt; 15–25%) of the table, sequential scanning is cheaper.</p>
+<h3>4. What is B-Tree index bloat, and why is <code>VACUUM</code> insufficient to reclaim index disk space?</h3>
+<p><strong>Answer:</strong><br />
+When rows are updated or randomly inserted, B-Tree leaf pages split. If subsequent updates or deletes create dead tuples, standard <code>VACUUM</code> removes the index pointers and marks space within the 8 KB index pages as reusable for future keys of that same range. However, <strong>standard <code>VACUUM</code> cannot merge or rebalance B-Tree pages</strong>, nor does it return allocated disk pages to the operating system. Over time, pages remain 30–50% empty, leading to index bloat.<br />
+<em>Solution:</em> Use <code>REINDEX TABLE CONCURRENTLY &lt;table_name&gt;</code> or <code>REINDEX INDEX CONCURRENTLY &lt;index_name&gt;</code> to build a completely fresh, fully packed B-Tree index online without locking readers or writers.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Core Fundamentals</h3>
+<ul>
+<li><strong>Purpose:</strong> Accelerate read queries (<code>SELECT</code>) at the expense of disk space and write latency (<code>INSERT</code>, <code>UPDATE</code>, <code>DELETE</code>).</li>
+<li><strong>Default Index:</strong> <strong>B-Tree</strong> (balanced multi-way search tree supporting equality, ranges, sorting, and prefix matches).</li>
+<li><strong>5 PostgreSQL Index Types:</strong> B-Tree (universal), Hash (strict equality), GIN (arrays/JSONB/full-text), GiST (spatial/ranges/k-NN), BRIN (large append-only time series).</li>
+<li><strong>4 Scan Types:</strong> <code>Seq Scan</code> (full table), <code>Index Scan</code> (index + random heap lookup), <code>Index Only Scan</code> (index only via Visibility Map), <code>Bitmap Index Scan</code> (index -&gt; memory bitmap -&gt; sorted physical heap reads).</li>
+</ul>
+<h3>Critical Operational Practices</h3>
+<ul>
+<li><strong>Production Index Creation:</strong> Always use <code>CREATE INDEX CONCURRENTLY</code> to avoid blocking writes (<code>ACCESS EXCLUSIVE</code> lock).</li>
+<li><strong>HOT Updates (Heap-Only Tuples):</strong> Updates that do not touch indexed columns and fit on the same heap page avoid index writes entirely. Never index frequently updated timestamps unless absolutely necessary.</li>
+<li><strong>Index Only Scans Depend on <code>VACUUM</code>:</strong> <code>Index Only Scan</code> requires the Visibility Map to mark pages as all-visible; unvacuumed tables degrade to reading heap pages.</li>
+<li><strong>Covering Indexes:</strong> Use <code>CREATE INDEX ... ON orders(customer_id) INCLUDE (total_amount)</code> to serve queries via Index Only Scan without bloating the B-Tree navigation keys.</li>
+</ul>
+<h3>Red Flags (What NOT to Say)</h3>
+<ul>
+<li>❌ <em>"We should add an index to every column just in case."</em> (Index maintenance severely degrades write throughput and breaks HOT updates).</li>
+<li>❌ <em>"Regular VACUUM shrinks bloated indexes and frees disk space to the OS."</em> (VACUUM only frees space internally; only <code>REINDEX CONCURRENTLY</code> compacts and rebuilds the physical index).</li>
+<li>❌ <em>"Hash indexes are always faster than B-Trees for equality searches."</em> (Modern B-Trees with deduplication perform equality lookups with comparable speed, while supporting ranges, unique constraints, and index-only scans).</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>How does B-tree index work — Internal Lehman-Yao B-link tree algorithms</li>
+<li>What is a composite index — Multi-column indexing and leftmost prefix rule</li>
+<li>How does MVCC work in PostgreSQL — Multi-version concurrency control and tuple versions</li>
+<li>What is VACUUM in PostgreSQL — Visibility maps and dead tuple reclamation</li>
+<li>How to optimize slow queries — Execution plans and performance tuning with EXPLAIN</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-a-correlated-subquery.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is a correlated subquery</span><span class="lv s">ADV</span></a><a href="difference-between-where-and-having.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Difference between WHERE and HAVING</span><span class="lv j">BEG</span></a><a href="what-does-group-by-do.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What does GROUP BY do</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

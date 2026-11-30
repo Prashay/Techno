@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Replication and Sentinel · Techno</title>
+<meta name="description" content="Replication and Sentinel — Advanced Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="replication-and-sentinel" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Redis for backend engineers</span></div>
+<h1>Replication and Sentinel</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Redis for backend engineers</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Replicas keep async copies of the primary for reads and failover. Sentinel watches the primary and promotes a replica when it dies.</p>
+<p><strong>Story:</strong> A school with one head teacher (primary) who writes the timetable, and two assistants (replicas) who copy it.
+Three watchmen (Sentinels) keep checking if the head teacher is in her office.
+If at least two watchmen agree she is gone, they make one assistant the new head and tell everyone where to find her.
+Anything she wrote just before leaving and nobody copied yet is lost.</p>
+<p><strong>How it works:</strong>
+1. A replica connects, gets a full snapshot (RDB) first, then a live stream of every write.
+2. After a short disconnect, it does a <strong>partial resync</strong> from a buffer (<code>repl-backlog-size</code>), not a full copy.
+3. Replication is <strong>asynchronous</strong>. The primary replies to the client before replicas have the write.
+4. <code>WAIT 1 100</code> blocks until 1 replica has the write, or 100 ms pass. It reduces loss but is still not a full guarantee.
+5. <strong>Sentinel:</strong> run at least 3 Sentinel processes on different machines.
+   - They ping the primary. If a <em>quorum</em> (for example 2 of 3) agree it is down, one Sentinel leads the failover.
+   - It promotes the best replica and points the other replicas to it.
+   - Clients ask Sentinel "who is the primary?" instead of using a fixed address.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart TD
+    APP[&quot;App (Lettuce with Sentinel config)&quot;] --&gt;|&quot;who is the primary?&quot;| S1[&quot;Sentinel 1&quot;]
+    S1 -.-|&quot;gossip&quot;| S2[&quot;Sentinel 2&quot;]
+    S2 -.-|&quot;gossip&quot;| S3[&quot;Sentinel 3&quot;]
+    APP --&gt;|&quot;writes and reads&quot;| P[&quot;Primary&quot;]
+    P --&gt;|&quot;async replication&quot;| R1[&quot;Replica 1&quot;]
+    P --&gt;|&quot;async replication&quot;| R2[&quot;Replica 2&quot;]
+    S1 --&gt;|&quot;health check&quot;| P
+    S2 --&gt;|&quot;health check&quot;| P
+    S3 --&gt;|&quot;health check&quot;| P
+</pre></figure>
+<p><strong>Example (Spring Boot with Sentinel):</strong></p>
+<pre><code class="language-yaml">spring:
+  data:
+    redis:
+      sentinel:
+        master: mymaster                          # name the Sentinels use
+        nodes: 10.0.1.5:26379,10.0.2.5:26379,10.0.3.5:26379
+      timeout: 500ms
+</code></pre>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>3 Sentinels in 3 zones</td>
+<td>2 Sentinels: no majority when one is lost</td>
+</tr>
+<tr>
+<td>Replicas in other zones</td>
+<td>Primary and replica on the same machine</td>
+</tr>
+<tr>
+<td><code>min-replicas-to-write 1</code> to stop writes when the primary is cut off</td>
+<td>Expecting zero data loss on failover</td>
+</tr>
+<tr>
+<td>Reading from replicas only for data that can be a bit old</td>
+<td>Read-your-own-write flows on a replica</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>Redis replicas copy the primary asynchronously, so a failover can lose the last few writes.
+Sentinel runs as 3 or more processes. When a quorum agrees the primary is down, they promote a replica.
+Clients ask Sentinel for the current primary.
+Sentinel is for one primary with replicas. When data or writes outgrow one node, I use Redis Cluster.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>What is split brain here?</strong> The old primary is cut off but still takes writes. After it rejoins as a replica, those writes are thrown away. <code>min-replicas-to-write</code> limits this.
+- <strong>Do replicas help write throughput?</strong> No. All writes go to the primary. Replicas help reads and failover.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="redis-cluster.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Redis Cluster</span><span class="lv m">INT</span></a><a href="redis-vs-memcached.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Redis vs Memcached</span><span class="lv m">INT</span></a><a href="licensing-forks-and-managed-services.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Licensing, forks and managed services</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

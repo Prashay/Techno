@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Retry with exponential backoff and jitter · Techno</title>
+<meta name="description" content="Retry with exponential backoff and jitter — Intermediate Microservices &amp; messaging interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="retry-with-exponential-backoff-and-jitter" data-track="microservices">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-boxes"/></svg><a href="../topics.html#microservices">Microservices &amp; messaging</a><svg class="i sm"><use href="#i-chev"/></svg><span>Microservices patterns</span></div>
+<h1>Retry with exponential backoff and jitter</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Microservices patterns</span></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-git"/></svg>This question has 2 versions</span><div class="vpanel" style="padding:10px;border:1px solid var(--line);border-radius:12px"><a class="vrow cur" href="retry-with-exponential-backoff-and-jitter.html"><b>Version 1</b><span class="vt">Retry with exponential backoff and jitter<small>Microservices &amp; messaging · Microservices patterns · full answer</small></span><span class="lv m">INT</span></a><a class="vrow" href="retry-with-exponential-backoff-and-jitter-2.html"><b>Version 2</b><span class="vt">Retry with exponential backoff and jitter<small>Frontend · Node.js coding problems (with answers) · full answer</small></span><span class="lv m">INT</span></a></div></div>
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Retry a failed call a few times and wait longer after each failure. Add a random part to the wait, so clients do not all retry at the same moment.</p>
+<p><strong>Story:</strong> Customer care opens at 9:00 AM. The line is busy.
+- If 1,000 people redial every 5 seconds, the line stays jammed forever.
+- Smart people wait 1 minute, then 2, then 4.
+- Even smarter: each person adds a random few seconds. Now the calls spread out and the lines clear.</p>
+<p>The spike of everyone retrying together is called the <strong>thundering herd</strong>.</p>
+<p><strong>How it works:</strong>
+1. <strong>Retry only safe errors.</strong> Transient errors are short problems that fix themselves: timeout, connection reset, 503, 429. Do <strong>not</strong> retry 400 Bad Request, 401, 404 or "card declined". They fail again every time.
+2. <strong>Retry only idempotent calls</strong>, or calls with an idempotency key.
+3. <strong>Exponential backoff:</strong> wait = base x 2^attempt. With base 200 ms: 200, 400, 800, 1,600 ms.
+4. <strong>Cap it:</strong> never wait more than a max, for example 2 seconds.
+5. <strong>Jitter:</strong> add randomness. A common formula ("full jitter"):
+   <code>wait = random(0, min(cap, base x 2^attempt))</code>
+6. <strong>Limit attempts:</strong> usually 3 total (1 call + 2 retries).
+7. <strong>Retry budget:</strong> retries must be a small part of traffic, for example at most 10% extra calls. If more is failing, the server is sick. Stop retrying and let the circuit breaker act.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    A[&quot;Call Inventory&quot;] --&gt; B{&quot;Failed?&quot;}
+    B --&gt;|&quot;no&quot;| C[&quot;Done&quot;]
+    B --&gt;|&quot;yes, 400 or 404&quot;| D[&quot;Return error or fallback&quot;]
+    B --&gt;|&quot;yes, timeout or 503&quot;| E[&quot;Wait 200ms x 2^n + random&quot;]
+    E --&gt; F{&quot;Attempts left?&quot;}
+    F --&gt;|&quot;yes&quot;| A
+    F --&gt;|&quot;no&quot;| D
+</pre></figure>
+<p><strong>Timeline:</strong> Each wait is longer than the one before, and has a random part.</p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Order
+    participant Inventory
+    Order-&gt;&gt;Inventory: Attempt 1
+    Inventory--&gt;&gt;Order: 503 Service Unavailable
+    Note over Order: Wait random 0 to 200 ms
+    Order-&gt;&gt;Inventory: Attempt 2
+    Inventory--&gt;&gt;Order: Timeout
+    Note over Order: Wait random 0 to 400 ms
+    Order-&gt;&gt;Inventory: Attempt 3 (last one)
+    alt Inventory is back
+        Inventory--&gt;&gt;Order: 200 OK
+    else Still failing
+        Inventory--&gt;&gt;Order: 503 again
+        Note over Order: Stop. Use fallback or return error.
+    end
+</pre></figure>
+<p><strong>Example:</strong> Why retries multiply. Gateway, Order and Inventory each retry 3 times. One user click can become 3 x 3 x 3 = <strong>27 calls</strong> to Inventory. A small outage becomes a big one. <strong>Retry at one layer only</strong>, usually the one closest to the failing service.</p>
+<p><strong>Architecture:</strong> Retries live in one place only: the client closest to the failing service, with a retry budget.</p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    subgraph good[&quot;Good: one layer retries&quot;]
+        direction LR
+        G2[&quot;Gateway: no retry&quot;] --&gt; O2[&quot;Order: Inventory client retries, max 3, budget 10%&quot;]
+        O2 --&gt;|&quot;at most 3 calls&quot;| I2[&quot;Inventory: no retry&quot;]
+        I2 --&gt; D2[&quot;Inventory DB&quot;]
+    end
+    subgraph bad[&quot;Bad: every layer retries&quot;]
+        direction LR
+        G1[&quot;Gateway: 3 tries&quot;] --&gt; O1[&quot;Order: 3 tries&quot;]
+        O1 --&gt; I1[&quot;Inventory: 3 tries&quot;]
+        I1 --&gt;|&quot;up to 27 calls&quot;| D1[&quot;Inventory DB&quot;]
+    end
+</pre></figure>
+<p>Resilience4j 2.x with Spring Boot (<code>resilience4j-spring-boot3</code> starter on Boot 3, <code>resilience4j-spring-boot4</code> on Boot 4, since Resilience4j 2.4):</p>
+<pre><code class="language-yaml">resilience4j:
+  retry:
+    instances:
+      inventory:
+        maxAttempts: 3                    # 1 call + 2 retries
+        waitDuration: 200ms               # first wait
+        enableExponentialBackoff: true
+        exponentialBackoffMultiplier: 2   # 200ms, 400ms, ...
+        exponentialMaxWaitDuration: 2s    # cap
+        enableRandomizedWait: true        # jitter
+        randomizedWaitFactor: 0.5         # wait can move +/- 50%
+        retryExceptions:
+          - java.io.IOException
+          - org.springframework.web.client.HttpServerErrorException
+        ignoreExceptions:
+          - org.springframework.web.client.HttpClientErrorException  # 4xx: do not retry (429 is the one exception, handle it separately)
+</code></pre>
+<pre><code class="language-java">@Retry(name = &quot;inventory&quot;, fallbackMethod = &quot;reserveLater&quot;)
+public Reservation reserve(ReserveRequest req) {
+    return inventoryClient.reserve(req); // must be idempotent: send a request id
+}
+</code></pre>
+<p>Note: Spring Framework 7 (Spring Boot 4) also has a built-in <code>@Retryable</code> with <code>delay</code>, <code>multiplier</code>, <code>jitter</code> and <code>maxDelay</code>. Turn it on with <code>@EnableResilientMethods</code>. Its <code>maxRetries</code> counts only retries, not the first call.</p>
+<p><strong>Good and bad:</strong>
+| Good | Bad |
+|---|---|
+| Hides short network blips from the user | Retrying a non-idempotent call can charge twice |
+| Backoff gives the server time to recover | Retries at many layers multiply load (27x) |
+| Jitter spreads load and avoids the thundering herd | Adds delay to the user request |</p>
+<p><strong>When to use / when not to use:</strong>
+- Use for short, transient errors on idempotent calls.
+- Do not retry business errors or 4xx errors.
+- Do not retry when the user is waiting and the time budget is already used up.</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"I retry only transient errors like timeouts and 503, and only on idempotent calls. I use exponential backoff with jitter, so thousands of clients do not retry at the same second. I keep it to about 3 attempts at one layer only, with a retry budget. If failures continue, the circuit breaker stops the calls."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Why jitter if we already have backoff?</strong> Without jitter, all clients that failed at 9:00:00 retry together at 9:00:00.2, then 9:00:00.6. Backoff alone keeps them in step.
+- <strong>Retry or circuit breaker first?</strong> In Resilience4j's default order, Retry is the outer layer and CircuitBreaker is inside it. When the breaker is open, each retry fails fast. Set <code>ignoreExceptions</code> so the "breaker open" error is not retried.
+- <strong>Should Kafka consumers retry like this?</strong> Retry a few times, then send the message to a retry topic or a DLT (dead letter topic). Do not block the partition forever.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="timeouts.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Timeouts</span><span class="lv m">INT</span></a><a href="circuit-breaker.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Circuit breaker</span><span class="lv s">ADV</span></a><a href="bulkhead.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Bulkhead</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Microservices &amp; messaging</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>2</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

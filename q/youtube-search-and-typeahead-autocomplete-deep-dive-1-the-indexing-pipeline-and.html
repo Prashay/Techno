@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>YouTube search and typeahead (autocomplete): Deep dive 1: The indexing pipeline and sharding the index · Techno</title>
+<meta name="description" content="YouTube search and typeahead (autocomplete): Deep dive 1: The indexing pipeline and sharding the index — Advanced System design interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="youtube-search-and-typeahead-autocomplete-deep-dive-1-the-indexing-pipeline-and" data-track="system-design">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-network"/></svg><a href="../topics.html#system-design">System design</a><svg class="i sm"><use href="#i-chev"/></svg><span>HLD case studies</span></div>
+<h1>YouTube search and typeahead (autocomplete): Deep dive 1: The indexing pipeline and sharding the index</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">HLD case studies</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>From upload to searchable:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    U[&quot;Video uploaded&quot;] --&gt; DB[&quot;Videos DB&quot;]
+    DB --&gt;|&quot;CDC event&quot;| K[&quot;Kafka: video-changes&quot;]
+    K --&gt; E[&quot;Enrich: captions text, language, channel info&quot;]
+    E --&gt; T[&quot;Tokenize, lowercase, stem&quot;]
+    T --&gt; I[&quot;Write to the right shard&quot;]
+    I --&gt; R[&quot;Searchable after refresh (~1 s)&quot;]
+</pre></figure>
+<ol>
+<li>The upload saves the video row in the DB.</li>
+<li><em>CDC</em> (change data capture: reading the DB's change log) puts an event in Kafka. We never "write to DB and to index" from the app, because one of the two can fail. See Transactional outbox.</li>
+<li>Indexer workers add extra text: auto-generated captions, detected language, channel name.</li>
+<li>Text is split into words, lowercased and stemmed ("highlights" → "highlight").</li>
+<li>The document goes to its shard. Elasticsearch makes it searchable after a short refresh (~1 s by default).</li>
+<li>View counts change all the time. We do not reindex on every view. A job pushes new counts every hour or so.</li>
+</ol>
+<p><strong>How to split the index:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th></th>
+<th>Document sharding (our pick)</th>
+<th>Term sharding</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Rule</td>
+<td>Each shard holds all words for its own set of videos</td>
+<td>Each shard holds full lists for some words</td>
+</tr>
+<tr>
+<td>A query hits</td>
+<td>All shards (scatter-gather)</td>
+<td>Only shards for the query's words</td>
+</tr>
+<tr>
+<td>Good</td>
+<td>Even load, easy to add videos, a failed shard loses only some results</td>
+<td>Fewer shards per query</td>
+</tr>
+<tr>
+<td>Bad</td>
+<td>Every query goes to every shard</td>
+<td>Hot words ("song") make hot shards. Multi-word queries must join lists across machines.</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>Shard by <code>hash(video_id)</code></strong> so videos spread evenly.</li>
+<li><strong>Replicas</strong> of each shard handle more queries and survive machine failure.</li>
+<li><strong>Tail latency:</strong> the query is as slow as the slowest of 40 shards. We set a per-shard timeout (~80 ms). If one shard is late, we send the same request to another replica (a <em>hedged request</em>). Or we return results without that shard.</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="youtube-search-and-typeahead-autocomplete-deep-dive-2-ranking-and-how-search-sta.html"><svg class="i"><use href="#i-msg-q"/></svg><span>YouTube search and typeahead (autocomplete): Deep dive 2: Ranking, and how search stays under 200 ms</span><span class="lv s">ADV</span></a><a href="youtube-search-and-typeahead-autocomplete-deep-dive-3-typeahead-data-structure-a.html"><svg class="i"><use href="#i-msg-q"/></svg><span>YouTube search and typeahead (autocomplete): Deep dive 3: Typeahead data structure and updates</span><span class="lv s">ADV</span></a><a href="youtube-search-and-typeahead-autocomplete-deep-dive-4-cutting-typeahead-load-and.html"><svg class="i"><use href="#i-msg-q"/></svg><span>YouTube search and typeahead (autocomplete): Deep dive 4: Cutting typeahead load (and why it feels instant)</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>System design</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

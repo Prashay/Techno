@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is the N+1 Problem and How to Solve It · Techno</title>
+<meta name="description" content="What is the N+1 Problem and How to Solve It — Intermediate Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-the-n-1-problem-and-how-to-solve-it" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Hibernate JPA</span></div>
+<h1>What is the N+1 Problem and How to Solve It</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Hibernate JPA</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>What is the N+1 Query Problem</h3>
+<p>The <strong>N+1 Query Problem</strong> is a notorious Object-Relational Mapping (ORM) architectural anti-pattern where an application executes <strong>1 initial query</strong> to fetch $N$ parent entities, followed by <strong>$N$ additional SQL queries</strong> (one per parent) to load child associations on demand.</p>
+<p>Instead of issuing a single efficient relational query with a <code>JOIN</code>, the application saturates the database with dozens or hundreds of individual round-trips:</p>
+<p>$$\text{Total Queries Executed} = 1 + N$$</p>
+<pre><code>Without Optimization (The N+1 Query Anti-Pattern):
+1. SELECT * FROM orders;                                      -- (1 query, returns 100 orders)
+2. SELECT * FROM order_items WHERE order_id = 1;              -- (Query for Order 1)
+3. SELECT * FROM order_items WHERE order_id = 2;              -- (Query for Order 2)
+...
+101. SELECT * FROM order_items WHERE order_id = 100;          -- (Query for Order 100)
+TOTAL: 101 network round-trips to the database!
+
+With Optimization (JOIN FETCH):
+1. SELECT o.*, i.* FROM orders o 
+   LEFT JOIN order_items i ON o.id = i.order_id;              -- TOTAL: EXACTLY 1 QUERY!
+</code></pre>
+<h3>Manifestation in Java Code</h3>
+<pre><code class="language-java">@Entity
+@Table(name = &quot;orders&quot;)
+public class Order {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    // By default, *ToMany associations use FetchType.LAZY
+    @OneToMany(mappedBy = &quot;order&quot;, fetch = FetchType.LAZY)
+    private List&lt;OrderItem&gt; items = new ArrayList&lt;&gt;();
+
+    // Getters and setters omitted for brevity
+}
+
+// Service execution:
+List&lt;Order&gt; orders = entityManager.createQuery(&quot;SELECT o FROM Order o&quot;, Order.class)
+        .getResultList(); // Query 1: SELECT * FROM orders;
+
+for (Order order : orders) {
+    // Each invocation of order.getItems() triggers a separate SQL SELECT query!
+    System.out.println(&quot;Order &quot; + order.getId() + &quot; items: &quot; + order.getItems().size());
+}
+</code></pre>
+<h3>Observable Production Symptoms</h3>
+<ul>
+<li>Sharp degradation in throughput and API response latency as database tables grow.</li>
+<li>Connection pool (HikariCP) saturation resulting in <code>ConnectionTimeoutException</code>.</li>
+<li>Database logs (<code>spring.jpa.show-sql=true</code>) flooded with repetitive <code>SELECT ... WHERE parent_id = ?</code> statements.</li>
+</ul>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>The 5 Production Solutions to Eliminate N+1 Queries</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Solution</th>
+<th style="text-align: left;">Mechanism</th>
+<th style="text-align: left;">Best Use Case</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>1. <code>JOIN FETCH</code> (JPQL)</strong></td>
+<td style="text-align: left;">Forces an inner or left outer join in SQL to load parents and children in a single statement.</td>
+<td style="text-align: left;">Explicit query methods where child associations are always needed.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>2. <code>@EntityGraph</code></strong></td>
+<td style="text-align: left;">Declarative JPA 2.1 fetch plan dynamically overriding <code>FetchType.LAZY</code> per repository method.</td>
+<td style="text-align: left;">Spring Data JPA query derivation without duplicating JPQL strings.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>3. Batch Fetching (<code>@BatchSize</code>)</strong></td>
+<td style="text-align: left;">Groups lazy collection loads into batched SQL queries using <code>WHERE id IN (?, ?, ...)</code>.</td>
+<td style="text-align: left;">Global safety net across diverse conditional business paths.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>4. Subselect (<code>@Fetch(SUBSELECT)</code>)</strong></td>
+<td style="text-align: left;">Fetches all child collections in 1 secondary query reusing the parent selection criteria.</td>
+<td style="text-align: left;">Large collections where parents were fetched via complex filters.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>5. DTO Projections</strong></td>
+<td style="text-align: left;">Directly maps database columns to immutable Java Records/DTOs via constructor expressions.</td>
+<td style="text-align: left;">High-performance read-only queries, reporting, and REST APIs.</td>
+</tr>
+</tbody>
+</table></div>
+<h4>1. JPQL <code>JOIN FETCH</code></h4>
+<pre><code class="language-java">public interface OrderRepository extends JpaRepository&lt;Order, Long&gt; {
+    @Query(&quot;SELECT o FROM Order o LEFT JOIN FETCH o.items&quot;)
+    List&lt;Order&gt; findAllWithItems();
+}
+</code></pre>
+<p><em>Generated SQL:</em></p>
+<pre><code class="language-sql">SELECT o.id, o.created_at, i.id, i.order_id, i.price, i.product_name
+FROM orders o
+LEFT JOIN order_items i ON o.id = i.order_id;
+</code></pre>
+<blockquote>
+<p><strong>Hibernate 5 vs 6 Note:</strong> In Hibernate 5, fetching a collection via <code>JOIN FETCH</code> returned duplicate parent references in <code>List&lt;Order&gt;</code> unless <code>SELECT DISTINCT o</code> was specified. In Hibernate 6+, in-memory parent deduplication is performed automatically.</p>
+</blockquote>
+<h4>2. Spring Data JPA <code>@EntityGraph</code></h4>
+<pre><code class="language-java">public interface OrderRepository extends JpaRepository&lt;Order, Long&gt; {
+    @EntityGraph(attributePaths = {&quot;items&quot;})
+    @Query(&quot;SELECT o FROM Order o&quot;)
+    List&lt;Order&gt; findAllWithGraph();
+}
+</code></pre>
+<h4>3. Batch Loading via <code>@BatchSize</code></h4>
+<p>If associations are only consumed conditionally, <code>JOIN FETCH</code> fetches unnecessary data. The <code>@BatchSize</code> annotation groups lazy loading invocations into SQL <code>IN</code> clauses:</p>
+<pre><code class="language-java">@Entity
+public class Order {
+    @Id
+    private Long id;
+
+    @BatchSize(size = 30)
+    @OneToMany(mappedBy = &quot;order&quot;, fetch = FetchType.LAZY)
+    private List&lt;OrderItem&gt; items = new ArrayList&lt;&gt;();
+}
+</code></pre>
+<p>Instead of 100 queries, Hibernate executes only 4 queries (3 batches of 30 plus 1 remainder of 10):</p>
+<pre><code class="language-sql">SELECT * FROM order_items WHERE order_id IN (?, ?, ..., 30 parameters);
+</code></pre>
+<p>Configure globally for the entire application in <code>application.yml</code>:</p>
+<pre><code class="language-yaml">spring:
+  jpa:
+    properties:
+      hibernate.default_batch_fetch_size: 30
+</code></pre>
+<h4>4. Subselect Fetching (<code>@Fetch(FetchMode.SUBSELECT)</code>)</h4>
+<pre><code class="language-java">@Entity
+public class Order {
+    @Id
+    private Long id;
+
+    @org.hibernate.annotations.Fetch(FetchMode.SUBSELECT)
+    @OneToMany(mappedBy = &quot;order&quot;)
+    private List&lt;OrderItem&gt; items;
+}
+</code></pre>
+<p>Upon accessing any child collection, Hibernate executes <strong>exactly 1 additional query</strong> matching the parent selection query:</p>
+<pre><code class="language-sql">SELECT * FROM order_items WHERE order_id IN (SELECT id FROM orders);
+</code></pre>
+<h4>5. DTO Projections (Read-Only Best Practice)</h4>
+<p>For read-only operations, instantiating managed Hibernate entities with proxy overhead is wasteful:</p>
+<pre><code class="language-java">public record OrderSummaryDto(Long orderId, String customerName, Long totalItems) {}
+
+@Query(&quot;&quot;&quot;
+    SELECT new com.example.dto.OrderSummaryDto(o.id, o.customerName, COUNT(i.id))
+    FROM Order o 
+    LEFT JOIN o.items i 
+    GROUP BY o.id, o.customerName
+&quot;&quot;&quot;)
+List&lt;OrderSummaryDto&gt; findSummaries();
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Under the Hood: Proxies and PersistenceContext Mechanics</h3>
+<p>The N+1 problem stems directly from Hibernate's lazy loading proxy architecture (implemented via ByteBuddy):</p>
+<pre><code>1. Invocation of entityManager.createQuery(&quot;SELECT o FROM Order o&quot;).getResultList():
+   - Hibernate populates the PersistenceContext (Level 1 Cache) with Order entity instances.
+   - The items field is initialized not with ArrayList, but with PersistentBag (PersistentCollection).
+   - Inside PersistentBag, initialized = false, and an active reference to the Session is maintained.
+
+2. Invocation of order.getItems().size() (or .get(0), or for-each iteration):
+   - PersistentBag intercepts the method call.
+   - Evaluates: if (!initialized).
+   - Queries the active Session to generate a dynamic SQL query for owner.id.
+   - Populates internal storage with children and flips initialized = true.
+   - Because each Order instance owns an isolated PersistentBag, each executes this sequence independently!
+</code></pre>
+<h3>The Pagination Trap with <code>JOIN FETCH</code> (<code>HHH000104</code>)</h3>
+<p>A catastrophic senior-level production hazard is combining <code>JOIN FETCH</code> on collections with database pagination (<code>Pageable</code> / <code>setFirstResult</code> / <code>setMaxResults</code>):</p>
+<pre><code class="language-java">// ⚠️ PRODUCTION HAZARD: DO NOT DO THIS!
+@Query(&quot;SELECT o FROM Order o LEFT JOIN FETCH o.items&quot;)
+Page&lt;Order&gt; findOrders(Pageable pageable);
+</code></pre>
+<h4>What Happens in the Database and JVM Memory:</h4>
+<ol>
+<li>When performing a SQL <code>JOIN</code>, relational databases return a Cartesian product of rows. An order with 5 items generates 5 result rows.</li>
+<li>If the database applied <code>LIMIT 10 OFFSET 0</code>, it would truncate at 10 <strong>raw join rows</strong>, resulting in 2 complete orders and a truncated half of a 3rd order.</li>
+<li>Therefore, Hibernate <strong>drops <code>LIMIT</code> and <code>OFFSET</code> from the SQL query entirely</strong> and streams <strong>THE ENTIRE TABLE into JVM memory</strong>!</li>
+<li>Hibernate logs a severe warning:
+   <code>WARN: HHH000104: firstResult/maxResults specified with collection fetch; applying in memory!</code></li>
+<li>If the table holds 1,000,000 records, the application downloads hundreds of megabytes over the network, causes massive Stop-the-World GC pauses, and crashes with an <code>OutOfMemoryError</code>.</li>
+</ol>
+<h4>Architectural Remedy for Paginated Collections:</h4>
+<p>Execute pagination in two decoupled phases, or rely on batch size:</p>
+<pre><code class="language-java">// Phase 1: Fetch paginated parent IDs (LIMIT/OFFSET enforced at database level):
+@Query(&quot;SELECT o.id FROM Order o&quot;)
+Page&lt;Long&gt; findOrderIds(Pageable pageable);
+
+// Phase 2: Fetch complete orders with items using JOIN FETCH (without pagination):
+@Query(&quot;SELECT o FROM Order o LEFT JOIN FETCH o.items WHERE o.id IN :ids&quot;)
+List&lt;Order&gt; findOrdersWithItemsByIds(@Param(&quot;ids&quot;) List&lt;Long&gt; ids);
+</code></pre>
+<p>Alternatively, execute standard paginated <code>SELECT o FROM Order o</code> while configuring <code>hibernate.default_batch_fetch_size: 50</code>.</p>
+<h3>The MultipleBagFetchException Hazard</h3>
+<p>Attempting to <code>JOIN FETCH</code> two or more <code>List</code> (bag) collections simultaneously:</p>
+<pre><code class="language-java">@Query(&quot;SELECT o FROM Order o JOIN FETCH o.items JOIN FETCH o.payments&quot;)
+List&lt;Order&gt; findBroken();
+</code></pre>
+<p>Throws:
+<code>org.hibernate.loader.MultipleBagFetchException: cannot simultaneously fetch multiple bags</code>.</p>
+<ul>
+<li>10 orders with 10 items and 10 payments return $10 \times 10 \times 10 = 1,000$ rows over the network for just 10 entities.</li>
+<li>Duplicate cartesian rows exhaust network bandwidth and memory.</li>
+<li><strong>Remedy:</strong> Fetch one collection with <code>JOIN FETCH</code> and the second via <code>@BatchSize</code>, or split into two successive queries within the same transaction (<code>PersistenceContext</code> resolves entity references automatically).</li>
+</ul>
+<h3>Non-Owning <code>@OneToOne</code> Lazy Loading Failure</h3>
+<p>A common misconception is that <code>FetchType.LAZY</code> guarantees deferred loading.
+For a <code>@OneToOne</code> association on the <strong>non-owning side (mappedBy)</strong>, lazy loading <strong>never works by default</strong>:</p>
+<pre><code class="language-java">@Entity
+public class User {
+    @Id
+    private Long id;
+
+    // Foreign key user_id lives in the profiles table, not users!
+    @OneToOne(mappedBy = &quot;user&quot;, fetch = FetchType.LAZY)
+    private UserProfile profile;
+}
+</code></pre>
+<p>To construct a proxy, Hibernate must know whether <code>profile</code> is <code>null</code> or present. Because the foreign key column is absent from the <code>users</code> table, Hibernate is <strong>forced to immediately query <code>SELECT * FROM profiles WHERE user_id = ?</code></strong>. Querying 100 users triggers 100 secondary queries despite explicit <code>FetchType.LAZY</code>.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why does <code>FetchType.EAGER</code> not only fail to solve the N+1 problem, but actively worsens it?</h3>
+<p><strong>Answer:</strong>
+1. Declaring <code>FetchType.EAGER</code> instructs Hibernate that associated entities must always be populated whenever the parent is loaded.
+2. When loading via <code>entityManager.find(Order.class, 1L)</code>, Hibernate can issue a single <code>LEFT OUTER JOIN</code>.
+3. However, when executing queries via JPQL/HQL (<code>SELECT o FROM Order o</code>), the parser strictly executes the developer's query: fetch <code>Order</code> entities.
+4. Once the initial query returns $N$ orders, Hibernate detects the <code>EAGER</code> mapping and realizes it must fetch children for each returned entity.
+5. Because the original JPQL lacked <code>JOIN FETCH</code>, Hibernate issues $N$ secondary <code>SELECT</code> statements for every parent record.
+6. Unlike <code>FetchType.LAZY</code>—where child queries only fire if the getter is invoked—<code>FetchType.EAGER</code> fires those $N$ queries <strong>unconditionally on every execution</strong>, even when the caller has no use for child data.</p>
+<h3>2. How can you detect N+1 query regressions automatically inside CI/CD pipelines before reaching production?</h3>
+<p><strong>Answer:</strong>
+Relying on manual log inspection is error-prone. Production teams automate detection via three industry tools:
+1. <strong>QuickPerf Library:</strong> Uses test annotations with assertion thresholds:
+   <code>java
+   @Test
+   @ExpectSelect(1) // Fails if 2 or more SELECT statements execute
+   void shouldFindAllOrdersWithoutNPlusOne() {
+       orderService.findAllOrders();
+   }</code>
+2. <strong><code>datasource-proxy</code>:</strong> Wraps the test <code>DataSource</code> to intercept and count JDBC <code>executeQuery</code> calls, failing assertions when query counts exceed expectations.
+3. <strong>Hypersistence Optimizer:</strong> Inspects Hibernate event listeners and JPA configurations during test runs to flag anti-patterns (N+1 queries, unbatched writes, EAGER relationships).</p>
+<h3>3. Why does replacing <code>List</code> with <code>Set</code> bypass <code>MultipleBagFetchException</code>, and what severe performance danger does it introduce?</h3>
+<p><strong>Answer:</strong>
+Hibernate permits multiple <code>JOIN FETCH</code> clauses when collections are declared as <code>Set</code> because <code>Set</code> semantics eliminate element ordering ambiguity (<code>Bag</code>):</p>
+<pre><code class="language-java">@OneToMany(mappedBy = &quot;order&quot;)
+private Set&lt;OrderItem&gt; items;
+
+@OneToMany(mappedBy = &quot;order&quot;)
+private Set&lt;Payment&gt; payments;
+</code></pre>
+<ul>
+<li><strong>The Cartesian Product Disaster:</strong> If an order has 20 items and 20 payments, the database generates $20 \times 20 = 400$ rows. If a third collection of 20 items is added, the result set explodes to $20 \times 20 \times 20 = 8,000$ rows for a single order!</li>
+<li>Network bandwidth is flooded transferring duplicate columns, and CPU cores spend seconds executing <code>hashCode()</code> and <code>equals()</code> to populate <code>HashSet</code> instances.</li>
+<li><strong>Conclusion:</strong> Using <code>Set</code> to bypass <code>MultipleBagFetchException</code> is an anti-pattern. Associations must be decoupled into independent queries.</li>
+</ul>
+<h3>4. What is the difference between <code>jakarta.persistence.fetchgraph</code> and <code>jakarta.persistence.loadgraph</code>?</h3>
+<p><strong>Answer:</strong>
+Both hints configure dynamic fetching via <code>EntityGraph</code>, but handle attributes <strong>omitted from the graph</strong> differently:
+- <strong><code>fetchgraph</code> (Strict Mode):</strong>
+  Attributes specified in the graph are fetched eagerly (via <code>JOIN</code>). <strong>All unmentioned attributes are forced to <code>LAZY</code></strong>, even if declared with <code>fetch = FetchType.EAGER</code> on the entity class.
+- <strong><code>loadgraph</code> (Permissive Mode):</strong>
+  Attributes specified in the graph are fetched eagerly. All unmentioned attributes <strong>retain their default fetch mode defined on the entity</strong> (attributes mapped as <code>EAGER</code> remain eager, and <code>LAZY</code> remain lazy).</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Elevator Pitch</h3>
+<blockquote>
+<p>"The <strong>N+1 Query Problem</strong> occurs in ORMs when loading $N$ parent entities triggers 1 initial query followed by $N$ secondary queries for uninitialized child associations. The primary remedies are <strong><code>JOIN FETCH</code></strong> in JPQL or <strong><code>@EntityGraph</code></strong> in Spring Data to fetch parents and children in a single SQL query, or enabling batch fetching via <strong><code>@BatchSize</code> / <code>hibernate.default_batch_fetch_size</code></strong> to consolidate lookups into <code>WHERE id IN (...)</code> clauses. For read-only operations, <strong>DTO Projections</strong> offer the highest throughput. Crucially, combining <code>JOIN FETCH</code> on collections with pagination causes Hibernate to fetch the entire table into JVM memory (<code>HHH000104</code>), requiring two-phase querying."</p>
+</blockquote>
+<h3>Key Production Monitoring Metrics</h3>
+<ul>
+<li><code>hibernate.stat.query_execution_count</code>: Total SQL queries executed per HTTP request (normal REST request: 1–5 queries; hundreds indicate N+1).</li>
+<li><code>HikariCP: PendingConnections</code>: Connection pool queue growth caused by N+1 query storms.</li>
+<li><code>datasource-proxy</code> / <code>p6spy</code> query logs tracking JDBC execution frequency.</li>
+</ul>
+<h3>Red Flags (DO NOT Say)</h3>
+<ul>
+<li>❌ <em>"Setting fetch = FetchType.EAGER fixes N+1 queries."</em> (EAGER still fires N+1 queries in JPQL and forces them to run unconditionally).</li>
+<li>❌ <em>"You can safely use JOIN FETCH with Spring Data Pageable."</em> (Triggers in-memory pagination <code>HHH000104</code> and potential <code>OutOfMemoryError</code>).</li>
+<li>❌ <em>"Replacing List with Set is the recommended way to fetch multiple collections."</em> (Triggers exponential Cartesian product row explosions).</li>
+<li>❌ <em>"The N+1 problem can be completely solved by adding indexes in the database."</em> (Indexes speed up queries, but cannot reduce the volume of network round-trips).</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>What is the Difference Between Lazy and Eager Loading — Lazy vs Eager internals</li>
+<li>What Fetch Strategies Exist in Hibernate — Fetch modes and strategies</li>
+<li>What Does the @BatchSize Annotation Do — Batch loading mechanics</li>
+<li>How to Use JOIN FETCH to Solve the N+1 Problem — Deep dive into JOIN FETCH</li>
+<li>What is Projection in JPA — Read-only performance optimizations</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-the-difference-between-lazy-and-eager-loading.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is the Difference Between Lazy and Eager Loading</span><span class="lv j">BEG</span></a><a href="when-to-use-lazy-vs-eager-loading.html"><svg class="i"><use href="#i-msg-q"/></svg><span>When to Use Lazy vs Eager Loading</span><span class="lv m">INT</span></a><a href="what-is-lazyinitializationexception-and-how-to-avoid-it.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is LazyInitializationException and How to Avoid It</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

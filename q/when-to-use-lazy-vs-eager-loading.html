@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>When to Use Lazy vs Eager Loading · Techno</title>
+<meta name="description" content="When to Use Lazy vs Eager Loading — Intermediate Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="when-to-use-lazy-vs-eager-loading" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Hibernate JPA</span></div>
+<h1>When to Use Lazy vs Eager Loading</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Hibernate JPA</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>The Core Architectural Verdict</h3>
+<p>In modern enterprise Java and Spring Boot development, engineers adhere to a strict foundational rule:</p>
+<blockquote>
+<p><strong>"Always and unconditionally declare <code>FetchType.LAZY</code> for 100% of entity relationships. Static <code>FetchType.EAGER</code> in relationship annotations is an architectural anti-pattern."</strong></p>
+</blockquote>
+<p>If associated data is required for a specific business scenario (e.g., generating an itemized invoice), it must be retrieved <strong>dynamically at the query execution site</strong> using <code>JOIN FETCH</code>, <code>@EntityGraph</code>, or DTO projections, rather than hardcoded statically at the entity mapping layer.</p>
+<pre><code class="language-java">// Entity Mapping: ALWAYS LAZY
+@Entity
+public class Order {
+    @Id
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY) // Overrides default EAGER!
+    private User user;
+
+    @OneToMany(mappedBy = &quot;order&quot;, fetch = FetchType.LAZY)
+    private List&lt;OrderItem&gt; items = new ArrayList&lt;&gt;();
+}
+</code></pre>
+<pre><code class="language-java">// Repository Layer: DYNAMIC FETCHING per use case
+public interface OrderRepository extends JpaRepository&lt;Order, Long&gt; {
+
+    // Scenario 1: Lightweight dashboard table (User &amp; Items omitted -&gt; zero wasted I/O)
+    List&lt;Order&gt; findByStatus(String status);
+
+    // Scenario 2: Detailed invoice view (User &amp; Items fetched atomically via JOIN FETCH)
+    @Query(&quot;SELECT o FROM Order o JOIN FETCH o.user JOIN FETCH o.items WHERE o.id = :id&quot;)
+    Optional&lt;Order&gt; findByIdWithDetails(@Param(&quot;id&quot;) Long id);
+}
+</code></pre>
+<h3>Comparative Application Matrix</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Cardinality / Mapping</th>
+<th style="text-align: left;"><code>FetchType.LAZY</code> (Default)</th>
+<th style="text-align: left;"><code>FetchType.EAGER</code> (Permissibility)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Collections (<code>@OneToMany</code>, <code>@ManyToMany</code>)</strong></td>
+<td style="text-align: left;"><strong>100% of cases</strong></td>
+<td style="text-align: left;"><strong>Never</strong> (High risk of OutOfMemoryError and Cartesian products)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Single Associations (<code>@ManyToOne</code>, <code>@OneToOne</code>)</strong></td>
+<td style="text-align: left;"><strong>99% of cases</strong> (Standard)</td>
+<td style="text-align: left;">Extremely rare 1:1 shared primary key mappings (<code>@MapsId</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Embedded Components (<code>@Embedded</code>)</strong></td>
+<td style="text-align: left;">Not applicable (Same row)</td>
+<td style="text-align: left;">Always loaded together (Part of the same database table row)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Lookup Dictionaries (Categories, Statuses)</strong></td>
+<td style="text-align: left;">Map via <code>@Enumerated</code> or <code>LAZY</code></td>
+<td style="text-align: left;">Even if a dictionary has only 5 rows, static EAGER causes N+1</td>
+</tr>
+</tbody>
+</table></div>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>The Architect's Query Decision Tree</h3>
+<p>When designing data retrieval for a business operation, follow this structured decision workflow:</p>
+<pre><code>Are associated entities required for the current operation?
+│
+├── NO  ──&gt; Use standard findById() / findAll() with LAZY mappings.
+│           (Unneeded relationships are never fetched; network I/O is minimized).
+│
+└── YES ──&gt; What is the objective of the operation?
+            │
+            ├── READ-ONLY Operation (Displaying tables, REST API responses, reports):
+            │   └── Use DTO Projections / Spring Data Record Projections.
+            │       (Selects only needed columns; zero entity proxy and L1 cache overhead).
+            │
+            └── MUTATING Operation (Modifying aggregate business invariants):
+                │
+                ├── Fetching a SINGLE root aggregate by ID:
+                │   └── Use JOIN FETCH or @EntityGraph.
+                │
+                └── Fetching a LIST of aggregates (especially with pagination Pageable):
+                    └── Use batch fetching via @BatchSize / default_batch_fetch_size.
+</code></pre>
+<h3>The "Small Lookup Table" EAGER Fallacy</h3>
+<p>A frequent developer trap is rationalizing: <em>"A product category table only has 5 rows. Why not set <code>@ManyToOne(fetch = FetchType.EAGER)</code> on <code>Product.category</code>? It's practically weightless!"</em></p>
+<p><strong>The Hidden Technical Danger:</strong>
+1. Suppose entity <code>Product</code> maps <code>category</code> with <code>FetchType.EAGER</code>.
+2. A service retrieves 100 products using standard JPQL:
+   <code>java
+   List&lt;Product&gt; products = productRepository.findAll();</code>
+3. The JPQL parser strictly executes the query as written: <code>SELECT p FROM Product p</code>. It does <strong>not</strong> inject an outer join automatically.
+4. Hibernate executes:
+   - 1 initial query: <code>SELECT * FROM products</code> (returns 100 products).
+   - Followed by <strong>100 secondary queries</strong>: <code>SELECT * FROM categories WHERE id = ?</code>.
+5. Even if all 5 category rows are cached in the Level 1 Session Cache, Hibernate must verify foreign key references for all 100 products.
+6. <strong>Result:</strong> An innocent <code>@ManyToOne(fetch = EAGER)</code> triggers a textbook N+1 query disaster.</p>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>The Aggregate Boundary Principle in Domain-Driven Design (DDD)</h3>
+<p>In senior systems architecture, the boundary between Lazy and Eager is dictated by transactional consistency boundaries (<strong>Aggregate Boundaries</strong>):</p>
+<pre><code>┌───────────────────────────────────────────────────────────────┐
+│                 ORDER AGGREGATE (Root: Order)                 │
+│                                                               │
+│   Order (Aggregate Root)                                      │
+│     │                                                         │
+│     ├── List&lt;OrderItem&gt; (Internal Aggregate Entities)         │
+│     │   (Lifecycle strictly bound to Order;                   │
+│     │    fetched together via JOIN FETCH during mutations)    │
+│     │                                                         │
+│     └── DeliveryAddress (Value Object, @Embedded)             │
+│         (Physically stored in the same `orders` table row)    │
+└───────────────────────────────────────────────────────────────┘
+                               │
+                 Reference strictly by ID (or LAZY)
+                               ▼
+┌───────────────────────────────────────────────────────────────┐
+│                 CUSTOMER AGGREGATE (Root: Customer)           │
+│                                                               │
+│   Customer (Independent Aggregate)                            │
+│   (STRICTLY FORBIDDEN to load EAGER inside Order!             │
+│    Model relationship as LAZY or use `Long customerId`)       │
+└───────────────────────────────────────────────────────────────┘
+</code></pre>
+<ol>
+<li><strong>Inside Aggregate Boundaries:</strong> Entities maintaining immediate business consistency (such as <code>Order</code> and <code>OrderItem</code>) must be modified together. However, their entity relationship is still declared <code>LAZY</code> to permit lightweight reads; the aggregate root repository exposes dedicated methods like <code>findOrderWithItemsById()</code>.</li>
+<li><strong>Across Aggregate Boundaries:</strong> Direct <code>EAGER</code> associations between independent aggregate roots are strictly forbidden. Aggregates should reference each other by scalar identity (<code>Long customerId</code>) or strictly via <code>LAZY</code> references.</li>
+</ol>
+<h3>Comparative Evaluation of Dynamic Fetching Mechanisms</h3>
+<p>When associated data is genuinely required, select from these dynamic tools instead of static EAGER:</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Mechanism</th>
+<th style="text-align: left;">Query Count</th>
+<th style="text-align: left;">Cartesian Product Risk</th>
+<th style="text-align: left;">Pagination Safe?</th>
+<th style="text-align: left;">Operational Complexity</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>JOIN FETCH</code></strong></td>
+<td style="text-align: left;">Exactly 1</td>
+<td style="text-align: left;"><strong>Yes</strong> (Multiple child collections)</td>
+<td style="text-align: left;"><strong>Dangerous</strong> (<code>HHH000104</code>, OOM)</td>
+<td style="text-align: left;">Low (Explicit JPQL)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>@EntityGraph</code></strong></td>
+<td style="text-align: left;">Exactly 1 (LEFT JOIN)</td>
+<td style="text-align: left;"><strong>Yes</strong> (Multiple collections)</td>
+<td style="text-align: left;"><strong>Dangerous</strong> for collections</td>
+<td style="text-align: left;">Low (Declarative)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>@BatchSize</code> / <code>batch_fetch_size</code></strong></td>
+<td style="text-align: left;">$1 + \lceil N / \text{batchSize} \rceil$</td>
+<td style="text-align: left;"><strong>None</strong> (Independent SQL queries)</td>
+<td style="text-align: left;"><strong>Safe</strong> (Enforces DB LIMIT/OFFSET)</td>
+<td style="text-align: left;">Zero (Global config)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>@Fetch(FetchMode.SUBSELECT)</code></strong></td>
+<td style="text-align: left;">Exactly 2</td>
+<td style="text-align: left;"><strong>None</strong></td>
+<td style="text-align: left;">Risky with complex WHERE</td>
+<td style="text-align: left;">Medium</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>The Senior Engineering Rule of Thumb:</strong>
+- For fetching a <strong>single entity</strong> with its children: use <code>JOIN FETCH</code> or <code>@EntityGraph</code>.
+- For fetching <strong>lists or paginated collections</strong>: rely on <code>spring.jpa.properties.hibernate.default_batch_fetch_size = 50</code>.
+- For <strong>read-only views and UI endpoints</strong>: use constructor DTO / Java Record projections.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Can fields within an <code>@Embeddable</code> object or the <code>@Embedded</code> object itself be configured as <code>LAZY</code>?</h3>
+<p><strong>Answer:</strong>
+<strong>By default in standard JPA, no.</strong>
+1. <code>@Embeddable</code> classes have no independent identity (<code>@Id</code>) or standalone database tables. Their properties are mapped directly as columns of the parent entity's table.
+2. When Hibernate executes a SQL <code>SELECT</code> for the parent record, the database returns all columns of that table row simultaneously. Because the raw column bytes are already read from the JDBC <code>ResultSet</code>, deferring them adds zero performance value.
+3. <strong>Exceptions:</strong> If the <code>@Embeddable</code> object contains an association to an external table (such as <code>@ManyToOne(fetch = FetchType.LAZY)</code>), that relationship remains lazy. Furthermore, enabling build-time Bytecode Enhancement (<code>hibernate-enhance-maven-plugin</code>) allows specific scalar columns to be loaded lazily via <code>@Basic(fetch = FetchType.LAZY)</code>.</p>
+<h3>2. What is the critical difference between JPA <code>FetchType</code> and Hibernate's <code>@Fetch(FetchMode.JOIN)</code>?</h3>
+<p><strong>Answer:</strong>
+This is a frequent interview point of confusion between the JPA standard and Hibernate extensions:
+- <strong><code>FetchType</code> (JPA):</strong> Defines <strong>WHEN</strong> data is loaded (<code>LAZY</code> = deferred until first access, <code>EAGER</code> = immediate).
+- <strong><code>FetchMode</code> (Hibernate):</strong> Defines <strong>HOW</strong> data is retrieved at the SQL level (<code>JOIN</code> = outer join, <code>SELECT</code> = secondary select query, <code>SUBSELECT</code> = subquery).
+- <strong>The Critical Gotcha:</strong> If you annotate an association with <code>@Fetch(FetchMode.JOIN)</code>, Hibernate <strong>overrides <code>FetchType</code> to <code>EAGER</code> internally</strong>, even if you explicitly wrote <code>fetch = FetchType.LAZY</code>! This silently breaks lazy loading.</p>
+<h3>3. Why does having static <code>EAGER</code> associations inflict far greater damage in microservices than in monolithic applications?</h3>
+<p><strong>Answer:</strong>
+1. In microservices, services communicate over networks via REST, gRPC, or Kafka messages.
+2. Entities returned from services are serialized into JSON or Protobuf. If an entity contains <code>EAGER</code> associations, serializers (like Jackson) recursively navigate the entire object graph, bloating response payloads from a clean 2 KB to hundreds of kilobytes.
+3. This triggers network bandwidth saturation, spikes p99 serialization latencies, and rapidly exhausts microservice JVM heaps under load.
+4. Furthermore, high-frequency microservice queries exhaust the shared database connection pool (HikariCP) due to unnecessary join complexity.</p>
+<h3>4. In which solitary scenario is <code>FetchType.EAGER</code> technically justified and free of performance hazards?</h3>
+<p><strong>Answer:</strong>
+The only architecturally clean scenario:
+- A bidirectional <code>@OneToOne</code> association where the parent and child share the <strong>exact same primary key</strong> via <code>@MapsId</code>:
+  ```java
+  @Entity
+  public class OrderReceipt {
+      @Id
+      private Long id;</p>
+<pre><code>  @OneToOne(fetch = FetchType.EAGER)
+  @MapsId
+  @JoinColumn(name = "id")
+  private Order order;
+</code></pre>
+<p>}
+  <code>``
+- In this structure, the relationship is strictly mandatory ($1:1$), existence is guaranteed, both records share identical IDs, and a Cartesian explosion is mathematically impossible. Fetching via a single</code>INNER JOIN<code>is safe and introduces zero N+1 overhead. In all other scenarios,</code>LAZY` remains mandatory.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Elevator Pitch</h3>
+<blockquote>
+<p>"Modern JPA architecture mandates <strong><code>FetchType.LAZY</code> across all entity relationships</strong>. Static <code>FetchType.EAGER</code> cannot be disabled per query, triggers uncontrollable N+1 query cascades in JPQL <code>findAll()</code> queries, and causes Cartesian product explosions. Instead, applications should adopt <strong>dynamic fetch plans tailored to specific business operations</strong>: <code>JOIN FETCH</code> or <code>@EntityGraph</code> when loading a single aggregate for mutation, global batch loading (<code>default_batch_fetch_size: 50</code>) for paginated lists, and lightweight DTO / Java Record projections for high-performance read-only queries."</p>
+</blockquote>
+<h3>Key Production Monitoring Metrics</h3>
+<ul>
+<li>Average SQL Query Execution Time per HTTP request.</li>
+<li><code>hibernate.stat.entity_load_count</code>: Count of loaded entity instances per transaction.</li>
+<li>JVM Heap Allocation Rate during list querying and report generation.</li>
+</ul>
+<h3>Red Flags (DO NOT Say)</h3>
+<ul>
+<li>❌ <em>"I configure <code>@ManyToOne</code> as EAGER for dictionary tables because they only have a few rows."</em> (Static EAGER still fires N+1 queries when querying parents via JPQL).</li>
+<li>❌ <em>"Eager loading is faster because it executes fewer round-trips to the database."</em> (In JPQL, EAGER does not use a join; it fires $N$ secondary queries, worsening latency).</li>
+<li>❌ <em>"Choosing between Lazy and Eager is purely a developer stylistic preference."</em> (It is a foundational architectural decision determining database scalability and memory safety).</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>What is the Difference Between Lazy and Eager Loading — Fundamental differences</li>
+<li>What is the N+1 Problem and How to Solve It — N+1 query mechanics</li>
+<li>What is LazyInitializationException and How to Avoid It — Exception handling and proxies</li>
+<li>What Fetch Strategies Exist in Hibernate — FetchMode vs FetchType</li>
+<li>What is Projection in JPA — Read-only DTO performance</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-lazyinitializationexception-and-how-to-avoid-it.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is LazyInitializationException and How to Avoid It</span><span class="lv m">INT</span></a><a href="what-fetch-strategies-exist-in-hibernate.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What Fetch Strategies Exist in Hibernate</span><span class="lv s">ADV</span></a><a href="what-does-the-batchsize-annotation-do.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What Does the @BatchSize Annotation Do</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

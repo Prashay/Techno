@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How to Use JOIN FETCH to Solve the N+1 Problem · Techno</title>
+<meta name="description" content="How to Use JOIN FETCH to Solve the N+1 Problem — Intermediate Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-to-use-join-fetch-to-solve-the-n-1-problem" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Hibernate JPA</span></div>
+<h1>How to Use JOIN FETCH to Solve the N+1 Problem</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Hibernate JPA</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>Mechanics of <code>JOIN FETCH</code></h3>
+<p>The classic $N+1$ query problem occurs when querying a list of parent entities causes related child data to be fetched lazily via individual queries inside an application loop:</p>
+<pre><code class="language-java">// THE N+1 PROBLEM:
+// 1 query: SELECT * FROM orders; (retrieves 100 orders)
+List&lt;Order&gt; orders = entityManager.createQuery(&quot;SELECT o FROM Order o&quot;, Order.class).getResultList();
+
+for (Order order : orders) {
+    // 100 individual queries: SELECT * FROM order_items WHERE order_id = ?;
+    System.out.println(order.getItems().size()); 
+}
+// Total: 1 + 100 = 101 database round-trips!
+</code></pre>
+<p>With <code>JOIN FETCH</code>, the entire dataset is loaded in <strong>1 single SQL query</strong>:</p>
+<pre><code class="language-java">// RESOLUTION WITH JOIN FETCH:
+List&lt;Order&gt; orders = entityManager.createQuery(
+    &quot;SELECT o FROM Order o JOIN FETCH o.items&quot;, 
+    Order.class
+).getResultList();
+
+// Total: EXACTLY 1 SQL statement with an INNER JOIN!
+// The o.getItems() collection is already initialized in JVM heap memory.
+</code></pre>
+<hr />
+<h3><code>JOIN</code> vs. <code>JOIN FETCH</code> in JPQL</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Clause</th>
+<th style="text-align: left;">Database Execution</th>
+<th style="text-align: left;">JVM Memory Hydration</th>
+<th style="text-align: left;">$N+1$ Problem Resolution</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>JOIN</code></strong></td>
+<td style="text-align: left;">Issues SQL <code>INNER JOIN</code></td>
+<td style="text-align: left;">Loads <strong>parent entities only</strong>. Child associations remain uninitialized lazy proxies.</td>
+<td style="text-align: left;">❌ <strong>Does NOT resolve</strong> ($N$ queries fire when accessing getters)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>JOIN FETCH</code></strong></td>
+<td style="text-align: left;">Issues SQL <code>INNER JOIN</code></td>
+<td style="text-align: left;">Loads <strong>both parent and children</strong>, fully hydrating collections and references.</td>
+<td style="text-align: left;">✅ <strong>Fully resolves</strong> in 1 single SQL statement</td>
+</tr>
+</tbody>
+</table></div>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Entity Deduplication: Hibernate 5 vs. Hibernate 6</h3>
+<p>When executing an SQL <code>JOIN</code> across a 1:N relationship, the relational database returns a Cartesian product of rows: if an order contains 3 items, the JDBC <code>ResultSet</code> contains 3 flat rows repeating the order columns.</p>
+<ul>
+<li><strong>Hibernate 5.x:</strong> Developers were required to write <code>SELECT DISTINCT o FROM Order o JOIN FETCH o.items</code>. In HQL, the <code>DISTINCT</code> keyword acted as an instruction to Hibernate to deduplicate entity references in JVM memory, preventing <code>getResultList()</code> from returning duplicate <code>Order</code> references.</li>
+<li><strong>Hibernate 6.x:</strong> The SQM (Semantic Query Model) engine <strong>automatically deduplicates root entities in memory</strong> for all collection-based <code>JOIN FETCH</code> queries. Writing <code>DISTINCT</code> in JPQL is no longer required unless an actual SQL <code>DISTINCT</code> is needed on the database side.</li>
+</ul>
+<hr />
+<h3>The In-Memory Pagination Trap: <code>HHH000104: applying in memory!</code></h3>
+<p>The most critical production mistake when working with <code>JOIN FETCH</code> is attempting to paginate a collection fetch:</p>
+<pre><code class="language-java">// ❌ CATASTROPHIC PRODUCTION ANTI-PATTERN:
+TypedQuery&lt;Order&gt; query = entityManager.createQuery(
+    &quot;SELECT o FROM Order o JOIN FETCH o.items&quot;, 
+    Order.class
+);
+query.setFirstResult(0);
+query.setMaxResults(10); // Requesting the first 10 orders
+List&lt;Order&gt; orders = query.getResultList();
+</code></pre>
+<h4>What Happens Internally:</h4>
+<ol>
+<li>In SQL, <code>LIMIT</code> and <code>OFFSET</code> operate on <strong>database result rows</strong>, not domain entities. If an order has 5 items, applying <code>LIMIT 10</code> returns only 2 complete orders and a fragmented portion of a third!</li>
+<li>Hibernate recognizes that it cannot safely apply SQL <code>LIMIT</code> without corrupting entity graphs, emits a warning, and disables SQL pagination:
+   <code>WARN: HHH000104: firstResult/maxResults specified with collection fetch; applying in memory!</code>.</li>
+<li><strong>Catastrophic Consequence:</strong> Hibernate <strong>pulls the ENTIRE TABLE from the database into JVM heap memory</strong>, and truncates the list in Java memory via <code>List.subList()</code>! On large production tables, this triggers massive GC pauses and an immediate <code>OutOfMemoryError</code>.</li>
+</ol>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Two-Phase Pagination Pattern</h3>
+<p>To paginate entities safely alongside child collections, apply the Two-Phase Pagination pattern:</p>
+<pre><code class="language-java">// Step 1: Paginate Parent IDs only, leveraging fast database-level index LIMIT / OFFSET
+List&lt;Long&gt; orderIds = entityManager.createQuery(&quot;&quot;&quot;
+    SELECT o.id FROM Order o 
+    ORDER BY o.createdAt DESC
+    &quot;&quot;&quot;, Long.class)
+    .setFirstResult(page * size)
+    .setMaxResults(size)
+    .getResultList();
+
+// Step 2: Fetch full entity graphs with collections only for those specific 10 IDs
+List&lt;Order&gt; orders = entityManager.createQuery(&quot;&quot;&quot;
+    SELECT o FROM Order o 
+    JOIN FETCH o.items 
+    WHERE o.id IN (:ids) 
+    ORDER BY o.createdAt DESC
+    &quot;&quot;&quot;, Order.class)
+    .setParameter(&quot;ids&quot;, orderIds)
+    .getResultList();
+</code></pre>
+<p>The database executes a lightweight, indexed paginated query first, followed by a single hydration query fetching only the requested page of records without memory bloat.</p>
+<hr />
+<h3>The <code>MultipleBagFetchException</code> Hazard</h3>
+<p>Attempting to <code>JOIN FETCH</code> multiple collections of type <code>java.util.List</code> (treated by Hibernate as a <code>Bag</code>—an unordered collection allowing duplicates):</p>
+<pre><code class="language-java">// ❌ FAILS AT BOOTSTRAP / RUNTIME:
+@Query(&quot;SELECT o FROM Order o JOIN FETCH o.items JOIN FETCH o.payments&quot;)
+List&lt;Order&gt; findFullOrders();
+</code></pre>
+<p>Hibernate throws:
+<code>org.hibernate.loader.MultipleBagFetchException: cannot simultaneously fetch multiple bags: [com.example.Order.items, com.example.Order.payments]</code>.</p>
+<h4>Root Cause:</h4>
+<p>Joining multiple collections produces an exponential Cartesian product ($N \times M$ rows). Without unique primary keys to distinguish duplicate row representations, Hibernate cannot reliably reconstruct the original <code>List</code> sizes.</p>
+<h4>3 Senior Remediation Strategies:</h4>
+<ol>
+<li><strong>Change <code>List</code> to <code>Set</code>:</strong> Hibernate allows multiple <code>JOIN FETCH</code> operations on <code>java.util.Set</code> collections, though network Cartesian expansion still occurs.</li>
+<li><strong>Combine <code>JOIN FETCH</code> with <code>@BatchSize</code>:</strong> Fetch the first collection (<code>items</code>) via <code>JOIN FETCH</code>, and configure <code>@BatchSize(size = 50)</code> on the second collection (<code>payments</code>).</li>
+<li><strong>Execute Two Sequential Queries</strong> within the same transaction; the First-Level Cache stitches the entities and collections together seamlessly.</li>
+</ol>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. What does the warning <code>HHH000104: firstResult/maxResults specified with collection fetch; applying in memory!</code> mean, and why is it unacceptable in production?</h3>
+<p><strong>Answer:</strong>
+1. This warning indicates that Hibernate disabled SQL <code>LIMIT</code> and <code>OFFSET</code> generation at the database level.
+2. Instead, Hibernate executed an unconstrained query across the entire table, streamed thousands or millions of entity rows into JVM heap memory, and performed pagination manually in application memory.
+3. In production, this causes severe CPU overhead, stop-the-world garbage collection pauses, and inevitable application crashes via <code>java.lang.OutOfMemoryError</code>.</p>
+<hr />
+<h3>2. Why is the <code>DISTINCT</code> keyword in JPQL <code>JOIN FETCH</code> queries no longer required in Hibernate 6 to deduplicate parent entities in Java?</h3>
+<p><strong>Answer:</strong>
+1. In Hibernate 5, in-memory reference deduplication was triggered solely by the <code>DISTINCT</code> keyword in the HQL query (or via <code>QueryHints.HINT_PASS_DISTINCT_THROUGH</code>).
+2. In Hibernate 6, the SQM engine separates <em>semantic in-memory deduplication</em> from <em>relational SQL DISTINCT</em>.
+3. By default, Hibernate 6 automatically deduplicates root entity references in memory whenever a collection fetch is processed, removing the need to add <code>DISTINCT</code> to JPQL queries.</p>
+<hr />
+<h3>3. What is the difference between an <code>EntityGraph</code> configured with <code>fetchgraph</code> vs. <code>loadgraph</code> when replacing <code>JOIN FETCH</code>?</h3>
+<p><strong>Answer:</strong>
+1. <strong><code>jakarta.persistence.fetchgraph</code>:</strong> Treats all attributes specified in the graph as <code>EAGER</code>, and <strong>forces all non-specified attributes to <code>LAZY</code></strong>, even if they were statically declared as <code>EAGER</code> in the entity mapping.
+2. <strong><code>jakarta.persistence.loadgraph</code>:</strong> Treats specified attributes as <code>EAGER</code>, while non-specified attributes retain their <strong>default static fetch configurations</strong> as defined in the entity class.</p>
+<hr />
+<h3>4. Can you use <code>JOIN FETCH</code> on a <code>@ManyToOne</code> association, and does it cause pagination issues or Cartesian products?</h3>
+<p><strong>Answer:</strong>
+1. <strong>Yes, and it is highly recommended.</strong> <code>JOIN FETCH</code> on <code>@ManyToOne</code> and <code>@OneToOne</code> associations is the standard pattern to eliminate $N+1$ queries for single-valued relationships.
+2. Unlike collections (<code>@OneToMany</code>), a <code>@ManyToOne</code> association has a cardinality of $1:1$, returning exactly one related row per parent entity.
+3. There is no Cartesian explosion, no duplicate parent rows are generated, and the database engine <strong>applies SQL <code>LIMIT</code> and <code>OFFSET</code> with 100% correctness</strong> without in-memory pagination warnings.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Elevator Pitch</h3>
+<blockquote>
+<p>"<code>JOIN FETCH</code> in JPQL/HQL eliminates the $N+1$ query problem by fetching parent entities and their associated child entities or collections in a single SQL query. Three critical production rules: First, never combine collection <code>JOIN FETCH</code> with pagination (<code>Pageable</code>), which triggers <code>HHH000104</code> in-memory pagination and causes <code>OutOfMemoryError</code>; use the Two-Phase Pagination pattern instead. Second, never <code>JOIN FETCH</code> multiple <code>List</code> collections concurrently, which throws <code>MultipleBagFetchException</code>; fetch one collection via <code>JOIN FETCH</code> and the rest via <code>@BatchSize</code>. Third, in Hibernate 6, <code>DISTINCT</code> is no longer required for in-memory deduplication, as SQM handles it automatically."</p>
+</blockquote>
+<hr />
+<h3>Key Production Metrics &amp; Indicators</h3>
+<ul>
+<li><strong><code>HHH000104</code> Log Warnings</strong>: High-priority alert indicating dangerous in-memory pagination.</li>
+<li><strong>JDBC Fetch Size &amp; Network Throughput</strong>: Outsized result set sizes indicating Cartesian product expansion from multi-collection joins.</li>
+<li><strong>L1 Cache Entity Count</strong>: Monitoring memory allocation during bulk fetch operations.</li>
+</ul>
+<hr />
+<h3>Red Flags (What NOT to Say)</h3>
+<ul>
+<li>❌ <em>"Regular <code>JOIN</code> and <code>JOIN FETCH</code> in JPQL do the exact same thing."</em> — Regular <code>JOIN</code> does not hydrate associated entities, leaving $N+1$ queries intact.</li>
+<li>❌ <em>"Spring Data's <code>Pageable</code> works fine with collection <code>JOIN FETCH</code>."</em> — Causes Hibernate to download the entire table into memory (<code>HHH000104</code>).</li>
+<li>❌ <em>"I <code>JOIN FETCH</code> 4 collections at once in one query to make it faster."</em> — Triggers <code>MultipleBagFetchException</code> or catastrophic Cartesian data expansion.</li>
+<li>❌ <em>"<code>JOIN FETCH</code> cannot be used on <code>@ManyToOne</code> associations."</em> — It is completely safe and optimal for <code>@ManyToOne</code> and does not break pagination.</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>What is the N+1 Problem and How to Solve It — Fundamental N+1 query patterns</li>
+<li>What Does the @BatchSize Annotation Do — Batch fetching collections</li>
+<li>What Fetch Strategies Exist in Hibernate — Fetching strategies compared</li>
+<li>What is Projection in JPA — DTO projections</li>
+<li>What is JPQL and How Does It Differ from SQL — Query language fundamentals</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-projection-in-jpa.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Projection in JPA</span><span class="lv m">INT</span></a><a href="what-inheritance-types-does-jpa-support.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What Inheritance Types Does JPA Support</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

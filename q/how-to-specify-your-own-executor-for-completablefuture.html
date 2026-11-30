@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How to specify your own Executor for CompletableFuture · Techno</title>
+<meta name="description" content="How to specify your own Executor for CompletableFuture — Intermediate Concurrency interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-to-specify-your-own-executor-for-completablefuture" data-track="concurrency">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-git"/></svg><a href="../topics.html#concurrency">Concurrency</a><svg class="i sm"><use href="#i-chev"/></svg><span>CompletableFuture and Asynchrony</span></div>
+<h1>How to specify your own Executor for CompletableFuture</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">CompletableFuture and Asynchrony</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p>Every asynchronous method in the <code>CompletableFuture</code> API provides an overloaded variant accepting a custom <strong><code>java.util.concurrent.Executor</code></strong> as its final parameter:</p>
+<pre><code class="language-java">// 1. Create a dedicated thread pool:
+ExecutorService customExecutor = Executors.newFixedThreadPool(10);
+
+// 2. Launch an asynchronous task inside the custom pool:
+CompletableFuture&lt;String&gt; future = CompletableFuture.supplyAsync(() -&gt; {
+    System.out.println(&quot;Running in: &quot; + Thread.currentThread().getName());
+    return &quot;Result&quot;;
+}, customExecutor);
+
+// 3. Continue the asynchronous pipeline inside the custom pool:
+future.thenApplyAsync(s -&gt; s.toUpperCase(), customExecutor)
+      .thenAcceptAsync(System.out::println, customExecutor);
+</code></pre>
+<h3>Why Specify a Custom <code>Executor</code></h3>
+<ol>
+<li><strong>Bulkhead Resource Isolation</strong>: Prevents slow or blocking I/O tasks from starving the shared <code>ForkJoinPool.commonPool()</code> and parallel streams.</li>
+<li><strong>Concurrency Rate Limiting</strong>: Caps the maximum number of concurrent database connections or external API calls.</li>
+<li><strong>Observability and Diagnostics</strong>: Meaningful thread names (<code>payment-worker-1</code>, <code>db-reader-2</code>) make profiling and inspecting JVM thread dumps (<code>jstack</code>) straightforward.</li>
+</ol>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>The Executor Non-Inheritance Trap</h3>
+<p>In <code>CompletableFuture</code>, an <code>Executor</code> <strong>is not inherited downstream</strong>. If you provide a custom pool to <code>supplyAsync()</code>, but omit it in a subsequent <code>*Async</code> call, execution silently escapes into <code>ForkJoinPool.commonPool()</code>:</p>
+<pre><code class="language-java">// ANTI-PATTERN: First stage runs in customExecutor, second escapes to commonPool!
+CompletableFuture.supplyAsync(() -&gt; downloadFile(), ioExecutor)
+    .thenApplyAsync(file -&gt; processFile(file)); // SILENT LEAK TO commonPool!
+
+// CORRECT: Pass the executor explicitly at every asynchronous stage
+CompletableFuture.supplyAsync(() -&gt; downloadFile(), ioExecutor)
+    .thenApplyAsync(file -&gt; processFile(file), ioExecutor);
+</code></pre>
+<h3>Production Thread Pool Sizing and Backpressure</h3>
+<p>High-throughput systems avoid <code>Executors.newCachedThreadPool()</code> (unbounded thread spawning risks OOM) and unbounded queues like <code>new LinkedBlockingQueue&lt;&gt;()</code> (risks out-of-memory errors from backlog accumulation):</p>
+<pre><code class="language-java">@Bean(name = &quot;orderProcessingExecutor&quot;)
+public ExecutorService orderProcessingExecutor() {
+    return new ThreadPoolExecutor(
+        10,                             // corePoolSize
+        50,                             // maximumPoolSize
+        60L, TimeUnit.SECONDS,          // keepAliveTime for idle threads
+        new ArrayBlockingQueue&lt;&gt;(500),   // BOUNDED QUEUE
+        new ThreadFactoryBuilder()
+            .setNameFormat(&quot;order-exec-%d&quot;)
+            .setDaemon(true)
+            .build(),
+        new ThreadPoolExecutor.CallerRunsPolicy() // Graceful backpressure
+    );
+}
+</code></pre>
+<blockquote>
+<p>[!TIP]
+The <strong><code>CallerRunsPolicy</code></strong> forces the calling thread (e.g., Tomcat HTTP worker) to execute the rejected task inline when the queue fills. This naturally throttles incoming request rates without throwing errors.</p>
+</blockquote>
+<h3>Virtual Threads (Java 21+) for Asynchronous I/O</h3>
+<p>For blocking I/O operations (HTTP clients, JDBC queries, message queues), Java 21+ replaces fixed thread pools with lightweight virtual threads:</p>
+<pre><code class="language-java">ExecutorService vtExecutor = Executors.newVirtualThreadPerTaskExecutor();
+
+CompletableFuture.supplyAsync(() -&gt; httpClient.get(url), vtExecutor);
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Overriding <code>defaultExecutor()</code> (Java 9+)</h3>
+<p>Starting with Java 9, <code>CompletableFuture</code> exposes a protected method:</p>
+<pre><code class="language-java">public Executor defaultExecutor() {
+    return ASYNC_POOL;
+}
+</code></pre>
+<p>Framework and library designers can subclass <code>CompletableFuture</code> to alter the default executor across all parameterless <code>*Async()</code> methods without requiring developers to pass the executor explicitly at every stage:</p>
+<pre><code class="language-java">public class CustomCompletableFuture&lt;T&gt; extends CompletableFuture&lt;T&gt; {
+    private static final ExecutorService DEDICATED_POOL = Executors.newFixedThreadPool(32);
+
+    @Override
+    public Executor defaultExecutor() {
+        return DEDICATED_POOL; // Overrides commonPool for the entire pipeline!
+    }
+
+    @Override
+    public &lt;U&gt; CompletableFuture&lt;U&gt; newIncompleteFuture() {
+        return new CustomCompletableFuture&lt;&gt;();
+    }
+}
+</code></pre>
+<h3>The Brian Goetz Thread Pool Sizing Formula</h3>
+<p>Optimal pool sizing is calculated based on workload profiles:</p>
+<p>$$N_{\text{threads}} = N_{\text{cpu}} \times U_{\text{cpu}} \times \left(1 + \frac{W}{C}\right)$$</p>
+<p>Where:
+- $N_{\text{cpu}}$: Number of available CPU cores.
+- $U_{\text{cpu}}$: Target CPU utilization ($0 \le U_{\text{cpu}} \le 1$).
+- $W$: Wait time (time spent waiting for I/O, database, or network).
+- $C$: Compute time (active CPU processing time).</p>
+<p><em>Example:</em> On an 8-core CPU running a service where database latency is 90 ms ($W = 90$) and parsing takes 10 ms ($C = 10$):
+$$N = 8 \times 1.0 \times \left(1 + \frac{90}{10}\right) = 8 \times 10 = 80 \text{ threads}.$$</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Does <code>CompletableFuture.allOf()</code> accept an <code>Executor</code> parameter? How do you process its completion in a custom thread pool?</h3>
+<p><strong>Answer:</strong>
+<strong>No, <code>CompletableFuture.allOf()</code> has no overload accepting an <code>Executor</code>.</strong>
+Its signature is strictly <code>allOf(CompletableFuture&lt;?&gt;... cfs)</code> because it only constructs a coordination barrier.
+To execute downstream processing within a custom thread pool, pass the <code>Executor</code> to the chained continuation method:</p>
+<pre><code class="language-java">CompletableFuture.allOf(f1, f2, f3)
+    .thenRunAsync(() -&gt; processAggregatedResults(), customExecutor);
+</code></pre>
+<h3>2. What happens if a custom <code>ThreadPoolExecutor</code>'s queue is saturated and its handler is set to <code>AbortPolicy</code>?</h3>
+<p><strong>Answer:</strong>
+The pool throws a <code>RejectedExecutionException</code>:
+- If rejection occurs during pipeline initiation via <code>CompletableFuture.supplyAsync(supplier, fullExecutor)</code>, the <code>RejectedExecutionException</code> is <strong>thrown synchronously in the calling thread</strong>.
+- If rejection occurs at an intermediate continuation stage like <code>.thenApplyAsync(fn, fullExecutor)</code>, the <code>RejectedExecutionException</code> is caught by <code>CompletableFuture</code> and wrapped in a <code>CompletionException</code>, failing the downstream stage.</p>
+<h3>3. Why is pairing <code>Executors.newCachedThreadPool()</code> with <code>CompletableFuture</code> dangerous under high load?</h3>
+<p><strong>Answer:</strong>
+<code>Executors.newCachedThreadPool()</code> configures <code>corePoolSize = 0</code>, <code>maximumPoolSize = Integer.MAX_VALUE</code>, and uses a <code>SynchronousQueue</code>.
+Under a sudden traffic spike of 10,000 concurrent requests, the pool attempts to spawn 10,000 native OS threads. Each OS thread allocates a stack (~1 MB via <code>-Xss</code>), rapidly consuming gigabytes of native memory, overwhelming the OS scheduler with context switches, and causing <code>java.lang.OutOfMemoryError: unable to create new native thread</code>.</p>
+<h3>4. What happens if you pass <code>null</code> as the executor: <code>CompletableFuture.supplyAsync(task, null)</code>?</h3>
+<p><strong>Answer:</strong>
+It throws a <strong><code>NullPointerException</code></strong> immediately.
+Inside <code>CompletableFuture</code>, the executor argument is validated by:</p>
+<pre><code class="language-java">static Executor screenExecutor(Executor e) {
+    if (e == null) throw new NullPointerException();
+    return e;
+}
+</code></pre>
+<p>Passing <code>null</code> does not fall back to <code>ForkJoinPool.commonPool()</code>; to use the default pool, invoke the single-argument overload <code>supplyAsync(task)</code>.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Summary in 60 Seconds</h3>
+<ul>
+<li>Provide a custom pool by passing <code>Executor</code> as the second argument to <code>supplyAsync</code>, <code>runAsync</code>, <code>thenApplyAsync</code>, etc.</li>
+<li>In <code>CompletableFuture</code>, the <code>Executor</code> <strong>never propagates down the chain</strong> automatically; omitted executors revert to <code>commonPool()</code>.</li>
+<li>Production requirements:</li>
+<li>Bounded queue (<code>ArrayBlockingQueue</code>).</li>
+<li>Meaningful thread naming via <code>ThreadFactory</code>.</li>
+<li>Backpressure via <code>CallerRunsPolicy</code>.</li>
+<li>Java 21+ Virtual Threads (<code>Executors.newVirtualThreadPerTaskExecutor()</code>) for I/O.</li>
+<li>Subclasses can override <code>defaultExecutor()</code> (Java 9+) to redirect parameterless <code>*Async</code> methods across an entire pipeline.</li>
+</ul>
+<h3>Common Interview Mistakes</h3>
+<ul>
+<li>Assuming passing an executor to <code>supplyAsync()</code> covers the rest of the chained <code>*Async</code> methods.</li>
+<li>Using <code>newCachedThreadPool()</code> for production I/O workloads.</li>
+<li>Passing <code>null</code> as an executor expecting default behavior (triggers <code>NullPointerException</code>).</li>
+</ul>
+<h3>Related Questions</h3>
+<ul>
+<li>What thread pool is used by default for async methods</li>
+<li>What is the difference between thenApply() and thenApplyAsync()</li>
+<li>Why is it important to avoid blocking operations in CompletableFuture</li>
+<li>What does supplyAsync() method do and when to use it</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-blocking-code-and-how-to-distinguish-it-from-non-blocking.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is blocking code and how to distinguish it from non-blocking</span><span class="lv j">BEG</span></a><a href="why-is-it-important-to-avoid-blocking-operations-in-completablefuture.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Why is it important to avoid blocking operations in CompletableFuture</span><span class="lv m">INT</span></a><a href="how-to-properly-execute-multiple-parallel-requests-to-microservices.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How to properly execute multiple parallel requests to microservices</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Concurrency</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

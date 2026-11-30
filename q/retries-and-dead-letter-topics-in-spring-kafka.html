@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Retries and dead letter topics in Spring Kafka · Techno</title>
+<meta name="description" content="Retries and dead letter topics in Spring Kafka — Intermediate Microservices &amp; messaging interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="retries-and-dead-letter-topics-in-spring-kafka" data-track="microservices">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-boxes"/></svg><a href="../topics.html#microservices">Microservices &amp; messaging</a><svg class="i sm"><use href="#i-chev"/></svg><span>Apache Kafka</span></div>
+<h1>Retries and dead letter topics in Spring Kafka</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Apache Kafka</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Retry a failed message a few times; if it still fails, park it in a dead letter topic (DLT) so the partition can move on.</p>
+<p><strong>Recap:</strong> <a href="#handling-duplicate-events">Handling duplicate events</a> shows <code>@RetryableTopic</code> (non-blocking retry topics) and a <code>@DltHandler</code>. Here we add the default <strong>blocking</strong> retry with <code>DefaultErrorHandler</code>, and when to pick which.</p>
+<p><strong>Story:</strong> A postman cannot deliver a parcel.
+- <strong>Blocking retry:</strong> he rings the bell 3 times, waiting a bit each time. The rest of the street waits for him.
+- <strong>Non-blocking retry:</strong> he puts the parcel in his "try again at 5 pm" bag and moves on to the next house.
+- <strong>Dead letter:</strong> after the last try, the parcel goes to the post office's "undelivered" shelf. Someone looks at it later.</p>
+<p><strong>How it works:</strong>
+1. If a <code>@KafkaListener</code> throws, Spring Kafka's <strong><code>DefaultErrorHandler</code></strong> handles it.
+2. Its default: retry in place 9 more times with no delay (10 attempts), then log and skip the message.
+3. <strong>Blocking retry:</strong> the same message is tried again, and the partition waits. Order is kept. Keep each delay well under <code>max.poll.interval.ms</code>.
+4. Add a <strong><code>DeadLetterPublishingRecoverer</code></strong>: after the last retry, it sends the message to a DLT. It adds headers with the error, the original topic, partition and offset.
+5. <strong>Not retryable</strong> errors (bad data, validation) should go to the DLT at once. Spring already treats <code>DeserializationException</code> and some conversion errors as not retryable.
+6. Use <strong><code>ErrorHandlingDeserializer</code></strong>. Otherwise a message that cannot be parsed (a "poison pill") fails before your code runs, again and again.
+7. <strong>Non-blocking retry</strong> (<code>@RetryableTopic</code>): the message goes to retry topics with delays. The main partition keeps moving. But order is lost for that message.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart TD
+    M[&quot;Message from orders, partition 3&quot;] --&gt; L[&quot;@KafkaListener&quot;]
+    L --&gt;|&quot;OK&quot;| OK[&quot;Commit offset&quot;]
+    L --&gt;|&quot;throws&quot;| T{&quot;Retryable error?&quot;}
+    T --&gt;|&quot;no: bad data&quot;| DLT[&quot;orders DLT (with error headers)&quot;]
+    T --&gt;|&quot;yes&quot;| R{&quot;Retries left?&quot;}
+    R --&gt;|&quot;yes: wait 1s, 2s, 4s&quot;| L
+    R --&gt;|&quot;no&quot;| DLT
+    DLT --&gt; A[&quot;Alert + fix + replay job&quot;]
+</pre></figure>
+<p><strong>Example:</strong> Blocking retries with backoff and a DLT. Spring Boot plugs a <code>CommonErrorHandler</code> bean into the default listener factory.</p>
+<pre><code class="language-java">@Bean
+DefaultErrorHandler errorHandler(KafkaTemplate&lt;Object, Object&gt; template) {
+    var recoverer = new DeadLetterPublishingRecoverer(template,
+        (rec, ex) -&gt; new TopicPartition(rec.topic() + &quot;.DLT&quot;, rec.partition())); // DLT name and partition
+    var backOff = new ExponentialBackOffWithMaxRetries(3); // 3 retries after the first try
+    backOff.setInitialInterval(1_000L);                    // 1s, 2s, 4s
+    backOff.setMultiplier(2.0);
+    var handler = new DefaultErrorHandler(recoverer, backOff);
+    handler.addNotRetryableExceptions(InvalidOrderException.class); // bad data: DLT at once
+    return handler;
+}
+</code></pre>
+<ul>
+<li>Here we name the DLT ourselves (<code>orders.DLT</code>). Without the resolver, the default is <code>&lt;topic&gt;-dlt</code> since Spring Kafka 3.3. Older versions used <code>&lt;topic&gt;.DLT</code>, so check which name your existing alerts and replay jobs expect.</li>
+<li>Sending to the <strong>same partition number</strong> needs a DLT with at least as many partitions as the main topic.</li>
+</ul>
+<p><strong>Blocking or non-blocking?</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th></th>
+<th>Blocking (<code>DefaultErrorHandler</code>)</th>
+<th>Non-blocking (<code>@RetryableTopic</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Order per key</td>
+<td>Kept</td>
+<td>Lost for retried messages</td>
+</tr>
+<tr>
+<td>Other messages in the partition</td>
+<td>Wait</td>
+<td>Keep flowing</td>
+</tr>
+<tr>
+<td>Good for</td>
+<td>Short blips (DB failover, a few seconds)</td>
+<td>Long outages of a downstream service</td>
+</tr>
+<tr>
+<td>Extra topics</td>
+<td>Only the DLT</td>
+<td>Retry topics + DLT</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>In Spring Kafka, the DefaultErrorHandler retries a failed record with a backoff, then a DeadLetterPublishingRecoverer sends it to a dead letter topic with error headers. Bad data skips retries and goes straight to the DLT. I use ErrorHandlingDeserializer so a poison pill cannot block the partition. When order does not matter and outages can be long, I use @RetryableTopic for non-blocking retry topics. Someone must watch the DLT, so I add an alert and a replay job.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>How do you replay from the DLT?</strong> Fix the bug, then a small job reads the DLT and sends messages back to the main topic. The consumer is idempotent, so a replay is safe.
+- <strong>Can retries cause a rebalance?</strong> Yes, if the total wait is longer than <code>max.poll.interval.ms</code>. Keep retry delays short for blocking retries.
+- <strong>What goes in DLT headers?</strong> The exception class and message, the stack trace, and the original topic, partition and offset.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="kafka-streams-and-kafka-connect.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Kafka Streams and Kafka Connect</span><span class="lv m">INT</span></a><a href="consumer-lag-monitoring.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Consumer lag monitoring</span><span class="lv m">INT</span></a><a href="sizing-partitions-and-brokers.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Sizing partitions and brokers</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Microservices &amp; messaging</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Type erasure and bridge methods · Techno</title>
+<meta name="description" content="Type erasure and bridge methods — Advanced Core Java interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="type-erasure-and-bridge-methods" data-track="core-java">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cup"/></svg><a href="../topics.html#core-java">Core Java</a><svg class="i sm"><use href="#i-chev"/></svg><span>Generics</span></div>
+<h1>Type erasure and bridge methods</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Generics</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> <em>Type erasure</em> means the compiler removes generic types after checking them; it adds casts where needed and <em>bridge methods</em> so overriding still works.</p>
+<p><strong>Story:</strong> At the airport, security checks your bag label at the gate (compile time). Once you are on the plane (runtime), nobody looks at the label again. If someone swapped bags after the check, you find out only when you open the bag at home: a <code>ClassCastException</code> far from the real mistake.</p>
+<p><strong>How it works:</strong>
+1. The compiler checks every use of <code>List&lt;String&gt;</code>.
+2. It <em>erases</em> <code>T</code> to its bound (<code>Object</code>, or <code>Number</code> for <code>T extends Number</code>).
+3. It inserts casts where you read: <code>String s = (String) list.get(0)</code>.
+4. If a class implements <code>Comparable&lt;Money&gt;</code>, it has <code>compareTo(Money)</code>. After erasure, the interface method is <code>compareTo(Object)</code>. So the compiler adds a synthetic <em>bridge method</em> <code>compareTo(Object)</code> that casts and calls <code>compareTo(Money)</code>.
+5. Erasure was chosen in Java 5 so old non-generic code and libraries kept working (<em>migration compatibility</em>).</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    S[&quot;source: List of String&quot;] --&gt; C[&quot;javac checks types&quot;]
+    C --&gt; E[&quot;erase to List (Object inside)&quot;]
+    E --&gt; K[&quot;insert casts on reads&quot;]
+    K --&gt; B[&quot;add bridge methods&quot;]
+    B --&gt; BC[&quot;bytecode: no generic types at runtime&quot;]
+</pre></figure>
+<p><strong>Example (real output):</strong></p>
+<pre><code class="language-java">import java.lang.reflect.Method;
+import java.util.*;
+
+public class Erasure {
+    record Money(long paise) implements Comparable&lt;Money&gt; {
+        public int compareTo(Money o) { return Long.compare(paise, o.paise); }
+    }
+    public static void main(String[] args) {
+        List&lt;String&gt; names = new ArrayList&lt;&gt;();
+        List&lt;Integer&gt; ids = new ArrayList&lt;&gt;();
+        System.out.println(names.getClass() == ids.getClass());   // true: one class at runtime
+
+        for (Method m : Money.class.getDeclaredMethods()) {
+            if (m.getName().equals(&quot;compareTo&quot;)) {
+                System.out.println(m + &quot; bridge=&quot; + m.isBridge()); // the compiler added one
+            }
+        }
+        List raw = names;                 // raw type: the compiler stops checking
+        raw.add(42);                      // compiles (with a warning), no error yet
+        try {
+            String s = names.get(0);      // hidden cast fails here, far from the bug
+        } catch (ClassCastException e) {
+            System.out.println(&quot;CCE at read time: &quot; + e.getMessage());
+        }
+    }
+}
+// true
+// public int Erasure$Money.compareTo(Erasure$Money) bridge=false
+// public int Erasure$Money.compareTo(java.lang.Object) bridge=true
+// CCE at read time: class java.lang.Integer cannot be cast to class java.lang.String ...
+</code></pre>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"Generics exist only at compile time. The compiler checks types, erases them to the bound, inserts casts, and adds bridge methods so that overriding works after erasure. Erasure kept old Java code compatible, but it means I can't ask the runtime what T is."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>How does Jackson or Spring know <code>List&lt;Order&gt;</code>?</strong> Generic info on <em>declarations</em> (fields, method signatures, superclasses) is kept in the class file. Libraries read it with reflection. That is why <code>new TypeReference&lt;List&lt;Order&gt;&gt;() {}</code> (an anonymous subclass) works.
+- <strong>What can you NOT do because of erasure?</strong> <code>new T()</code>, <code>new T[]</code>, <code>obj instanceof List&lt;String&gt;</code>, overloads that differ only by type argument (<code>m(List&lt;String&gt;)</code> and <code>m(List&lt;Integer&gt;)</code>), and a generic class that extends <code>Throwable</code>.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="wildcards-and-pecs.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Wildcards and PECS</span><span class="lv s">ADV</span></a><a href="bounded-types-and-generic-methods.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Bounded types and generic methods</span><span class="lv m">INT</span></a><a href="why-no-list-int-raw-types-and-reifiable-types.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Why no `List&lt;int&gt;`, raw types and reifiable types</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Core Java</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Strong, soft, weak and phantom references · Techno</title>
+<meta name="description" content="Strong, soft, weak and phantom references — Advanced JVM, memory &amp; GC interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="strong-soft-weak-and-phantom-references" data-track="jvm">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cpu"/></svg><a href="../topics.html#jvm">JVM, memory &amp; GC</a><svg class="i sm"><use href="#i-chev"/></svg><span>JVM internals</span></div>
+<h1>Strong, soft, weak and phantom references</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">JVM internals</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Java has four reference strengths: <em>strong</em> keeps an object alive; <em>soft</em> lets GC clear it when memory is low; <em>weak</em> lets GC clear it at the next collection; <em>phantom</em> only tells you after the object is gone, so you can clean up.</p>
+<p><strong>Story:</strong> Think of how you hold a balloon. Strong: you grip it tightly, it never flies away. Soft: you hold it loosely; a strong wind (low memory) takes it. Weak: it is just resting on your hand; any breeze (any GC) takes it. Phantom: the balloon has already gone; you only get a message saying "it flew away, clean up the string".</p>
+<p><strong>How it works:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Cleared when</th>
+<th><code>get()</code> returns</th>
+<th>Use for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Strong (<code>Order o = ...</code>)</td>
+<td>never, while reachable</td>
+<td>the object</td>
+<td>normal code</td>
+</tr>
+<tr>
+<td><code>SoftReference</code></td>
+<td>before an <code>OutOfMemoryError</code>, when memory is low</td>
+<td>object or null</td>
+<td>memory-sensitive caches (better: Caffeine with size limits)</td>
+</tr>
+<tr>
+<td><code>WeakReference</code></td>
+<td>next GC, if only weakly reachable</td>
+<td>object or null</td>
+<td><code>WeakHashMap</code>, metadata, listeners</td>
+</tr>
+<tr>
+<td><code>PhantomReference</code></td>
+<td>after the object is finalized-away</td>
+<td><strong>always null</strong></td>
+<td>cleanup of native resources, with a <code>ReferenceQueue</code></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong><code>Cleaner</code></strong> (Java 9) is the friendly API over phantom references. It replaces <code>finalize()</code>. <code>Object.finalize()</code> has been deprecated since Java 9 and marked for removal since Java 18.</li>
+<li><strong>Cleaner rule:</strong> the cleanup action must not refer to the object itself. A lambda that captures <code>this</code> keeps it alive forever.</li>
+<li>Always offer <code>close()</code> too. GC timing is not predictable, so the <code>Cleaner</code> is only a safety net.</li>
+</ul>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    S[&quot;Strong: never cleared while used&quot;] --&gt; SO[&quot;Soft: cleared if memory is low&quot;]
+    SO --&gt; W[&quot;Weak: cleared at next GC&quot;]
+    W --&gt; PH[&quot;Phantom: notice after it is gone&quot;]
+    PH --&gt; CL[&quot;Cleaner runs cleanup action&quot;]
+</pre></figure>
+<p><strong>Example (real output):</strong></p>
+<pre><code class="language-java">import java.lang.ref.*;
+
+public class Refs {
+    static final Cleaner CLEANER = Cleaner.create();
+
+    static class NativeBuffer implements AutoCloseable {
+        private final Cleaner.Cleanable cleanable;
+        NativeBuffer(String name) {
+            // the action must NOT capture &quot;this&quot;, or the object never becomes unreachable
+            cleanable = CLEANER.register(this, () -&gt; System.out.println(&quot;freed &quot; + name));
+        }
+        @Override public void close() { cleanable.clean(); }    // runs the action at most once
+    }
+
+    public static void main(String[] args) {
+        try (NativeBuffer buf = new NativeBuffer(&quot;buf-1&quot;)) {
+            System.out.println(&quot;using buffer&quot;);                  // using buffer
+        }                                                        // freed buf-1
+        Object key = new Object();
+        WeakReference&lt;Object&gt; weak = new WeakReference&lt;&gt;(key);
+        key = null;                                              // only a weak ref is left
+        System.gc();                                             // a hint, not a promise
+        System.out.println(&quot;weak.get() after GC: &quot; + weak.get()); // null (usually)
+    }
+}
+</code></pre>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"Strong references keep objects alive. Soft references are cleared when memory runs low, weak references at the next GC, and phantom references only notify me after the object is gone. Cleaner, from Java 9, is built on phantom references and replaces finalize, which is deprecated for removal. I still give resources a close method and treat the Cleaner as a backup."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Why are soft-reference caches a bad idea?</strong> The GC decides what to drop, so memory use looks "full" all the time and evictions are unpredictable. A size-bounded cache is easier to reason about.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="outofmemoryerror-types-and-diagnosis.html"><svg class="i"><use href="#i-msg-q"/></svg><span>OutOfMemoryError: types and diagnosis</span><span class="lv m">INT</span></a><a href="common-jvm-flags.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Common JVM flags</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>JVM, memory &amp; GC</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

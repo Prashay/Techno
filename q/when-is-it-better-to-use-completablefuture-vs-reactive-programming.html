@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>When is it better to use CompletableFuture vs reactive programming · Techno</title>
+<meta name="description" content="When is it better to use CompletableFuture vs reactive programming — Advanced Concurrency interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="when-is-it-better-to-use-completablefuture-vs-reactive-programming" data-track="concurrency">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-git"/></svg><a href="../topics.html#concurrency">Concurrency</a><svg class="i sm"><use href="#i-chev"/></svg><span>CompletableFuture and Asynchrony</span></div>
+<h1>When is it better to use CompletableFuture vs reactive programming</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">CompletableFuture and Asynchrony</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>Core Difference in Two Sentences</h3>
+<ul>
+<li><strong><code>CompletableFuture</code></strong> is designed to handle a <strong>single asynchronous result</strong> (a scalar value: 0 or 1 element) within a request-response model.</li>
+<li><strong>Reactive Programming (Project Reactor, RxJava, Akka/Pekko)</strong> is engineered for continuous asynchronous processing of <strong>event streams</strong> ($0 \dots N$ or infinite elements) with built-in flow control (<strong>backpressure</strong>).</li>
+</ul>
+<pre><code class="language-java">// CompletableFuture: single request — single response (1 result)
+CompletableFuture&lt;User&gt; userFuture = CompletableFuture.supplyAsync(() -&gt; userService.findById(userId));
+userFuture.thenAccept(user -&gt; log.info(&quot;User loaded: {}&quot;, user.getName()));
+
+// Project Reactor (Flux): asynchronous event stream (0..N results)
+Flux&lt;StockPrice&gt; priceStream = stockExchangeClient.streamLivePrices(&quot;AAPL&quot;);
+priceStream
+    .filter(p -&gt; p.value() &gt; 150.0)
+    .subscribe(price -&gt; log.info(&quot;Price alert: {}&quot;, price));
+</code></pre>
+<h3>Simple Rule of Thumb</h3>
+<ol>
+<li>If you need to make 2–3 parallel asynchronous network calls, fetch database records, and combine them into a single response DTO $\rightarrow$ use <strong><code>CompletableFuture</code></strong> (standard JDK, zero third-party dependencies, easy to read and maintain).</li>
+<li>If you need stream processing (Server-Sent Events, WebSockets, telemetry feeds, reactive streaming from database drivers) or the producer generates events faster than the consumer can process them $\rightarrow$ use <strong>Reactive Programming</strong>.</li>
+</ol>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Architectural Differences: Eager vs. Lazy, Push vs. Backpressure</h3>
+<h4>1. Cardinality</h4>
+<ul>
+<li><code>CompletableFuture&lt;T&gt;</code>: Exactly <strong>one</strong> future value or an exception. Once resolved, its state is immutable. It cannot represent a data stream over time.</li>
+<li><code>Mono&lt;T&gt;</code>: $0$ or $1$ element (the closest reactive equivalent to <code>CompletableFuture</code>).</li>
+<li><code>Flux&lt;T&gt;</code>: $0 \dots \infty$ elements.</li>
+</ul>
+<h4>2. Execution Model: Eager (Hot) vs. Lazy (Cold)</h4>
+<ul>
+<li><code>CompletableFuture</code> is always <strong>Hot / Eager</strong>. The computation begins immediately upon calling <code>CompletableFuture.supplyAsync(...)</code> or submitting a task to an executor, regardless of whether anyone attaches callbacks via <code>thenApply</code> or blocks on <code>join</code>.</li>
+<li>Reactive pipelines are <strong>Cold / Lazy</strong> by default. Declarative assembly (<code>flux.map(...).filter(...)</code>) <strong>executes nothing</strong> until an explicit subscriber invokes <code>.subscribe()</code> (or Spring WebFlux subscribes on your behalf). The stream can be re-executed independently for each new subscriber.</li>
+</ul>
+<h4>3. Backpressure (Flow Control)</h4>
+<p>The fundamental architectural boundary between <code>CompletableFuture</code> and Reactive Streams:</p>
+<pre><code>[Producer] ---- (100,000 items/sec) ---&gt; [Queue] ---&gt; [Consumer] (1,000 items/sec)
+                                            |
+              In CompletableFuture:         | In Reactive Streams (push-pull):
+              Queue grows unbounded -&gt; OOM! | Consumer issues request(10)
+                                            | Producer throttles emission
+</code></pre>
+<ul>
+<li>In <code>CompletableFuture</code>, the consumer <strong>cannot</strong> tell the producer to slow down. The producer pushes tasks into a <code>ThreadPoolExecutor</code>. If the consumer is slower than the producer, the queue fills up, causing <code>RejectedExecutionException</code> or <code>OutOfMemoryError</code>.</li>
+<li>In Reactive Streams, the <code>Subscription.request(n)</code> contract governs data delivery: the consumer requests only the exact batch size it has the capacity to process.</li>
+</ul>
+<h4>4. Cancellation Propagation</h4>
+<ul>
+<li>In <code>CompletableFuture.cancel(mayInterruptIfRunning)</code>, cancellation is local: it marks the current node with <code>CancellationException</code>. The executing thread is <strong>not interrupted</strong>, and upstream stages receive no notification.</li>
+<li>In Reactive Streams, calling <code>Subscription.cancel()</code> cascades <strong>upstream</strong> through the operator chain, terminating producers, closing underlying TCP sockets, cancelling timers, and freeing memory buffers.</li>
+</ul>
+<h3>Comparative Matrix</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Criterion</th>
+<th style="text-align: left;">CompletableFuture</th>
+<th style="text-align: left;">Project Reactor / RxJava</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Data Unit</strong></td>
+<td style="text-align: left;">Single scalar value ($T$)</td>
+<td style="text-align: left;">Stream of events ($0 \dots \infty$)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Standard</strong></td>
+<td style="text-align: left;">Java Core (JDK 8+)</td>
+<td style="text-align: left;">Reactive Streams Specification (<code>Flow</code> in Java 9)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Execution Model</strong></td>
+<td style="text-align: left;">Hot (Eager)</td>
+<td style="text-align: left;">Cold (Lazy) by default</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Backpressure</strong></td>
+<td style="text-align: left;">None</td>
+<td style="text-align: left;">Built-in via protocol (<code>request(n)</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Cancellation</strong></td>
+<td style="text-align: left;">Local, does not abort upstream</td>
+<td style="text-align: left;">Cascades upstream through entire chain</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Operator Richness</strong></td>
+<td style="text-align: left;">~50 basic methods</td>
+<td style="text-align: left;">200+ specialized operators (windows, buffers, retry)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Debugging Complexity</strong></td>
+<td style="text-align: left;">Moderate</td>
+<td style="text-align: left;">High (detached stack traces, assembly vs execution)</td>
+</tr>
+</tbody>
+</table></div>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Architecture Evolution: Reactive vs. CompletableFuture vs. Virtual Threads (Java 21+)</h3>
+<p>Historically, reactive programming was adopted in Java primarily for two reasons:
+1. <strong>Non-blocking Event Loops</strong> to avoid OS thread starvation, serving thousands of concurrent network connections on a small pool of carrier threads.
+2. <strong>Stream Composition and Backpressure</strong> for processing event feeds.</p>
+<p>With the arrival of <strong>Java 21 (Virtual Threads / Project Loom)</strong>, the trade-offs changed fundamentally:</p>
+<pre><code class="language-java">// Traditional Spring WebFlux (Reactor):
+public Mono&lt;DashboardDto&gt; getDashboardReactive(Long userId) {
+    return userClient.getUser(userId)
+        .zipWith(orderClient.getOrders(userId))
+        .map(tuple -&gt; new DashboardDto(tuple.getT1(), tuple.getT2()));
+}
+
+// Modern Java 21 (Virtual Threads + Structured Concurrency):
+public DashboardDto getDashboardVirtualThreads(Long userId) throws InterruptedException {
+    try (var scope = new StructuredTaskScope.ShutdownOnFailure()) {
+        Supplier&lt;User&gt; userSub = scope.fork(() -&gt; userClient.getUserBlocking(userId));
+        Supplier&lt;List&lt;Order&gt;&gt; ordersSub = scope.fork(() -&gt; orderClient.getOrdersBlocking(userId));
+
+        scope.join().throwIfFailed(); // Blocking a virtual thread costs ~1 KB of heap memory
+
+        return new DashboardDto(userSub.get(), ordersSub.get());
+    }
+}
+</code></pre>
+<h4>Why Virtual Threads Replace Reactive for 80% of Enterprise Workloads</h4>
+<ol>
+<li><strong>Preservation of Imperative Semantics</strong>: Standard <code>try-catch</code>, standard loops, standard IDE debuggers, familiar <code>ThreadLocal</code> storage, and clear stack traces work seamlessly without reactive wrappers.</li>
+<li><strong>Elimination of the Function Coloring Problem</strong>: In reactive programming, returning <code>Mono</code> or <code>Flux</code> infects all architectural layers from controller to persistence. With Virtual Threads, every method remains a clean, standard synchronous call.</li>
+</ol>
+<h4>Where Reactive Programming Remains Irreplaceable</h4>
+<p>Virtual threads make <strong>waiting on blocking I/O inexpensive</strong>, but they do not manage data flow rates. Reactive programming remains superior for:
+1. <strong>Backpressure</strong> in high-throughput gateways (API gateways, rate limiters, memory-constrained message ingestion).
+2. <strong>Complex Temporal Event Mathematics</strong>: Sliding time windows (<code>window(Duration)</code>), debouncing rapid events (<code>debounce</code>), sampling, and continuous real-time market data streaming.
+3. <strong>Long-Lived Duplex Streaming</strong>: Server-Sent Events (SSE), WebSockets, and bidirectional gRPC streams.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. What happens if a data source emits 1,000,000 items per second into CompletableFuture vs. a Reactive Stream?</h3>
+<p><strong>Answer:</strong>
+In a <code>CompletableFuture</code> architecture, each item typically requires dispatching a task to an executor thread pool (e.g., via <code>thenApplyAsync</code>). Because the consumer cannot signal the producer to slow down (no backpressure), the thread pool queue grows unbounded. This inevitably triggers either a <code>RejectedExecutionException</code> or an <code>OutOfMemoryError: Java heap space</code>.</p>
+<p>In a Reactive Stream (<code>Flux</code> / <code>Flow.Publisher</code>), the consumer initially requests only what it can comfortably buffer (e.g., <code>request(32)</code>). The producer pauses generation or suspends reading from the network socket at the TCP receive buffer level until the consumer finishes processing and issues the next request. If dealing with an uncontrollable hot stream (hardware sensors), the reactive pipeline allows explicit backpressure overflow strategies: <code>onBackpressureDrop()</code> (drop excess), <code>onBackpressureLatest()</code> (retain only the freshest value), or bounded ring buffers.</p>
+<h3>2. Is CompletableFuture considered a "hot" or "cold" source compared to Project Reactor Mono?</h3>
+<p><strong>Answer:</strong>
+<code>CompletableFuture</code> is strictly <strong>Hot (Eager)</strong>. It represents a promise for a computation that is already underway (or finished). When <code>CompletableFuture.supplyAsync(task)</code> is called, the task is immediately scheduled on an executor regardless of whether any subscriber registers callbacks. If multiple downstream stages invoke <code>.thenApply()</code>, the root task runs <strong>exactly once</strong>, sharing its cached result across all subscribers.</p>
+<p>In contrast, <code>Mono</code> in Project Reactor is <strong>Cold (Lazy)</strong> by default. Calling <code>Mono.fromCallable(task)</code> or <code>Mono.defer(...)</code> merely constructs an execution recipe. If no subscriber calls <code>.subscribe()</code>, the task never runs. If three separate consumers subscribe to the same cold <code>Mono</code>, the underlying operation runs <strong>three separate times</strong> (once per subscription), unless explicitly converted to a hot stream via <code>.share()</code> or <code>.publish().autoConnect()</code>.</p>
+<h3>3. How does cancellation propagate in CompletableFuture vs. Reactive Streams? Can a running HTTP request be aborted?</h3>
+<p><strong>Answer:</strong>
+In <code>CompletableFuture.cancel(true)</code>, cancellation semantics are local:
+- The boolean flag <code>mayInterruptIfRunning</code> is ignored by standard JDK implementations.
+- Invoking <code>cancel()</code> merely marks that specific stage with <code>CancellationException</code>. The thread running the network call or calculation is <strong>not interrupted</strong> and runs to completion.
+- No cancellation signal propagates upstream to the originating data source.</p>
+<p>In Reactive Streams, cancellation is a first-class protocol contract. When a downstream subscriber calls <code>Subscription.cancel()</code>, the cancellation signal cascades <strong>upstream</strong> through the entire operator chain. Intermediate operators tear down buffers and timers, and the source client (such as Netty-based Spring WebClient) immediately terminates the underlying TCP socket channel, stopping data transmission and reclaiming OS buffers.</p>
+<h3>4. Given that Java 21 introduced Virtual Threads, do they completely render Reactive Programming and CompletableFuture obsolete?</h3>
+<p><strong>Answer:</strong>
+No, not completely. Virtual threads solve Java's historical thread-scalability constraint by making blocking I/O extremely lightweight. For traditional request-response architectures (HTTP endpoint -&gt; query database -&gt; call REST API -&gt; return JSON), Virtual Threads paired with synchronous code or <code>StructuredTaskScope</code> make reactive frameworks an unnecessary architectural burden.</p>
+<p>However, reactive frameworks remain irreplaceable for:
+1. <strong>Flow-Controlled Streaming (Backpressure)</strong>: Virtual threads provide no protocol for consumers to rate-limit upstream data producers.
+2. <strong>Temporal Stream Manipulations</strong>: Operators like <code>debounce</code>, <code>sample</code>, <code>bufferTimeout</code>, and sliding windows cannot be cleanly or efficiently written using thread locks and blocking primitives.
+3. <strong>Reactive Streaming Protocols</strong>: WebSockets, Server-Sent Events, RSocket, and streaming gRPC.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Summary in 60 Seconds</h3>
+<ul>
+<li><strong><code>CompletableFuture</code></strong>: Scalar values ($0 \dots 1$), discrete RPCs, built into JDK 8+, hot execution, no backpressure.</li>
+<li><strong>Reactive Streams (<code>Flux</code> / <code>Mono</code>)</strong>: Continuous event streams ($0 \dots \infty$), cold execution by default, built-in backpressure (<code>request(n)</code>), upstream cancellation.</li>
+<li><strong>Backpressure Absence</strong>: In <code>CompletableFuture</code>, fast producers can easily cause thread pool starvation and <code>OutOfMemoryError</code>.</li>
+<li><strong>Java 21 Virtual Threads</strong>: Dramatically reduce the need for reactive architectures in discrete request-response microservices, but reactive remains essential for stream processing and rate regulation.</li>
+</ul>
+<h3>Common Interview Traps</h3>
+<ul>
+<li>Claiming that switching a CRUD application to Spring WebFlux makes individual database queries faster (WebFlux improves concurrency density under high connection load, not individual query latency).</li>
+<li>Claiming <code>CompletableFuture</code> supports backpressure when configured with a bounded executor queue (queue rejection throws errors; it does not throttle producers).</li>
+<li>Asserting that Virtual Threads eliminate the need for reactive stream processing operators like <code>window</code> or <code>debounce</code>.</li>
+</ul>
+<h3>Related Questions</h3>
+<ul>
+<li>What are the main advantages of CompletableFuture over Future</li>
+<li>How to combine results of multiple CompletableFutures</li>
+<li>Why is it important to avoid blocking operations in CompletableFuture</li>
+<li>How to properly execute multiple parallel requests to microservices</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-does-join-method-do-and-how-does-it-differ-from-get.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What does join() method do and how does it differ from get()</span><span class="lv j">BEG</span></a><a href="can-you-manually-complete-a-completablefuture-with-a-result.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Can you manually complete a CompletableFuture with a result</span><span class="lv j">BEG</span></a><a href="how-to-implement-retry-logic-with-completablefuture.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How to implement retry logic with CompletableFuture</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Concurrency</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

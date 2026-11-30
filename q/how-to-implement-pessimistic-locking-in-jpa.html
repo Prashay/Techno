@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How to Implement Pessimistic Locking in JPA · Techno</title>
+<meta name="description" content="How to Implement Pessimistic Locking in JPA — Intermediate Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-to-implement-pessimistic-locking-in-jpa" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Hibernate JPA</span></div>
+<h1>How to Implement Pessimistic Locking in JPA</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Hibernate JPA</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>How Pessimistic Locking Works</h3>
+<p>Unlike optimistic locking, which operates via application-level version checks, pessimistic locking relies directly on the relational database management system's (RDBMS) native row-locking subsystem. A transaction acquiring a lock ensures that no concurrent transaction can modify, delete, or lock the same rows until the holding transaction finishes.</p>
+<p>In JPA, pessimistic locks are requested via <code>EntityManager.find()</code>, <code>EntityManager.lock()</code>, or the <code>@Lock</code> annotation in Spring Data JPA:</p>
+<pre><code class="language-java">@Transactional
+public void withdrawMoney(Long accountId, BigDecimal amount) {
+    // Generates SQL: SELECT id, balance, owner FROM accounts WHERE id = ? FOR UPDATE;
+    Account account = entityManager.find(
+        Account.class, 
+        accountId, 
+        LockModeType.PESSIMISTIC_WRITE
+    );
+
+    account.setBalance(account.getBalance().subtract(amount));
+    // Upon method exit, Spring commits the transaction (COMMIT),
+    // and the database engine automatically releases the row lock.
+}
+</code></pre>
+<pre><code>                     PESSIMISTIC LOCKING TIMELINE
+
+    Transaction 1 (Thread A)                          Transaction 2 (Thread B)
+          │                                                 │
+    SELECT ... FOR UPDATE                                   │
+    (Acquires Exclusive Lock in DB)                         │
+          │                                                 │
+    Business logic execution...                       SELECT ... FOR UPDATE
+          │                                           (Database suspends Thread B!
+          │                                            Waits for lock release)
+          │                                                 │ ⏳
+    UPDATE accounts SET balance = ...                       │ ⏳
+    COMMIT (Database releases lock) ──────────────────────&gt; │ 
+                                                      (Thread B wakes up and acquires
+                                                       the freshly updated row!)
+</code></pre>
+<h3>When to Use Pessimistic Locking</h3>
+<ul>
+<li>High-contention transactional operations: account balance withdrawals, seat reservations, flash-sale inventory decrements.</li>
+<li>Scenarios where conflict rates are high (&gt; 5–10%), causing optimistic retry loops to thrash database CPU and connection pools.</li>
+<li>Implementing robust relational database job queues via the <code>SKIP LOCKED</code> pattern.</li>
+</ul>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Pessimistic Lock Modes (<code>LockModeType</code>)</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">JPA Mode</th>
+<th style="text-align: left;">SQL Translation (PostgreSQL / MySQL)</th>
+<th style="text-align: left;">Operational Behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>PESSIMISTIC_READ</code></strong></td>
+<td style="text-align: left;"><code>SELECT ... FOR SHARE</code> (Postgres) / <code>LOCK IN SHARE MODE</code> (MySQL)</td>
+<td style="text-align: left;"><strong>Shared Read Lock:</strong> Concurrent transactions can read via <code>FOR SHARE</code>, but any attempt to <code>UPDATE</code>, <code>DELETE</code>, or acquire <code>FOR UPDATE</code> is blocked.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>PESSIMISTIC_WRITE</code></strong></td>
+<td style="text-align: left;"><code>SELECT ... FOR UPDATE</code></td>
+<td style="text-align: left;"><strong>Exclusive Write Lock:</strong> Blocks all concurrent transactions attempting to read with locks or write to the locked row.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>PESSIMISTIC_FORCE_INCREMENT</code></strong></td>
+<td style="text-align: left;"><code>SELECT ... FOR UPDATE</code> + <code>@Version</code> increment</td>
+<td style="text-align: left;">Acquires an exclusive row lock and unconditionally increments the entity's <code>@Version</code> column upon transaction commit.</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Managing Lock Timeouts (<code>jakarta.persistence.lock.timeout</code>)</h3>
+<p>By default, if a row is already locked by another transaction, the incoming transaction blocks indefinitely until the database connection times out, potentially exhausting the HikariCP connection pool.</p>
+<p>JPA allows configuring lock acquisition timeouts in milliseconds via query hints:</p>
+<pre><code class="language-java">// 1. Wait a maximum of 3,000 ms (3 seconds) for lock acquisition:
+Map&lt;String, Object&gt; hints = Map.of(&quot;jakarta.persistence.lock.timeout&quot;, 3000);
+Account account = entityManager.find(Account.class, 1L, LockModeType.PESSIMISTIC_WRITE, hints);
+
+// 2. NOWAIT Mode (0 ms): Fail immediately without blocking if row is locked:
+Map&lt;String, Object&gt; nowaitHints = Map.of(&quot;jakarta.persistence.lock.timeout&quot;, 0);
+// Generates SQL: SELECT ... FOR UPDATE NOWAIT
+Account fastFailAccount = entityManager.find(Account.class, 1L, LockModeType.PESSIMISTIC_WRITE, nowaitHints);
+</code></pre>
+<p>In Spring Data JPA repositories:</p>
+<pre><code class="language-java">public interface AccountRepository extends JpaRepository&lt;Account, Long&gt; {
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @QueryHints({@QueryHint(name = &quot;jakarta.persistence.lock.timeout&quot;, value = &quot;2000&quot;)})
+    @Query(&quot;SELECT a FROM Account a WHERE a.id = :id&quot;)
+    Optional&lt;Account&gt; findByIdForUpdate(@Param(&quot;id&quot;) Long id);
+}
+</code></pre>
+<h3>Common Concurrency Exceptions</h3>
+<ul>
+<li><strong><code>jakarta.persistence.PessimisticLockException</code></strong>: General failure when attempting to obtain a pessimistic lock.</li>
+<li><strong><code>jakarta.persistence.LockTimeoutException</code></strong>: Thrown when the configured timeout window expires before the lock is granted.</li>
+<li><strong><code>org.hibernate.exception.LockAcquisitionException</code></strong>: Indicates a low-level JDBC failure or a detected database deadlock.</li>
+</ul>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>High-Throughput Task Queue Pattern: <code>SKIP LOCKED</code></h3>
+<p>In distributed architectures, relational databases frequently serve as transactional task queues (such as the Transactional Outbox pattern). If multiple worker nodes execute standard <code>SELECT ... FOR UPDATE</code>, they block one another sequentially.</p>
+<p>The solution is the <strong><code>SKIP LOCKED</code></strong> modifier, which instructs the database engine to skip any rows currently locked by other workers and return only unlocked rows:</p>
+<pre><code class="language-java">public interface TaskQueueRepository extends JpaRepository&lt;ScheduledTask, Long&gt; {
+
+    // Value &quot;-2&quot; in Hibernate/JPA translates to SKIP LOCKED
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @QueryHints({@QueryHint(name = &quot;jakarta.persistence.lock.timeout&quot;, value = &quot;-2&quot;)})
+    @Query(&quot;SELECT t FROM ScheduledTask t WHERE t.status = 'PENDING' ORDER BY t.createdAt ASC&quot;)
+    List&lt;ScheduledTask&gt; fetchNextBatch(Pageable pageable);
+}
+</code></pre>
+<pre><code class="language-sql">-- Generated SQL statement in PostgreSQL / MySQL 8+:
+SELECT * FROM scheduled_tasks 
+WHERE status = 'PENDING' 
+ORDER BY created_at ASC 
+LIMIT 10 
+FOR UPDATE SKIP LOCKED;
+</code></pre>
+<p>Each worker instantly receives an exclusive, non-overlapping batch of tasks without waiting and without triggering deadlocks.</p>
+<h3>Deadlock Elimination via Deterministic Lock Ordering</h3>
+<p>A classic deadlock occurs during concurrent fund transfers between Account $A$ and Account $B$:
+- Thread 1 transfers from Account 1 to Account 2 (locks Account 1, then attempts to lock Account 2).
+- Thread 2 simultaneously transfers from Account 2 to Account 1 (locks Account 2, then attempts to lock Account 1).
+- The database engine detects a circular dependency (<strong>Deadlock</strong>) and aborts one transaction with an error.</p>
+<pre><code>                         DEADLOCK CIRCULAR DEPENDENCY
+
+     Thread 1: LOCK(Account 1) ──[waits]──&gt; Blocked by Thread 2 (Account 2)
+                    ▲                                │
+                    │                                ▼
+     Thread 2: Blocked by Thread 1 &lt;──[waits]── LOCK(Account 2)
+</code></pre>
+<h4>Senior Solution: Deterministic Numerical Lock Ordering</h4>
+<p>Always acquire locks on multiple resources in a strictly sorted deterministic order (e.g., ascending by primary key):</p>
+<pre><code class="language-java">@Transactional
+public void transferMoney(Long fromId, Long toId, BigDecimal amount) {
+    Long firstId = fromId &lt; toId ? fromId : toId;
+    Long secondId = fromId &lt; toId ? toId : fromId;
+
+    // Acquire locks in strict numerical ascending ID order:
+    Account first = accountRepository.findByIdForUpdate(firstId).orElseThrow();
+    Account second = accountRepository.findByIdForUpdate(secondId).orElseThrow();
+
+    Account from = fromId.equals(first.getId()) ? first : second;
+    Account to = toId.equals(first.getId()) ? first : second;
+
+    from.debit(amount);
+    to.credit(amount);
+    // Deadlocks are mathematically impossible!
+}
+</code></pre>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. If a transaction locks a row using <code>SELECT ... FOR UPDATE</code>, can a parallel transaction read that same row using a regular <code>SELECT * FROM table WHERE id = ?</code> (without locks)?</h3>
+<p><strong>Answer:</strong>
+1. <strong>Yes, it can.</strong> Modern relational database engines (PostgreSQL, MySQL InnoDB, Oracle) implement <strong>MVCC (Multi-Version Concurrency Control)</strong>.
+2. A non-locking <code>SELECT</code> reads a consistent point-in-time snapshot from undo logs (WAL / Undo Segments) and <strong>is never blocked by exclusive row locks</strong>.
+3. <code>SELECT ... FOR UPDATE</code> only blocks concurrent transactions that attempt to:
+   - Execute <code>SELECT ... FOR UPDATE</code> or <code>FOR SHARE</code> on the same row.
+   - Execute an SQL <code>UPDATE</code> or <code>DELETE</code> targeting the locked row.</p>
+<h3>2. What happens if you execute a <code>PESSIMISTIC_WRITE</code> query on an un-indexed column (e.g., <code>WHERE status = 'NEW'</code>) across a 1,000,000-row table?</h3>
+<p><strong>Answer:</strong>
+1. To locate matching rows, the database engine must execute a <strong>Full Table Scan</strong>.
+2. During the scan, the database acquires row locks on <strong>every single scanned row in the table</strong> (and in engines like MySQL InnoDB, applies Gap Locks or escalates to a full Table Lock).
+3. The entire table becomes effectively frozen for concurrent write operations across the entire application.
+4. <strong>Golden Rule:</strong> Pessimistic locking queries must <strong>always target indexed columns</strong> (ideally the primary key).</p>
+<h3>3. A transaction attempts to acquire a lock with <code>jakarta.persistence.lock.timeout = 1000</code> and throws <code>LockTimeoutException</code>. Can you catch the exception in a <code>try-catch</code> block and continue the transaction in PostgreSQL?</h3>
+<p><strong>Answer:</strong>
+1. In PostgreSQL, <strong>categorically NO</strong>.
+2. When an SQL statement fails in PostgreSQL (including a lock timeout), the database marks the transaction as aborted:
+   <code>ERROR: current transaction is aborted, commands ignored until end of transaction block</code>.
+3. The active JPA session becomes <code>Rollback-Only</code>. Any subsequent statement executed within that transaction block will be rejected.
+4. The transaction must be rolled back immediately, and any retry logic must be initiated from an outer layer.</p>
+<h3>4. What is the fundamental difference between <code>LockModeType.PESSIMISTIC_WRITE</code> and <code>LockModeType.PESSIMISTIC_FORCE_INCREMENT</code>?</h3>
+<p><strong>Answer:</strong>
+1. <code>PESSIMISTIC_WRITE</code> acquires an exclusive <code>FOR UPDATE</code> lock and only updates the entity's version if scalar fields of the entity were actually modified.
+2. <code>PESSIMISTIC_FORCE_INCREMENT</code> acquires the <code>FOR UPDATE</code> lock and <strong>unconditionally increments the <code>@Version</code> column</strong> upon commit (via <code>UPDATE table SET version = version + 1 WHERE id = ?</code>), even if no fields of the root entity were changed.
+3. This is essential for notifying external systems and optimistic readers that the aggregate boundary was mutated (e.g., when items in an associated child collection were added or removed).</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Elevator Pitch</h3>
+<blockquote>
+<p>"Pessimistic Locking in JPA acquires physical database-level row locks during read time. <code>PESSIMISTIC_WRITE</code> translates to SQL <code>SELECT ... FOR UPDATE</code>, blocking concurrent writes and locked reads until the current transaction commits or rolls back. <code>PESSIMISTIC_READ</code> translates to <code>FOR SHARE</code>, allowing concurrent reads while blocking updates. To prevent connection pool exhaustion, always set a <code>jakarta.persistence.lock.timeout</code> (or <code>0</code> for <code>NOWAIT</code>). For high-throughput worker queues, use <code>SKIP LOCKED</code> (<code>timeout = -2</code>). Critical risks include database deadlocks (eliminated by deterministic ascending ID lock ordering) and connection pool saturation if transactions take longer than 50 ms."</p>
+</blockquote>
+<h3>Key Production Metrics &amp; Health Checks</h3>
+<ul>
+<li><strong>Row Lock Wait Time / Lock Contention</strong>: Spikes indicate transactions holding pessimistic locks for too long (e.g., executing remote HTTP calls inside <code>@Transactional</code>).</li>
+<li><strong>Deadlock Frequency (PostgreSQL <code>pg_stat_database.deadlocks</code>)</strong>: Indicates non-deterministic locking orders across application threads.</li>
+<li><strong>Active Transaction Duration</strong>: Transactions holding pessimistic locks should ideally complete in under 10–50 ms.</li>
+</ul>
+<h3>Red Flags to Avoid</h3>
+<ul>
+<li>❌ <em>"Pessimistic locks block regular non-locking <code>SELECT</code> queries of other users."</em> — Under MVCC, non-locking reads access undo logs and are never blocked.</li>
+<li>❌ <em>"I use pessimistic locking on all service queries without timeouts to ensure data safety."</em> — A guaranteed way to cause severe database lock contention and exhaust HikariCP connections.</li>
+<li>❌ <em>"Executing remote REST API calls or slow file I/O inside a transaction holding a pessimistic lock."</em> — A severe anti-pattern that holds database row locks across network boundaries.</li>
+<li>❌ <em>"Executing <code>SELECT FOR UPDATE</code> on an un-indexed column."</em> — Causes table scans and locks the entire table.</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>How to Implement Optimistic Locking in JPA — Optimistic vs pessimistic locking</li>
+<li>What is @Version and Why is It Needed — Version tracking</li>
+<li>What Does the refresh() Method Do — Upgrading locks via refresh</li>
+<li>How Does the Flush Mechanism Work in Hibernate — Flush and transaction commit</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-version-and-why-is-it-needed.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is @Version and Why is It Needed</span><span class="lv m">INT</span></a><a href="how-do-cascade-operations-work.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How Do Cascade Operations Work</span><span class="lv m">INT</span></a><a href="what-cascade-types-exist.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What Cascade Types Exist</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

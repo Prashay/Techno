@@ -1,0 +1,649 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Design Rate limiter · Techno</title>
+<meta name="description" content="Design Rate limiter — Advanced System design interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="design-rate-limiter" data-track="system-design">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-network"/></svg><a href="../topics.html#system-design">System design</a><svg class="i sm"><use href="#i-chev"/></svg><span>HLD case studies</span></div>
+<h1>Design Rate limiter</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">HLD case studies</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p>← System design basics · ← Main README</p>
+<p><strong>In one line:</strong> Count each client's requests in a shared place, and say "429, slow down" when they go over their limit.</p>
+<p><strong>Story:</strong> Your bank lets you take out only ₹25,000 a day from ATMs.
+The bank has 10,000 ATMs. You can try a different ATM every time.
+But every ATM asks the same central system: "How much has this card taken today?"
+So the limit holds across all machines.
+A distributed rate limiter works the same way: many API servers, one shared count per user.</p>
+<hr />
+<h2>1. How the interviewer asks it</h2>
+<p>Common wordings:</p>
+<ul>
+<li>"Design a rate limiter for our public API."</li>
+<li>"Design a distributed rate limiter: 100 requests per minute per user, across many servers."</li>
+<li>"How would you stop one customer from hurting others on a shared API?"</li>
+</ul>
+<p>Where it is asked: prep sites report it at Amazon, Google, Uber, Stripe, Microsoft and Pinterest. 2025 Glassdoor reports list it at Atlassian. Indian product companies often ask it as low-level design ("write the class"). Big tech usually asks the distributed version.</p>
+<p><strong>What they are really testing:</strong></p>
+<ul>
+<li>Do you know <strong>more than one algorithm</strong>, and can you pick one with a reason?</li>
+<li>Can you keep a <strong>shared counter correct</strong> when many servers update it at once (race conditions)?</li>
+<li>Do you think about <strong>failure</strong>: what happens when Redis is down?</li>
+</ul>
+<p>Ask early: "Do you want the class design or the distributed system?" Here we do the distributed system. We also show the core logic.</p>
+<hr />
+<h2>2. Questions to ask (with assumed answers)</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Why it matters</th>
+<th>What we assume</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Limit by what: user, API key, IP?</td>
+<td>Decides the counter key</td>
+<td>API key for paid APIs, user ID for the app, IP for anonymous</td>
+</tr>
+<tr>
+<td>What limits?</td>
+<td>Decides window size and algorithm</td>
+<td>Free plan 100/min, paid plan 1,000/min</td>
+</tr>
+<tr>
+<td>Allow short bursts?</td>
+<td>Token bucket vs fixed window</td>
+<td>Yes, small bursts are fine</td>
+</tr>
+<tr>
+<td>Where does it run?</td>
+<td>Gateway, service or library</td>
+<td>At the API gateway, plus some limits inside services</td>
+</tr>
+<tr>
+<td>How many requests overall?</td>
+<td>Decides Redis size</td>
+<td>~1M requests/s across all gateways</td>
+</tr>
+<tr>
+<td>How many clients?</td>
+<td>Decides memory</td>
+<td>~100M users, ~10M active at once</td>
+</tr>
+<tr>
+<td>Extra latency allowed?</td>
+<td>Decides local vs remote check</td>
+<td>Under 5 ms added for 99% of requests (p99)</td>
+</tr>
+<tr>
+<td>Must it be exact?</td>
+<td>Exact costs more</td>
+<td>A few percent over the limit is OK</td>
+</tr>
+<tr>
+<td>What happens to rejected calls?</td>
+<td>Drop, queue or reject</td>
+<td>Reject with HTTP 429 and <code>Retry-After</code></td>
+</tr>
+<tr>
+<td>One region or many?</td>
+<td>Global counts are slow</td>
+<td>3 regions. Limits can be per region.</td>
+</tr>
+<tr>
+<td>Can limits change without a deploy?</td>
+<td>Config storage</td>
+<td>Yes, rules in a config store</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>3. Assumptions</h2>
+<ol>
+<li>Limit per API key or user ID. Rules live in config, not code.</li>
+<li>Token bucket, so short bursts are allowed.</li>
+<li>Counters live in a Redis cluster shared by all gateways.</li>
+<li>~1M checks per second. Each check adds under 5 ms.</li>
+<li>Small overshoot is OK. Rejected calls get 429.</li>
+<li>If Redis fails, normal APIs stay open. Login and payment APIs fail closed.</li>
+</ol>
+<hr />
+<h2>4. Requirements</h2>
+<p><strong>Functional (what it does):</strong></p>
+<ul>
+<li>Allow or reject each request based on rules (who, which API, how many per time).</li>
+<li>Return 429 with <code>Retry-After</code>, <code>X-RateLimit-Limit</code> and <code>X-RateLimit-Remaining</code> headers.</li>
+<li>Different limits per plan (free, paid) and per API.</li>
+<li>Change rules without a deploy.</li>
+</ul>
+<p><strong>Non-functional (how well):</strong></p>
+<ul>
+<li>Very low latency: under 5 ms added at p99.</li>
+<li>Highly available. The limiter must never take the API down.</li>
+<li>Correct across many servers. A user cannot get 10x the limit by hitting 10 servers.</li>
+<li>Roughly accurate is OK (a few percent).</li>
+</ul>
+<hr />
+<h2>5. Numbers</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Math</th>
+<th>Result</th>
+<th>Decision it drives</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Checks per second</td>
+<td>given</td>
+<td>~1M/s</td>
+<td>Every request makes one Redis call</td>
+</tr>
+<tr>
+<td>One Redis shard, Lua script</td>
+<td>assume ~50,000 scripts/s per shard</td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>Shards needed</td>
+<td>1M ÷ 50,000</td>
+<td>~20 primaries + replicas</td>
+<td><strong>One Redis is not enough. Use Redis Cluster.</strong></td>
+</tr>
+<tr>
+<td>Memory per bucket</td>
+<td>tokens + timestamp + key ≈ 100 bytes</td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>Active buckets</td>
+<td>10M active clients × 100 bytes</td>
+<td>~1 GB</td>
+<td>Memory is small. Throughput is the hard part.</td>
+</tr>
+<tr>
+<td>Network time</td>
+<td>Redis in the same zone</td>
+<td>~0.5–1 ms</td>
+<td>Fits the 5 ms budget</td>
+</tr>
+<tr>
+<td>Cross-region call</td>
+<td>Mumbai to Virginia</td>
+<td>~200 ms</td>
+<td><strong>No global Redis.</strong> Count per region.</td>
+</tr>
+</tbody>
+</table></div>
+<p>The numbers tell us: memory is easy, request rate and latency decide the design.</p>
+<hr />
+<h2>6. APIs</h2>
+<p>The limiter is mostly internal. Two interfaces matter.</p>
+<p><strong>1) The check (inside the gateway, as a filter):</strong></p>
+<pre><code class="language-java">public record Decision(boolean allowed, long remaining, long retryAfterSeconds) {}
+
+public interface RateLimiter {
+    Decision check(String clientKey, String ruleId); // e.g. (&quot;key_ab12&quot;, &quot;orders-api&quot;)
+}
+</code></pre>
+<p><strong>2) What the client sees when blocked:</strong></p>
+<pre><code class="language-http">HTTP/1.1 429 Too Many Requests
+Retry-After: 12
+X-RateLimit-Limit: 100
+X-RateLimit-Remaining: 0
+</code></pre>
+<ul>
+<li><code>Retry-After</code> is a standard HTTP header. The <code>X-RateLimit-*</code> headers are common, not a standard.</li>
+</ul>
+<p><strong>3) Rules admin API:</strong></p>
+<pre><code class="language-http">PUT /admin/rate-limit-rules/orders-api
+{ &quot;match&quot;: { &quot;path&quot;: &quot;/api/v1/orders/**&quot;, &quot;plan&quot;: &quot;FREE&quot; },
+  &quot;algorithm&quot;: &quot;TOKEN_BUCKET&quot;, &quot;capacity&quot;: 20, &quot;refillPerSecond&quot;: 1.67,
+  &quot;onStoreFailure&quot;: &quot;OPEN&quot; }
+</code></pre>
+<ul>
+<li><code>capacity: 20</code> = burst size. <code>refillPerSecond: 1.67</code> ≈ 100 per minute.</li>
+</ul>
+<hr />
+<h2>7. Data model</h2>
+<p><strong>Rules</strong> (small, change rarely): a SQL table or a config store. Gateways cache them in memory.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Column</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>rule_id</code></td>
+<td><code>orders-api-free</code></td>
+</tr>
+<tr>
+<td><code>match_path</code>, <code>match_plan</code></td>
+<td><code>/api/v1/orders/**</code>, <code>FREE</code></td>
+</tr>
+<tr>
+<td><code>algorithm</code></td>
+<td><code>TOKEN_BUCKET</code></td>
+</tr>
+<tr>
+<td><code>capacity</code>, <code>refill_per_second</code></td>
+<td><code>20</code>, <code>1.67</code></td>
+</tr>
+<tr>
+<td><code>on_store_failure</code></td>
+<td><code>OPEN</code> or <code>CLOSED</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Counters</strong> (huge number of tiny, fast-changing values): Redis.</p>
+<ul>
+<li>Key: <code>rl:{orders-api-free}:key_ab12</code></li>
+<li>Value: a hash <code>{ tokens: 14.2, ts: 1731740000123 }</code></li>
+<li>Expires after the bucket would be full again. Idle clients use no memory.</li>
+</ul>
+<p><strong>Why Redis:</strong> in memory (sub-millisecond), atomic Lua scripts, built-in expiry, and Redis Cluster shards keys for us.
+We do not need the counters to survive a crash. Losing them only resets limits for a moment.</p>
+<hr />
+<h2>8. Architecture, version 1 (simple)</h2>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    C[&quot;Client&quot;] --&gt; G[&quot;API Gateway + limiter filter&quot;]
+    G --&gt;|&quot;check and take a token&quot;| R[&quot;Redis&quot;]
+    G --&gt;|&quot;allowed&quot;| S[&quot;Backend services&quot;]
+    G --&gt;|&quot;blocked: 429&quot;| C
+    CFG[&quot;Rules config file&quot;] --&gt; G
+</pre></figure>
+<ul>
+<li>The gateway runs the limiter as a filter on every request. See API gateway.</li>
+<li>Spring Cloud Gateway has this built in: the <code>RequestRateLimiter</code> filter with <code>RedisRateLimiter</code> uses a token bucket in Redis.</li>
+<li>This works for one region and a few thousand requests per second.</li>
+</ul>
+<hr />
+<h2>9. Architecture, version 2 (at scale)</h2>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    C[&quot;Clients&quot;] --&gt; EDGE[&quot;CDN / WAF: IP limits, DDoS&quot;]
+    subgraph region[&quot;One region (same in each of 3 regions)&quot;]
+        LB[&quot;Load Balancer&quot;] --&gt; G[&quot;Gateway fleet + limiter&quot;]
+        G --&gt; LCL[&quot;Local token cache per gateway&quot;]
+        G --&gt; RC[&quot;Redis Cluster, 20 shards&quot;]
+        G --&gt; S[&quot;Backend services&quot;]
+        S --&gt; SL[&quot;In-service limits: OTP, payments&quot;]
+    end
+    EDGE --&gt; LB
+    RS[&quot;Rules Service + DB&quot;] --&gt;|&quot;push changes&quot;| G
+    G --&gt; M[&quot;Metrics: allowed, blocked, Redis errors&quot;]
+</pre></figure>
+<p><strong>What changed and why:</strong></p>
+<ul>
+<li><strong>Edge / WAF (web application firewall) first.</strong> Floods by IP are stopped before they reach us. That is DDoS protection, not fair use.</li>
+<li><strong>Redis Cluster.</strong> 1M checks/s needs ~20 shards. Each client key lives on one shard (see consistent hashing).</li>
+<li><strong>Local token cache.</strong> For very busy keys, a gateway takes tokens from Redis in small batches (deep dive 11.2).</li>
+<li><strong>In-service limits.</strong> Business limits ("3 OTPs per 10 minutes per phone") live in the service that knows the business.</li>
+<li><strong>Rules Service.</strong> Rules change without a deploy. Gateways get pushes, or poll every 10 s.</li>
+<li><strong>One Redis per region.</strong> No cross-region calls on the request path (deep dive 11.4).</li>
+<li><strong>Metrics.</strong> We watch block rates per rule, and Redis errors.</li>
+</ul>
+<hr />
+<h2>10. Step-by-step flows</h2>
+<p><strong>Normal check, with the Redis failure path:</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Client
+    participant Gateway
+    participant Redis
+    participant Service
+    Client-&gt;&gt;Gateway: GET /api/v1/orders (API key)
+    Gateway-&gt;&gt;Gateway: find rule for key and path
+    Gateway-&gt;&gt;Redis: EVALSHA token_bucket (key, capacity, rate)
+    alt Redis answers in under 5 ms
+        Redis--&gt;&gt;Gateway: allowed=1, remaining=13
+        Gateway-&gt;&gt;Service: forward request
+        Service--&gt;&gt;Gateway: 200
+        Gateway--&gt;&gt;Client: 200 + X-RateLimit-Remaining 13
+    else bucket empty
+        Redis--&gt;&gt;Gateway: allowed=0, retry after 12 s
+        Gateway--&gt;&gt;Client: 429 + Retry-After 12
+    else Redis timeout or down
+        Gateway-&gt;&gt;Gateway: rule says OPEN, use local fallback limit
+        Gateway-&gt;&gt;Service: forward request
+        Service--&gt;&gt;Gateway: 200
+        Gateway--&gt;&gt;Client: 200
+    end
+</pre></figure>
+<hr />
+<h2>11. Deep dives</h2>
+<h3>11.1 Which algorithm</h3>
+<p>The basics page explains all five: Rate limiting algorithms. Here is how to choose.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Need</th>
+<th>Pick</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Simple, and edge bursts are OK</td>
+<td>Fixed window counter (<code>INCR</code> + <code>EXPIRE</code>)</td>
+</tr>
+<tr>
+<td>Allow short bursts, steady average</td>
+<td><strong>Token bucket</strong> (our default)</td>
+</tr>
+<tr>
+<td>Smooth, steady output to a fragile system</td>
+<td>Leaky bucket (a queue drained at a fixed speed)</td>
+</tr>
+<tr>
+<td>Exact count in the last 60 s, low volume</td>
+<td>Sliding window log</td>
+</tr>
+<tr>
+<td>Close to exact, cheap, huge scale</td>
+<td>Sliding window counter</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Token bucket, in numbers:</strong></p>
+<ul>
+<li>Capacity 20, refill 1.67 tokens per second (≈100 per minute).</li>
+<li>A user who was idle has 20 tokens. They can send 20 requests at once (a burst).</li>
+<li>After that, they get about 1 request every 0.6 seconds.</li>
+<li>We do not need a timer to add tokens. On each request we compute: <code>tokens = min(capacity, tokens + seconds_since_last × rate)</code>.</li>
+</ul>
+<p><strong>Why we pick it:</strong> only two small numbers per client. It allows bursts, and real apps send a few calls when a screen opens. It is easy to explain.</p>
+<h3>11.2 Shared counters in Redis, without races</h3>
+<p><strong>The race:</strong> two gateways read "tokens = 1" at the same time. Both take it. Both allow. Now 2 requests passed with 1 token.
+Read-then-write in two steps is always wrong here.</p>
+<p><strong>Fix 1, fixed window:</strong> <code>INCR</code> is atomic (Redis runs one command at a time).</p>
+<ul>
+<li><code>INCR rl:key:minute</code> then <code>EXPIRE</code> 60 s if the result is 1.</li>
+<li>Trap: if the server crashes between <code>INCR</code> and <code>EXPIRE</code>, the key never expires. The user is blocked forever.</li>
+<li>So run both together in a <code>MULTI</code> transaction or a Lua script.</li>
+</ul>
+<p><strong>Fix 2, token bucket:</strong> a Lua script. Redis runs the whole script as one step, so there is no race.</p>
+<pre><code class="language-lua">-- KEYS[1] = bucket key, ARGV[1] = capacity, ARGV[2] = refill per second
+local cap, rate = tonumber(ARGV[1]), tonumber(ARGV[2])
+local t = redis.call('TIME')                              -- Redis clock, not gateway clocks
+local now = t[1] * 1000 + math.floor(t[2] / 1000)         -- milliseconds
+local b = redis.call('HMGET', KEYS[1], 'tokens', 'ts')
+local tokens = tonumber(b[1]) or cap
+local ts = tonumber(b[2]) or now
+tokens = math.min(cap, tokens + (now - ts) / 1000 * rate) -- refill since last call
+local allowed = 0
+if tokens &gt;= 1 then tokens = tokens - 1; allowed = 1 end
+redis.call('HSET', KEYS[1], 'tokens', tokens, 'ts', now)
+redis.call('PEXPIRE', KEYS[1], math.ceil(cap / rate * 1000)) -- idle buckets disappear
+return { allowed, math.floor(tokens) }
+</code></pre>
+<ul>
+<li>We use Redis <code>TIME</code>, so gateways with slightly wrong clocks do not matter.</li>
+<li>One key per client → the script runs on one Redis Cluster shard.</li>
+</ul>
+<p><strong>Hot keys:</strong> one big customer sends 50,000 requests/s. All of them hit one Redis shard.</p>
+<ul>
+<li><strong>Token batching:</strong> each gateway takes 100 tokens at a time from Redis and spends them locally. 100x fewer Redis calls.</li>
+<li>Cost: a little overshoot. A gateway may hold unused tokens when the user stops. Fine for big limits.</li>
+<li>For small limits (5 per minute), always go to Redis.</li>
+</ul>
+<h3>11.3 Where the limiter sits</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Place</th>
+<th>Good for</th>
+<th>Not good for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>CDN / WAF (edge)</strong></td>
+<td>IP floods, bots, DDoS</td>
+<td>Per-user plans; it does not know the user</td>
+</tr>
+<tr>
+<td><strong>API gateway</strong> (our main choice)</td>
+<td>Per API key / user / plan; one place for all services</td>
+<td>Business rules ("3 OTPs per phone")</td>
+</tr>
+<tr>
+<td><strong>Inside the service</strong></td>
+<td>Business limits; costly actions</td>
+<td>Repeating the same code in many services</td>
+</tr>
+<tr>
+<td><strong>Client library / SDK</strong></td>
+<td>Our own outgoing calls (we may call an SMS vendor only 500/s)</td>
+<td>Protecting us from others; clients can ignore it</td>
+</tr>
+<tr>
+<td><strong>Sidecar</strong> (service mesh like Envoy)</td>
+<td>Same rules for many services, any language</td>
+<td>One more moving part to run</td>
+</tr>
+</tbody>
+</table></div>
+<p>Say it simply: "Edge for floods, gateway for fair use, service for business rules."</p>
+<h3>11.4 Fail open vs fail closed, and many regions</h3>
+<p><strong>Redis is slow or down. What now?</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th></th>
+<th>Fail open (allow)</th>
+<th>Fail closed (block)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Users</td>
+<td>Keep working</td>
+<td>Get errors</td>
+</tr>
+<tr>
+<td>Backend</td>
+<td>No protection for a while</td>
+<td>Protected</td>
+</tr>
+<tr>
+<td>Use for</td>
+<td>Feeds, search, product pages</td>
+<td>Login (password guessing), OTP, payments</td>
+</tr>
+</tbody>
+</table></div>
+<p>Make it safe:</p>
+<ul>
+<li>Put a <strong>timeout</strong> on the Redis call (for example 5 ms). See Timeouts.</li>
+<li>Put a <strong>circuit breaker</strong> on Redis. After many errors, stop calling it for 30 s. See Circuit breaker.</li>
+<li>While open, use a <strong>local fallback limit</strong>: each of 50 gateways allows <code>limit ÷ 50</code> per user. Rough, but not zero protection.</li>
+<li>Alert on every fail-open event. The decision is per rule (<code>onStoreFailure</code>).</li>
+</ul>
+<p><strong>Many regions:</strong></p>
+<ul>
+<li>A global Redis means a ~200 ms call across the world. Too slow.</li>
+<li><strong>Option A (simple, our choice):</strong> each region has its own Redis and counts alone. A user is usually routed to one region, so this is nearly exact.</li>
+<li><strong>Option B:</strong> split the limit. 3 regions → each region allows a third. Wrong for users who use only one region.</li>
+<li><strong>Option C (staff level):</strong> count locally, and share counts between regions every few seconds. Small overshoot, no extra latency.</li>
+</ul>
+<hr />
+<h2>12. Follow-up questions interviewers ask</h2>
+<ul>
+<li><strong>Two gateway nodes both let request 101 through?</strong> Not with one atomic Lua script on one Redis shard. With token batching, a small overshoot is possible. We agreed that is OK.</li>
+<li><strong>Free vs paid plans?</strong> The rule match includes the plan. The gateway reads the plan from the API key or token. Rules are pushed from the Rules Service.</li>
+<li><strong>How do you limit concurrent requests, not rate?</strong> Keep a counter of in-flight requests. Add 1 at start, minus 1 at the end. Stripe runs a "concurrent requests" limiter like this. Store request IDs with a time, so crashed requests get cleaned up.</li>
+<li><strong>Client keeps retrying after 429?</strong> <code>Retry-After</code> tells it when. Our SDKs use backoff with jitter. Abusive keys get blocked for longer.</li>
+<li><strong>What about DDoS?</strong> That is the edge's job (CDN/WAF). An app limiter in Redis cannot survive millions of fake IPs.</li>
+<li><strong>Throttle instead of reject?</strong> Throttling means slowing down or queueing. Use it for background jobs. For user requests, a quick 429 is better than a slow timeout.</li>
+<li><strong>What do real companies run?</strong> Stripe describes 4 limiters. They are request rate, concurrent requests, a fleet load shedder and a worker load shedder. They use token buckets in Redis (<a href="https://stripe.com/blog/rate-limiters">Stripe blog</a>). Cloudflare uses an approximate sliding window counter across its network (<a href="https://blog.cloudflare.com/counting-things-a-lot-of-different-things/">Cloudflare blog</a>).</li>
+<li><strong>What is load shedding?</strong> When the whole system is overloaded, drop low-priority traffic first (analytics, prefetch). Keep checkout working. It protects the system, not one user's fairness.</li>
+<li><strong>How do you test it?</strong> Unit test the bucket math with a fake clock. Load test with many gateways against one key. Check the overshoot is within the agreed limit.</li>
+</ul>
+<hr />
+<h2>13. What can go wrong</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>What we do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Redis shard down</td>
+<td>Replica takes over in seconds. Meanwhile, per-rule fail open or closed, with a local fallback limit.</td>
+</tr>
+<tr>
+<td>Redis slow (high latency)</td>
+<td>5 ms timeout + circuit breaker. Never let the limiter add 100 ms to every call.</td>
+</tr>
+<tr>
+<td>Hot key (one huge customer)</td>
+<td>Token batching on the gateway. Or a dedicated limit tier for that customer.</td>
+</tr>
+<tr>
+<td><code>INCR</code> without <code>EXPIRE</code></td>
+<td>Use Lua or <code>MULTI</code>, so a crash cannot leave a key that never expires.</td>
+</tr>
+<tr>
+<td>Gateway clocks differ</td>
+<td>Use Redis <code>TIME</code> inside the script.</td>
+</tr>
+<tr>
+<td>Bad rule pushed (limit = 0)</td>
+<td>Validate rules. Roll out to one region first. Keep the last good version.</td>
+</tr>
+<tr>
+<td>Each server counts alone (in memory only)</td>
+<td>Users get N times the limit. That is why counters are shared in Redis.</td>
+</tr>
+<tr>
+<td>Many users behind one office IP (NAT)</td>
+<td>Prefer API key or user ID. Use IP limits only for anonymous traffic, with higher limits.</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>14. Trade-offs</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>We chose</th>
+<th>We get</th>
+<th>We give up</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Token bucket</td>
+<td>Bursts allowed, small state</td>
+<td>Two numbers to tune per rule</td>
+</tr>
+<tr>
+<td>Redis with Lua</td>
+<td>Atomic, fast, shared by all gateways</td>
+<td>One more system; a network call per request</td>
+</tr>
+<tr>
+<td>Limiter at the gateway</td>
+<td>One place for all services</td>
+<td>Business limits still need code in services</td>
+</tr>
+<tr>
+<td>Fail open for normal APIs</td>
+<td>API stays up when Redis fails</td>
+<td>No protection for a short time</td>
+</tr>
+<tr>
+<td>Per-region counting</td>
+<td>No cross-region latency</td>
+<td>A user using 2 regions can get up to 2x</td>
+</tr>
+<tr>
+<td>Token batching for hot keys</td>
+<td>100x fewer Redis calls</td>
+<td>Small overshoot</td>
+</tr>
+<tr>
+<td>Approximate, not exact</td>
+<td>Cheap and fast</td>
+<td>A few percent over the limit at times</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>15. Say this in the interview</h2>
+<blockquote>
+<p>"I put the main limiter in the API gateway, keyed by API key or user ID. Rules per plan live in config.
+I use a token bucket, because it allows short bursts and needs only two numbers per client.
+The buckets live in a Redis Cluster shared by all gateways. The check-and-take runs in one Lua script, so two gateways cannot both take the last token.
+At 1 million checks per second I need about 20 Redis shards. For very hot keys, gateways take tokens in batches.
+Blocked calls get 429 with Retry-After.
+If Redis fails, I fail open for normal APIs with a local fallback limit, and fail closed for login and OTP.
+For many regions, each region counts alone, because a global counter adds 200 ms."</p>
+</blockquote>
+<hr />
+<h2>16. Mid vs senior vs staff</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Mid</th>
+<th>Senior</th>
+<th>Staff</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Explains 2+ algorithms and picks one</td>
+<td>Explains the read-then-write race and fixes it with Lua</td>
+<td>Token batching and local caches for hot keys, with the overshoot math</td>
+</tr>
+<tr>
+<td>Puts counters in Redis</td>
+<td><code>INCR</code>/<code>EXPIRE</code> trap, Redis <code>TIME</code> for clock skew</td>
+<td>Multi-region: per-region vs shared quota vs async sync</td>
+</tr>
+<tr>
+<td>Returns 429</td>
+<td>Fail open vs fail closed, per rule, with timeouts</td>
+<td>Load shedding and priority, beyond per-user limits</td>
+</tr>
+<tr>
+<td>Puts it at the gateway</td>
+<td>Gateway vs service vs client library vs edge</td>
+<td>Rule rollout safety, metrics, and who owns the limits</td>
+</tr>
+<tr>
+<td></td>
+<td>Numbers: shards needed, latency budget</td>
+<td>Concurrent-request limits and fairness between tenants</td>
+</tr>
+</tbody>
+</table></div></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="rate-limiter-which-algorithm.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Rate limiter: Which algorithm</span><span class="lv s">ADV</span></a><a href="rate-limiter-shared-counters-in-redis-without-races.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Rate limiter: Shared counters in Redis, without races</span><span class="lv s">ADV</span></a><a href="rate-limiter-where-the-limiter-sits.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Rate limiter: Where the limiter sits</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>System design</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

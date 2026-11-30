@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is index cardinality · Techno</title>
+<meta name="description" content="What is index cardinality — Advanced Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-index-cardinality" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Databases SQL PostgreSQL</span></div>
+<h1>What is index cardinality</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Databases SQL PostgreSQL</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p><strong>Cardinality</strong> refers to the number of <strong>unique (distinct) values</strong> contained within a specific database table column.</p>
+<h3>Why Cardinality Matters</h3>
+<p>The PostgreSQL cost-based query optimizer relies heavily on cardinality estimates to determine whether an <strong>Index Scan</strong> is faster and cheaper than scanning the entire table via a <strong>Sequential Scan (<code>Seq Scan</code>)</strong>.</p>
+<ul>
+<li><strong>High Cardinality:</strong> A large number of unique values relative to table size (e.g., <code>email</code>, <code>user_id</code>, <code>uuid</code>, <code>order_number</code>). An index is exceptionally effective because an equality search isolates a single row or an extremely small subset.</li>
+<li><strong>Low Cardinality:</strong> Very few distinct values across thousands or millions of rows (e.g., <code>gender</code> with <code>'M'</code>/<code>'F'</code>, <code>is_active</code> with <code>true</code>/<code>false</code>, order <code>status</code>). A standard index is usually ineffective because any single value matches a huge percentage of the table.</li>
+</ul>
+<pre><code class="language-sql">-- Table 'users' containing 1,000,000 rows:
+
+-- High Cardinality (~1,000,000 distinct values) -&gt; Index is highly effective ✅
+SELECT COUNT(DISTINCT email) FROM users; 
+
+-- Low Cardinality (2 distinct values across 1M rows) -&gt; Index is ineffective ❌
+SELECT COUNT(DISTINCT is_active) FROM users; 
+</code></pre>
+<h3>Rule of Thumb</h3>
+<p>Create standard B-tree indexes primarily on columns with <strong>high cardinality</strong>. For low-cardinality columns, only index them if you are querying heavily skewed rare values using <strong>Partial Indexes</strong> (e.g., indexing only the 1% of rows where <code>is_active = false</code>).</p>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Cardinality vs. Selectivity</h3>
+<p>While frequently conflated in informal discussion, <strong>cardinality</strong> and <strong>selectivity</strong> represent two distinct statistical metrics in database query optimization:</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Metric</th>
+<th style="text-align: left;">Formal Definition</th>
+<th style="text-align: left;">Formula / Representation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Cardinality</strong></td>
+<td style="text-align: left;">The total count of distinct values in a column</td>
+<td style="text-align: left;"><code>COUNT(DISTINCT column_name)</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Selectivity</strong></td>
+<td style="text-align: left;">The fraction of total table rows that satisfy a specific query filter predicate</td>
+<td style="text-align: left;">$\text{Selectivity} = \frac{\text{Rows matching predicate}}{\text{Total rows in table}}$</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p>[!NOTE]
+<strong>The Selectivity Paradox:</strong> In database optimization terminology, <strong>"High Selectivity"</strong> means the query filter is <em>highly selective</em> — it matches a <strong>very small percentage</strong> of rows (e.g., 0.01% of the table). High cardinality on a column produces high selectivity for equality lookups (<code>WHERE id = 42</code>), making index access vastly cheaper than sequential scans.</p>
+</blockquote>
+<h3>How PostgreSQL Measures Cardinality</h3>
+<p>PostgreSQL collects statistical telemetry during <code>ANALYZE</code> (executed in the background by <code>autovacuum</code>) and records it in <code>pg_statistic</code>, accessible via the human-readable system view <strong><code>pg_stats</code></strong>:</p>
+<pre><code class="language-sql">SELECT 
+    attname AS column_name,
+    n_distinct,               -- Estimated distinct values
+    null_frac,                -- Fraction of NULL entries
+    avg_width,                -- Average column entry byte width
+    correlation               -- Physical disk vs logical sort correlation
+FROM pg_stats
+WHERE tablename = 'orders' AND attname = 'customer_id';
+</code></pre>
+<h4>Deciphering <code>n_distinct</code>:</h4>
+<ul>
+<li><strong>Positive Number ($&gt; 0$):</strong> A fixed, absolute count of distinct values. For example, <code>n_distinct = 50</code> means PostgreSQL estimates there are exactly 50 distinct values in the table, regardless of total row count.</li>
+<li><strong>Negative Number ($&lt; 0$):</strong> A distinct value ratio relative to total table rows. For example:</li>
+<li><code>n_distinct = -1.0</code>: 100% unique values (every row is distinct, typical for Primary Keys and unique constraints).</li>
+<li><code>n_distinct = -0.2</code>: 20% of total rows are distinct (if the table grows to 10M rows, the planner calculates $10\text{M} \times 0.2 = 2\text{M}$ distinct values).</li>
+</ul>
+<h3>Planner Execution Strategy Thresholds</h3>
+<p>PostgreSQL's cost-based query planner compares <code>random_page_cost</code> against <code>seq_page_cost</code> to select an execution strategy based on estimated selectivity:</p>
+<pre><code>0%                                  ~5%                      ~20%                       100%
+┌────────────────────────────────────┬────────────────────────┬───────────────────────────┐
+│             Index Scan             │    Bitmap Index Scan   │          Seq Scan         │
+└────────────────────────────────────┴────────────────────────┴───────────────────────────┘
+ (Direct B-tree Seek to Heap TID)      (Bitmaps TIDs in RAM,    (Sequential reading of all
+                                       reads heap in order)     pages is faster than random I/O)
+</code></pre>
+<h3>Data Skew &amp; Most Common Values (MCV)</h3>
+<p>A column may have low overall cardinality, but significant <strong>data skew</strong>:
+- In an <code>orders</code> table of 10,000,000 rows:
+  - <code>status = 'DELIVERED'</code>: 9,500,000 rows (95% of table)
+  - <code>status = 'PROCESSING'</code>: 490,000 rows (4.9% of table)
+  - <code>status = 'CANCELLED'</code>: 10,000 rows (0.1% of table)</p>
+<p>PostgreSQL stores the most frequent values and their exact percentages in the <strong><code>most_common_vals</code> (MCV)</strong> and <strong><code>most_common_freqs</code> (MCF)</strong> arrays inside <code>pg_stats</code>.<br />
+When you execute:</p>
+<pre><code class="language-sql">-- Query 1: Planner detects 'DELIVERED' in MCV (95%) -&gt; Chooses fast Seq Scan
+EXPLAIN SELECT * FROM orders WHERE status = 'DELIVERED';
+
+-- Query 2: Planner detects 'CANCELLED' in MCV (0.1%) -&gt; Chooses Index Scan
+EXPLAIN SELECT * FROM orders WHERE status = 'CANCELLED';
+</code></pre>
+<p>PostgreSQL dynamically alters its execution plan based on the literal value provided!</p>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>The Four Pillars of PostgreSQL Statistical Catalog</h3>
+<p>Inside <code>pg_stats</code>, PostgreSQL maintains four mathematical structures to estimate query selectivity:</p>
+<ol>
+<li><strong><code>n_distinct</code>:</strong> Distinct value ratio or absolute count.</li>
+<li><strong><code>most_common_vals</code> (MCV) &amp; <code>most_common_freqs</code> (MCF):</strong> Exact lists of the top frequent values and their fractional frequencies.</li>
+<li><strong><code>histogram_bounds</code>:</strong> An equi-depth histogram dividing non-MCV values into equal-population buckets, utilized to calculate selectivity for range predicates (<code>&lt;</code>, <code>&gt;</code>, <code>BETWEEN</code>).</li>
+<li><strong><code>correlation</code>:</strong> The statistical Pearson correlation between physical disk block ordering and logical index key order (ranging from <code>-1.0</code> to <code>+1.0</code>):
+   - <code>correlation ≈ 1.0</code>: Rows are physically arranged on disk in the exact same order as the index. An Index Scan produces contiguous sequential disk reads.
+   - <code>correlation ≈ 0.0</code>: Rows are scattered randomly across physical pages. An Index Scan generates severe random I/O disk thrashing.</li>
+</ol>
+<h3>The Cross-Column Independence Fallacy &amp; Extended Statistics</h3>
+<p>By default, PostgreSQL's query optimizer assumes that separate columns in a table are <strong>statistically independent</strong>:</p>
+<p>$$P(\text{make} = \text{'Audi'} \land \text{model} = \text{'A4'}) = P(\text{make} = \text{'Audi'}) \times P(\text{model} = \text{'A4'})$$</p>
+<p>If <code>make = 'Audi'</code> matches 2% of cars and <code>model = 'A4'</code> matches 1% of cars, the planner multiplies the probabilities: $0.02 \times 0.01 = 0.0002$ (0.02%). It estimates that only 200 rows will match out of 1,000,000!<br />
+In reality, every single <code>A4</code> is an <code>Audi</code>. The actual row count is 10,000 (an underestimate by a factor of 50x!).</p>
+<h4>The Danger:</h4>
+<p>Because the planner drastically underestimates row count, it chooses a disastrous <strong>Nested Loop join</strong>, turning a sub-second query into a 10-minute production freeze.</p>
+<h4>The Solution: Extended Statistics (PostgreSQL 10+)</h4>
+<pre><code class="language-sql">-- 1. Functional Dependencies (knowing 'model' dictates 'make'):
+CREATE STATISTICS stat_cars_dependency (dependencies) 
+ON make, model FROM cars;
+
+-- 2. Multivariate Distinct Counts (computes combined distinct combinations for GROUP BY):
+CREATE STATISTICS stat_users_city_zip (ndistinct) 
+ON city, zip_code FROM users;
+
+-- 3. Multivariate MCV Lists (PG 13+: joint frequent combinations across columns):
+CREATE STATISTICS stat_orders_status_priority (mcv) 
+ON status, priority FROM orders;
+
+-- Recalculate statistics across the table:
+ANALYZE cars, users, orders;
+</code></pre>
+<h3>Tuning <code>default_statistics_target</code></h3>
+<p>For massive tables (&gt; 100M rows) or columns with high skew, the default 100 histogram buckets may provide insufficient sampling resolution:</p>
+<pre><code class="language-sql">-- Increase statistics sampling target for a critical column (creates up to 1,000 histogram buckets)
+ALTER TABLE orders ALTER COLUMN customer_id SET STATISTICS 1000;
+ANALYZE orders;
+</code></pre>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. In <code>pg_stats</code>, what does <code>n_distinct = -0.5</code> mean, and how does the optimizer calculate expected row counts if the table grows from 1M to 10M rows?</h3>
+<p><strong>Answer:</strong><br />
+A negative <code>n_distinct</code> value indicates a proportional ratio relative to total table rows.<br />
+<code>-0.5</code> means PostgreSQL estimates that <strong>50% of the table rows are distinct values</strong>.<br />
+- When the table has 1,000,000 rows, the optimizer calculates $1,000,000 \times 0.5 = 500,000$ distinct values.<br />
+- When the table grows to 10,000,000 rows, the optimizer automatically scales its cardinality estimate to $10,000,000 \times 0.5 = 5,000,000$ distinct values without requiring an immediate <code>ANALYZE</code>.<br />
+In contrast, if <code>n_distinct</code> were stored as a positive number (e.g., <code>500</code>), the optimizer would treat the distinct count as statically fixed at 500 regardless of how large the table grew.</p>
+<h3>2. Why does the <code>correlation</code> metric in <code>pg_stats</code> directly determine whether PostgreSQL chooses an <code>Index Scan</code> vs a <code>Bitmap Index Scan</code>?</h3>
+<p><strong>Answer:</strong><br />
+<code>correlation</code> measures whether physical table rows on disk are clustered in the same sequential order as the B-tree index:
+- When <code>correlation ≈ 1.0</code>, an <code>Index Scan</code> reads index leaf nodes and fetches heap pages in physical sequential order. Disk read-ahead caching works optimally.
+- When <code>correlation ≈ 0.0</code>, matching rows are scattered across disparate, non-contiguous heap blocks. An individual <code>Index Scan</code> causes chaotic random disk I/O, incurring high <code>random_page_cost</code> penalties.<br />
+To prevent disk head thrashing, the optimizer switches to a <strong><code>Bitmap Index Scan</code></strong>: it reads all matching index pointers into an in-memory bitmap, sorts them by physical disk block number, and then reads each affected heap page sequentially in order.</p>
+<h3>3. How does the "Cross-Column Independence Fallacy" cause the query planner to choose a devastating Nested Loop instead of a Hash Join?</h3>
+<p><strong>Answer:</strong><br />
+When joining two tables with multiple correlated filter conditions (e.g., <code>WHERE c.state = 'CA' AND c.city = 'San Francisco'</code>), the default optimizer multiplies their independent selectivities, severely underestimating the resulting row count (e.g., predicting 5 rows instead of 50,000).<br />
+A <strong>Nested Loop</strong> join is mathematically optimal for very small row counts ($\le 10$ rows) because it incurs zero startup cost. However, when the outer loop actually iterates 50,000 times instead of 5, the Nested Loop executes 50,000 separate index seeks on the inner table, saturating the CPU and disk. With accurate statistics (via <code>CREATE STATISTICS</code>), the planner would correctly anticipate 50,000 rows and select a <strong>Hash Join</strong>, building an in-memory hash table in a single pass.</p>
+<h3>4. Can an index on a low-cardinality column ever be faster than a sequential scan? Under what specific scenario?</h3>
+<p><strong>Answer:</strong><br />
+Yes, in two major production scenarios:
+1. <strong>Data Skew Querying Rare Values:</strong> If a boolean or status column has 99.9% <code>'PROCESSED'</code> and 0.1% <code>'FAILED'</code>, querying <code>WHERE status = 'FAILED'</code> uses the index because the optimizer checks the MCV list, identifies that <code>'FAILED'</code> matches only a tiny fraction of the table, and executes an <code>Index Scan</code>.
+2. <strong>Partial Indexes:</strong> Creating a targeted partial index (<code>CREATE INDEX idx_failed ON orders(order_id) WHERE status = 'FAILED'</code>) indexes only the 0.1% rare rows. The physical index is tiny, permanently cached in RAM, and avoids indexing the 99.9% majority data.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Core Concepts</h3>
+<ul>
+<li><strong>Cardinality:</strong> The count of unique values in a column (<code>COUNT(DISTINCT col)</code>).</li>
+<li><strong>Selectivity:</strong> The fraction of total rows matching a filter ($\frac{\text{matching rows}}{\text{total rows}}$). High selectivity means matching &lt; 5% of rows.</li>
+<li><strong>Planner Logic:</strong> High selectivity (&lt; 5%) $\rightarrow$ <code>Index Scan</code>; Moderate selectivity (5–20%) $\rightarrow$ <code>Bitmap Index Scan</code>; Low selectivity (&gt; 25%) $\rightarrow$ <code>Seq Scan</code>.</li>
+</ul>
+<h3>Statistical Indicators in <code>pg_stats</code></h3>
+<ul>
+<li><strong><code>n_distinct</code>:</strong> Negative values (<code>-1.0</code>) indicate proportional uniqueness (<code>-1.0</code> = 100% unique primary key); positive values indicate absolute unique counts.</li>
+<li><strong><code>correlation</code>:</strong> Measures physical disk clustering relative to the index (<code>-1.0</code> to <code>+1.0</code>). Low correlation (&lt; 0.3) triggers Bitmap Scans due to random I/O penalties.</li>
+<li><strong><code>most_common_vals</code> (MCV):</strong> Allows PostgreSQL to change execution plans dynamically depending on the literal constant queried.</li>
+</ul>
+<h3>Advanced Architectural Fixes</h3>
+<ul>
+<li><strong>Extended Statistics (<code>CREATE STATISTICS</code>):</strong> Use for correlated columns (e.g., <code>make</code>/<code>model</code>, <code>state</code>/<code>city</code>) to eliminate the Cross-Column Independence Fallacy.</li>
+<li><strong>Partial Indexes for Skewed Data:</strong> Do not index low-cardinality columns globally; index only the rare subset using a <code>WHERE</code> clause.</li>
+</ul>
+<h3>Red Flags (What NOT to Say)</h3>
+<ul>
+<li>❌ <em>"A column with high cardinality is bad for an index because the index becomes too big."</em> (High cardinality is the primary prerequisite for an effective, high-selectivity B-tree index).</li>
+<li>❌ <em>"Negative <code>n_distinct</code> means the column has negative numbers."</em> (It represents a percentage ratio: <code>-1.0</code> = 100% distinct).</li>
+<li>❌ <em>"Postgres automatically knows when two columns in a query are related."</em> (Standard statistics assume column independence; extended statistics must be created manually).</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>What are indexes and why are they needed — Index fundamentals and scan types</li>
+<li>What is a composite index — Multi-column indexing and column ordering</li>
+<li>Why is ANALYZE needed — Statistics sampling and catalog maintenance</li>
+<li>How to optimize slow queries — Diagnosing cost and row estimation errors</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-join-types-exist.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What JOIN types exist</span><span class="lv s">ADV</span></a><a href="difference-between-inner-join-and-left-join.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Difference between INNER JOIN and LEFT JOIN</span><span class="lv m">INT</span></a><a href="what-is-better-join-or-subquery.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is better JOIN or subquery</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Static and instance init order · Techno</title>
+<meta name="description" content="Static and instance init order — Intermediate JVM, memory &amp; GC interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="static-and-instance-init-order" data-track="jvm">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cpu"/></svg><a href="../topics.html#jvm">JVM, memory &amp; GC</a><svg class="i sm"><use href="#i-chev"/></svg><span>JVM internals</span></div>
+<h1>Static and instance init order</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">JVM internals</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Static parts run once, parent before child, in source order; instance parts run on every <code>new</code>: parent constructor chain first, then field initializers and instance blocks, then the constructor body.</p>
+<p><strong>Story:</strong> Building a house: the city approves the house design once (static init, parent design before the extension). Then for every house built: the foundation first (parent constructor), then the walls in the order they are drawn (instance fields and blocks), then the paint (constructor body).</p>
+<p><strong>How it works:</strong>
+1. First use of <code>Child</code>: initialize <code>Parent</code> statics, then <code>Child</code> statics. Each one top to bottom.
+2. <code>new Child()</code>: <code>Child()</code> first calls <code>super()</code>. The parent's instance initializers run, then the parent constructor body.
+3. Then the child's field initializers and <code>{ }</code> blocks, top to bottom, then the child constructor body.
+4. <strong>Trap:</strong> a parent constructor that calls an overridable method runs the child's version <em>before</em> the child's fields are set. The child sees <code>null</code> or <code>0</code>.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart TD
+    N[&quot;new Child()&quot;] --&gt; S1{&quot;classes initialized?&quot;}
+    S1 --&gt;|&quot;No&quot;| PS[&quot;Parent static fields and blocks&quot;]
+    PS --&gt; CS[&quot;Child static fields and blocks&quot;]
+    CS --&gt; PI[&quot;Parent instance fields and blocks&quot;]
+    S1 --&gt;|&quot;Yes&quot;| PI
+    PI --&gt; PC[&quot;Parent constructor body&quot;]
+    PC --&gt; CI[&quot;Child instance fields and blocks&quot;]
+    CI --&gt; CC[&quot;Child constructor body&quot;]
+</pre></figure>
+<p><strong>Example (real output):</strong></p>
+<pre><code class="language-java">public class InitOrder {
+    static class Parent {
+        static { System.out.println(&quot;1 Parent static block&quot;); }
+        { System.out.println(&quot;3 Parent instance block&quot;); }
+        Parent() { System.out.println(&quot;4 Parent constructor&quot;); }
+    }
+    static class Child extends Parent {
+        static { System.out.println(&quot;2 Child static block&quot;); }
+        { System.out.println(&quot;5 Child instance block&quot;); }
+        Child() { System.out.println(&quot;6 Child constructor&quot;); }
+    }
+    public static void main(String[] args) {
+        new Child();                       // prints 1, 2, 3, 4, 5, 6
+        System.out.println(&quot;-- second object --&quot;);
+        new Child();                       // prints only 3, 4, 5, 6
+    }
+}
+</code></pre>
+<p><strong>The puzzle interviewers love (real output):</strong></p>
+<pre><code class="language-java">public class Puzzle {
+    static final Puzzle INSTANCE = new Puzzle();   // runs FIRST: constructor sets count = 1
+    static int count = 0;                          // runs SECOND: resets count to 0
+    static int other;                              // no initializer: keeps its value
+
+    Puzzle() {
+        count++;
+        other++;
+    }
+
+    public static void main(String[] args) {
+        System.out.println(&quot;count = &quot; + count + &quot;, other = &quot; + other); // count = 0, other = 1
+    }
+}
+</code></pre>
+<p>Why: in the <em>prepare</em> step, <code>count</code> and <code>other</code> are 0. Static init then runs top to bottom. The constructor makes both 1. Then <code>count = 0</code> runs and resets it. <code>other</code> has no initializer, so it stays 1.</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"Statics run once, at first use, parent before child, top to bottom. On each new, the constructor chain goes up to Object first; then each level runs its field initializers and instance blocks, then its constructor body. Static initializers run in source order, so a static instance created above other static fields can see them before they are set."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Why not call overridable methods from a constructor?</strong> The subclass method runs before the subclass fields are initialized. Java 25 <em>flexible constructor bodies</em> let you validate arguments before <code>super(...)</code>, but the rule still holds.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="bytecode-and-javap.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Bytecode and javap</span><span class="lv s">ADV</span></a><a href="jit-compilation.html"><svg class="i"><use href="#i-msg-q"/></svg><span>JIT compilation</span><span class="lv s">ADV</span></a><a href="memory-areas-recap.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Memory areas recap</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>JVM, memory &amp; GC</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

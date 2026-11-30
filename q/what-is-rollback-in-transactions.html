@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is Rollback in Transactions · Techno</title>
+<meta name="description" content="What is Rollback in Transactions — Beginner Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-rollback-in-transactions" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Transactions</span></div>
+<h1>What is Rollback in Transactions</h1>
+<div class="qmeta"><span class="lv j">BEGINNER</span><span class="tag">Transactions</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p>A <strong>Rollback</strong> is a fundamental database management operation that aborts the active transaction, completely undoing all data mutations executed within it and returning the database to the exact consistent state it occupied before <code>BEGIN</code> or <code>START TRANSACTION</code> was issued.</p>
+<h3>The Core Concept in 30 Seconds</h3>
+<p>Rollback is the direct realization of <strong>Atomicity (the "A" in ACID)</strong>:</p>
+<blockquote>
+<p><em>"All operations within a transaction must either be permanently committed together (<code>COMMIT</code>), or upon the slightest failure, completely reversed (<code>ROLLBACK</code>) as if they had never occurred."</em></p>
+</blockquote>
+<pre><code class="language-sql">BEGIN;
+UPDATE accounts SET balance = balance - 1000 WHERE id = 1;
+UPDATE accounts SET balance = balance + 1000 WHERE id = 2;
+
+-- If an error occurs (e.g., negative balance check-constraint fails):
+ROLLBACK;
+-- Both accounts are restored to their original balances instantaneously!
+</code></pre>
+<h3>Automatic Rollback in Spring Boot</h3>
+<p>In Spring Framework, the <code>@Transactional</code> annotation intercepts unhandled exceptions through an AOP proxy and instructs the underlying transaction manager to issue a rollback:</p>
+<pre><code class="language-java">@Service
+public class PaymentProcessingService {
+
+    private final WalletRepository walletRepository;
+
+    public PaymentProcessingService(WalletRepository walletRepository) {
+        this.walletRepository = walletRepository;
+    }
+
+    @Transactional // Defaults to rollback on RuntimeException and Error
+    public void processPayment(Long walletId, BigDecimal amount) {
+        Wallet wallet = walletRepository.findById(walletId).orElseThrow();
+
+        wallet.setBalance(wallet.getBalance().subtract(amount));
+        walletRepository.save(wallet);
+
+        if (wallet.getBalance().compareTo(BigDecimal.ZERO) &lt; 0) {
+            // Throwing an exception triggers an automatic connection.rollback()!
+            throw new IllegalStateException(&quot;Wallet balance cannot be negative!&quot;);
+        }
+    }
+}
+</code></pre>
+<h3>The Primary Spring Default Rule</h3>
+<blockquote>
+<p>[!WARNING]
+By default, Spring triggers a <code>ROLLBACK</code> <strong>strictly for unchecked exceptions (<code>RuntimeException</code>) and system errors (<code>Error</code>)</strong>.
+If a method throws a checked exception (<code>IOException</code>, <code>SQLException</code>, or custom subclasses of <code>java.lang.Exception</code>), Spring interprets it as an anticipated business alternative and executes a <strong><code>COMMIT</code></strong>!</p>
+</blockquote>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Rollback Trigger Mechanisms in Spring</h3>
+<h4>1. Declarative Rollback (Via Exceptions)</h4>
+<p>The standard, most expressive approach:</p>
+<pre><code class="language-java">@Transactional(rollbackFor = Exception.class)
+public void executeOrder() throws Exception { ... }
+</code></pre>
+<h4>2. Programmatic Rollback (Without Throwing Exceptions)</h4>
+<p>When business requirements require cancelling database writes while returning a structured error response to the client (avoiding HTTP 500 exceptions):</p>
+<pre><code class="language-java">@Service
+public class SafeOrderService {
+
+    @Transactional
+    public OrderResponse placeOrderSafely(OrderRequest request) {
+        saveOrder(request);
+
+        boolean paymentSuccess = externalGateway.charge(request.getAmount());
+        if (!paymentSuccess) {
+            // Programmatically mark the transaction for rollback without raising an exception:
+            TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+            return new OrderResponse(false, &quot;Payment declined by issuing bank&quot;);
+        }
+
+        return new OrderResponse(true, &quot;Order completed successfully&quot;);
+    }
+}
+</code></pre>
+<h3>The <code>Rollback-Only</code> Flag and <code>UnexpectedRollbackException</code></h3>
+<p>When transactional methods are composed under default <code>Propagation.REQUIRED</code>:
+1. Method <code>outer()</code> invokes method <code>inner()</code>.
+2. Both methods participate in the same underlying physical database transaction.
+3. Method <code>inner()</code> throws a <code>RuntimeException</code>.
+4. The inner proxy's <code>TransactionInterceptor</code> catches the exception and invokes <code>transactionStatus.setRollbackOnly()</code>.
+5. If <code>outer()</code> catches this exception in a <code>try-catch</code> block and attempts to complete cleanly, Spring inspects the transaction status at the outer boundary.
+6. Seeing <code>isRollbackOnly() == true</code>, Spring executes <code>connection.rollback()</code> and throws <strong><code>UnexpectedRollbackException</code></strong> to prevent the caller from mistakenly assuming the operation succeeded.</p>
+<pre><code class="language-text">[ outer() REQUIRED ] ───────────────────────────┐
+     │                                           │ (Shared physical transaction)
+     ▼                                           │
+[ inner() REQUIRED ]                             │
+     │                                           │
+     ├── Throws RuntimeException!                │
+     └── TransactionStatus.setRollbackOnly() ────┘
+     │
+[ outer() catches error in try-catch and attempts clean exit ]
+     │
+     ▼
+Spring detects Rollback-Only flag:
+──► connection.rollback()
+──► throw new UnexpectedRollbackException(&quot;Transaction silently rolled back because it has been marked as rollback-only&quot;);
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Physical Rollback Execution in DBMS Kernels: PostgreSQL vs. MySQL</h3>
+<p>Different relational database engines implement transaction rollbacks with fundamentally different algorithmic complexity:</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Engine</th>
+<th style="text-align: left;">Rollback Complexity</th>
+<th style="text-align: left;">Physical Engine Mechanism</th>
+<th style="text-align: left;">Performance Impact</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>PostgreSQL</strong></td>
+<td style="text-align: left;"><strong>Logical Rollback: $O(1)$</strong></td>
+<td style="text-align: left;">Writes <code>TRANSACTION_STATUS_ABORTED</code> (2 bits) into CLOG (<code>pg_xact</code>) and logs <code>XACT_ABORT</code> to WAL. Row locks are released in RAM.</td>
+<td style="text-align: left;">Rollback completes in <strong>sub-milliseconds</strong>, regardless of whether 10 rows or 10,000,000 rows were modified. Dead tuples are cleaned up later by <code>autovacuum</code>.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>MySQL (InnoDB)</strong></td>
+<td style="text-align: left;"><strong>Physical Rollback: $O(N)$</strong></td>
+<td style="text-align: left;">Traverses the transaction's <strong>Undo Log</strong> records in reverse order, physically restoring historical column values across data pages in the buffer pool and Clustered Index (B+Tree).</td>
+<td style="text-align: left;">Rollback duration is <strong>proportional to the number of mutations</strong>. Rolling back a bulk update of 10 million rows can paralyze MySQL for several minutes!</td>
+</tr>
+</tbody>
+</table></div>
+<h3>The JVM Heap / Hibernate L1 Cache Inconsistency Trap</h3>
+<p>The most subtle architectural hazard of transaction rollbacks in Java applications:</p>
+<blockquote>
+<p><strong>The database cleanly reverts row state on disk, but the Java Virtual Machine DOES NOT revert field values of objects in the JVM Heap!</strong></p>
+</blockquote>
+<pre><code class="language-java">@Transactional
+public void modifyAccount(Long accountId) {
+    Account account = accountRepository.findById(accountId).orElseThrow();
+    account.setBalance(BigDecimal.ZERO); // Heap object mutated in RAM!
+
+    // Suppose an unexpected database constraint or exception occurs here:
+    throw new RuntimeException(&quot;Database error&quot;);
+}
+</code></pre>
+<p><strong>What happens:</strong>
+1. The database executes <code>ROLLBACK</code>: in the database table, <code>balance</code> remains <code>$10,000</code>.
+2. Inside the JVM heap, the Java <code>account</code> instance still has <code>balance == 0</code>!
+3. Hibernate's <code>PersistenceContext</code> (L1 Cache) is now desynchronized from the actual database state.
+4. If this <code>EntityManager</code> instance is reused (such as in batch jobs or background tasks), subsequent reads will retrieve stale, corrupted entity data from the L1 cache.
+5. <strong>Senior Solution:</strong> After an unexpected rollback, the active Hibernate session must be cleared via <code>entityManager.clear()</code> or discarded completely.</p>
+<h3>Non-Transactional Side Effects</h3>
+<pre><code class="language-java">// 💥 HAZARDOUS PRODUCTION PATTERN:
+@Transactional
+public void processOrder(Order order) {
+    orderRepository.save(order);
+    emailService.sendConfirmationEmail(order); // Network I/O!
+    paymentGateway.chargeCard(order);          // 💥 If this fails:
+    // Database rolls back, BUT the user ALREADY received the confirmation email!
+}
+</code></pre>
+<blockquote>
+<p>[!TIP]
+<strong>Production Fix:</strong> Defer external side effects (emails, message queue dispatches) until the transaction has committed successfully using <code>@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)</code> or <code>TransactionSynchronizationManager.registerSynchronization()</code>.</p>
+</blockquote>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. What happens to auto-increment sequences (<code>SEQUENCE</code> in PostgreSQL / <code>AUTO_INCREMENT</code> in MySQL) upon a <code>ROLLBACK</code>?</h3>
+<p><strong>Answer:</strong>
+Auto-increment sequence values <strong>are NEVER rolled back</strong>.
+Database sequence generators operate outside the transactional MVCC model:
+- Calling <code>nextval('seq')</code> atomically advances the sequence counter in shared memory using short-lived spinlocks and immediately commits the new value.
+- If a transaction that consumed ID 105 rolls back, ID 105 is permanently lost. The subsequent transaction receives ID 106.
+- This creates permanent "gaps" in primary key numbering (e.g., IDs 1, 2, 5, 8). This is standard and intentional in relational databases. Enforcing strictly contiguous sequence numbers would require locking the entire table exclusively until transaction commit, destroying concurrent write throughput.</p>
+<hr />
+<h3>2. Why does rolling back a 1,000,000-row update take 1 millisecond in PostgreSQL, but several minutes in MySQL InnoDB?</h3>
+<p><strong>Answer:</strong>
+- In <strong>PostgreSQL</strong>, rollback is <strong>purely logical ($O(1)$)</strong>. The backend simply sets 2 bits in the commit log (<code>pg_xact</code>) to <code>TRANSACTION_STATUS_ABORTED</code> and appends an abort record to WAL. The database does not touch the mutated table pages. The newly written tuples simply become invisible to other transactions under MVCC rules, and their physical cleanup is deferred to the asynchronous <code>autovacuum</code> process.
+- In <strong>MySQL InnoDB</strong>, rollback is an <strong>active physical undo operation ($O(N)$)</strong>. The storage engine must sequentially traverse the transaction's Undo Log chain in reverse and physically overwrite modified B+Tree pages in the buffer pool with their original column values. For 1,000,000 rows, InnoDB performs 1,000,000 page modifications, saturating CPU and disk I/O.</p>
+<hr />
+<h3>3. How does <code>ROLLBACK</code> affect entity versioning (<code>@Version</code> / Optimistic Locking) in Spring Data JPA?</h3>
+<p><strong>Answer:</strong>
+Upon transaction rollback, the <code>@Version</code> field of in-memory Java entity instances <strong>is not restored to its previous value</strong>.
+When Hibernate prepares an entity for update, it pre-increments the <code>@Version</code> attribute in memory from 1 to 2. If an exception triggers a rollback:
+- In the database, the record retains version 1.
+- In the JVM heap, the entity object retains version 2.
+- If application code attempts to persist this same entity instance in a subsequent transaction, Hibernate generates <code>UPDATE ... WHERE id = ? AND version = 2</code>. Because the database row still has version 1, zero rows are updated, and Hibernate throws a spurious <code>OptimisticLockException</code> (<code>StaleObjectStateException</code>). Entities involved in rolled-back transactions must be evicted and re-read from the database.</p>
+<hr />
+<h3>4. What happens if an exception is caught in a <code>try-catch</code> block inside a <code>@Transactional</code> method without re-throwing it or taking further action?</h3>
+<p><strong>Answer:</strong>
+A <strong>Silent Commit</strong> occurs!
+Spring's AOP proxy intercepts exceptions only when they propagate out of the method boundary. If application code catches and swallows an exception (<code>catch (Exception e) { log.error("Ignored", e); }</code>), Spring assumes the business operation completed successfully. The interceptor invokes <code>connection.commit()</code>. Mutations executed prior to the error are permanently persisted to the database, potentially leaving business entities in a corrupt, half-finished state.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><ul>
+<li><strong>Core Definition:</strong> Reverts all uncommitted changes of a transaction to enforce ACID <strong>Atomicity</strong>.</li>
+<li><strong>Spring Default Policy:</strong> Automatically rolls back on <strong><code>RuntimeException</code></strong> and <strong><code>Error</code></strong>; commits on checked exceptions (<code>Exception</code>).</li>
+<li><strong>Rollback-Only Flag:</strong> If an inner <code>REQUIRED</code> method fails, it marks the transaction <code>rollback-only</code>. Outer <code>try-catch</code> handling will fail at commit with <code>UnexpectedRollbackException</code>.</li>
+<li><strong>Programmatic Rollback:</strong> Invoke <code>TransactionAspectSupport.currentTransactionStatus().setRollbackOnly()</code>.</li>
+<li><strong>Engine Mechanics:</strong></li>
+<li><code>PostgreSQL</code>: Logical $O(1)$ abort via CLOG status update; cleanup deferred to <code>autovacuum</code>.</li>
+<li><code>MySQL InnoDB</code>: Physical $O(N)$ undo log replay overwriting clustered index pages.</li>
+<li><strong>Sequence Gaps:</strong> Sequence counters (<code>nextval</code>) are non-transactional and never roll back.</li>
+<li><strong>Heap Desynchronization:</strong> JVM heap objects retain their mutated values after a database rollback; call <code>entityManager.clear()</code> to prevent corrupted L1 reads.</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>Explain Each Letter of ACID</li>
+<li>Which Exceptions Trigger Rollback by Default</li>
+<li>How to Configure Rollback for Checked Exceptions</li>
+<li>What Does Propagation NESTED Do</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="which-exceptions-trigger-rollback-by-default.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Which Exceptions Trigger Rollback by Default</span><span class="lv m">INT</span></a><a href="how-to-configure-rollback-for-checked-exceptions.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How to Configure Rollback for Checked Exceptions</span><span class="lv m">INT</span></a><a href="what-is-a-readonly-transaction.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is a ReadOnly Transaction</span><span class="lv j">BEG</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Beginner</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

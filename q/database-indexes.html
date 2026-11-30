@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Database indexes · Techno</title>
+<meta name="description" content="Database indexes — Intermediate System design interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="database-indexes" data-track="system-design">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-network"/></svg><a href="../topics.html#system-design">System design</a><svg class="i sm"><use href="#i-chev"/></svg><span>Building blocks</span></div>
+<h1>Database indexes</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Building blocks</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> An index is a sorted helper structure that lets the database find rows fast without reading the whole table.</p>
+<p><strong>Story:</strong> You want to find "Garbage collection" in a 900-page Java book.
+Option 1: read every page. Very slow.
+Option 2: go to the <strong>index at the back</strong>. It is sorted A to Z. Find "G", then "Garbage collection → page 412". Jump there.
+A database index is the same. And like a book, more index pages make the book thicker and slower to update.</p>
+<p><strong>How it works (B-tree, the default index):</strong>
+1. A <strong>B-tree</strong> is a sorted tree. The top (root) points to ranges. Each level narrows the range. The bottom (leaf) level points to the rows.
+2. Each tree page holds hundreds of keys. So even 100 million rows need only <strong>3–4 levels</strong>.
+3. Finding one row = 3–4 page reads, instead of reading millions of rows.
+4. Leaves are sorted and linked. So range queries (<code>BETWEEN</code>, <code>&gt;</code>, <code>ORDER BY</code>) are also fast.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart TD
+    R[&quot;Root: ids 1-500 and 501-1000&quot;] --&gt; A[&quot;ids 1-250 and 251-500&quot;]
+    R --&gt; B[&quot;ids 501-750 and 751-1000&quot;]
+    A --&gt; L1[&quot;Leaf: ids 251-500 → row locations&quot;]
+    B --&gt; L2[&quot;Leaf: ids 501-750 → row locations&quot;]
+</pre></figure>
+<p><strong>Example:</strong></p>
+<pre><code class="language-sql">-- Without an index: full table scan of 50 million rows (seconds)
+SELECT * FROM orders WHERE customer_id = 42;
+
+-- With an index: 3-4 page reads (about 1 ms)
+CREATE INDEX idx_orders_customer ON orders (customer_id);
+</code></pre>
+<p>Use <code>EXPLAIN</code> (or <code>EXPLAIN ANALYZE</code> in PostgreSQL) to check if the index is used.</p>
+<p><strong>Composite index and the leftmost prefix rule:</strong>
+- A <strong>composite index</strong> covers more than one column: <code>(customer_id, created_at)</code>.
+- It is sorted by <code>customer_id</code> first, then by <code>created_at</code> inside each customer. Like a phone book sorted by last name, then first name.
+- <strong>Leftmost prefix rule:</strong> the index helps only if your query uses the columns <strong>from the left</strong>.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Query</th>
+<th>Uses index <code>(customer_id, created_at)</code>?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>WHERE customer_id = 42</code></td>
+<td>Yes</td>
+</tr>
+<tr>
+<td><code>WHERE customer_id = 42 AND created_at &gt; '2026-01-01'</code></td>
+<td>Yes, best case</td>
+</tr>
+<tr>
+<td><code>WHERE customer_id = 42 ORDER BY created_at DESC</code></td>
+<td>Yes, no extra sort needed</td>
+</tr>
+<tr>
+<td><code>WHERE created_at &gt; '2026-01-01'</code></td>
+<td>Usually no (like finding all people named "Rahul" in a phone book sorted by last name)</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>Rule of thumb: put <strong>equality</strong> columns (<code>=</code>) first, then <strong>range</strong> or sort columns (<code>&gt;</code>, <code>ORDER BY</code>).</li>
+<li>Some databases have a "skip scan" for the last case, but don't count on it.</li>
+</ul>
+<p><strong>Covering index:</strong>
+- If the index has <strong>all the columns the query needs</strong>, the database answers from the index alone. It does not touch the table at all.
+- Example: <code>SELECT created_at, total FROM orders WHERE customer_id = 42</code>.
+- Index: <code>CREATE INDEX idx_cust_cover ON orders (customer_id, created_at) INCLUDE (total);</code> (PostgreSQL 11+).
+- PostgreSQL shows "Index Only Scan". MySQL shows "Using index".</p>
+<p><strong>The cost of indexes (on writes):</strong>
+- Every <code>INSERT</code> must also update <strong>every index</strong> on the table. 5 indexes = about 6 writes for 1 row.
+- <code>UPDATE</code> on an indexed column updates that index too.
+- Indexes use disk and memory. On big tables, indexes can be as large as the data.
+- So: index the columns you really search, sort or join on. Remove unused indexes.</p>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Reads go from seconds to milliseconds</td>
+<td>Slower inserts and updates</td>
+</tr>
+<tr>
+<td>Fast sort and range queries</td>
+<td>More disk and RAM</td>
+</tr>
+<tr>
+<td>Unique index stops duplicate data</td>
+<td>Too many indexes confuse the planner and waste space</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>When to use / when not to use:</strong>
+- Index foreign keys (<code>customer_id</code>), columns in <code>WHERE</code>, <code>JOIN</code> and <code>ORDER BY</code>.
+- Skip indexes on columns with very few values, like <code>status</code> with 3 values. The database often scans the table anyway. (A <em>partial index</em> like <code>WHERE status = 'PENDING'</code> can still help if few rows are pending.)
+- Be careful on tables with very heavy writes, like logs or events.</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"I add indexes based on the main queries. For 'orders of a customer, newest first', I add a composite index on customer_id and created_at, in that order.
+It is a B-tree, so even 100 million rows need only 3 or 4 page reads.
+Each index slows writes a bit, so I index only what the queries need, and I check with EXPLAIN."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Clustered vs non-clustered index?</strong> Clustered = the table rows are stored in index order (MySQL InnoDB does this by primary key). Non-clustered = a separate structure that points to rows. A table has only one clustered index.
+- <strong>Why might the database ignore my index?</strong> Common reasons:
+  - The query wraps the column in a function, like <code>WHERE LOWER(email) = ...</code>.
+  - The types don't match (comparing a number column to a string).
+  - The query skips the leftmost column of a composite index.
+  - The query returns so many rows that a full scan is cheaper.
+- <strong>B-tree vs hash index?</strong> Hash is good only for <code>=</code>. B-tree handles <code>=</code>, ranges and sorting, so it is the default.
+- <strong>Why is a random UUID a weak primary key in MySQL?</strong> New rows land at random places in the clustered B-tree. This causes page splits and slower inserts. Time-ordered IDs (UUIDv7, Snowflake IDs) avoid this.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="message-queues-and-pub-sub.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Message queues and pub/sub</span><span class="lv m">INT</span></a><a href="long-polling-vs-websockets-vs-server-sent-events.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Long polling vs WebSockets vs Server-Sent Events</span><span class="lv m">INT</span></a><a href="blob-storage-files-images-videos.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Blob storage (files, images, videos)</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>System design</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

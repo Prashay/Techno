@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Testing microservices · Techno</title>
+<meta name="description" content="Testing microservices — Intermediate Microservices &amp; messaging interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="testing-microservices" data-track="microservices">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-boxes"/></svg><a href="../topics.html#microservices">Microservices &amp; messaging</a><svg class="i sm"><use href="#i-chev"/></svg><span>Microservices patterns</span></div>
+<h1>Testing microservices</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Microservices patterns</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Test each service alone with fast unit and integration tests (Testcontainers for real DB and Kafka), and use contract tests to prove that services still agree on their APIs, so you need very few slow end-to-end tests.</p>
+<p><strong>Story:</strong> A car factory buys tyres from another company.
+- The factory does not test every tyre by driving the full car across India.
+- Both sides agree on a <strong>spec</strong>: size, bolt pattern, pressure. That is the contract.
+- The tyre maker tests against the spec. The factory tests its car against the spec. One short test drive at the end is enough.</p>
+<p><strong>How it works (the test pyramid for microservices):</strong>
+1. <strong>Unit tests:</strong> business logic, no Spring, milliseconds. Most of your tests.
+2. <strong>Integration tests:</strong> one service with its real DB and broker in Docker, using <strong>Testcontainers</strong>. Spring Boot's <code>@ServiceConnection</code> wires them in. See Testcontainers and @ServiceConnection.
+3. <strong>Contract tests:</strong> check that the provider (Payment) still gives what the consumer (Order) expects.
+   - <strong>Consumer-driven contracts with Pact:</strong> the consumer writes the expectation. It is shared through a Pact Broker. The provider's build checks it.
+   - <strong>Spring Cloud Contract:</strong> the provider writes contracts (Groovy/YAML). It generates tests for the provider and a <strong>stub</strong> (a fake server, run with WireMock) for consumers.
+4. <strong>Component tests:</strong> one service, with the other services faked (WireMock stubs).
+5. <strong>End-to-end tests:</strong> a few happy-path journeys in a staging environment. Slow and flaky, so keep them few.
+6. <strong>In production:</strong> canary releases, synthetic checks and good monitoring are also a kind of testing.</p>
+<p><strong>Diagram:</strong> How a consumer-driven contract flows.</p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    OC[&quot;Order Service tests (consumer)&quot;] --&gt;|&quot;writes expectation&quot;| PACT[&quot;Contract file&quot;]
+    PACT --&gt; BR[&quot;Pact Broker&quot;]
+    BR --&gt;|&quot;verify in CI&quot;| PV[&quot;Payment Service build (provider)&quot;]
+    PV --&gt;|&quot;pass or fail&quot;| BR
+    BR --&gt;|&quot;can-i-deploy?&quot;| CD[&quot;Deploy pipeline&quot;]
+</pre></figure>
+<p><strong>Example:</strong> Spring Cloud Contract, written by the provider (Payment).</p>
+<pre><code class="language-yaml"># src/test/resources/contracts/getPayment.yml
+request:
+  method: GET
+  url: /payments/42
+response:
+  status: 200
+  headers:
+    Content-Type: application/json
+  body:
+    orderId: 42
+    status: &quot;PAID&quot;        # Order Service depends on this field
+</code></pre>
+<ul>
+<li>The provider build generates a test from this file. If someone renames <code>status</code>, the provider build fails.</li>
+<li>The consumer runs the generated stub with <code>@AutoConfigureStubRunner</code> and tests against it, with no real Payment Service.</li>
+</ul>
+<p><strong>Good and bad:</strong>
+| Good | Bad |
+|---|---|
+| Contract tests catch breaking API changes before deploy | Contracts must be kept up to date; a stale contract gives false comfort |
+| Testcontainers tests against the real Postgres/Kafka, not a fake | Needs Docker in CI; tests take seconds, not milliseconds |
+| Fewer end-to-end tests means a faster, less flaky pipeline | Contract tests do not test business flows across services |</p>
+<p><strong>When to use / when not to use:</strong>
+- Contract tests: when different teams own the consumer and the provider.
+- Pact: many languages, consumer-driven. Spring Cloud Contract: mostly Spring teams, provider-driven, also works for messaging contracts.
+- Keep a handful of end-to-end tests for the main money paths only.</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>I keep most tests inside one service: unit tests plus integration tests with Testcontainers for the real database and Kafka. Between services I use contract tests, Pact or Spring Cloud Contract, so a provider cannot break a consumer without the build failing. I keep end-to-end tests to a few key journeys, and I use canary releases and monitoring as the last safety net.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>What is cross-functional testing?</strong> Testing non-functional things: load, security, resilience (kill a pod, slow a dependency). See Performance and load testing.
+- <strong>How do you test Kafka flows?</strong> Testcontainers Kafka in an integration test; send an event, then wait (Awaitility) until the DB shows the result.
+- <strong>What is chaos testing?</strong> Breaking things on purpose (kill pods, add latency) to see if timeouts, retries and circuit breakers really work.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="deployment-patterns.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Deployment patterns</span><span class="lv m">INT</span></a><a href="service-mesh-and-sidecar.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Service mesh and sidecar</span><span class="lv m">INT</span></a><a href="domain-driven-design-for-service-boundaries.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Domain-driven design for service boundaries</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Microservices &amp; messaging</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

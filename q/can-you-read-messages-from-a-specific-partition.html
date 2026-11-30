@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Can You Read Messages from a Specific Partition · Techno</title>
+<meta name="description" content="Can You Read Messages from a Specific Partition — Beginner Microservices &amp; messaging interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="can-you-read-messages-from-a-specific-partition" data-track="microservices">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-boxes"/></svg><a href="../topics.html#microservices">Microservices &amp; messaging</a><svg class="i sm"><use href="#i-chev"/></svg><span>Kafka</span></div>
+<h1>Can You Read Messages from a Specific Partition</h1>
+<div class="qmeta"><span class="lv j">BEGINNER</span><span class="tag">Kafka</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>Direct Answer: Yes, Absolutely!</h3>
+<p>In Apache Kafka, a consumer can consume messages directly from explicitly specified partitions of a topic. Instead of dynamic group subscription via <code>consumer.subscribe()</code>, you use manual partition assignment via <strong><code>consumer.assign()</code></strong>.</p>
+<pre><code>Dynamic Group Subscription (subscribe):
+Consumer ──subscribe(&quot;orders&quot;)──&gt; Broker Group Coordinator decides partition allocation 
+                                  (e.g., assigns Partitions 0 and 1 dynamically).
+
+Manual Direct Assignment (assign):
+Consumer ──assign([orders-0])───&gt; Reads STRICTLY and ONLY Partition 0.
+                                  Broker group coordination is completely bypassed.
+</code></pre>
+<h3>Basic Java Example</h3>
+<pre><code class="language-java">Properties props = new Properties();
+props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, &quot;localhost:9092&quot;);
+props.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class.getName());
+props.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class.getName());
+
+KafkaConsumer&lt;String, String&gt; consumer = new KafkaConsumer&lt;&gt;(props);
+
+// 1. Explicitly specify target partition (Partition 0 of &quot;orders&quot;)
+TopicPartition partition0 = new TopicPartition(&quot;orders&quot;, 0);
+consumer.assign(List.of(partition0));
+
+// 2. Poll messages in standard event loop
+while (running) {
+    ConsumerRecords&lt;String, String&gt; records = consumer.poll(Duration.ofMillis(100));
+    for (ConsumerRecord&lt;String, String&gt; record : records) {
+        System.out.printf(&quot;Partition: %d, Offset: %d, Key: %s, Value: %s%n&quot;,
+            record.partition(), record.offset(), record.key(), record.value());
+    }
+}
+</code></pre>
+<h3>Spring Kafka Declarative Partition Assignment</h3>
+<p>In Spring Boot applications, explicit partition targeting is configured declaratively using the <code>@KafkaListener</code> annotation:</p>
+<pre><code class="language-java">@KafkaListener(
+    topicPartitions = @org.springframework.kafka.annotation.TopicPartition(
+        topic = &quot;orders&quot;, 
+        partitions = { &quot;0&quot;, &quot;2&quot; } // Consumes exclusively from partitions 0 and 2
+    )
+)
+public void listenSpecificPartitions(ConsumerRecord&lt;String, String&gt; record) {
+    log.info(&quot;Received from Partition {}: {}&quot;, record.partition(), record.value());
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Fundamental Differences: <code>subscribe()</code> vs <code>assign()</code></h3>
+<p>The <code>subscribe()</code> and <code>assign()</code> methods are <strong>mutually exclusive</strong>. Attempting to invoke both methods on the same <code>KafkaConsumer</code> instance throws an <code>IllegalStateException</code>.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Characteristic</th>
+<th style="text-align: left;"><code>consumer.subscribe()</code></th>
+<th style="text-align: left;"><code>consumer.assign()</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Group Coordinator</strong></td>
+<td style="text-align: left;">Active participant via <code>GroupCoordinator</code></td>
+<td style="text-align: left;">Completely bypassed</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Rebalancing</strong></td>
+<td style="text-align: left;">Automated failover and dynamic scaling</td>
+<td style="text-align: left;"><strong>Disabled</strong>. Consumer operates standalone</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Fault Tolerance</strong></td>
+<td style="text-align: left;">High: dead consumer's partition is reassigned</td>
+<td style="text-align: left;"><strong>Zero</strong>: if consumer crashes, partition stalls</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>group.id</code> Requirement</strong></td>
+<td style="text-align: left;">Mandatory</td>
+<td style="text-align: left;">Optional (only required to commit offsets)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Dynamic Partitions</strong></td>
+<td style="text-align: left;">Discovered automatically via metadata</td>
+<td style="text-align: left;">Ignored (requires manual code update)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Primary Use Cases</strong></td>
+<td style="text-align: left;">Standard elastic microservice consumers</td>
+<td style="text-align: left;">Replays, audits, diagnostics, pinned state stores</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Controlling Fetch Offsets via the Seek API</h3>
+<p>The true power of manual assignment is unlocked when paired with explicit positioning via Kafka's <strong>Seek API</strong>:</p>
+<pre><code class="language-java">TopicPartition tp = new TopicPartition(&quot;orders&quot;, 0);
+consumer.assign(List.of(tp));
+
+// 1. Seek to the absolute beginning of the partition (LogStartOffset)
+consumer.seekToBeginning(List.of(tp));
+
+// 2. Seek to the tail of the log (LogEndOffset) to process only incoming records
+consumer.seekToEnd(List.of(tp));
+
+// 3. Seek to a specific numerical offset
+consumer.seek(tp, 450200L);
+
+// 4. Time-based seek (seek to the first offset recorded at or after a specific timestamp)
+long oneHourAgo = System.currentTimeMillis() - TimeUnit.HOURS.toMillis(1);
+Map&lt;TopicPartition, Long&gt; timestampsToSearch = Map.of(tp, oneHourAgo);
+
+Map&lt;TopicPartition, OffsetAndTimestamp&gt; foundOffsets = consumer.offsetsForTimes(timestampsToSearch);
+OffsetAndTimestamp target = foundOffsets.get(tp);
+
+if (target != null) {
+    consumer.seek(tp, target.offset());
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Offset Management and <code>__consumer_offsets</code> with <code>assign()</code></h3>
+<p>A prevalent interview myth is: <em>"When using assign(), group.id is useless and committing offsets to Kafka is unsupported."</em></p>
+<p>This is incorrect. The exact runtime behavior depends on consumer configuration:
+1. <strong><code>group.id</code> is NOT configured:</strong>
+   - Calling <code>consumer.commitSync()</code> or <code>consumer.commitAsync()</code> throws <code>InvalidGroupIdException: To use the group management or offset commit APIs, you must provide a valid group.id in the consumer configuration</code>.
+   - The consumer does not persist state to the broker. On restart, it relies strictly on <code>auto.offset.reset</code> unless programmatically positioned via <code>seek()</code>.
+2. <strong><code>group.id</code> IS configured:</strong>
+   - The consumer <strong>does not participate in consumer group rebalance protocols</strong> (no <code>JoinGroup</code> / <code>SyncGroup</code> network requests).
+   - However, calling <code>commitSync()</code> commits offsets into the internal <code>__consumer_offsets</code> topic under the configured <code>group.id</code>!
+   - Upon application restart, <code>consumer.assign()</code> reads the last committed offset from <code>__consumer_offsets</code> and resumes seamlessly without duplicates.</p>
+<h3>Production Pattern: Kubernetes StatefulSet + Partition Pinning</h3>
+<p>In high-throughput analytics engines and streaming architectures (Apache Flink, Kafka Streams, embedded RocksDB), dynamic rebalance pauses are unacceptable. Systems adopt <strong>Deterministic Partition Pinning</strong>:</p>
+<pre><code>Kubernetes StatefulSet (order-worker):
+Pod 0 (HOSTNAME=&quot;order-worker-0&quot;) ──&gt; assign(TopicPartition(&quot;orders&quot;, 0)) ──&gt; Local Embedded RocksDB 0
+Pod 1 (HOSTNAME=&quot;order-worker-1&quot;) ──&gt; assign(TopicPartition(&quot;orders&quot;, 1)) ──&gt; Local Embedded RocksDB 1
+Pod 2 (HOSTNAME=&quot;order-worker-2&quot;) ──&gt; assign(TopicPartition(&quot;orders&quot;, 2)) ──&gt; Local Embedded RocksDB 2
+</code></pre>
+<h4>Architectural Advantages</h4>
+<ol>
+<li><strong>Zero Rebalance Outages:</strong> Rolling updates and deployments generate zero consumer group rebalances and zero Stop-the-World processing pauses.</li>
+<li><strong>Data Locality:</strong> Local disk state (embedded RocksDB) remains pinned to its designated partition without expensive state transfers across the cluster network.</li>
+<li><strong>Deterministic Isolation:</strong> Crash logs, partition lag, and memory profiles are isolated cleanly per container.</li>
+</ol>
+<h4>The Tradeoff</h4>
+<p>If Pod 1 crashes due to an Out-Of-Memory (OOM) error, Kubernetes must restart Pod 1. While Pod 1 is rebooting, Partition 1 data <strong>is not consumed by any other worker</strong>, as standalone pods cannot adopt neighboring partitions automatically.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. What happens if an application calls <code>consumer.subscribe(List.of("topicA"))</code> and subsequently calls <code>consumer.assign(List.of(new TopicPartition("topicB", 0)))</code> on the same consumer instance?</h3>
+<p><strong>Answer:</strong>
+The invocation throws <strong><code>IllegalStateException</code></strong>:
+<code>java.lang.IllegalStateException: Subscription to topics, partitions and pattern are mutually exclusive</code>.
+Internally, <code>KafkaConsumer</code> tracks assignment state in <code>SubscriptionState</code> (<code>NONE</code>, <code>AUTO_TOPICS</code>, <code>AUTO_PATTERN</code>, or <code>USER_ASSIGNED</code>). Transitioning between dynamic subscription and manual assignment requires an explicit call to <strong><code>consumer.unsubscribe()</code></strong>, which resets the internal subscription state and detaches the consumer from the broker group coordinator.</p>
+<h3>2. A Kafka cluster administrator scales a topic from 4 partitions to 8 on a live production cluster. How do consumers using <code>subscribe()</code> vs <code>assign()</code> respond?</h3>
+<p><strong>Answer:</strong>
+1. <strong><code>subscribe()</code> consumers:</strong> The background metadata thread periodically updates cluster topology (<code>metadata.max.age.ms</code>, default: 5 minutes). Upon discovering new partitions, the group coordinator initiates a group rebalance, automatically distributing partitions 4 through 7 among existing consumer group members.
+2. <strong><code>assign()</code> consumers:</strong> They will <strong>never consume from the new partitions</strong>. The partition assignment list is stored statically in client memory. The application will continue reading only partitions 0 through 3. To read the new partitions, the application must either restart or implement programmatic polling via <code>consumer.partitionsFor("topic")</code> to dynamically re-invoke <code>consumer.assign(updatedPartitions)</code>.</p>
+<h3>3. Will <code>ConsumerRebalanceListener</code> callbacks fire when using <code>consumer.assign()</code>?</h3>
+<p><strong>Answer:</strong>
+<strong>No, never.</strong>
+The <code>ConsumerRebalanceListener</code> interface (with <code>onPartitionsRevoked()</code> and <code>onPartitionsAssigned()</code>) is only accepted as a parameter in <code>subscribe()</code> overloads. The <code>assign()</code> method takes only a <code>Collection&lt;TopicPartition&gt;</code> and has no listener overloads. Because the consumer bypasses the broker group coordination protocol entirely, no partition revocation or assignment events are ever triggered.</p>
+<h3>4. How can you implement strict Exactly-Once processing with a relational database using <code>assign()</code> instead of <code>subscribe()</code>?</h3>
+<p><strong>Answer:</strong>
+By using the <strong>Atomic Dual-Store Offsets pattern</strong>:
+1. The consumer binds to a specific partition via <code>assign(tp)</code>.
+2. The consumer polls records and processes business logic within a local database transaction.
+3. In the <strong>very same database transaction</strong>, the application updates both the business table and an offset tracking table:
+   <code>sql
+   BEGIN TRANSACTION;
+   INSERT INTO orders (id, customer_id, amount) VALUES (4012, 99, 250.00);
+   UPDATE kafka_offsets SET committed_offset = 105 WHERE partition_id = 0;
+   COMMIT;</code>
+4. On startup or after recovering from a crash:
+   <code>java
+   long lastCommitted = db.query("SELECT committed_offset FROM kafka_offsets WHERE partition_id = 0");
+   consumer.seek(tp, lastCommitted + 1);</code>
+5. Because the business entity and the consumed offset are committed atomically inside the relational database, processing is strictly Exactly-Once without distributed 2PC or Kafka Transactions overhead.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Elevator Pitch</h3>
+<blockquote>
+<p>"Yes, consumers can read from specific partitions using <strong><code>consumer.assign(Collection&lt;TopicPartition&gt;)</code></strong>. Unlike <code>subscribe()</code>, <code>assign()</code> completely disables consumer group coordination and automated rebalancing—running the consumer in standalone mode. This grants deterministic control over partitions and enables precision navigation using the <strong>Seek API</strong> (<code>seek()</code>, <code>seekToBeginning()</code>, <code>offsetsForTimes()</code>). The tradeoff is zero automated failover: if an assigned consumer crashes, its partition stalls until the pod restarts. Common production use cases include offset replaying, diagnostic debugging, time-travel auditing, and stateful architectures with pinned local caches (Kubernetes StatefulSets + RocksDB)."</p>
+</blockquote>
+<h3>Key Production Monitoring Metrics</h3>
+<ul>
+<li><code>kafka.consumer:type=consumer-fetch-manager-metrics,client-id={id} -&gt; records-lag</code>: Monitored per assigned partition to ensure individual workers keep pace.</li>
+<li>Container process health in Kubernetes: Essential alert trigger since no neighboring consumer can adopt partitions of a crashed standalone worker.</li>
+</ul>
+<h3>Red Flags (DO NOT Say)</h3>
+<ul>
+<li>❌ <em>"You can call subscribe() and assign() on the same consumer to combine features."</em> (They are mutually exclusive and throw <code>IllegalStateException</code>).</li>
+<li>❌ <em>"When using assign(), committing offsets to Kafka is impossible."</em> (Supported if <code>group.id</code> is configured in consumer properties).</li>
+<li>❌ <em>"If an assign() consumer dies, Kafka reassigns the partition to an available pod."</em> (Zero automated failover exists under manual assignment).</li>
+<li>❌ <em>"Partitions added at runtime automatically appear in assign()."</em> (The assignment list is static in memory and ignores runtime partition scaling).</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>What is Consumer Group — Dynamic partition balancing</li>
+<li>How Does Consumer Balancing Work in a Group — Rebalance protocols</li>
+<li>What is Offset in Kafka — Offset manipulation and commits</li>
+<li>What is Rebalancing and When Does It Happen — Rebalance triggers</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="how-to-implement-message-filtering-on-consumer-side.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How to Implement Message Filtering on Consumer Side</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Microservices &amp; messaging</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Beginner</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

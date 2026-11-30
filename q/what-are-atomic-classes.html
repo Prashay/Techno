@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What are Atomic classes · Techno</title>
+<meta name="description" content="What are Atomic classes — Intermediate Concurrency interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-are-atomic-classes" data-track="concurrency">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-git"/></svg><a href="../topics.html#concurrency">Concurrency</a><svg class="i sm"><use href="#i-chev"/></svg><span>Multithreading</span></div>
+<h1>What are Atomic classes</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Multithreading</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>30-Second Summary</h3>
+<p><strong>Atomic classes</strong> in the <code>java.util.concurrent.atomic</code> package provide <strong>lock-free, thread-safe operations</strong> on individual variables and object references without thread blocking or OS-level context switching.</p>
+<p>Unlike locks (<code>synchronized</code>, <code>ReentrantLock</code>), which suspend contending threads into <code>BLOCKED</code> or <code>WAITING</code> states via kernel calls, atomic classes rely on two core pillars:
+1. <strong><code>volatile</code> memory semantics:</strong> Guarantees immediate cross-thread visibility and prevents instruction reordering (JMM Happens-Before).
+2. <strong>Hardware CAS (<code>Compare-And-Swap</code>) instructions:</strong> CPU-level atomic primitives that verify and update a memory location in a single indivisible transaction.</p>
+<p>If another thread modifies the variable during an update, the operation does not block; instead, it spins in an optimistic <strong>CAS retry loop</strong> until the atomic update succeeds.</p>
+<hr />
+<h3>The Compound Operation Problem (<code>count++</code>)</h3>
+<p>A standard increment operation <code>count++</code> is not atomic. At the bytecode and machine instruction levels, it breaks down into three distinct steps:
+1. <strong>Read:</strong> Load the current value from main memory/cache into a CPU register.
+2. <strong>Modify:</strong> Increment the value inside the CPU register.
+3. <strong>Write:</strong> Store the modified value back to cache and main memory.</p>
+<p>When executed concurrently by multiple threads, an interleaved sequence of reads and writes triggers a <strong>Race Condition</strong>, resulting in lost updates:</p>
+<pre><code class="language-java">// ❌ UNSAFE: Lost updates under concurrent access
+private int unsafeCount = 0;
+public void addUnsafe() { unsafeCount++; }
+
+// ✅ THREAD-SAFE &amp; LOCK-FREE: Indivisible CPU CAS primitive
+private final AtomicInteger safeCount = new AtomicInteger(0);
+public void addSafe() { safeCount.incrementAndGet(); }
+</code></pre>
+<hr />
+<h3>Taxonomy of Atomic Classes in Java</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Category</th>
+<th style="text-align: left;">Classes</th>
+<th style="text-align: left;">Purpose &amp; Typical Use Case</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Scalar Primitives</strong></td>
+<td style="text-align: left;"><code>AtomicBoolean</code>, <code>AtomicInteger</code>, <code>AtomicLong</code></td>
+<td style="text-align: left;">Atomic sequence counters, metrics, state flags</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Reference Types</strong></td>
+<td style="text-align: left;"><code>AtomicReference&lt;V&gt;</code></td>
+<td style="text-align: left;">Atomic reference swaps of immutable domain models</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Versioned References</strong></td>
+<td style="text-align: left;"><code>AtomicStampedReference&lt;V&gt;</code>, <code>AtomicMarkableReference&lt;V&gt;</code></td>
+<td style="text-align: left;">Solves the ABA problem by pairing references with integer stamps or boolean marks</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Atomic Arrays</strong></td>
+<td style="text-align: left;"><code>AtomicIntegerArray</code>, <code>AtomicLongArray</code>, <code>AtomicReferenceArray&lt;E&gt;</code></td>
+<td style="text-align: left;">Per-element volatile access and CAS operations</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Field Updaters</strong></td>
+<td style="text-align: left;"><code>AtomicIntegerFieldUpdater&lt;T&gt;</code>, <code>AtomicReferenceFieldUpdater&lt;T,V&gt;</code></td>
+<td style="text-align: left;">Reflection-based CAS over plain <code>volatile</code> fields to minimize memory overhead</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Scalable Accumulators</strong></td>
+<td style="text-align: left;"><code>LongAdder</code>, <code>LongAccumulator</code>, <code>DoubleAdder</code></td>
+<td style="text-align: left;">High-throughput striped counters under heavy thread contention</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>Idiomatic Java 21 Example</h3>
+<pre><code class="language-java">import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+
+public class AtomicDemo {
+    // 1. Single-execution initialization flag
+    private final AtomicBoolean initialized = new AtomicBoolean(false);
+
+    // 2. High-speed atomic counter
+    private final AtomicInteger requestCounter = new AtomicInteger(0);
+
+    // 3. Atomic publication of an immutable record
+    public record AppConfig(String host, int port) {}
+    private final AtomicReference&lt;AppConfig&gt; config = 
+            new AtomicReference&lt;&gt;(new AppConfig(&quot;localhost&quot;, 8080));
+
+    public void initOnce() {
+        // Guaranteed to execute exactly once across all concurrent threads
+        if (initialized.compareAndSet(false, true)) {
+            System.out.println(&quot;Subsystem successfully initialized&quot;);
+        }
+    }
+
+    public void handleRequest() {
+        requestCounter.incrementAndGet(); // Thread-safe atomic increment
+    }
+
+    public void updateConfig(String newHost, int newPort) {
+        // Functional, lock-free update using an optimistic CAS loop
+        config.updateAndGet(old -&gt; new AppConfig(newHost, newPort));
+    }
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>CAS Mechanics &amp; The Optimistic Retry Loop</h3>
+<p>The CAS operation accepts three parameters:
+1. Memory offset / address of the variable ($V$).
+2. Expected old value ($A$).
+3. New target value ($B$).</p>
+<p><strong>Semantics:</strong> The value $B$ is written to memory address $V$ <strong>if and only if</strong> the current value at $V$ exactly matches $A$. The check and write are executed as a single atomic CPU cycle.</p>
+<h4>Optimistic Spin Loop:</h4>
+<p>If CAS returns <code>false</code> (indicating a competing thread updated the variable first), the calling thread does not enter kernel sleep. Instead, it re-reads the updated value and retries the CAS operation:</p>
+<pre><code class="language-java">// Underlying mechanics of getAndAddInt:
+public final int getAndAddInt(Object o, long offset, int delta) {
+    int current;
+    do {
+        current = getIntVolatile(o, offset); // 1. Volatile read of current state
+    } while (!weakCompareAndSetInt(o, offset, current, current + delta)); // 2. Optimistic CAS write
+    return current;
+}
+</code></pre>
+<hr />
+<h3>Architectural Evolution: <code>Unsafe</code> vs <code>VarHandle</code> (Java 9+)</h3>
+<p>Historically, atomic classes were implemented via <code>sun.misc.Unsafe</code>, a proprietary internal API operating on raw memory addresses.</p>
+<p>Starting in <strong>Java 9</strong> (JEP 193), atomic classes were re-architected on top of <strong><code>java.lang.invoke.VarHandle</code></strong>:
+- Provides strongly typed, verified access to fields and array elements.
+- Maps directly to JMM access modes without reflection performance penalties.
+- Fully optimized by the HotSpot C2 JIT compiler into inline machine assembly.</p>
+<hr />
+<h3>Memory Access Modes in Modern Atomic Classes</h3>
+<p>Modern atomic classes expose fine-grained control over memory barriers:</p>
+<pre><code class="language-java">AtomicInteger atom = new AtomicInteger(0);
+
+// 1. Full Volatile Write: Enforces StoreStore + StoreLoad barriers
+atom.set(42);
+
+// 2. Release / Ordered Write: Generates StoreStore barrier, skips expensive StoreLoad
+atom.lazySet(42);
+
+// 3. Full Bi-directional Barrier: Acquire + Release semantics
+atom.compareAndSet(42, 100);
+
+// 4. Weak CAS: Allows spurious failures, avoids full fencing on certain architectures
+atom.weakCompareAndSetVolatile(100, 200);
+</code></pre>
+<h4>Why Use <code>lazySet()</code>?</h4>
+<p><code>lazySet()</code> writes the value with <strong>Ordered / Release</strong> semantics. It guarantees that all preceding writes by the thread are flushed to memory before this write (via a <code>StoreStore</code> barrier), but it <strong>omits the expensive <code>StoreLoad</code> CPU barrier</strong>. Other threads will observe the value with a negligible hardware delay (eventual visibility). This provides a massive throughput boost in scenarios like ring buffers (e.g., LMAX Disruptor) or clearing references in lock-free queues.</p>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Hardware-Level CAS: x86-64 vs. ARM64 / RISC-V</h3>
+<p>The physical implementation of CAS differs fundamentally between CPU architectures:</p>
+<ol>
+<li><strong>x86-64 Architecture (CISC):</strong>
+   - Utilizes the single instruction <strong><code>LOCK CMPXCHG</code></strong>.
+   - The <code>LOCK</code> prefix asserts exclusive ownership over the target CPU cache line via the cache coherency protocol (<strong>MESI / MOESI</strong>). The cache line is locked during the execution of the instruction, ensuring hardware-level atomicity.</li>
+<li><strong>ARM64 and RISC-V Architectures (RISC):</strong>
+   - Do not provide a monolithic atomic CAS instruction.
+   - Employ a pair of instructions: <strong>LL/SC (Load-Linked / Store-Conditional)</strong>:<ul>
+<li><code>LDXR</code> (Load Exclusive): Reads the memory value and registers an exclusive hardware monitor on the cache line.</li>
+<li><code>STXR</code> (Store Exclusive): Attempts to write the new value; succeeds only if no other processor core has invalidated or written to that monitored cache line since the <code>LDXR</code>.</li>
+</ul>
+</li>
+</ol>
+<hr />
+<h3>The ABA Problem &amp; Version Stamps</h3>
+<p>The ABA problem is an inherent vulnerability in lock-free data structures (such as Treiber lock-free stacks or Michael-Scott queues):</p>
+<pre><code>1. Thread 1 reads top node 'A' (which references 'B').
+2. Thread 1 stalls before executing CAS.
+3. Thread 2 pops 'A', pops 'B', and deallocates them.
+4. Thread 2 allocates a new node that happens to be assigned memory address 'A', and pushes it to the stack.
+5. Thread 1 resumes and executes CAS(A, B).
+   Memory address matches ('A' == 'A')!
+   CAS succeeds, but the stack is corrupted because 'B' points to invalid memory!
+</code></pre>
+<h4>The Solution: <code>AtomicStampedReference</code></h4>
+<p><code>AtomicStampedReference</code> binds an object reference to an integer version stamp (revision number):</p>
+<pre><code class="language-java">AtomicStampedReference&lt;Node&gt; stackTop = new AtomicStampedReference&lt;&gt;(initialNode, 0);
+
+int[] stampHolder = new int[1];
+Node currentTop = stackTop.get(stampHolder);
+int currentStamp = stampHolder[0];
+
+// CAS succeeds ONLY if BOTH the reference AND the version stamp match:
+boolean success = stackTop.compareAndSet(
+    currentTop, 
+    newTop, 
+    currentStamp, 
+    currentStamp + 1
+);
+</code></pre>
+<hr />
+<h3>High Contention Bottleneck: <code>AtomicLong</code> vs <code>LongAdder</code></h3>
+<p>Under extreme write contention across dozens of threads (e.g., global metrics, rate limiters), <code>AtomicLong</code> suffers severe performance degradation:
+- Every thread executes <code>LOCK CMPXCHG</code> on the exact same 64-byte CPU cache line.
+- This triggers <strong>Cache Bouncing (Cache Line Ping-Pong)</strong>: the cache line is continuously invalidated and transferred across CPU cores via the interconnect bus (QPI/UPI), saturating hardware bandwidth.
+- Threads spin fruitlessly in CAS retry loops, burning 100% CPU.</p>
+<pre><code>                    Cache Line Bouncing in AtomicLong
+        CPU Core 1               CPU Core 2               CPU Core 3
+     ┌──────────────┐         ┌──────────────┐         ┌──────────────┐
+     │ LOCK CMPXCHG │         │ LOCK CMPXCHG │         │ LOCK CMPXCHG │
+     └───────┬──────┘         └───────┬──────┘         └───────┬──────┘
+             │                        │                        │
+             └────────────► [ Cache Line: value ] ◄────────────┘
+                     (Continuous Cache Invalidation)
+</code></pre>
+<h4>Architecture of <code>LongAdder</code> (<code>Striped64</code>):</h4>
+<p><code>LongAdder</code> eliminates central memory contention through dynamic sharding:
+1. Under zero contention, threads update a single <code>volatile long base</code> field.
+2. Upon the first CAS collision, it initializes an internal array: <code>volatile Cell[] cells</code>.
+3. Each thread hashes to a separate <code>Cell</code> slot based on its thread-local probe (<code>Thread.currentThread().threadLocalRandomProbe</code>).
+4. The <code>Cell</code> class is annotated with <strong><code>@jdk.internal.vm.annotation.Contended</code></strong>, which injects 128 bytes of padding around the field to eliminate <strong>False Sharing</strong> by guaranteeing each cell occupies its own CPU cache line.
+5. Calling <code>sum()</code> aggregates <code>base</code> and all active <code>Cell</code> values on demand.</p>
+<hr />
+<h3>Memory Optimization: <code>AtomicIntegerFieldUpdater</code></h3>
+<p>An <code>AtomicInteger</code> object requires <strong>16 bytes</strong> (with Compressed OOPs) or <strong>24 bytes</strong> of heap memory as a standalone object header and payload wrapper.</p>
+<p>When an application tracks millions of domain objects (e.g., active socket sessions or in-memory game entities), allocating dedicated atomic wrappers consumes significant memory:</p>
+<pre><code class="language-java">// ❌ Wasteful: 1,000,000 entities * 24 bytes = 24 MB heap overhead for wrapper objects
+public class Session {
+    private final AtomicInteger state = new AtomicInteger(0);
+}
+
+// ✅ Optimized: Raw volatile primitive (4 bytes) + static singleton updater
+public class OptimizedSession {
+    private static final AtomicIntegerFieldUpdater&lt;OptimizedSession&gt; STATE_UPDATER =
+            AtomicIntegerFieldUpdater.newUpdater(OptimizedSession.class, &quot;state&quot;);
+
+    // Field MUST be declared volatile and cannot be private!
+    volatile int state = 0;
+
+    public void activate() {
+        STATE_UPDATER.compareAndSet(this, 0, 1);
+    }
+}
+</code></pre>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. What is the difference between <code>set()</code>, <code>lazySet()</code>, and <code>compareAndSet()</code> in <code>AtomicInteger</code> at the memory barrier level?</h3>
+<p><strong>Answer:</strong>
+- <strong><code>set(v)</code>:</strong> Performs a full volatile write. The compiler/JVM emits a <code>StoreStore</code> barrier prior to the store and a heavyweight <code>StoreLoad</code> barrier immediately following it. This forces the CPU Store Buffer to drain, making the write visible to all other cores immediately.
+- <strong><code>lazySet(v)</code>:</strong> Performs an ordered/release write. It emits a <code>StoreStore</code> barrier (ensuring prior memory stores complete before this write) but <strong>omits the <code>StoreLoad</code> barrier</strong>. The write executes with minimal CPU pipeline stalling, but cross-core visibility is slightly delayed (eventual consistency).
+- <strong><code>compareAndSet(expect, update)</code>:</strong> Enforces a full bidirectional memory barrier (Acquire + Release). No preceding or succeeding memory operations can be reordered across the CAS boundary.</p>
+<hr />
+<h3>2. What is the ABA problem, in which scenarios is it critical, and is it dangerous for a simple <code>AtomicInteger</code> counter?</h3>
+<p><strong>Answer:</strong>
+The ABA problem occurs when a memory location originally holding value $A$ is changed to $B$ and then restored back to $A$. A thread executing <code>CAS(A, C)</code> perceives that the value has remained unchanged and succeeds, even though intermediate state transitions took place.
+- <strong>Harmless for scalar counters:</strong> In a plain numeric counter (<code>AtomicInteger</code>), the intermediate states do not invalidate the arithmetic invariant; the number $A$ is mathematically indistinguishable from another $A$.
+- <strong>Catastrophic in lock-free memory management:</strong> In lock-free node-based structures (e.g., memory reuse in Treiber stacks), if node $A$ is popped, freed, and re-allocated at the same memory address, its internal <code>next</code> pointer may have changed. A thread verifying only pointer address equality will link corrupt or obsolete memory structures. The solution is <strong><code>AtomicStampedReference</code></strong>, which pairs the pointer with a monotonically increasing integer revision stamp.</p>
+<hr />
+<h3>3. Why does calling <code>LongAdder.sum()</code> during active concurrent writes not guarantee an exact point-in-time snapshot?</h3>
+<p><strong>Answer:</strong>
+<code>LongAdder.sum()</code> does not acquire a global lock, nor does it freeze writer threads. It simply iterates through the <code>base</code> field and the <code>Cell[]</code> array, accumulating their values. If a concurrent thread increments a cell that <code>sum()</code> has already processed, or if a cell moves during internal re-hashing, the computed total will not represent an instantaneous global state snapshot. <code>LongAdder</code> is engineered specifically for high-throughput metrics collection where eventual accumulation speed takes priority over exact point-in-time snapshot consistency.</p>
+<hr />
+<h3>4. How can you atomically update two interrelated fields without locks (<code>synchronized</code>/<code>Lock</code>)?</h3>
+<p><strong>Answer:</strong>
+You cannot use two separate <code>AtomicInteger</code> variables; updating them sequentially creates a race window between the first and second updates.<br />
+The correct lock-free idiom:
+1. Encapsulate both fields inside an <strong>immutable data holder</strong> (in modern Java, a <code>record</code> is ideal).
+2. Store the record reference inside an <strong><code>AtomicReference&lt;ImmutableState&gt;</code></strong>.
+3. Perform an atomic state swap using <code>updateAndGet()</code>:</p>
+<pre><code class="language-java">public record Coordinate(int x, int y) {}
+private final AtomicReference&lt;Coordinate&gt; pos = 
+        new AtomicReference&lt;&gt;(new Coordinate(0, 0));
+
+public void move(int dx, int dy) {
+    pos.updateAndGet(curr -&gt; new Coordinate(curr.x() + dx, curr.y() + dy));
+}
+</code></pre>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Core Concepts Matrix</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Feature</th>
+<th style="text-align: left;">Scalar Atomics (<code>AtomicInteger</code>)</th>
+<th style="text-align: left;">Scalable Adders (<code>LongAdder</code>)</th>
+<th style="text-align: left;">Intrinsic Lock (<code>synchronized</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Concurrency Model</strong></td>
+<td style="text-align: left;">Lock-free (CAS loop)</td>
+<td style="text-align: left;">Lock-free sharded cells</td>
+<td style="text-align: left;">Blocking monitor lock</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Contention Profile</strong></td>
+<td style="text-align: left;">Low-to-medium contention</td>
+<td style="text-align: left;">High write contention</td>
+<td style="text-align: left;">General mutual exclusion</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Cache Line Behavior</strong></td>
+<td style="text-align: left;">Cache Bouncing on write hotspots</td>
+<td style="text-align: left;">Isolated per cell via <code>@Contended</code></td>
+<td style="text-align: left;">Monitor state transitions</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Memory Footprint</strong></td>
+<td style="text-align: left;">16–24 bytes per instance</td>
+<td style="text-align: left;">Dynamically scales array</td>
+<td style="text-align: left;">16-byte object header</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Multi-field Atomicity</strong></td>
+<td style="text-align: left;">Single field only</td>
+<td style="text-align: left;">Single primitive counter</td>
+<td style="text-align: left;">Arbitrary statement blocks</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>Key Takeaways</h3>
+<ul>
+<li><strong>Non-blocking primitives:</strong> Atomic classes achieve lock-free thread safety using CPU hardware CAS (<code>LOCK CMPXCHG</code> on x86, LL/SC on ARM) and <code>volatile</code> visibility.</li>
+<li><strong>Check-Then-Act anti-pattern:</strong> Never combine separate atomic calls like <code>if (atom.get() == 0) atom.set(1);</code>—always use <code>compareAndSet()</code>.</li>
+<li><strong>Scaling writes:</strong> When write contention on an <code>AtomicLong</code> causes CPU thrashing, replace it with <code>LongAdder</code>.</li>
+<li><strong>Heap reduction:</strong> For millions of entity instances, replace per-object <code>AtomicInteger</code> instances with <code>AtomicIntegerFieldUpdater</code> over a primitive <code>volatile int</code>.</li>
+</ul>
+<hr />
+<h3>Red Flags &amp; Anti-Patterns to Avoid</h3>
+<ul>
+<li>❌ <strong>Assuming Atomics are always faster than <code>synchronized</code>:</strong> Under massive write contention, scalar atomics spin in CAS loops consuming 100% CPU, whereas thread parking in locks can yield higher overall system efficiency.</li>
+<li>❌ <strong>Using <code>AtomicReference</code> to mutate mutable objects:</strong> <code>AtomicReference</code> only ensures thread-safe swapping of the reference pointer; mutating internal fields of a referenced object is not thread-safe.</li>
+<li>❌ <strong>Omitting <code>volatile</code> on fields used by <code>AtomicIntegerFieldUpdater</code>:</strong> The target field <strong>must</strong> be declared <code>volatile</code> and cannot be <code>private</code>, or the updater factory will throw an <code>IllegalArgumentException</code>.</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>What is the difference between synchronized and volatile</li>
+<li>What is visibility problem</li>
+<li>What is reentrant lock</li>
+<li>What is CAS (Compare-And-Swap)</li>
+<li>How do AtomicInteger, AtomicLong work</li>
+<li>What is the advantage of Atomic classes over synchronized</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-cas-compare-and-swap.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is CAS (Compare-And-Swap)</span><span class="lv s">ADV</span></a><a href="how-do-atomicinteger-atomiclong-work.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How do AtomicInteger, AtomicLong work</span><span class="lv m">INT</span></a><a href="what-is-the-advantage-of-atomic-classes-over-synchronized.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is the advantage of Atomic classes over synchronized</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Concurrency</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

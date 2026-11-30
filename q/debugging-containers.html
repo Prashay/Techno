@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Debugging containers · Techno</title>
+<meta name="description" content="Debugging containers — Intermediate DevOps &amp; cloud interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="debugging-containers" data-track="devops">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cloud"/></svg><a href="../topics.html#devops">DevOps &amp; cloud</a><svg class="i sm"><use href="#i-chev"/></svg><span>Docker and Kubernetes for backend engineers</span></div>
+<h1>Debugging containers</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Docker and Kubernetes for backend engineers</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Check status and exit code, read logs, look inside with <code>exec</code>, read the full config with <code>inspect</code>, and watch live resource use with <code>stats</code>.</p>
+<p><strong>Story:</strong> A doctor's visit. First ask "how are you?" (<code>ps</code>, status). Then read the patient's diary (<code>logs</code>). Then examine (<code>exec</code>, <code>inspect</code>). Then check pulse and blood pressure live (<code>stats</code>).</p>
+<p><strong>Diagram:</strong> the container lifecycle.</p>
+<figure class="mmd"><pre class="mermaid">stateDiagram-v2
+    [*] --&gt; Created: docker create
+    Created --&gt; Running: docker start
+    Running --&gt; Paused: docker pause
+    Paused --&gt; Running: docker unpause
+    Running --&gt; Exited: process ends, docker stop or kill
+    Exited --&gt; Running: docker start or restart policy
+    Exited --&gt; Removed: docker rm
+    Removed --&gt; [*]
+</pre></figure>
+<p><strong>Example:</strong></p>
+<pre><code class="language-bash">docker ps -a                                   # all containers, with status and exit code
+docker logs -f --tail 200 app                  # follow the last 200 log lines
+docker exec -it app sh                         # shell inside (not in distroless)
+docker inspect -f '{{.State.ExitCode}} {{.State.OOMKilled}}' app   # 137 true = killed for memory
+docker stats                                   # live CPU, memory, network per container
+docker top app                                 # processes inside
+docker events --since 10m                      # start, die, oom events
+docker cp app:/app/logs/gc.log .               # copy a file out
+docker system df                               # disk used by images, containers, volumes
+docker run --rm -it --network container:app nicolaka/netshoot   # network tools in the same namespace
+</code></pre>
+<p><strong>How it works:</strong>
+1. Container exits right away? <code>docker logs</code> shows the error. <code>docker ps -a</code> shows the exit code.
+2. No shell in the image? Attach a debug container to the same namespaces (last line above), or in Kubernetes use <code>kubectl debug</code>.
+3. Java: <code>jcmd</code> and <code>jstack</code> are in the JDK, not the JRE. Keep a debug image with a JDK, or run <code>jcmd</code> from an ephemeral debug container that shares the process namespace.</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"I start with docker ps -a for the status and exit code, then docker logs. For a running container I use exec to look inside and inspect for env, mounts and OOMKilled. docker stats shows live CPU and memory. For distroless images without a shell, I attach a debug container to the same namespaces."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Restart policies?</strong> <code>--restart=no | on-failure | always | unless-stopped</code>. In Kubernetes the kubelet restarts containers instead.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="why-kubernetes.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Why Kubernetes</span><span class="lv m">INT</span></a><a href="kubernetes-cluster-architecture.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Kubernetes cluster architecture</span><span class="lv s">ADV</span></a><a href="pods-replicasets-and-deployments.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Pods, ReplicaSets and Deployments</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>DevOps &amp; cloud</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

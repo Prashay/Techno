@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is Metaspace (or PermGen) · Techno</title>
+<meta name="description" content="What is Metaspace (or PermGen) — Advanced JVM, memory &amp; GC interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-metaspace-or-permgen" data-track="jvm">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cpu"/></svg><a href="../topics.html#jvm">JVM, memory &amp; GC</a><svg class="i sm"><use href="#i-chev"/></svg><span>Memory and Garbage Collection</span></div>
+<h1>What is Metaspace (or PermGen)</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Memory and Garbage Collection</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p><strong>Metaspace</strong> is the dedicated, off-heap native memory region introduced in Java 8 where the JVM stores <strong>loaded class metadata, method bytecodes, runtime constant pools, annotations, and method dispatch tables (<code>vtable</code>/<code>itable</code>)</strong>.</p>
+<hr />
+<h3>Real-World Analogy</h3>
+<p>Think of the JVM as an <strong>automobile assembly plant</strong>:
+- <strong>Java Heap:</strong> The massive factory floor where cars, chassis, and engines are physically constructed and stored (<strong>object instances and arrays</strong>).
+- <strong>Metaspace:</strong> The engineering office on the top floor storing technical schematics, wiring blueprints, and assembly manuals (<strong>class metadata and bytecode</strong>).
+- In legacy Java ($\le 7$), the engineering office was partitioned directly on the factory floor (<strong>PermGen</strong>), with a rigid wall that couldn't be moved. When the blueprints outgrew the space, the entire plant shut down. In modern Java (8+), the engineering blueprints were moved to an external digital archive (<strong>Native OS Memory</strong>) that expands dynamically.</p>
+<hr />
+<h3>The Evolution: PermGen vs. Metaspace</h3>
+<pre><code>Java &lt;= 7: PermGen (Inside Java Heap)
+┌────────────────────────────────────────────────────────┐
+│                      JAVA HEAP                         │
+├─────────────────────┬──────────────────┬───────────────┤
+│  Young Generation   │  Old Generation  │    PermGen    │  &lt;-- Fixed MaxPermSize
+└─────────────────────┴──────────────────┴───────────────┘
+
+Java 8+: Metaspace (Outside Java Heap, in Native OS Memory)
+┌────────────────────────────────────────┐  ┌────────────────────────────────────┐
+│               JAVA HEAP                │  │          NATIVE OS MEMORY          │
+├─────────────────────┬──────────────────┤  ├────────────────────────────────────┤
+│  Young Generation   │  Old Generation  │  │  Metaspace (Off-Heap)              │
+│  - Eden, S0, S1     │  - Tenured       │  │  - InstanceKlass, Method Bytecodes │
+│  - Static Fields    │  - String Pool   │  │  - Compressed Class Space (1 GB)   │
+└─────────────────────┴──────────────────┘  └────────────────────────────────────┘
+</code></pre>
+<h3>Where Did Everything Move in Java 8?</h3>
+<ol>
+<li><strong>JVM Class Metadata (<code>InstanceKlass</code>, methods, bytecodes, vtables):</strong> Moved to native <strong>Metaspace</strong>.</li>
+<li><strong>Static Class Variables:</strong> Moved to the <strong>Java Heap</strong> as fields of mirror <code>java.lang.Class</code> instances.</li>
+<li><strong>String Constant Pool:</strong> Moved to the <strong>Java Heap</strong> in Java 7, remaining there in Java 8+.</li>
+</ol>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Architectural Comparison: PermGen vs. Metaspace</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Dimension</th>
+<th>PermGen (Java $\le$ 7)</th>
+<th>Metaspace (Java 8+)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Physical Location</strong></td>
+<td>Contiguous segment inside <strong>Java Heap</strong></td>
+<td>Allocated from <strong>Native OS RAM (Off-Heap)</strong></td>
+</tr>
+<tr>
+<td><strong>Default Sizing</strong></td>
+<td>Fixed ceiling (typically 64 MB–85 MB)</td>
+<td>Dynamic auto-expansion up to available OS RAM</td>
+</tr>
+<tr>
+<td><strong>Garbage Collection</strong></td>
+<td>Swept only during Stop-The-World Full GCs</td>
+<td>Metadata reclaimed when parent <code>ClassLoader</code> is collected</td>
+</tr>
+<tr>
+<td><strong>String Constant Pool</strong></td>
+<td>Inside PermGen (moved to Heap in Java 7)</td>
+<td>Inside <strong>Java Heap</strong></td>
+</tr>
+<tr>
+<td><strong>Static Class Variables</strong></td>
+<td>Inside PermGen</td>
+<td>Inside <strong>Java Heap</strong> (in <code>java.lang.Class</code> instances)</td>
+</tr>
+<tr>
+<td><strong>OOM Vulnerability</strong></td>
+<td>High (frequent <code>OOM: PermGen space</code>)</td>
+<td>Low (occurs only on ClassLoader leaks or hard limits)</td>
+</tr>
+<tr>
+<td><strong>Primary Flags</strong></td>
+<td><code>-XX:PermSize</code>, <code>-XX:MaxPermSize</code></td>
+<td><code>-XX:MetaspaceSize</code>, <code>-XX:MaxMetaspaceSize</code></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>Compressed Class Space (<code>-XX:CompressedClassSpaceSize=1g</code>)</h3>
+<p>When 64-bit HotSpot runs with Compressed Class Pointers enabled (<code>-XX:+UseCompressedClassPointers</code>, default on 64-bit systems), the <code>Klass Word</code> in each object header is compressed from 8 bytes to <strong>4 bytes</strong>:
+- To enable 32-bit pointer offsets, the JVM pre-allocates a contiguous <strong>Compressed Class Space (default 1 GB)</strong> within Metaspace.
+- <strong>What it holds:</strong> Contains exclusively the C++ <code>InstanceKlass</code> structures.
+- <strong>What remains in general Metaspace:</strong> Method bytecodes, runtime constant pools, annotations, and JIT compilation trees reside outside the Compressed Class Space in standard native memory chunks.
+- <strong>The Failure Trap:</strong> If an application generates millions of dynamic classes, it can exhaust this 1 GB region, throwing <code>java.lang.OutOfMemoryError: Compressed class space</code>—even if tens of gigabytes of physical host RAM remain completely free!</p>
+<hr />
+<h3>The High-Water Mark Expansion Mechanism &amp; Startup Full GCs</h3>
+<p>A widespread production pitfall in enterprise frameworks (Spring Boot, Quarkus) stems from misunderstanding <strong><code>-XX:MetaspaceSize</code></strong>:
+- <code>-XX:MetaspaceSize</code> does <strong>not</strong> specify the minimum memory reserved at startup. Instead, it sets the initial <strong>High-Water Mark threshold</strong> (default is only <strong>~21 MB</strong>).
+- <strong>The Startup Full GC Stutter:</strong>
+  1. As Spring Boot bootstraps, it dynamically loads thousands of classes. Metaspace allocation quickly approaches the 21 MB ceiling.
+  2. Upon hitting 21 MB, the JVM assumes memory is nearly exhausted and triggers an emergency <strong>Stop-The-World Full GC</strong> to attempt unloading dead class loaders!
+  3. Finding no dead class loaders, the JVM expands Metaspace and raises the high-water mark.
+  4. Seconds later, class loading hits the next threshold, triggering a <strong>second Full GC</strong>.
+- <strong>Production Best Practice:</strong> Always pre-size <code>-XX:MetaspaceSize</code> to match your application's steady-state requirement:
+  <code>bash
+  -XX:MetaspaceSize=256m -XX:MaxMetaspaceSize=512m</code></p>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>ClassLoader Unloading Rules: The Trinity of Conditions</h3>
+<p>Individual classes in Java <strong>cannot be unloaded in isolation</strong>. The JVM specification mandates that a class can be removed from Metaspace <strong>only when its defining <code>ClassLoader</code> is garbage collected</strong>.</p>
+<p>For a <code>ClassLoader</code> (and all its loaded classes) to be eligible for garbage collection, <strong>three strict conditions must be satisfied simultaneously</strong>:</p>
+<pre><code>        ┌────────────────────────────────────────────────────────┐
+        │        THE 3 CONDITIONS FOR CLASSLOADER UNLOADING      │
+        ├────────────────────────────────────────────────────────┤
+        │ 1. Zero active instances exist for ANY class loaded by │
+        │    this ClassLoader (Heap inspection).                 │
+        ├────────────────────────────────────────────────────────┤
+        │ 2. Zero active references exist to ANY java.lang.Class │
+        │    object created by this ClassLoader.                 │
+        ├────────────────────────────────────────────────────────┤
+        │ 3. The ClassLoader instance itself is UNREACHABLE      │
+        │    from any active GC Root.                            │
+        └────────────────────────────────────────────────────────┘
+</code></pre>
+<p>If a single static field, singleton, or abandoned <code>ThreadLocal</code> retains a reference to just <em>one</em> class loaded by a <code>WebAppClassLoader</code>, <strong>the entire class loader and all thousands of classes it loaded remain pinned in Metaspace indefinitely</strong> (<strong>ClassLoader Leak</strong>).</p>
+<hr />
+<h3>Elastic Metaspace (Java 16+ JEP 387)</h3>
+<p>Prior to Java 16, Metaspace allocated native memory in coarse, fixed blocks called <strong>Metachunks</strong> (ranging up to 4 MB).</p>
+<h4>The Pre-Java 16 Fragmentation Defect:</h4>
+<p>When classes were unloaded, their metachunks were returned to internal Metaspace Free Lists rather than the operating system. Because different class loaders required different chunk sizes, memory became severely fragmented. The OS Resident Set Size (RSS) remained inflated, causing containers to hold onto memory they no longer used.</p>
+<h4>The JEP 387 Solution (Elastic Metaspace):</h4>
+<ul>
+<li>Restructured Metaspace memory allocation based on a <strong>Buddy Allocation algorithm</strong> using small, uniform 16 KB allocation granules.</li>
+<li>Chunks can be merged and split dynamically.</li>
+<li>When class loaders are unloaded, uncommitted native pages are <strong>promptly returned to the OS kernel (<code>uncommit</code>)</strong>, slashing Metaspace memory fragmentation by 30–50% and lowering container RSS footprints.</li>
+</ul>
+<hr />
+<h3>Diagnostics &amp; Kubernetes Sizing Best Practices</h3>
+<p>To inspect real-time Metaspace allocation in a running production JVM:</p>
+<pre><code class="language-bash">jcmd &lt;PID&gt; VM.metaspace show-loaders show-classes
+</code></pre>
+<h4>Diagnostic Telemetry Provides:</h4>
+<ol>
+<li>Total <strong>Reserved</strong> vs. <strong>Committed</strong> native memory.</li>
+<li>Number of active class loaders and their loaded class counts.</li>
+<li>Fragmentation metrics and utilization of the Compressed Class Space.</li>
+</ol>
+<h4>Container Protection in Docker / Kubernetes:</h4>
+<p>Without an upper boundary, dynamic proxy generation (e.g., CGLIB, ByteBuddy, runtime Groovy scripts) will expand Metaspace until the container breaches its memory limit, triggering the <strong>Linux kernel OOM Killer (Exit Code 137)</strong>.</p>
+<pre><code class="language-bash">java -Xms3g -Xmx3g \
+     -XX:MetaspaceSize=256m \
+     -XX:MaxMetaspaceSize=512m \
+     -XX:+CrashOnOutOfMemoryError \
+     -jar app.jar
+</code></pre>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why was PermGen eliminated in Java 8 and replaced with Metaspace, and where did static fields and String literals go?</h3>
+<p><strong>Answer:</strong> PermGen was located inside the contiguous Java Heap and had a fixed maximum size (<code>-XX:MaxPermSize</code>). In modern enterprise applications that heavily utilize dynamic bytecode generation (Spring, Hibernate, CGLIB, Groovy), PermGen frequently ran out of space, resulting in catastrophic <code>OutOfMemoryError: PermGen space</code> crashes that were difficult to predict and tune. Metaspace moved class metadata into native operating system memory (Off-Heap), allowing it to dynamically expand up to available system RAM by default. Furthermore, <strong>static class variables were moved to the Java Heap</strong> (stored as fields within <code>java.lang.Class</code> instances), and the <strong>String Constant Pool was moved to the Java Heap</strong> (in Java 7), allowing both to be collected by standard GC cycles without requiring full metadata sweeps.</p>
+<hr />
+<h3>2. What causes an application to throw <code>OutOfMemoryError: Compressed class space</code>, and how does it differ from a standard Metaspace OOM?</h3>
+<p><strong>Answer:</strong> When 64-bit Compressed Class Pointers are enabled (<code>-XX:+UseCompressedClassPointers</code>), the JVM reserves a dedicated, contiguous 1 GB memory block inside Metaspace called the <strong>Compressed Class Space</strong> (<code>-XX:CompressedClassSpaceSize=1g</code>). This region stores exclusively C++ <code>InstanceKlass</code> structures so they can be referenced using 32-bit pointer offsets from Java object headers. If an application dynamically generates a massive number of unique classes (e.g., un-cached reflection proxies, dynamic lambdas, or Groovy scripts), this 1 GB space can become completely exhausted. The JVM will throw <code>OutOfMemoryError: Compressed class space</code> even if the broader Metaspace has plenty of headroom and the host operating system has dozens of gigabytes of free RAM.</p>
+<hr />
+<h3>3. Why does leaving <code>-XX:MetaspaceSize</code> at its default value cause multiple Full GC pauses during application startup?</h3>
+<p><strong>Answer:</strong> <code>-XX:MetaspaceSize</code> does not set the initial pre-allocated capacity; it defines the initial <strong>High-Water Mark</strong> threshold that triggers a garbage collection. Its default value is low—approximately 21 MB. During the bootstrap phase of large enterprise frameworks (like Spring Boot), hundreds of megabytes of class metadata are loaded. The moment metadata crosses 21 MB, the JVM suspects memory exhaustion and triggers a <strong>Stop-The-World Full GC</strong> to attempt unloading dead class loaders. After the GC finds nothing to unload, the JVM expands Metaspace and sets a slightly higher threshold, which is soon breached again, triggering another Full GC. Pre-allocating <code>-XX:MetaspaceSize=256m</code> prevents these spurious Full GCs during application startup.</p>
+<hr />
+<h3>4. What are the three mandatory conditions required for the JVM to unload a class and reclaim its Metaspace memory?</h3>
+<p><strong>Answer:</strong> Individual classes cannot be unloaded independently; they are unloaded strictly as an entire unit alongside their defining <code>ClassLoader</code>. For a <code>ClassLoader</code> and its loaded classes to be unloaded from Metaspace, three conditions must simultaneously hold true:
+1. There must be <strong>zero living instances</strong> of any class defined by that <code>ClassLoader</code> anywhere on the Java Heap.
+2. There must be <strong>zero references</strong> to any <code>java.lang.Class</code> object associated with that <code>ClassLoader</code> from any live Java code or data structure.
+3. The <strong><code>ClassLoader</code> instance itself must be completely unreachable</strong> from any active GC Root (threads, static references, JNI handles).</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Elevator Pitch</h3>
+<blockquote>
+<p>"<strong>Metaspace</strong> (introduced in Java 8) is the <strong>Off-Heap native memory region</strong> that replaced the legacy in-heap <strong>PermGen</strong>, storing class metadata, method bytecodes, constant pools, and method dispatch tables. Unlike PermGen, Metaspace dynamically expands in native OS RAM. In 64-bit JVMs, <strong>Compressed Class Space</strong> reserves 1 GB for 4-byte Klass pointers. Classes can be unloaded <strong>only when their defining ClassLoader becomes completely unreachable</strong> along with all its class instances. In production, always configure <strong><code>-XX:MaxMetaspaceSize</code></strong> to prevent container cgroup OOM-Kills, and pre-size <strong><code>-XX:MetaspaceSize=256m</code></strong> to eliminate multiple Full GC pauses during application boot."</p>
+</blockquote>
+<hr />
+<h3>Key Architectural Takeaways</h3>
+<ul>
+<li><strong>Location:</strong> Native OS Memory (Off-Heap) since Java 8; avoids fixed in-heap PermGen crashes.</li>
+<li><strong>Heap Relocation:</strong> Static variables and the String Constant Pool reside on the <strong>Java Heap</strong>, not in Metaspace.</li>
+<li><strong>Compressed Class Space:</strong> 1 GB dedicated region for 4-byte <code>InstanceKlass</code> references; can throw OOM independently.</li>
+<li><strong>Startup Full GCs:</strong> Default <code>-XX:MetaspaceSize</code> (~21 MB) is a high-water mark; always increase to 256 MB+ for Spring Boot applications.</li>
+<li><strong>ClassLoader Unloading:</strong> Requires zero instances, zero <code>Class</code> references, and an unreachable <code>ClassLoader</code> instance.</li>
+<li><strong>Elastic Metaspace (Java 16):</strong> JEP 387 buddy allocation reduces fragmentation and uncommits native pages back to the OS kernel.</li>
+</ul>
+<hr />
+<h3>Red Flags &amp; Anti-Patterns</h3>
+<ul>
+<li>🚩 <strong>Claiming "Metaspace is stored inside the Java Heap":</strong> Fundamental misunderstanding; Metaspace is in native OS RAM.</li>
+<li>🚩 <strong>Claiming "Static class variables are stored in Metaspace":</strong> Static fields live in the Java Heap inside <code>java.lang.Class</code> objects.</li>
+<li>🚩 <strong>Omitting <code>-XX:MaxMetaspaceSize</code> in Kubernetes:</strong> Dynamic proxy leaks will cause the Linux kernel OOM Killer to abruptly terminate the container.</li>
+<li>🚩 <strong>Leaving <code>-XX:MetaspaceSize</code> at default 21 MB:</strong> Causes multiple Stop-The-World Full GCs during application startup.</li>
+<li>🚩 <strong>Assuming individual classes can be unloaded one by one:</strong> Unloading occurs strictly at the granularity of the entire <code>ClassLoader</code>.</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>What are generations in GC — Heap vs Off-Heap generational architecture</li>
+<li>How can a memory leak occur in Java — ClassLoader leaks and uncollected proxies</li>
+<li>What types of OutOfMemoryError exist — Metaspace vs Compressed Class Space OOM</li>
+<li>What is stored in Heap — Static variables and String Constant Pool storage</li>
+<li>What are -Xms and -Xmx parameters — JVM sizing parameters and memory boundaries</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-gc-algorithms-exist.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What GC algorithms exist</span><span class="lv s">ADV</span></a><a href="what-is-g1-gc.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is G1 GC</span><span class="lv s">ADV</span></a><a href="what-is-zgc.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is ZGC</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>JVM, memory &amp; GC</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

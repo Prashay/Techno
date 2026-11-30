@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How Does Message Compression Work · Techno</title>
+<meta name="description" content="How Does Message Compression Work — Intermediate Microservices &amp; messaging interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-does-message-compression-work" data-track="microservices">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-boxes"/></svg><a href="../topics.html#microservices">Microservices &amp; messaging</a><svg class="i sm"><use href="#i-chev"/></svg><span>Kafka</span></div>
+<h1>How Does Message Compression Work</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Kafka</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>What is Message Compression in Kafka?</h3>
+<p><strong>Message Compression</strong> in Apache Kafka is the process of reducing the physical byte size of streaming data by applying lossless compression algorithms to message batches (<strong><code>ProducerBatch</code></strong>) directly on the Producer client before transmitting them across the network.</p>
+<p>Unlike legacy message brokers (e.g., JMS or RabbitMQ) where compression is often performed manually on individual message payloads, Kafka integrates compression as an architectural primitive <strong>applied to entire batches of records on the client side</strong>.</p>
+<pre><code>Uncompressed Transmission:
+App ──send(100 messages)──&gt; [Batch 100 KB] ──Network──&gt; Broker (Disk: 100 KB) ──Network──&gt; Consumer
+
+Compressed Transmission (e.g., LZ4):
+App ──send(100 messages)──&gt; [Batch 100 KB]
+                                  │ (Client-side compression)
+                                  ▼
+                            [Batch 25 KB]  ──Network──&gt; Broker (Disk: 25 KB)  ──Network──&gt; Consumer
+                                                                                        │ (Decompression)
+                                                                                        ▼
+                                                                                 [Batch 100 KB]
+</code></pre>
+<h3>Why Compression is Essential</h3>
+<ol>
+<li><strong>Slashes Network Bandwidth Costs:</strong> Compressing batches reduces egress volume by $2\times$ to $7\times$, dramatically lowering cross-Availability Zone (cross-AZ) and cross-region cloud data transfer costs.</li>
+<li><strong>Multiplies Disk Storage Retention:</strong> Partition logs (<code>.log</code>) are stored on broker disks in compressed form, allowing clusters to retain weeks or months of history on the same storage hardware.</li>
+<li><strong>Maximizes OS PageCache Density:</strong> Compressed log segments occupy less space in Linux PageCache, drastically improving cache hit ratios and reducing physical disk reads.</li>
+<li><strong>Boosts Overall Throughput:</strong> Eliminates network socket bottlenecks and allows network cards (NICs) to handle significantly more logical messages per second.</li>
+</ol>
+<h3>Supported Compression Codecs</h3>
+<p>Kafka supports four primary compression codecs (configured via <code>compression.type</code>):
+- <code>none</code>: Compression disabled (default).
+- <code>lz4</code>: <strong>The enterprise industry standard</strong>. Delivers ultra-fast compression and decompression speeds with negligible CPU overhead.
+- <code>snappy</code>: Developed by Google. Optimized for raw performance and balanced compression ratios; ideal for ultra-low latency pipelines.
+- <code>zstd</code> (Zstandard): Developed by Meta. Offers outstanding compression ratios comparable to GZIP, while matching the decompression speed of LZ4/Snappy.
+- <code>gzip</code>: Maximum compression ratio, but computationally expensive, slow, and CPU-intensive.</p>
+<h3>Basic Java Producer Configuration</h3>
+<pre><code class="language-java">Properties props = new Properties();
+props.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, &quot;kafka-broker1:9092,kafka-broker2:9092&quot;);
+props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
+props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
+
+// 1. Enable compression codec (lz4, zstd, snappy, gzip)
+props.put(ProducerConfig.COMPRESSION_TYPE_CONFIG, &quot;lz4&quot;);
+
+// 2. Compression requires effective batching!
+props.put(ProducerConfig.BATCH_SIZE_CONFIG, 65536); // 64 KB buffer per partition
+props.put(ProducerConfig.LINGER_MS_CONFIG, 10);     // Wait up to 10 ms for batch accumulation
+
+KafkaProducer&lt;String, String&gt; producer = new KafkaProducer&lt;&gt;(props);
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Compression Codec Benchmark Matrix</h3>
+<p>Choosing a compression codec involves evaluating the trade-off between <strong>CPU overhead</strong> and <strong>network/disk savings</strong>:</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Codec</th>
+<th style="text-align: left;">Compression Ratio</th>
+<th style="text-align: left;">Compression Speed</th>
+<th style="text-align: left;">Decompression Speed</th>
+<th style="text-align: left;">CPU Overhead</th>
+<th style="text-align: left;">Recommended Production Target</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>none</code></strong></td>
+<td style="text-align: left;">1.0 (None)</td>
+<td style="text-align: left;">Instantaneous</td>
+<td style="text-align: left;">Instantaneous</td>
+<td style="text-align: left;">0%</td>
+<td style="text-align: left;">Local debugging, CPU-bound producers with massive network headroom</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>lz4</code></strong></td>
+<td style="text-align: left;">Moderate (~2.5–4.5x)</td>
+<td style="text-align: left;">⚡ <strong>Ultra Fast</strong></td>
+<td style="text-align: left;">⚡ <strong>Ultra Fast</strong></td>
+<td style="text-align: left;">🟢 <strong>Minimal (~3–5%)</strong></td>
+<td style="text-align: left;">🏆 <strong>Default standard</strong> for 90% of microservices and streaming pipelines</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>snappy</code></strong></td>
+<td style="text-align: left;">Moderate (~2.0–3.5x)</td>
+<td style="text-align: left;">⚡ Very Fast</td>
+<td style="text-align: left;">⚡ Very Fast</td>
+<td style="text-align: left;">🟢 Low (~5–8%)</td>
+<td style="text-align: left;">Strict low-latency SLAs, legacy infrastructure</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>zstd</code></strong></td>
+<td style="text-align: left;">🏆 <strong>Best (~3.5–7.0x)</strong></td>
+<td style="text-align: left;">🚀 Configurable</td>
+<td style="text-align: left;">⚡ Very Fast</td>
+<td style="text-align: left;">🟡 Moderate (~10–20%)</td>
+<td style="text-align: left;">Long-term retention, cross-region replication (MirrorMaker), big data JSON</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>gzip</code></strong></td>
+<td style="text-align: left;">Very High (~3.0–6.0x)</td>
+<td style="text-align: left;">🔴 Slow</td>
+<td style="text-align: left;">🟡 Moderate</td>
+<td style="text-align: left;">🔴 Very High (&gt;35%)</td>
+<td style="text-align: left;"><strong>Not recommended</strong>; introduces severe producer and broker CPU bottlenecks</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>Why Compression Operates at the Batch Level</h3>
+<p>Dictionary-based compression algorithms (LZ4, ZSTD, Deflate) scan for repetitive character sequences and replace them with short pointer tokens to earlier matches.
+- <strong>Single-Message Compression (e.g., a 200-byte JSON payload):</strong>
+  A message like <code>{"customerId": 10042, "event": "PURCHASE"}</code> lacks repeated sequences within its own isolated payload. Furthermore, compression framing headers consume 15–30 bytes, meaning compressed single messages can actually become <strong>larger than the original</strong>!
+- <strong>Batch-Level Compression (100–500 messages, 64 KB total):</strong>
+  Schema keys (<code>"customerId"</code>, <code>"timestamp"</code>, <code>"event"</code>), data structures, and metadata repeat hundreds of times across the batch. The algorithm builds a unified dictionary for the entire batch, routinely yielding $3\times$ to $6\times$ compression ratios.</p>
+<blockquote>
+<p>[!IMPORTANT]
+Compression without batching is virtually ineffective. Always configure <code>linger.ms &gt; 0</code> (e.g., 5–20 ms) and an adequate <code>batch.size</code> (e.g., 64 KB) alongside compression.</p>
+</blockquote>
+<hr />
+<h3>Broker and Topic Configuration: <code>compression.type</code></h3>
+<p>The broker's storage behavior is controlled by <code>compression.type</code> configured at the topic or cluster level:</p>
+<pre><code class="language-bash">kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name orders \
+  --alter --add-config compression.type=producer
+</code></pre>
+<p>Broker settings for <code>compression.type</code>:
+- <strong><code>producer</code> (Default &amp; Strongly Recommended):</strong> The broker accepts the client's compressed batch and appends it to disk byte-for-byte <strong>without decompressing</strong>.
+- <strong><code>uncompressed</code>:</strong> The broker forces decompression of every incoming batch and stores raw uncompressed bytes on disk.
+- <strong><code>lz4</code> / <code>snappy</code> / <code>zstd</code> / <code>gzip</code>:</strong> The broker enforces a specific codec. If a producer publishes using a different algorithm or uncompressed, the <strong>broker must decompress the batch and recompress it on the broker CPU</strong>.</p>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>End-to-End Zero-Copy Data Lifecycle</h3>
+<p>The true architectural power of Kafka's compression model lies in preserving <strong>Zero-Copy transit</strong> through the broker:</p>
+<pre><code>+──────────────────────────────────────────────────────────────────────────────+
+|                           PRODUCER (JVM + JNI)                               |
+| 1. Serialize records -&gt; RecordAccumulator -&gt; Fill ProducerBatch              |
+| 2. Batch sealed -&gt; Invoke JNI (liblz4 / libzstd) directly in off-heap buffer  |
+| 3. Assemble RecordBatch Header (Magic 2, Attributes: bits 0-2 = Codec)       |
+| 4. Transmit via Java NIO SocketChannel -&gt; TCP Network                        |
++──────────────────────────────────────────────────────────────────────────────+
+                                        │
+                                        ▼ (Compressed TCP Payload)
++──────────────────────────────────────────────────────────────────────────────+
+|                               BROKER (Linux)                                 |
+| 1. Ingest TCP stream into network buffer                                     |
+| 2. Validate RecordBatch header (CRC32C, Offset, Attributes)                   |
+| 3. NO DECOMPRESSION: Compressed bytes appended directly into OS PageCache    |
+|    via FileChannel.write() -&gt; Segment file (*.log)                           |
+| 4. Consumer FetchRequest:                                                    |
+|    Broker issues sendfile(2) system call (Zero-Copy):                        |
+|    Compressed bytes stream directly from PageCache to Network Interface Card |
+|    (NIC), completely bypassing broker JVM user-space and sparing broker CPU! |
++──────────────────────────────────────────────────────────────────────────────+
+                                        │
+                                        ▼ (Compressed TCP Payload)
++──────────────────────────────────────────────────────────────────────────────+
+|                           CONSUMER (JVM + JNI)                               |
+| 1. Receive compressed RecordBatch from socket                                |
+| 2. Parse batch header: Read compression bits from Attributes field           |
+| 3. Decompress batch via JNI into JVM heap memory                             |
+| 4. Iterate over uncompressed records and deliver to consumer.poll()          |
++──────────────────────────────────────────────────────────────────────────────+
+</code></pre>
+<hr />
+<h3>RecordBatch Format and Attributes Bitmask (Magic Byte 2)</h3>
+<p>In the modern Kafka message format (v2, introduced in Kafka 0.11 via KIP-98):
+Each <code>RecordBatch</code> header contains a 16-bit <code>attributes</code> field:
+- <strong>Bits 0–2 (Compression Codec):</strong>
+  - <code>0b000</code> (0): None
+  - <code>0b001</code> (1): GZIP
+  - <code>0b010</code> (2): Snappy
+  - <code>0b011</code> (3): LZ4
+  - <code>0b100</code> (4): Zstandard (ZSTD)
+- <strong>Bit 3 (Timestamp Type):</strong> CreateTime (0) or LogAppendTime (1).
+- <strong>Bit 4 (Is Transactional):</strong> Transactional batch marker.
+- <strong>Bit 5 (Is Control Batch):</strong> Transaction commit/abort marker.</p>
+<p>Because the compression type is recorded per batch header, <strong>different producers can publish to the same partition using different compression codecs</strong>, and consumers will automatically decompress each batch correctly based on its header.</p>
+<hr />
+<h3>The Broker Recompression CPU Trap</h3>
+<p>In standard operation (<code>compression.type = producer</code>), broker CPU overhead for message persistence is near zero because it performs simple sequential I/O.</p>
+<p>However, catastrophic cluster degradation occurs during <strong>Broker Recompression</strong>:
+1. <strong>Codec Mismatch:</strong> The topic is configured with <code>compression.type = zstd</code>, but producers publish using <code>lz4</code> or uncompressed payloads.
+2. <strong><code>LogAppendTime</code> Enforcement:</strong> Setting <code>message.timestamp.type = LogAppendTime</code> forces the broker to overwrite the timestamp of every record inside the batch.
+3. <strong>Protocol Down-Conversion:</strong> Legacy consumers (pre-0.11, v0/v1) fetch from a cluster running the modern v2 message format.</p>
+<p><strong>Consequences of Broker Recompression:</strong>
+- The broker must allocate memory, decompress the batch, rewrite record headers, and execute its own compression codec.
+- <strong>Zero-Copy is completely disabled.</strong>
+- Broker CPU spikes to 100%, request latencies surge by orders of magnitude, and replicas risk getting evicted from ISR due to timeout failures.</p>
+<hr />
+<h3>Low-Level JNI Off-Heap Memory and ZSTD Tuning</h3>
+<p>Java Kafka clients delegate compression to high-performance native C/C++ libraries via JNI (e.g., <code>lz4-java</code>, <code>zstd-jni</code>).
+- Buffers from the producer's <code>BufferPool</code> (<code>ByteBuffer</code>) are passed directly into native memory buffers via JNI pointers, eliminating intermediate byte array allocations in the Java heap and sparing the JVM Garbage Collector.
+- <strong>Zstandard Tuning:</strong> ZSTD supports compression levels from <code>1</code> to <code>22</code> (Kafka default: <code>3</code>):
+  <code>java
+  props.put(ProducerConfig.COMPRESSION_TYPE_CONFIG, "zstd");
+  props.put("compression.zstd.level", 3); // 3 provides ideal CPU-to-Ratio balance</code>
+  - Level <code>1</code>: Near-LZ4 speed with compression superior to Snappy.
+  - Levels <code>7–9</code>: High compression for batch ETL and archival topics.
+  - Levels <code>&gt; 12</code>: Not recommended for real-time systems due to steep CPU latency penalties.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. How does compression affect <code>max.message.bytes</code> on the broker and <code>max.request.size</code> on the producer?</h3>
+<p><strong>Answer:</strong>
+- Size boundaries are enforced against the <strong>compressed batch size</strong>:
+  1. <code>max.request.size</code> (default: 1 MB) limits the serialized, compressed HTTP/TCP network request from the producer.
+  2. <code>max.message.bytes</code> (default: ~1 MB) on the broker validates the incoming <code>RecordBatch</code> size <strong>after compression</strong>.
+- <strong>The Consumer Decompression Trap:</strong>
+  A producer can aggregate 4 MB of raw JSON, compress it with ZSTD down to 800 KB, and successfully publish it to the broker ($800 \text{ KB} &lt; 1 \text{ MB}$). However, when a consumer fetches this batch, it must allocate 4 MB in JVM heap to decompress it. If the consumer's <code>max.partition.fetch.bytes</code> is set below 800 KB, the consumer cannot fetch the batch at all, falling into an unrecoverable stall.</p>
+<hr />
+<h3>2. Can enabling compression paradoxically decrease end-to-end latency in a high-load system?</h3>
+<p><strong>Answer:</strong>
+<strong>Yes, it frequently does.</strong>
+Although compression adds a few microseconds of CPU time on the producer and consumer:
+1. In high-throughput environments, network interface saturation and disk I/O controllers are the primary system bottlenecks.
+2. Compressing batches $3\times$ to $4\times$ drastically shrinks TCP window sizes, avoids TCP packet fragmentation, and minimizes round-trip latency.
+3. Writing a 25 KB compressed block into Linux PageCache is much faster than writing 100 KB uncompressed.
+4. The time saved in network transit and disk serialization far exceeds the sub-millisecond CPU cost of fast codecs like LZ4 or Snappy.</p>
+<hr />
+<h3>3. What happens if a producer publishes pre-compressed payloads (e.g., JPEG, ZIP, MP4) with <code>compression.type=lz4</code>?</h3>
+<p><strong>Answer:</strong>
+This results in <strong>immediate performance degradation</strong>:
+1. Pre-compressed binary formats possess maximum information entropy and lack repetitive byte sequences.
+2. The LZ4 algorithm scans the entire memory buffer, finds zero matches, and outputs the payload uncompressed with an appended LZ4 framing header.
+3. <strong>Negative Impact:</strong>
+   - Compression ratio is 1.0 (or slightly larger due to header overhead).
+   - Producer CPU cycles are completely wasted scanning the buffer.
+   - Consumer CPU cycles are wasted executing unnecessary decompression.
+   - <strong>Remedy:</strong> Topics handling pre-compressed multimedia files or encrypted blobs should explicitly configure <code>compression.type = none</code>.</p>
+<hr />
+<h3>4. Why can't the broker verify the CRC of individual records inside a compressed batch when <code>compression.type = producer</code>?</h3>
+<p><strong>Answer:</strong>
+- In Kafka's modern <code>RecordBatch</code> format (v2), the CRC32C checksum is computed <strong>over the entire batch, including its compressed payload</strong>.
+- Individual records inside the compressed body do not have independent CRC fields.
+- If the broker were required to validate individual record CRCs, it would be forced to decompress every incoming batch in memory, destroying Zero-Copy efficiency.
+- Data integrity is preserved hierarchically: the broker validates the batch-level CRC over the compressed bytes upon receipt, and the Consumer client validates the unpacked record integrity during client-side decompression.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Core Concepts</h3>
+<ul>
+<li><strong>Definition:</strong> Lossless compression applied to entire batches of messages (<code>ProducerBatch</code>) on the producer client.</li>
+<li><strong>Primary Codecs:</strong> <code>lz4</code> (recommended default for enterprise streaming), <code>zstd</code> (maximum compression ratio), <code>snappy</code> (ultra-low latency), <code>gzip</code> (legacy, high CPU).</li>
+<li><strong>Broker Zero-Copy:</strong> When <code>compression.type = producer</code>, the broker writes compressed batches directly to disk and forwards them to consumers via <code>sendfile(2)</code> without decompression.</li>
+<li><strong>Recompression Danger:</strong> Never set a mismatched <code>compression.type</code> on topics/brokers, as it forces broker-side decompression and burns 100% broker CPU.</li>
+<li><strong>Prerequisite:</strong> Compression requires effective batching (<code>linger.ms &gt; 0</code>, <code>batch.size &gt;= 64KB</code>).</li>
+</ul>
+<h3>Production Monitoring Metrics</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">JMX Metric</th>
+<th style="text-align: left;">Production Meaning</th>
+<th style="text-align: left;">Healthy Target</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>compression-rate-avg</code></strong></td>
+<td style="text-align: left;">Ratio of compressed to uncompressed size (e.g., 0.25 = 4x compression)</td>
+<td style="text-align: left;">$\le 0.40$ for JSON/text; close to 1.0 indicates poor batching</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>RecompressionRate</code></strong></td>
+<td style="text-align: left;">Rate at which the broker is forced to recompress batches</td>
+<td style="text-align: left;"><strong>Strictly 0</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>BytesInPerSec</code> / <code>BytesOutPerSec</code></strong></td>
+<td style="text-align: left;">Network ingress/egress byte rate</td>
+<td style="text-align: left;">Monitored for network saturation</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>jvm_cpu_load</code> (Broker)</strong></td>
+<td style="text-align: left;">Sudden CPU spikes without traffic growth indicate recompression</td>
+<td style="text-align: left;">$&lt; 60\%$</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Red Flags to Avoid</h3>
+<ul>
+<li>❌ <em>"Kafka compresses each message individually before putting it into a batch."</em> (Kafka compresses the fully assembled <code>ProducerBatch</code>).</li>
+<li>❌ <em>"The broker decompresses every batch to inspect its contents before saving to disk."</em> (Brokers store compressed bytes directly via Zero-Copy).</li>
+<li>❌ <em>"GZIP is the best choice for production because it compresses data the most."</em> (GZIP introduces heavy CPU bottlenecks; LZ4 or ZSTD are modern standards).</li>
+<li>❌ <em>"Compression should always be enabled for all data types."</em> (Pre-compressed media like JPEG/ZIP waste CPU with zero compression gain; use <code>none</code>).</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>What is Batch in Kafka Producer — Batch accumulation mechanics</li>
+<li>What is Idempotent Producer — Batch headers and sequence numbers</li>
+<li>What is Topic in Kafka — Topic-level storage and configuration</li>
+<li>How is Data Distributed Across Partitions — Partitioner batch interaction</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-idempotent-producer.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Idempotent Producer</span><span class="lv s">ADV</span></a><a href="how-to-handle-errors-when-reading-messages.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How to Handle Errors When Reading Messages</span><span class="lv m">INT</span></a><a href="what-is-dlq-dead-letter-queue.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is DLQ (Dead Letter Queue)</span><span class="lv j">BEG</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Microservices &amp; messaging</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

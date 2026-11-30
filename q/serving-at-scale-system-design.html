@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Serving at scale: system design · Techno</title>
+<meta name="description" content="Serving at scale: system design — Advanced AI &amp; LLMs interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="serving-at-scale-system-design" data-track="ai">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-spark"/></svg><a href="../topics.html#ai">AI &amp; LLMs</a><svg class="i sm"><use href="#i-chev"/></svg><span>AI inference, fine-tuning and running models locally</span></div>
+<h1>Serving at scale: system design</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">AI inference, fine-tuning and running models locally</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> A self-hosted inference platform is a GPU server pool behind a gateway that routes, limits, queues and batches requests, and scales on queue depth.</p>
+<p><strong>Story:</strong> A taxi company with expensive cars.
+- Each car (GPU) is costly, so it must not sit idle, and it must carry many riders at once (batching).
+- A dispatcher (gateway) sends each rider to the right car type (model routing).
+- When the waiting line grows, you call in more cars (autoscaling). A new car takes time to arrive (cold start).
+- You count cost per kilometre (cost per 1,000 tokens).</p>
+<p><strong>How the interviewer asks it:</strong> "Design a platform so 20 internal teams can use open models on our own GPUs." They test GPU sizing, batching, autoscaling, cost and reliability.</p>
+<p><strong>Numbers (example, measure your own):</strong>
+- 50,000 requests a day. Average = 50,000 / 86,400 ≈ 0.6 per second. Peak (5x) ≈ 3 per second.
+- 500 output tokens each. Peak output ≈ 3 × 500 = <strong>1,500 tokens/s</strong>.
+- An 8B model on one modern data-center GPU with vLLM can give roughly 1,000–3,000 output tokens/s in total with batching. Your load test decides.
+- So: 2 GPUs for peak, plus 1 spare for failures and deploys.</p>
+<p><strong>How it works (the parts):</strong>
+1. <strong>API gateway:</strong> auth (API keys per team), <strong>rate limits</strong> per team in tokens per minute, request size limits. See rate limiting.
+2. <strong>Router:</strong> picks the model and the pool. Small model for easy tasks, big model for hard ones. Can also route by LoRA adapter.
+3. <strong>Queue:</strong> smooths spikes. If the queue is too long, return HTTP 429 fast instead of timing out.
+4. <strong>Inference servers (vLLM/SGLang)</strong> on a <strong>GPU node pool</strong> (for example Kubernetes nodes with GPUs). Continuous batching inside each server.
+5. <strong>Model registry:</strong> stores model files and adapters with versions (for example Hugging Face Hub private repo, S3 + MLflow). Each deploy pins an exact version.
+6. <strong>Caching:</strong> prefix caching inside vLLM; an exact-match response cache for repeated questions; semantic cache only with care (similar question ≠ same answer). See caching.
+7. <strong>Autoscaling:</strong> scale on <strong>queue length or KV cache usage</strong>, not CPU. (CPU is idle on a GPU server.) KEDA or a custom autoscaler can read these from Prometheus.
+8. <strong>Monitoring:</strong> TTFT, tokens/s per user, total throughput, queue time, GPU utilisation, GPU memory, KV cache usage, errors, <strong>cost per 1,000 tokens</strong> per team.
+9. <strong>Fallbacks:</strong> if the self-hosted pool is down or full, fail over to a hosted API (if data rules allow) with a circuit breaker and retry with backoff.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    C[&quot;Client apps&quot;] --&gt; G[&quot;API gateway (auth, rate limits)&quot;]
+    G --&gt; RC[&quot;Response cache&quot;]
+    G --&gt; R[&quot;Router (model, adapter)&quot;]
+    R --&gt; Q[&quot;Request queue&quot;]
+    Q --&gt; P1[&quot;vLLM pool: small model&quot;]
+    Q --&gt; P2[&quot;vLLM pool: large model&quot;]
+    REG[&quot;Model registry&quot;] --&gt; P1
+    REG --&gt; P2
+    P1 --&gt; M[&quot;Metrics (TTFT, tokens/s, GPU, cost)&quot;]
+    P2 --&gt; M
+    M --&gt; AS[&quot;Autoscaler (queue depth)&quot;]
+    AS --&gt; P1
+</pre></figure>
+<p><strong>Cold starts:</strong>
+- A new GPU node must start, pull the container (often 5–10 GB), and load the weights (16 GB for an 8B FP16 model). This can take <strong>1–10 minutes</strong>.
+- Fixes:
+  - Keep at least 1 warm replica per model.
+  - Cache weights on local NVMe disk, or bake common models into the node image.
+  - Scale up early, on queue growth, not on errors.</p>
+<p><strong>Cost per 1,000 tokens (simple maths, example numbers):</strong>
+- Assume a GPU costs <strong>$2 per hour</strong> (example only; prices vary a lot).
+- It produces 2,000 tokens/s on average when busy = 7.2 million tokens per hour.
+- Cost = $2 / 7,200 thousand tokens ≈ <strong>$0.0003 per 1,000 tokens</strong>, if fully busy.
+- At 10% average use, cost is 10x higher. <strong>Utilisation decides the price.</strong></p>
+<p><strong>When to use a hosted API instead:</strong>
+- Low or spiky traffic: you pay per token instead of for idle GPUs.
+- You need the strongest models (top hosted models are usually stronger than open models you can run).
+- Small team, no GPU or MLOps experience.</p>
+<p><strong>When self-hosting makes sense:</strong>
+- Data must stay in your network (law, contracts, health or bank data).
+- High, steady volume, where GPUs stay busy.
+- A small fine-tuned model does the job well.
+- You need fixed latency or offline use.</p>
+<p><strong>What can go wrong:</strong>
+| Problem | Fix |
+|---|---|
+| GPU out of memory under load | Lower max context and max parallel requests; scale out |
+| One team floods the cluster | Per-team token rate limits and quotas |
+| Long prompts block short ones | Separate pools, or limit prompt size; chunked prefill in vLLM |
+| New model version gives worse answers | Canary release with an eval set, quick rollback by registry version |
+| Node dies mid-answer | Client retries once; idempotent request ids; stream resumes from start |</p>
+<p><strong>Good and bad:</strong>
+| Good | Bad |
+|---|---|
+| Data stays in-house | GPUs are costly and often idle |
+| Cost per token can be very low at high use | You run drivers, CUDA versions, upgrades, on-call |
+| Full control of models and versions | Open models may be weaker than the best hosted ones |</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"I put a gateway in front for auth and per-team token limits, then a router that picks the model, then a queue and a pool of vLLM servers on GPU nodes. Each server does continuous batching. I autoscale on queue depth or KV cache usage, not CPU, and keep one warm replica to hide cold starts. I monitor TTFT, tokens per second, GPU use and cost per 1,000 tokens. If traffic is low or spiky, a hosted API is usually cheaper."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Why not autoscale on CPU?</strong> The work is on the GPU. CPU stays low even when the GPU is full. Queue length shows the real pressure.
+- <strong>How do you roll out a new model?</strong> Register the version, run the eval set, send 5% of traffic (canary), compare quality and latency, then increase.
+- <strong>How do you share one GPU across teams?</strong> One base model with many LoRA adapters in vLLM, or GPU partitioning (MIG on A100/H100) for small models.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="fine-tuning-in-simple-words.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Fine-tuning in simple words</span><span class="lv s">ADV</span></a><a href="preparing-training-data-from-your-own-documents.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Preparing training data from your own documents</span><span class="lv m">INT</span></a><a href="fine-tuning-code-lora-with-hugging-face.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Fine-tuning code: LoRA with Hugging Face</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>AI &amp; LLMs</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Circular dependencies · Techno</title>
+<meta name="description" content="Circular dependencies — Intermediate Spring &amp; Spring Boot interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="circular-dependencies" data-track="spring">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-leaf"/></svg><a href="../topics.html#spring">Spring &amp; Spring Boot</a><svg class="i sm"><use href="#i-chev"/></svg><span>Spring Core: IoC, beans and annotations</span></div>
+<h1>Circular dependencies</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Spring Core: IoC, beans and annotations</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Bean A needs B, and B needs A. With constructor injection Spring can't create either one. Spring Boot 2.6 and later stop the app by default, even with field injection.</p>
+<p><strong>Story:</strong> Two friends at a narrow gate.
+Ravi says, "I'll go in only after Sunil goes in." Sunil says, "I'll go in only after Ravi."
+Nobody moves.
+The fix is not to push one of them through. The fix is to change the rule.</p>
+<p><strong>How it works:</strong>
+1. <strong>Constructor injection:</strong> to build A, Spring needs B. To build B, it needs A. Startup fails with <code>BeanCurrentlyInCreationException</code>.
+2. Boot prints a clear message: "The dependencies of some of the beans in the application context form a cycle", with a small drawing of the cycle.
+3. <strong>Field or setter injection:</strong> older Spring solved this with an "early reference". It gave B a half-built A. It worked, but B could use A before A was ready, and proxies made it confusing.
+4. <strong>Spring Boot 2.6</strong> set <code>spring.main.allow-circular-references=false</code> by default. A cycle is a design smell, so Boot fails fast.
+5. Fixes, best first:
+   - <strong>Redesign:</strong> move the shared logic into a third bean C. Both A and B use C.
+   - <strong>Merge:</strong> if A and B always change together, maybe they are one class.
+   - <strong>Events:</strong> A publishes an event and B listens. There is no direct link back.
+   - <strong>Pass data, not beans:</strong> give B the value it needs as a method parameter.
+   - <strong><code>@Lazy</code> on one constructor parameter:</strong> Spring injects a proxy now and creates the real bean on the first call. A last resort.
+   - <code>spring.main.allow-circular-references=true</code>: only to buy time during a migration.</p>
+<p><strong>Diagram:</strong> The cycle, and the fix with a third bean.</p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    A[&quot;OrderService&quot;] --&gt;|&quot;needs&quot;| B[&quot;CustomerService&quot;]
+    B --&gt;|&quot;needs&quot;| A
+    A2[&quot;OrderService&quot;] --&gt;|&quot;needs&quot;| C[&quot;LoyaltyCalculator&quot;]
+    B2[&quot;CustomerService&quot;] --&gt;|&quot;needs&quot;| C
+</pre></figure>
+<p><strong>Example:</strong></p>
+<pre><code class="language-java">// BAD: a cycle. Startup fails.
+@Service class OrderService {
+    OrderService(CustomerService customers) { }
+}
+@Service class CustomerService {
+    CustomerService(OrderService orders) { }           // needs OrderService back
+}
+
+// FIX: move the shared part into a third bean
+@Service class LoyaltyCalculator { int points(long customerId) { return 10; } }
+@Service class OrderService2    { OrderService2(LoyaltyCalculator loyalty) { } }
+@Service class CustomerService2 { CustomerService2(LoyaltyCalculator loyalty) { } }
+
+// LAST RESORT: a lazy proxy breaks the cycle at startup
+@Service class CustomerService3 {
+    CustomerService3(@Lazy OrderService orders) { }    // proxy now, real bean on the first call
+}
+</code></pre>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Treat the startup error as a design hint</td>
+<td>Turn on <code>allow-circular-references</code> and forget it</td>
+</tr>
+<tr>
+<td>Extract a third bean, or use events</td>
+<td>Switch to field injection to "fix" it</td>
+</tr>
+<tr>
+<td><code>@Lazy</code> with a comment saying why</td>
+<td><code>@Lazy</code> everywhere</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"A circular dependency means A needs B and B needs A. With constructor injection Spring can't build either, and since Boot 2.6 cycles are not allowed by default at all. I fix the design: move the shared logic to a third bean, or use an event. <code>@Lazy</code> on one parameter is my last resort."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>How did Spring solve cycles before?</strong> With a "three-level cache" of singletons. It handed out an early reference to a half-built bean. That only works for field and setter injection.
+- <strong>Why not just use <code>@Lazy</code>?</strong> It hides the design problem. The cycle still exists at runtime.
+- <strong>More help:</strong> see Breaking a circular dependency.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="application-events.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Application events</span><span class="lv m">INT</span></a><a href="spring-annotations-cheat-sheet.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Spring annotations cheat sheet</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Spring &amp; Spring Boot</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

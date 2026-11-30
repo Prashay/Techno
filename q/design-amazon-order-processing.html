@@ -1,0 +1,618 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Design Amazon order processing · Techno</title>
+<meta name="description" content="Design Amazon order processing — Advanced System design interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="design-amazon-order-processing" data-track="system-design">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-network"/></svg><a href="../topics.html#system-design">System design</a><svg class="i sm"><use href="#i-chev"/></svg><span>HLD case studies</span></div>
+<h1>Design Amazon order processing</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">HLD case studies</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p>← System design basics · ← Main README</p>
+<p><strong>In one line:</strong> Take the order, hold the stock, take the money once, then ship and tell the customer.</p>
+<p><strong>Story:</strong> A big kirana store takes orders on the phone. The owner writes each order in a register.
+He keeps the items aside in a box with the customer's name. He takes money only once, even if the customer calls twice.
+When the store grows to 100 phone lines, one owner is not enough.
+He hires separate people for stock, money and delivery. They pass notes to each other.
+That is an order system: Order, Inventory, Payment and Shipping services passing messages.</p>
+<h2>1. How the interviewer asks it</h2>
+<ul>
+<li>"Design Amazon's order processing: from 'Place order' to delivery."</li>
+<li>"Design checkout for an e-commerce site."</li>
+<li>"Design an event-driven order system for Swiggy."</li>
+</ul>
+<p>Reported at (candidate reports and prep sites, not official lists):</p>
+<ul>
+<li><strong>Amazon</strong>: commerce-flavored prompts like order processing and inventory are reported often.</li>
+<li><strong>Swiggy</strong>: an event-driven order flow (CTO round report).</li>
+</ul>
+<p><strong>What they are really testing:</strong></p>
+<ul>
+<li>Can you keep many services correct without one big transaction (saga, outbox)?</li>
+<li>Do you stop double orders, double charges and overselling?</li>
+<li>Do you know what happens when payment or a service fails half-way?</li>
+</ul>
+<h2>2. Questions to ask (with assumed answers)</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Why it matters</th>
+<th>What we assume</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Which part of the flow?</td>
+<td>The full flow is too big for one hour.</td>
+<td>Place order → reserve stock → pay → confirm → ship → notify. Plus status and history.</td>
+</tr>
+<tr>
+<td>What is out of scope?</td>
+<td>Say it out loud.</td>
+<td>Search, recommendations, product catalog, cart.</td>
+</tr>
+<tr>
+<td>How many orders a day?</td>
+<td>Drives DB and sharding choices.</td>
+<td>1M orders a day. 10x on a sale day.</td>
+</tr>
+<tr>
+<td>One warehouse or many?</td>
+<td>Changes stock checks.</td>
+<td>Many warehouses. Stock is checked per item (SKU).</td>
+</tr>
+<tr>
+<td>Can the customer cancel?</td>
+<td>Needs an undo path.</td>
+<td>Yes, before shipping.</td>
+</tr>
+<tr>
+<td>Payment method?</td>
+<td>Payment can be slow or unclear.</td>
+<td>Card or UPI through a provider (Razorpay, Stripe).</td>
+</tr>
+<tr>
+<td>Does checkout wait for payment?</td>
+<td>Sync vs async answer to the user.</td>
+<td>Yes for card. UPI may return "pending".</td>
+</tr>
+<tr>
+<td>Strong or eventual consistency?</td>
+<td>Money needs strong. Emails do not.</td>
+<td>Order, stock and payment: strong. Shipping, emails: a few seconds late is fine.</td>
+</tr>
+<tr>
+<td>Partial orders (2 warehouses)?</td>
+<td>Changes shipping model.</td>
+<td>One order can have many shipments.</td>
+</tr>
+<tr>
+<td>Flash sales?</td>
+<td>Hot items break simple designs.</td>
+<td>Yes, some items are hot. See Flash sale.</td>
+</tr>
+</tbody>
+</table></div>
+<h2>3. Assumptions</h2>
+<ol>
+<li>1M orders a day, 10x on sale days.</li>
+<li>Focus: place order to confirmation, then shipping and notifications by events.</li>
+<li>Many warehouses. Stock per SKU.</li>
+<li>Payment through an outside provider, with a webhook.</li>
+<li>Never charge twice, never oversell, never lose a placed order.</li>
+<li>Shipping and notifications can be a few seconds late.</li>
+</ol>
+<h2>4. Requirements</h2>
+<p>Functional (what it does):</p>
+<ul>
+<li>Customer places an order with one or more items.</li>
+<li>System holds the stock for a short time, then takes payment.</li>
+<li>Customer gets a confirmation, then shipping updates (email, SMS, app push).</li>
+<li>Customer can see one order and the list of past orders.</li>
+<li>Customer can cancel before shipping.</li>
+</ul>
+<p>Non-functional (how well it does it):</p>
+<ul>
+<li><strong>Never charge twice. Never create a duplicate order.</strong></li>
+<li><strong>Never sell more items than we have</strong> (no "overselling"), even in a flash sale.</li>
+<li>Never lose an order once we said "order placed".</li>
+<li>Checkout answers in under 2 seconds.</li>
+<li>99.9%+ uptime. Shipping and emails can be a few seconds late. That is fine.</li>
+</ul>
+<h2>5. Numbers</h2>
+<p>See Capacity estimation for the method. (That section uses slightly different guesses and gets 9 instances. That is fine: interviewers check your steps, not the exact number.)</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>What</th>
+<th>Calculation</th>
+<th>Result</th>
+<th>Decision it drives</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Orders, average</td>
+<td>1,000,000 ÷ 86,400 seconds</td>
+<td>~12 orders/second</td>
+<td>Small. One service cluster is enough.</td>
+</tr>
+<tr>
+<td>Orders, sale-day peak</td>
+<td>12 × 10</td>
+<td>~120 orders/second</td>
+<td>Still small for one SQL primary.</td>
+</tr>
+<tr>
+<td>Reads (status, history)</td>
+<td>about 10 reads per order</td>
+<td>~120/s average, ~1,200/s peak</td>
+<td>Read : write is 10 : 1. Use read replicas.</td>
+</tr>
+<tr>
+<td>DB writes at peak</td>
+<td>~5 rows per order (order, items, outbox, status)</td>
+<td>~600 writes/second</td>
+<td>One PostgreSQL primary is fine.</td>
+</tr>
+<tr>
+<td>Storage</td>
+<td>~2 KB per order × 1M a day</td>
+<td>~2 GB/day, ~730 GB/year</td>
+<td>Plan sharding for year 3+.</td>
+</tr>
+<tr>
+<td>Storage with 2 replicas</td>
+<td>730 GB × 3 (primary + 2 copies)</td>
+<td>~2.2 TB/year</td>
+<td>Archive old orders to cheaper storage.</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Order Service instances:</strong></p>
+<ul>
+<li>Peak traffic is about 1,300 requests/second (120 writes + 1,200 reads).</li>
+<li>One Spring Boot instance (2 CPU) can handle about 200 such requests/second. This is a rough guess. Confirm it with a load test.</li>
+<li>1,300 ÷ 200 ≈ 7 instances.</li>
+<li>Add room in case one zone (one data center) goes down. Run about 10 instances across 3 zones.</li>
+<li>Turn on autoscaling (add instances automatically when traffic goes up).</li>
+</ul>
+<p><strong>Key point:</strong> 600 writes/second is easy for one PostgreSQL primary. We do not need sharding on day one. We plan for it.</p>
+<p><strong>Real world:</strong> on Prime Day 2024, AWS reported that DynamoDB peaked at 146M requests/s across Amazon's systems. (<a href="https://aws.amazon.com/blogs/aws/how-aws-powered-prime-day-2024-for-record-breaking-sales/">AWS blog</a>) That is all of Amazon's traffic, not only orders. Do not use it as your order count.</p>
+<h2>6. APIs</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>API</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST /orders</code></td>
+<td>Place an order. Needs an <code>Idempotency-Key</code> header.</td>
+</tr>
+<tr>
+<td><code>GET /orders/{orderId}</code></td>
+<td>Get one order and its status.</td>
+</tr>
+<tr>
+<td><code>GET /users/{userId}/orders?cursor=...&amp;limit=20</code></td>
+<td>Order history, newest first, page by page.</td>
+</tr>
+<tr>
+<td><code>POST /orders/{orderId}/cancel</code></td>
+<td>Cancel before shipping.</td>
+</tr>
+<tr>
+<td><code>POST /payments/webhook</code></td>
+<td>The payment provider calls us when a payment finishes.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Status changes from Shipping (packed, shipped, delivered) come as Kafka events, not public APIs.</p>
+<p>Place an order:</p>
+<pre><code class="language-http">POST /orders
+Idempotency-Key: 6f1c2a9e-0b4d-4c7a-9a51-2e8f0d3b7c11
+
+{ &quot;items&quot;: [ { &quot;sku&quot;: &quot;PHONE-128GB&quot;, &quot;qty&quot;: 1 } ],
+  &quot;addressId&quot;: &quot;addr_9&quot;, &quot;paymentMethodId&quot;: &quot;pm_77&quot; }
+</code></pre>
+<pre><code class="language-json">{ &quot;orderId&quot;: &quot;ord_3_918273&quot;, &quot;status&quot;: &quot;CONFIRMED&quot;, &quot;total&quot;: &quot;24999.00&quot;, &quot;currency&quot;: &quot;INR&quot; }
+</code></pre>
+<ul>
+<li>The <code>userId</code> comes from the login token, not the body. So nobody can order for someone else.</li>
+<li>The <code>Idempotency-Key</code> (a unique id the app makes once per checkout) stops duplicate orders. See part 11a.</li>
+<li>If payment is slow, we return <code>"status": "PAYMENT_PENDING"</code> and the app checks again.</li>
+</ul>
+<h2>7. Data model</h2>
+<p>Each service owns its own tables. No service reads another service's database.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Table</th>
+<th>Owner</th>
+<th>Main columns</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>orders</code></td>
+<td>Order</td>
+<td><code>order_id</code>, <code>user_id</code>, <code>idempotency_key</code>, <code>status</code>, <code>total_amount</code>, <code>currency</code>, <code>version</code>, <code>created_at</code></td>
+</tr>
+<tr>
+<td><code>order_items</code></td>
+<td>Order</td>
+<td><code>order_id</code>, <code>sku</code>, <code>qty</code>, <code>unit_price</code></td>
+</tr>
+<tr>
+<td><code>outbox</code></td>
+<td>Order</td>
+<td><code>event_id</code>, <code>order_id</code>, <code>event_type</code>, <code>payload</code>, <code>created_at</code>, <code>sent</code></td>
+</tr>
+<tr>
+<td><code>payments</code></td>
+<td>Payment</td>
+<td><code>payment_id</code>, <code>order_id</code> (unique), <code>provider_ref</code>, <code>amount</code>, <code>status</code></td>
+</tr>
+<tr>
+<td><code>inventory</code></td>
+<td>Inventory</td>
+<td><code>sku</code>, <code>warehouse_id</code>, <code>available</code>, <code>reserved</code>, <code>version</code></td>
+</tr>
+<tr>
+<td><code>reservations</code></td>
+<td>Inventory</td>
+<td><code>order_id</code>, <code>sku</code>, <code>qty</code>, <code>expires_at</code>, <code>status</code></td>
+</tr>
+<tr>
+<td><code>processed_events</code></td>
+<td>each consumer</td>
+<td><code>event_id</code> (primary key)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Which database and why:</strong></p>
+<ul>
+<li><strong>PostgreSQL or MySQL.</strong> Orders and money need transactions (all-or-nothing writes) and unique constraints. A SQL database gives both. See SQL vs NoSQL.</li>
+<li><strong>Start with one primary + read replicas</strong> (read-only copies). History and status reads go to replicas. See Read replicas.</li>
+<li><strong>When we grow, shard by <code>user_id</code>.</strong> Sharding means splitting data across many databases. See Partitioning and sharding.</li>
+<li>"Show my orders" then hits only one shard. This is the most common read.</li>
+<li>We put the shard number inside the <code>order_id</code> (<code>ord_3_918273</code> lives in shard 3). So <code>GET /orders/{id}</code> also hits one shard.</li>
+<li><strong>Why not shard by <code>order_id</code>?</strong> One user's orders would be spread across all shards. Order history would need to ask every shard.</li>
+</ul>
+<p><strong>Order status (state machine):</strong> An order can only move along these arrows. Any other change is rejected.</p>
+<figure class="mmd"><pre class="mermaid">stateDiagram-v2
+    [*] --&gt; CREATED
+    CREATED --&gt; PAYMENT_PENDING : stock held
+    CREATED --&gt; CANCELLED : out of stock
+    PAYMENT_PENDING --&gt; CONFIRMED : payment success
+    PAYMENT_PENDING --&gt; CANCELLED : payment failed or timed out
+    CONFIRMED --&gt; SHIPPED : warehouse dispatched
+    CONFIRMED --&gt; CANCELLED : user cancels, refund
+    SHIPPED --&gt; DELIVERED
+    DELIVERED --&gt; [*]
+    CANCELLED --&gt; [*]
+</pre></figure>
+<p>We update status with a check: <code>UPDATE orders SET status='CONFIRMED' WHERE order_id=? AND status='PAYMENT_PENDING'</code>. If 0 rows change, someone else already moved it.</p>
+<h2>8. Architecture, version 1 (simple)</h2>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    C[&quot;Mobile / Web app&quot;] --&gt; G[&quot;API Gateway&quot;]
+    G --&gt; O[&quot;Order Service&quot;]
+    O --&gt; ODB[&quot;Order DB (PostgreSQL)&quot;]
+    O --&gt; I[&quot;Inventory Service + DB&quot;]
+    O --&gt; P[&quot;Payment Service&quot;]
+    P --&gt; PP[&quot;Payment provider (card / UPI)&quot;]
+    O --&gt; K[&quot;Kafka&quot;]
+    K --&gt; S[&quot;Shipping + Notification&quot;]
+</pre></figure>
+<ul>
+<li><strong>API Gateway:</strong> one front door. Checks login, rate limits, sends the call to the right service. See API gateway and BFF.</li>
+<li><strong>Order Service:</strong> the "boss" of the order. It calls Inventory and Payment in order (this is called <em>orchestration</em>).</li>
+<li><strong>Kafka:</strong> a message queue. After confirm, Shipping and Notification read the event in their own time. See Sync vs async communication.</li>
+<li>This handles ~120 orders/s with one PostgreSQL primary per service.</li>
+</ul>
+<h2>9. Architecture, version 2 (at scale)</h2>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    C[&quot;Mobile / Web app&quot;] --&gt; G[&quot;API Gateway + rate limit&quot;]
+    G --&gt; O[&quot;Order Service&quot;]
+    O --&gt; ODB[&quot;Order DB shards (by user_id)&quot;]
+    ODB --&gt; RR[&quot;Read replicas&quot;]
+    O --&gt; RG[&quot;Redis stock gate (hot items)&quot;]
+    RG --&gt; I[&quot;Inventory Service + DB&quot;]
+    O --&gt; P[&quot;Payment Service&quot;]
+    P --&gt; PP[&quot;Payment provider&quot;]
+    ODB --&gt;|&quot;outbox relay&quot;| K[&quot;Kafka (key = order_id)&quot;]
+    K --&gt; S[&quot;Shipping Service&quot;]
+    K --&gt; N[&quot;Notification Service&quot;]
+    K --&gt; SV[&quot;Order status view + cache&quot;]
+    J[&quot;Stuck-order + reconcile jobs&quot;] --&gt; O
+</pre></figure>
+<p><strong>What changed and why:</strong></p>
+<ul>
+<li><strong>Shards by <code>user_id</code>:</strong> when one primary runs out of room. "My orders" stays on one shard.</li>
+<li><strong>Read replicas + status view:</strong> status and history reads leave the primary. The status view is built from events and cached. See Caching.</li>
+<li><strong>Redis stock gate:</strong> only for hot items in a sale. Losers are rejected in memory. See Flash sale.</li>
+<li><strong>Outbox relay:</strong> events are saved with the order and sent later. No lost events (part 11c).</li>
+<li><strong>Kafka key = <code>order_id</code>:</strong> all events of one order stay in order.</li>
+<li><strong>Stuck-order and reconcile jobs:</strong> fix orders left half-way by a crash or a lost webhook.</li>
+</ul>
+<h2>10. Step-by-step flows</h2>
+<p><strong>Happy path.</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant App
+    participant Order
+    participant DB
+    participant Inventory
+    participant Payment
+    participant Kafka
+    participant Shipping
+    App-&gt;&gt;Order: POST /orders (Idempotency-Key)
+    Order-&gt;&gt;DB: insert order CREATED (unique key)
+    Order-&gt;&gt;Inventory: reserve stock (hold 10 min)
+    Inventory--&gt;&gt;Order: reserved
+    Order-&gt;&gt;Payment: charge (key = orderId)
+    Payment--&gt;&gt;Order: success
+    Order-&gt;&gt;DB: status CONFIRMED + outbox row (one transaction)
+    Order--&gt;&gt;App: 201 CONFIRMED
+    DB--&gt;&gt;Kafka: outbox relay publishes OrderConfirmed
+    Kafka--&gt;&gt;Shipping: Shipping and Notification read the event
+</pre></figure>
+<p><strong>Payment fails: the saga undoes the stock hold.</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Order
+    participant Inventory
+    participant Payment
+    participant DB
+    Order-&gt;&gt;Payment: charge (key = orderId)
+    alt payment declined
+        Payment--&gt;&gt;Order: failed
+        Order-&gt;&gt;Inventory: release stock (compensation)
+        Order-&gt;&gt;DB: status CANCELLED + outbox row
+    else no answer (timeout)
+        Payment--&gt;&gt;Order: timeout
+        Order-&gt;&gt;DB: keep PAYMENT_PENDING
+        Order-&gt;&gt;Payment: later, ask status of orderId
+    end
+</pre></figure>
+<h2>11. Deep dives</h2>
+<h3>11a. No double charge, no duplicate order</h3>
+<p>Story: you press the lift button 5 times. Only one lift comes. That is <em>idempotency</em>: doing it again gives the same result. See Idempotency.</p>
+<ol>
+<li>When the checkout page opens, the app makes one <code>Idempotency-Key</code> (a UUID, a random unique id).</li>
+<li>The app sends the same key on every retry (slow network, double tap).</li>
+<li>The <code>orders</code> table has <code>UNIQUE (user_id, idempotency_key)</code>.</li>
+<li>Second insert fails on the unique constraint. We load the first order and return it. No new order.</li>
+<li>For money, Order Service sends <code>order_id</code> as the idempotency key to the payment provider. Most providers support this. Charging twice with the same key charges once.</li>
+<li>The <code>payments</code> table has <code>UNIQUE (order_id)</code> as a second safety net.</li>
+</ol>
+<p>Amazon's Builders' Library explains the same idea: <a href="https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/">Making retries safe with idempotent APIs</a>.</p>
+<h3>11b. No overselling</h3>
+<p>Problem: 1,000 phones, 1 lakh (100,000) people click "Buy" in the same minute.</p>
+<ul>
+<li><strong>Wrong way:</strong> read <code>available</code>, check <code>&gt; 0</code>, then write <code>available - 1</code>. Two requests read "1" at the same time. Both sell. Now we sold 2 phones but had 1.</li>
+<li><strong>Right way:</strong> do the check and the minus in one SQL statement. The database locks the row for us.</li>
+</ul>
+<pre><code class="language-java">public interface InventoryRepository extends JpaRepository&lt;Inventory, String&gt; {
+
+    @Modifying
+    @Query(&quot;&quot;&quot;
+        UPDATE Inventory i
+        SET i.available = i.available - :qty, i.reserved = i.reserved + :qty
+        WHERE i.sku = :sku AND i.available &gt;= :qty
+        &quot;&quot;&quot;) // check + minus in ONE atomic step, so no oversell
+    int reserve(String sku, int qty); // 1 = reserved, 0 = out of stock
+}
+</code></pre>
+<ul>
+<li><strong>Reservation with TTL</strong> (time to live, an expiry time): we hold stock for 10 minutes. A small job releases holds that expired and were never paid. So stock is not stuck forever.</li>
+<li><strong>Hot item problem:</strong> every buyer updates the same DB row. They wait in line for the row lock. The DB slows down.</li>
+<li><strong>Fix for hot items: Redis gate.</strong> Keep the stock count in Redis. Each buyer does <code>DECR stock:PHONE-128GB</code>.</li>
+<li>Redis runs one command at a time, so <code>DECR</code> is safe.</li>
+<li>If the result is below 0, do <code>INCR</code> back and say "sold out". The DB is never touched.</li>
+<li>Only the 1,000 winners go to the DB reserve. The DB is still the source of truth.</li>
+<li><strong>Optional queue:</strong> for very big sales, put "buy" requests in a queue. Workers process them in order. The app shows "You are in the line".</li>
+<li>The full design for big sales (waiting room, Lua script, stock buckets) is in Flash sale.</li>
+</ul>
+<p>More on locks: Optimistic vs pessimistic locking.</p>
+<h3>11c. Keep services in sync without 2PC (saga + outbox)</h3>
+<p><em>2PC (two-phase commit)</em> means locking all databases until all agree. It is slow, and one stuck service blocks everyone. We do not use it.</p>
+<ul>
+<li><strong>Saga:</strong> a chain of local steps. If a later step fails, we run an "undo" step (<em>compensation</em>). Payment failed → release stock → order CANCELLED. See Saga pattern.</li>
+<li><strong>Transactional outbox:</strong> we save the status change and the event in the same DB transaction. A relay (a small background job) sends outbox rows to Kafka later. So we never "save but forget to send". See Transactional outbox pattern.</li>
+<li><strong>Idempotent consumers:</strong> Kafka can deliver the same event twice. Shipping keeps a <code>processed_events</code> table and skips seen <code>event_id</code>s. See Handling duplicate events and Kafka delivery guarantees.</li>
+<li><strong>Kafka key = <code>order_id</code>:</strong> all events of one order go to one partition (one ordered lane inside a topic). So they stay in order. See Kafka message ordering.</li>
+<li><strong>Stuck-order job:</strong> if Order Service crashes mid-way, a job finds orders stuck in CREATED or PAYMENT_PENDING for over 10 minutes. It continues them or cancels them.</li>
+</ul>
+<p>Each saga step and its undo:</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Undo (compensation)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Create order (CREATED)</td>
+<td>Mark CANCELLED</td>
+</tr>
+<tr>
+<td>Reserve stock</td>
+<td>Release stock</td>
+</tr>
+<tr>
+<td>Charge payment</td>
+<td>Refund (same idempotency key)</td>
+</tr>
+<tr>
+<td>Confirm + outbox event</td>
+<td>No undo. After this, cancel is a new saga.</td>
+</tr>
+</tbody>
+</table></div>
+<h2>12. Follow-up questions interviewers ask</h2>
+<ul>
+<li><strong>Why not two-phase commit (2PC)?</strong> It locks all services until everyone agrees. It is slow, and one slow service blocks all. Kafka and payment providers don't support it anyway.</li>
+<li><strong>Why not make the whole flow async with Kafka (choreography)?</strong> We can. But the user wants a quick yes or no at checkout. Orchestration is easier to explain and debug. Choreography fits when many teams react to the same event.</li>
+<li><strong>Payment succeeds but stock reserve then fails?</strong> Compensate: refund with the same idempotency key, or offer a back-order. Tell the user. Reserving stock before payment makes this rare.</li>
+<li><strong>How do you find an order by id if you shard by user_id?</strong> The shard number is part of the order id. So we go straight to the right shard.</li>
+<li><strong>What if payment is UPI with a redirect?</strong> Return <code>PAYMENT_PENDING</code>. The provider calls our webhook later. We check the webhook's signature, then confirm. The webhook handler is idempotent.</li>
+<li><strong>Events arrive out of order?</strong> Same key = same partition, so usually they don't. As a guard, each event carries a version per order. Consumers ignore versions older than what they have.</li>
+<li><strong>Partial shipment (3 items, 2 warehouses)?</strong> One order, many shipments. Each shipment has its own status. The order is DELIVERED when all shipments are.</li>
+<li><strong>How does the user see live status?</strong> Simple: the app polls <code>GET /orders/{id}</code> every few seconds. Better: send a push notification on each status event.</li>
+<li><strong>How does cancel after payment work?</strong> Another saga: mark CANCELLED, release stock, ask the provider for a refund with an idempotency key. Not allowed after SHIPPED; that becomes a return.</li>
+<li><strong>Sale day is 20x, or 100M orders a day?</strong> 100M a day is about 1,200 orders per second. Shard the Order DB by user_id, add Kafka partitions, scale services sideways, and turn off extras like recommendations.</li>
+<li><strong>What do you monitor?</strong> Orders per minute, payment failure rate, and checkout latency (p99: 99% of requests are faster). Also stuck orders and unsent outbox rows. Alert when any of them jumps.</li>
+</ul>
+<h2>13. What can go wrong</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>What we do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Payment times out.</strong> We don't know if money was taken.</td>
+<td>Never guess. Keep the order in <code>PAYMENT_PENDING</code>. Ask the provider "what happened to this order_id?" Retry with the same key is also safe. A nightly <em>reconciliation</em> job (matching our records with the provider's report) catches the rest. See Timeouts.</td>
+</tr>
+<tr>
+<td><strong>Money taken, but our service crashed before saving.</strong></td>
+<td>The provider's webhook tells us. The stuck-order job also asks the provider. Then we confirm the order. If stock is gone, we refund.</td>
+</tr>
+<tr>
+<td><strong>Kafka is down.</strong></td>
+<td>Orders still get placed. Events wait in the outbox table. The relay sends them when Kafka is back.</td>
+</tr>
+<tr>
+<td><strong>Inventory Service is down.</strong></td>
+<td>Circuit breaker fails fast with "please try again". No money is taken yet. Retries use Retry with exponential backoff and jitter.</td>
+</tr>
+<tr>
+<td><strong>Duplicate events.</strong></td>
+<td>Consumers check <code>event_id</code> and skip repeats. Status updates only move forward in the state machine.</td>
+</tr>
+<tr>
+<td><strong>Same item sold twice.</strong></td>
+<td>Prevented by the conditional <code>UPDATE ... WHERE available &gt;= qty</code>.</td>
+</tr>
+<tr>
+<td><strong>A whole region goes down.</strong></td>
+<td>Order DB has a standby copy in another region. We promote it to primary and switch DNS (point our domain to the new region). The last few seconds of data may be lost, so reconciliation with the payment provider fixes those orders.</td>
+</tr>
+</tbody>
+</table></div>
+<h2>14. Trade-offs</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>We chose</th>
+<th>We get</th>
+<th>We give up</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SQL (PostgreSQL)</td>
+<td>Transactions, unique constraints, easy money logic</td>
+<td>Sharding is manual work later</td>
+</tr>
+<tr>
+<td>Shard by <code>user_id</code></td>
+<td>"My orders" hits one shard</td>
+<td>Seller or admin reports need a separate store (data warehouse)</td>
+</tr>
+<tr>
+<td>Orchestration (Order Service drives steps)</td>
+<td>Easy to read, one place to see the flow</td>
+<td>Order Service has more logic</td>
+</tr>
+<tr>
+<td>Sync inventory + payment, async shipping + emails</td>
+<td>User knows quickly if the order worked</td>
+<td>Checkout depends on 2 services being up</td>
+</tr>
+<tr>
+<td>Saga + outbox, not 2PC</td>
+<td>Fast, no global locks</td>
+<td>Data is correct only after a few seconds (<em>eventual consistency</em>). See Strong vs eventual.</td>
+</tr>
+<tr>
+<td>10-minute stock hold</td>
+<td>No oversell, stock not stuck forever</td>
+<td>Some items look "sold out" for a few minutes, then come back</td>
+</tr>
+<tr>
+<td>Redis gate for hot items</td>
+<td>DB survives flash sales</td>
+<td>One more system to run; Redis and DB counts must be synced</td>
+</tr>
+</tbody>
+</table></div>
+<h2>15. Say this in the interview</h2>
+<blockquote>
+<p>"I will focus on placing an order, reserving stock, payment, confirmation, shipping and notifications. Search and catalog are out of scope.
+1 million orders a day is about 12 per second, and around 120 per second on a sale day. So one PostgreSQL primary with read replicas is enough to start, and I will shard by user_id later.
+Order Service orchestrates a saga: create order, reserve stock with a 10-minute hold, charge payment, then confirm. If payment fails, we release the stock.
+To avoid double orders, I use an idempotency key with a unique constraint in the database.
+To avoid double charges, I pass the order id as the idempotency key to the payment provider.
+To avoid overselling, I use a conditional update, and a Redis counter in front for flash-sale items.
+After confirm, I write an outbox row in the same transaction, and Kafka sends it to Shipping and Notification. Consumers skip duplicate events."</p>
+</blockquote>
+<h2>16. Mid vs senior vs staff</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Mid</th>
+<th>Senior</th>
+<th>Staff</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Clear services, APIs, tables and a v1 diagram</td>
+<td>Everything in mid, and drives the talk</td>
+<td>Everything in senior, with little help from the interviewer</td>
+</tr>
+<tr>
+<td>Knows payment must not run twice</td>
+<td>Idempotency key + unique constraint + provider key, and why each is needed</td>
+<td>Payment timeout handling: unknown state, status checks, reconciliation</td>
+</tr>
+<tr>
+<td>Uses Kafka between services</td>
+<td>Saga with compensations, outbox, idempotent consumers, key = order_id</td>
+<td>Orchestration vs choreography choice, out-of-order events, stuck-order jobs</td>
+</tr>
+<tr>
+<td>Conditional update for stock</td>
+<td>Reservation with TTL, hot-item problem and a Redis gate</td>
+<td>Sharding plan by user_id with shard id in order_id, region failover and data loss window</td>
+</tr>
+</tbody>
+</table></div></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="amazon-order-processing-11a-no-double-charge-no-duplicate-order.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Amazon order processing: 11a. No double charge, no duplicate order</span><span class="lv s">ADV</span></a><a href="amazon-order-processing-11b-no-overselling.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Amazon order processing: 11b. No overselling</span><span class="lv s">ADV</span></a><a href="amazon-order-processing-11c-keep-services-in-sync-without-2pc-saga-outbox.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Amazon order processing: 11c. Keep services in sync without 2PC (saga + outbox)</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>System design</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

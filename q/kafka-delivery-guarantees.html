@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kafka delivery guarantees · Techno</title>
+<meta name="description" content="Kafka delivery guarantees — Intermediate Microservices &amp; messaging interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="kafka-delivery-guarantees" data-track="microservices">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-boxes"/></svg><a href="../topics.html#microservices">Microservices &amp; messaging</a><svg class="i sm"><use href="#i-chev"/></svg><span>Apache Kafka</span></div>
+<h1>Kafka delivery guarantees</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Apache Kafka</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Kafka gives at-most-once, at-least-once or exactly-once delivery, based on your settings and when you commit.</p>
+<p><strong>Story:</strong> You send a registered letter at the post office.
+- <strong>At-most-once:</strong> You post it and never check. If it is lost, it is lost.
+- <strong>At-least-once:</strong> You wait for a receipt. No receipt? You send it again. Sometimes the friend gets 2 letters.
+- <strong>Exactly-once:</strong> The post office tracks the letter number and throws away copies. The friend gets exactly 1 letter.</p>
+<p><strong>How it works:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Guarantee</th>
+<th>Consumer side</th>
+<th>Result</th>
+<th>Use for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>At-most-once</strong></td>
+<td>Commit offset <strong>before</strong> processing</td>
+<td>Crash = message lost</td>
+<td>Metrics, logs where loss is fine</td>
+</tr>
+<tr>
+<td><strong>At-least-once</strong></td>
+<td>Commit offset <strong>after</strong> processing</td>
+<td>Crash = message read again (duplicate)</td>
+<td>Most business systems (the normal choice)</td>
+</tr>
+<tr>
+<td><strong>Exactly-once</strong></td>
+<td>Kafka transactions</td>
+<td>Each message has effect once, inside Kafka</td>
+<td>Read from Kafka, process, write to Kafka</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Producer settings for "do not lose my message":</strong>
+1. <code>acks=all</code>: the leader waits until all in-sync copies have the message. Default since Kafka 3.0.
+2. <code>min.insync.replicas=2</code> (on the topic or broker, default is 1): at least 2 copies must have it. If fewer are alive, the write fails instead of being unsafe.
+3. With replication factor 3 and min ISR 2, <strong>1 broker can die</strong> and writes still work.
+4. <code>enable.idempotence=true</code> (default since 3.0): Kafka gives the producer an ID and numbers each message. If a retry sends the same message again, the broker drops the copy. No duplicates <strong>from producer retries</strong>.
+5. <code>retries</code> default is very high and <code>delivery.timeout.ms</code> is 2 minutes. The producer keeps trying for 2 minutes.</p>
+<p><strong>Exactly-once with transactions:</strong>
+1. Producer sets a <code>transactional.id</code>.
+2. Consumer reads input, producer writes output and the consumer offset <strong>in one transaction</strong>.
+3. Readers set <code>isolation.level=read_committed</code> (default is <code>read_uncommitted</code>). They only see committed messages.
+4. Either all of it happens, or none of it.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant P as &quot;Producer&quot;
+    participant L as &quot;Leader broker&quot;
+    participant F as &quot;Follower brokers&quot;
+    P-&gt;&gt;L: &quot;send(order-42), acks=all&quot;
+    L-&gt;&gt;F: &quot;copy message&quot;
+    F--&gt;&gt;L: &quot;copied&quot;
+    L--&gt;&gt;P: &quot;ack (safe on 2+ brokers)&quot;
+</pre></figure>
+<p><strong>Big warning:</strong> Exactly-once is <strong>only inside Kafka</strong> (Kafka in, Kafka out). If your consumer calls a payment API, sends an email, or writes to MySQL, Kafka cannot undo that. A crash after the email but before the commit means the email goes again. For these <strong>external side effects you still need idempotent consumers</strong> (next topic).</p>
+<p><strong>Example:</strong> Safe producer config in Spring Boot <code>application.yml</code>.</p>
+<pre><code class="language-yaml">spring:
+  kafka:
+    producer:
+      acks: all                      # wait for all in-sync copies
+      properties:
+        enable.idempotence: true     # broker drops retry duplicates
+        max.in.flight.requests.per.connection: 5   # must be &lt;= 5 with idempotence
+    consumer:
+      enable-auto-commit: false      # commit only after processing
+      isolation-level: read_committed
+</code></pre>
+<p>Topic: <code>replication factor = 3</code>, <code>min.insync.replicas = 2</code>.</p>
+<p><strong>Good and bad:</strong>
+| Good | Bad |
+|---|---|
+| <code>acks=all</code> + min ISR 2 = no loss when 1 broker dies | A bit slower than <code>acks=1</code> |
+| Idempotent producer is on by default, free safety | Does not stop duplicates on the consumer side |
+| Transactions give exactly-once for Kafka-to-Kafka | More latency and more complex. Does not cover DB or HTTP calls |</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>Most systems use at-least-once. On the producer I use acks=all and idempotence. Topics have replication factor 3 and min.insync.replicas 2, so one broker can die with no data loss. On the consumer I commit the offset after processing. Kafka exactly-once works only for Kafka-to-Kafka flows, so for database writes or emails I make the consumer idempotent.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>What if 2 of 3 brokers die with min ISR 2?</strong> Writes with acks=all fail with a "not enough replicas" error. Reads still work. This is on purpose: Kafka chooses safety over availability.
+- <strong>What is unclean leader election?</strong> Letting an out-of-date copy become leader. You lose data. It is off by default (<code>unclean.leader.election.enable=false</code>).
+- <strong>What is the transactional outbox?</strong> Write the DB change and the event to an outbox table in one DB transaction. A separate process sends outbox rows to Kafka. This avoids "DB saved but event not sent".</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="handling-duplicate-events.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Handling duplicate events</span><span class="lv m">INT</span></a><a href="kafka-architecture-brokers-kraft-controllers-and-the-log.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Kafka architecture: brokers, KRaft controllers and the log</span><span class="lv s">ADV</span></a><a href="replication-isr-acks-and-min-insync-replicas.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Replication, ISR, acks and min.insync.replicas</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Microservices &amp; messaging</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

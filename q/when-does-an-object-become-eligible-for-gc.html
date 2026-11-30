@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>When does an object become eligible for GC · Techno</title>
+<meta name="description" content="When does an object become eligible for GC — Intermediate JVM, memory &amp; GC interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="when-does-an-object-become-eligible-for-gc" data-track="jvm">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cpu"/></svg><a href="../topics.html#jvm">JVM, memory &amp; GC</a><svg class="i sm"><use href="#i-chev"/></svg><span>Memory and Garbage Collection</span></div>
+<h1>When does an object become eligible for GC</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Memory and Garbage Collection</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p>In Java, an object becomes <strong>eligible for Garbage Collection</strong> at the exact moment it becomes <strong>unreachable from any GC Root</strong> along every active reference path in the application.</p>
+<hr />
+<h3>Real-World Analogy</h3>
+<p>Imagine <strong>boats docked at an island harbor</strong>:
+- The island bedrock represents the <strong>GC Roots</strong> (active thread stack frames, static fields, running threads).
+- As long as a boat is moored by at least one sturdy chain (<strong>Strong Reference</strong>) connecting directly or indirectly to the bedrock, it is held safe.
+- The moment every chain connecting the boat to the harbor is severed, the boat drifts into open sea. Even if two drifting boats remain tied to each other, they are lost to the island and will be retrieved by the salvage crew (<strong>Garbage Collector</strong>).</p>
+<hr />
+<h3>Common Triggers for GC Eligibility</h3>
+<p>An object transitions to an unreachable state through several common runtime events:</p>
+<ol>
+<li>
+<p><strong>Explicit Nullification:</strong>
+   <code>java
+   User user = new User("Alice"); // Reachable via local reference 'user'
+   user = null;                   // 'Alice' object is now disconnected -&gt; GC Eligible!</code></p>
+</li>
+<li>
+<p><strong>Reference Reassignment:</strong>
+   <code>java
+   User user = new User("Alice");
+   user = new User("Bob"); // 'user' now references 'Bob'; 'Alice' becomes GC Eligible!</code></p>
+</li>
+<li>
+<p><strong>Method Stack Frame Popping:</strong>
+   <code>java
+   public void process() {
+       Order temporaryOrder = new Order(); // Lives in process() stack frame
+       temporaryOrder.validate();
+   } // Frame pops off the stack; temporaryOrder reference is destroyed -&gt; Object is GC Eligible!</code></p>
+</li>
+</ol>
+<hr />
+<h3>The "Islands of Isolation" Principle</h3>
+<p>A common interview scenario tests cyclic references:</p>
+<pre><code>   Active Thread Stack (GC Roots)
+               │
+               ✕ (All external reference chains severed!)
+               │
+         ┌───────────┐  references   ┌───────────┐
+         │  Node A   │ ────────────&gt; │  Node B   │
+         │           │ &lt;──────────── │           │
+         └───────────┘  references   └───────────┘
+   (Isolated Island: A and B are collected together!)
+</code></pre>
+<pre><code class="language-java">public void makeIsland() {
+    Node a = new Node();
+    Node b = new Node();
+    a.neighbor = b; // A references B
+    b.neighbor = a; // B references A
+
+    a = null;
+    b = null;
+    // Neither A nor B is reachable from any GC Root!
+    // Tracing GC collects both A and B in the next cycle.
+}
+</code></pre>
+<p>Even though <code>Node A</code> and <code>Node B</code> hold strong references to one another, the entire cluster is disconnected from the root set. Java's <strong>Tracing GC</strong> easily identifies and reclaims the entire island.</p>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Reference Strength Hierarchy (<code>java.lang.ref</code>)</h3>
+<p>Java provides four tiers of reference strength, giving developers granular control over an object's collection lifecycle:</p>
+<pre><code>Strong Reference  ──&gt;  Soft Reference  ──&gt;  Weak Reference  ──&gt;  Phantom Reference
+ (Default code)       (Reclaimed only      (Reclaimed on       (Reclaimed post-mortem;
+                       on low memory)       next GC cycle)       used with Cleaners)
+</code></pre>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Reference Type</th>
+<th>Class</th>
+<th>When GC Reclaims the Referent</th>
+<th>Typical Production Use Case</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Strong</strong></td>
+<td>Default assignment (<code>Object obj = new Object()</code>)</td>
+<td><strong>Never</strong>, as long as a reference chain from a GC Root exists</td>
+<td>Core business domain logic and data structures</td>
+</tr>
+<tr>
+<td><strong>Soft</strong></td>
+<td><code>java.lang.ref.SoftReference&lt;T&gt;</code></td>
+<td>Cleared <strong>only before an OutOfMemoryError</strong> when memory is low</td>
+<td>Memory-sensitive image buffers or file content caches</td>
+</tr>
+<tr>
+<td><strong>Weak</strong></td>
+<td><code>java.lang.ref.WeakReference&lt;T&gt;</code></td>
+<td>Cleared during the <strong>very next GC cycle</strong>, regardless of free memory</td>
+<td>Canonical mapping registries (<code>WeakHashMap</code>), thread metadata</td>
+</tr>
+<tr>
+<td><strong>Phantom</strong></td>
+<td><code>java.lang.ref.PhantomReference&lt;T&gt;</code></td>
+<td>Referent is already finalized; <code>.get()</code> always returns <code>null</code></td>
+<td>Safe, deterministic native resource cleanup (<code>Cleaner</code>)</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-java">// SoftReference Example:
+SoftReference&lt;byte[]&gt; cachedImage = new SoftReference&lt;&gt;(new byte[10 * 1024 * 1024]);
+byte[] payload = cachedImage.get(); // Returns byte array, or null if reclaimed under RAM pressure
+
+// WeakHashMap Example:
+Map&lt;SessionKey, SessionData&gt; sessionCache = new WeakHashMap&lt;&gt;();
+// When SessionKey is no longer strongly referenced by active requests, the entry is auto-evicted!
+</code></pre>
+<hr />
+<h3>The Fall and Deprecation of <code>finalize()</code></h3>
+<p>Historically, overriding <code>protected void finalize()</code> allowed objects to run cleanup code before memory reclamation. However, finalization introduced catastrophic flaws:</p>
+<ol>
+<li>
+<p><strong>Object Resurrection (The Zombie Anti-Pattern):</strong>
+   A dying object inside its <code>finalize()</code> method could assign <code>this</code> to a static collection, resurrecting itself back into the active GC Root tree!
+   ```java
+   public class Zombie {
+       public static Zombie RESURRECTED;</p>
+<p>@Override
+   protected void finalize() {
+       RESURRECTED = this; // Re-attaches dying object to a static GC Root!
+   }
+   }
+   <code>``
+2. **GC Stalls &amp; Thread Bottlenecks:** Objects overriding</code>finalize()<code>must survive at least one extra GC cycle. They are processed sequentially by a single-threaded JVM daemon (</code>FinalizerThread<code>). If finalizers perform slow I/O or block, the queue backs up, triggering fatal</code>OutOfMemoryError` crashes.</p>
+</li>
+</ol>
+<blockquote>
+<p>[!IMPORTANT]
+<code>finalize()</code> was <strong>deprecated in Java 9</strong> and marked <strong>terminally deprecated for removal in Java 18 (JEP 421)</strong>. Modern code must use <strong><code>AutoCloseable</code></strong> with <code>try-with-resources</code> or <strong><code>java.lang.ref.Cleaner</code></strong>.</p>
+</blockquote>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>JIT Liveness Analysis &amp; Early Reclamation</h3>
+<p>A widespread misconception among developers is: <em>"An object remains live and protected from GC until the enclosing method hits its closing curly brace <code>}</code>."</em></p>
+<p>In reality, the HotSpot C2 JIT compiler optimizes code into <strong>Static Single Assignment (SSA)</strong> form and performs continuous <strong>Liveness Analysis</strong>:
+- The JIT compiler tracks the exact bytecode offset of an object's <strong>last dereference</strong>.
+- At compiled <strong>Safepoints</strong>, the JVM constructs an <strong>OopMap</strong> (Ordinary Object Pointer Map) indicating which CPU registers and stack slots hold live references.
+- If a local reference variable is never read again later in the method, the JIT marks its slot as <strong>Dead</strong> in the OopMap—even if hundreds of lines of code remain before the method returns!</p>
+<h4>The Deadly JNI Resource Trap:</h4>
+<pre><code class="language-java">public void processNativeStream() {
+    NativeFileHandle resource = new NativeFileHandle(&quot;/var/log/app.bin&quot;);
+    long descriptor = resource.getDescriptor();
+
+    // 💥 DANGER: 'resource' is NEVER read again in this method!
+    // The JIT marks 'resource' as dead in the OopMap.
+    // If a GC pause occurs during executeLongNativeCall(), the GC treats 'resource'
+    // as garbage, runs its Cleaner, and closes the native descriptor WHILE it is in use!
+    executeLongNativeCall(descriptor); // Crashes with SIGSEGV or corrupts data!
+}
+</code></pre>
+<h4>The Solution: <code>Reference.reachabilityFence()</code> (Java 9+)</h4>
+<p>To prevent premature collection of objects managing native resources, Java 9 introduced <code>Reference.reachabilityFence()</code>:</p>
+<pre><code class="language-java">public void processNativeStream() {
+    NativeFileHandle resource = new NativeFileHandle(&quot;/var/log/app.bin&quot;);
+    long descriptor = resource.getDescriptor();
+    try {
+        executeLongNativeCall(descriptor);
+    } finally {
+        // Establishes a compiler barrier: guarantees 'resource' remains reachable until this line:
+        Reference.reachabilityFence(resource);
+    }
+}
+</code></pre>
+<hr />
+<h3>Reference Processing Internals: <code>ReferenceQueue</code> and Cleaner Thread</h3>
+<p>When the Garbage Collector determines that an object is only softly, weakly, or phantomly reachable:</p>
+<pre><code>GC Identifies Soft/Weak/Phantom Object
+                  │
+                  ▼
+   Appends to JVM `pending_list`
+                  │
+                  ▼
+   High-Priority `Reference Handler` Thread
+                  │
+                  ▼
+   Enqueues to application `ReferenceQueue`
+                  │
+                  ▼
+   Application / Cleaner Thread frees native memory
+</code></pre>
+<ol>
+<li>During collection, the GC decouples the referent and links the reference object into an internal JVM <code>pending_list</code>.</li>
+<li>A high-priority system thread, the <strong><code>Reference Handler</code></strong>, continuously dequeues references from the pending list and enqueues them into their designated <strong><code>ReferenceQueue</code></strong>.</li>
+<li>Application background threads or the modern <strong><code>java.lang.ref.Cleaner</code></strong> poll this queue to execute non-blocking, post-mortem native resource deallocations (e.g., freeing off-heap memory allocated via <code>sun.misc.Unsafe</code> or <code>ByteBuffer.allocateDirect()</code>).</li>
+</ol>
+<hr />
+<h3>The <code>SoftReference</code> Memory Trap in Large Enterprise Heaps</h3>
+<p>HotSpot determines how long softly reachable objects survive using this formula:</p>
+<p>$$\text{Survival Time (ms)} = \text{Free Heap Space (MB)} \times \text{-XX:SoftRefLRUPolicyMSPerMB}$$</p>
+<p>By default, <code>-XX:SoftRefLRUPolicyMSPerMB=1000</code> (1 second per MB of free heap).</p>
+<blockquote>
+<p>[!CAUTION]
+<strong>The 64 GB Production Heap Hazard:</strong>
+Suppose an enterprise service runs with <code>-Xmx64g</code> and currently has <strong>40 GB of free heap</strong>.
+The time a softly referenced object will be retained without being cleared is:
+$$40\,000 \text{ MB} \times 1\,000 \text{ ms/MB} = 40\,000\,000 \text{ ms} \approx \mathbf{11.1 \text{ hours}!}$$
+Attempting to use <code>SoftReference</code> for application caches on large heaps causes objects to linger for hours, bloating the Old Generation, polluting CPU caches, and forcing the Garbage Collector to traverse millions of stale pointers during GC marking phases.
+<em>Production Rule:</em> Use bounded, deterministic caching libraries like <strong>Caffeine</strong> (implementing Window TinyLFU) with explicit maximum sizes and TTL eviction rather than relying on <code>SoftReference</code>.</p>
+</blockquote>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Can an object be collected by the Garbage Collector before the method that instantiated it has finished executing?</h3>
+<p><strong>Answer:</strong> Yes. A common myth is that local variables protect an object from collection until the method returns. Under HotSpot C2 JIT optimization, the compiler performs liveness analysis. If an object is never dereferenced again after a certain point in a method, its entry in the safepoint OopMap is cleared as a dead slot. If a GC cycle runs while the remainder of the method executes (e.g., during a long sleep, computation, or native call), the object is recognized as unreachable and collected immediately. To keep an object alive through the end of a method, developers must invoke <code>Reference.reachabilityFence(obj)</code>.</p>
+<hr />
+<h3>2. What is an "Island of Isolation", and why does Reference Counting fail to collect it while Tracing GC handles it easily?</h3>
+<p><strong>Answer:</strong> An Island of Isolation is a group of two or more objects that hold references to each other (e.g., a doubly-linked list or circular graph) but have no incoming reference path from any active GC Root. Reference Counting fails to collect these objects because their internal reference counters never drop to zero ($A \to B$ gives $B$ a count of 1, and $B \to A$ gives $A$ a count of 1). In contrast, Java's Tracing GC begins its traversal strictly from live GC Roots. Because no path exists from any root into the island, the collector never visits these objects and reclaims the entire group together in one pass.</p>
+<hr />
+<h3>3. Why does <code>PhantomReference.get()</code> always return <code>null</code>, unlike <code>SoftReference</code> and <code>WeakReference</code>?</h3>
+<p><strong>Answer:</strong> <code>PhantomReference.get()</code> intentionally returns <code>null</code> at all times to prevent <strong>object resurrection</strong>. When an object is phantom-reachable, it has already passed through finalization and its memory allocation is ready to be recycled. If <code>get()</code> allowed code to retrieve a strong reference to the object, it would resurrect the dead entity into the live GC Root graph, invalidating the JVM's memory invariant. Phantom references are designed exclusively to notify the application (via <code>ReferenceQueue</code>) that an object has died so that associated off-heap or native resources can be safely released.</p>
+<hr />
+<h3>4. Why is <code>SoftReference</code> considered an anti-pattern for in-memory caches in high-throughput services with large heaps?</h3>
+<p><strong>Answer:</strong> The JVM's soft reference retention algorithm is proportional to the amount of free heap memory ($\text{Free MB} \times \text{SoftRefLRUPolicyMSPerMB}$). On multi-gigabyte heaps, soft references retain stale cached data for hours, preventing memory from being repurposed and creating massive Old Generation bloat. When memory pressure finally approaches exhaustion, the JVM is forced into aggressive Full GC pauses to clear millions of soft references at once. High-throughput production services should instead use bounded in-memory caching solutions (such as Caffeine) that employ size-based, time-based, and frequency-based (W-TinyLFU) eviction policies.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Elevator Pitch</h3>
+<blockquote>
+<p>"An object in Java becomes <strong>eligible for Garbage Collection</strong> the moment it is no longer reachable from any <strong>GC Root</strong> along an active reference path. Java uses <strong>Tracing GC</strong> rather than reference counting, allowing it to collect unreferenced <strong>Islands of Isolation</strong> without issue. Furthermore, under JIT compilation, an object can be collected <strong>before its enclosing method completes</strong> if its reference is no longer dereferenced (mitigated via <code>Reference.reachabilityFence()</code>). For resource management, <code>finalize()</code> is terminally deprecated in favor of <code>AutoCloseable</code> and <code>java.lang.ref.Cleaner</code>, while caching should rely on libraries like Caffeine rather than unpredictable <code>SoftReference</code> semantics."</p>
+</blockquote>
+<hr />
+<h3>Key Architectural Takeaways</h3>
+<ul>
+<li><strong>Reachability Criterion:</strong> An object is GC-eligible if and only if there is no path from any GC Root (thread stacks, static variables, JNI references).</li>
+<li><strong>Islands of Isolation:</strong> Cyclic references between unreferenced objects do not prevent GC collection.</li>
+<li><strong>Reference Tiers:</strong> Strong (never cleared if reachable) $\to$ Soft (cleared on RAM pressure) $\to$ Weak (cleared on next GC) $\to$ Phantom (post-mortem cleanup; <code>get()</code> always returns <code>null</code>).</li>
+<li><strong>Early Reclamation:</strong> JIT liveness analysis can mark a local variable dead before the method finishes; use <code>Reference.reachabilityFence()</code> to extend reachability.</li>
+<li><strong><code>finalize()</code> Deprecation:</strong> Overriding <code>finalize()</code> causes resurrection bugs and GC bottlenecks; use <code>AutoCloseable</code> or <code>Cleaner</code>.</li>
+<li><strong><code>SoftReference</code> Hazard:</strong> Retains objects for hours on large heaps ($\approx 1\text{ s per free MB}$), making it unsuitable for robust enterprise caching.</li>
+</ul>
+<hr />
+<h3>Red Flags &amp; Anti-Patterns</h3>
+<ul>
+<li>🚩 <strong>Claiming "Setting <code>obj = null</code> immediately frees the object's memory":</strong> It only makes the object <em>eligible</em> for GC; memory is freed during a future GC cycle.</li>
+<li>🚩 <strong>Assuming objects remain live until the method's closing brace <code>}</code>:</strong> Ignores JIT liveness analysis and compiler dead-slot optimization.</li>
+<li>🚩 <strong>Using <code>finalize()</code> for closing files or database sockets:</strong> Terminally deprecated, lacks execution time guarantees, and can resurrect dead objects.</li>
+<li>🚩 <strong>Using <code>SoftReference</code> as an enterprise cache:</strong> Causes massive Old Gen bloat and unpredictable stop-the-world spikes on large heaps.</li>
+<li>🚩 <strong>Believing circular references cause memory leaks in Java:</strong> Tracing GC handles circularity effortlessly.</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>What is Garbage Collection — Root reachability and tracing fundamentals</li>
+<li>What are GC roots — Comprehensive classification of root pointers</li>
+<li>What is reachability in the context of GC — Deep dive into Reference classes and queues</li>
+<li>What is a memory leak in Java — Unintended GC root retention</li>
+<li>Can you manually invoke GC — Mechanics and consequences of <code>System.gc()</code></li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-a-memory-leak-in-java.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is a memory leak in Java</span><span class="lv m">INT</span></a><a href="how-can-a-memory-leak-occur-in-java.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How can a memory leak occur in Java</span><span class="lv m">INT</span></a><a href="what-are-generations-in-gc.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What are generations in GC</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>JVM, memory &amp; GC</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

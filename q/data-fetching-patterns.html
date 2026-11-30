@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Data fetching patterns · Techno</title>
+<meta name="description" content="Data fetching patterns — Intermediate Frontend interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="data-fetching-patterns" data-track="frontend">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layout"/></svg><a href="../topics.html#frontend">Frontend</a><svg class="i sm"><use href="#i-chev"/></svg><span>Next.js for senior engineers</span></div>
+<h1>Data fetching patterns</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Next.js for senior engineers</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Fetch on the server, inside the component that needs the data, start independent requests together, and wrap shared lookups in React <code>cache()</code> so they run once per request.</p>
+<p><strong>Story:</strong> A waiter takes an order for three dishes. A bad waiter walks to the kitchen for dish 1, waits, comes back, then goes for dish 2. A good waiter gives all three orders at once. That is the difference between a <strong>waterfall</strong> and <strong>parallel</strong> fetching.</p>
+<p><strong>How it works:</strong></p>
+<ol>
+<li><strong>Fetch in Server Components.</strong> No <code>useEffect</code>, no extra API route. The component is <code>async</code> and awaits data.</li>
+<li><strong>Avoid waterfalls.</strong> Two <code>await</code>s in a row wait for each other. If they don't depend on each other, start both first, then await with <code>Promise.all</code>.</li>
+<li><strong>Split by Suspense.</strong> Put slow parts in their own component inside <code>&lt;Suspense&gt;</code>. The fast part shows first.</li>
+<li><strong>Preload.</strong> Call <code>void getItem(id)</code> early, before other slow work. The later <code>await getItem(id)</code> reuses the same promise.</li>
+<li><strong>React <code>cache()</code></strong> deduplicates a function within one server render. Use it for <code>getCurrentUser()</code> called from the layout, the page and three components. It does not dedupe across requests, and it does nothing inside Server Actions or Route Handlers.</li>
+<li><strong><code>server-only</code></strong> stops the data module from being imported by a Client Component.</li>
+<li><strong>Pass a promise to the client.</strong> A Server Component starts the fetch and passes the promise. The Client Component reads it with <code>use(promise)</code> inside <code>&lt;Suspense&gt;</code>.</li>
+<li><strong>TanStack Query</strong> still fits for client-only needs: polling, infinite scroll, optimistic lists, offline. Load the first page on the server and hand it over. See Data fetching in a large app.</li>
+</ol>
+<p><strong>Diagram (waterfall vs parallel):</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Page
+    participant Spring
+    Note over Page,Spring: Waterfall: 300 + 300 + 300 = 900 ms
+    Page-&gt;&gt;Spring: GET /user
+    Spring--&gt;&gt;Page: user
+    Page-&gt;&gt;Spring: GET /orders
+    Spring--&gt;&gt;Page: orders
+    Page-&gt;&gt;Spring: GET /offers
+    Spring--&gt;&gt;Page: offers
+    Note over Page,Spring: Parallel: about 300 ms
+    Page-&gt;&gt;Spring: GET /user, /orders, /offers together
+    Spring--&gt;&gt;Page: all three
+</pre></figure>
+<p><strong>Example:</strong></p>
+<pre><code class="language-tsx">// lib/dal.ts
+import &quot;server-only&quot;;
+import { cache } from &quot;react&quot;;
+
+export const getCurrentUser = cache(async () =&gt; {   // runs once per request
+  const session = await verifySession();
+  return api.get&lt;User&gt;(`/users/${session.userId}`);
+});
+</code></pre>
+<pre><code class="language-tsx">// app/account/page.tsx
+import { Suspense } from &quot;react&quot;;
+import { getCurrentUser } from &quot;@/lib/dal&quot;;
+
+export default async function Account() {
+  const userP = getCurrentUser();          // start now
+  const ordersP = getRecentOrders();       // start now, does not wait for user
+  const [user, orders] = await Promise.all([userP, ordersP]);
+  return (
+    &lt;&gt;
+      &lt;h1&gt;Hi {user.name}&lt;/h1&gt;
+      &lt;OrderList orders={orders} /&gt;
+      &lt;Suspense fallback={&lt;p&gt;Loading offers...&lt;/p&gt;}&gt;
+        &lt;Offers userId={user.id} /&gt;        {/* slow, streams later */}
+      &lt;/Suspense&gt;
+    &lt;/&gt;
+  );
+}
+</code></pre>
+<pre><code class="language-tsx">// Passing a promise to a Client Component
+&quot;use client&quot;;
+import { use } from &quot;react&quot;;
+
+export function Comments({ commentsP }: { commentsP: Promise&lt;Comment[]&gt; }) {
+  const comments = use(commentsP);         // suspends until the promise resolves
+  return &lt;ul&gt;{comments.map((c) =&gt; &lt;li key={c.id}&gt;{c.text}&lt;/li&gt;)}&lt;/ul&gt;;
+}
+</code></pre>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Promise.all</code> for independent calls</td>
+<td><code>await a(); await b(); await c();</code> when they don't depend on each other</td>
+</tr>
+<tr>
+<td>Fetch where the data is used, dedupe with <code>cache()</code></td>
+<td>Fetch everything in the page and pass it 5 levels down</td>
+</tr>
+<tr>
+<td>Slow, optional parts in their own <code>&lt;Suspense&gt;</code></td>
+<td>One slow API blocks the whole page</td>
+</tr>
+<tr>
+<td>Server fetch for the first render, TanStack Query for live updates</td>
+<td><code>useEffect</code> + <code>fetch</code> chains in Client Components (client waterfall)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"I fetch in Server Components, close to where the data is used. Independent calls start together with Promise.all, and slow parts go in their own Suspense boundary so they stream. Shared lookups like the current user are wrapped in React cache, so they run once per request. Data modules import server-only. I still use TanStack Query in Client Components for polling, infinite scroll and optimistic lists."</p>
+</blockquote>
+<p><strong>They may ask next:</strong></p>
+<ul>
+<li><strong>Is <code>fetch</code> deduplicated automatically?</strong> Yes, identical <code>GET</code> fetches in one render are memoized. Database calls are not, so wrap them in <code>cache()</code>.</li>
+<li><strong>Should I call my own Route Handler from a Server Component?</strong> No. It adds an HTTP hop. Call the data function directly.</li>
+</ul>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="server-actions-server-functions.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Server Actions (Server Functions)</span><span class="lv m">INT</span></a><a href="route-handlers-vs-server-actions-vs-a-separate-backend.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Route Handlers vs Server Actions vs a separate backend</span><span class="lv m">INT</span></a><a href="proxy-ts-formerly-middleware.html"><svg class="i"><use href="#i-msg-q"/></svg><span>proxy.ts (formerly middleware)</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Frontend</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

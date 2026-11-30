@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is the Difference Between handle(), exceptionally() and whenComplete() · Techno</title>
+<meta name="description" content="What is the Difference Between handle(), exceptionally() and whenComplete() — Intermediate Concurrency interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-the-difference-between-handle-exceptionally-and-whencomplete" data-track="concurrency">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-git"/></svg><a href="../topics.html#concurrency">Concurrency</a><svg class="i sm"><use href="#i-chev"/></svg><span>CompletableFuture and Asynchrony</span></div>
+<h1>What is the Difference Between handle(), exceptionally() and whenComplete()</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">CompletableFuture and Asynchrony</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p>All three methods — <code>handle()</code>, <code>exceptionally()</code>, and <code>whenComplete()</code> — are used to react to stage completion and manage exceptions in a <code>CompletableFuture</code> pipeline. However, they serve distinctly different purposes, accept different functional interfaces, and impact pipeline return types differently:</p>
+<ol>
+<li><strong><code>exceptionally(Function&lt;Throwable, T&gt; fallback)</code></strong> (analogous to <code>catch</code>):
+   - Invoked <strong>only when an exception occurs</strong>.
+   - Catches the error and returns a fallback value of the same type <code>T</code>.
+   - If the previous stage succeeds, <code>exceptionally</code> is skipped entirely.</li>
+<li><strong><code>handle(BiFunction&lt;T, Throwable, U&gt; fn)</code></strong> (universal handler / transformer):
+   - Invoked <strong>always</strong> (on both success and failure).
+   - Takes two arguments: the computation result and the exception.
+   - <strong>Can transform the return type</strong> from <code>T</code> to <code>U</code>, recover from an error, or throw a new exception.</li>
+<li><strong><code>whenComplete(BiConsumer&lt;T, Throwable&gt; action)</code></strong> (analogous to <code>finally</code> / spy observer):
+   - Invoked <strong>always</strong> (on both success and failure).
+   - Intended purely for <strong>side effects</strong> (logging, metrics telemetry, closing resource handles).
+   - <strong>Cannot alter the return value</strong> or swallow exceptions: passes the antecedent value or exception downstream unmodified.</li>
+</ol>
+<h3>Code Comparison</h3>
+<pre><code class="language-java">CompletableFuture&lt;String&gt; source = fetchDataAsync();
+
+// 1. exceptionally: Called ONLY on error; type String remains unchanged
+source.exceptionally(ex -&gt; &quot;default_fallback&quot;);
+
+// 2. handle: ALWAYS called; can transform String into Integer
+source.handle((val, ex) -&gt; ex != null ? -1 : val.length());
+
+// 3. whenComplete: ALWAYS called; returns void, preserves original String or error
+source.whenComplete((val, ex) -&gt; {
+    if (ex != null) log.error(&quot;Failed&quot;, ex);
+    else log.info(&quot;Success: {}&quot;, val);
+});
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Feature Comparison Matrix</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Criterion</th>
+<th style="text-align: left;"><code>exceptionally</code></th>
+<th style="text-align: left;"><code>handle</code></th>
+<th style="text-align: left;"><code>whenComplete</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Functional Interface</strong></td>
+<td style="text-align: left;"><code>Function&lt;Throwable, ? extends T&gt;</code></td>
+<td style="text-align: left;"><code>BiFunction&lt;? super T, Throwable, ? extends U&gt;</code></td>
+<td style="text-align: left;"><code>BiConsumer&lt;? super T, ? super Throwable&gt;</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Execution Trigger</strong></td>
+<td style="text-align: left;">Errors only</td>
+<td style="text-align: left;">Unconditional (success &amp; error)</td>
+<td style="text-align: left;">Unconditional (success &amp; error)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Can Modify Value?</strong></td>
+<td style="text-align: left;">Yes (returns fallback)</td>
+<td style="text-align: left;">Yes (returns function result)</td>
+<td style="text-align: left;">No (passes value through)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Can Change Type ($T \to U$)?</strong></td>
+<td style="text-align: left;">No (must return $T$)</td>
+<td style="text-align: left;">Yes (returns <code>CompletableFuture&lt;U&gt;</code>)</td>
+<td style="text-align: left;">No (retains <code>CompletableFuture&lt;T&gt;</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Swallows Exceptions?</strong></td>
+<td style="text-align: left;">Yes (if returns value)</td>
+<td style="text-align: left;">Yes (if returns value)</td>
+<td style="text-align: left;">No (error propagates downstream)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Primary Use Case</strong></td>
+<td style="text-align: left;">Fallback recovery</td>
+<td style="text-align: left;">Result transformation / Recovery</td>
+<td style="text-align: left;">Logging, metrics, resource cleanup</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Critical Trap: Null Checking in <code>handle</code></h3>
+<p>In <code>handle((result, ex) -&gt; ...)</code>, both arguments are provided, but their values reflect the outcome:
+- On success: <code>ex == null</code>, while <code>result</code> contains the computed value (which itself can legitimately be <code>null</code>!).
+- On failure: <code>ex != null</code>, while <code>result == null</code>.</p>
+<pre><code class="language-java">// DANGEROUS: Assuming result == null implies an error
+cf.handle((result, ex) -&gt; {
+    if (result == null) { // FALSE POSITIVE: Task may have legitimately returned null!
+        return fallback;
+    }
+    return result;
+});
+
+// CORRECT: ALWAYS verify ex != null to detect failures
+cf.handle((result, ex) -&gt; {
+    if (ex != null) {
+        log.warn(&quot;Operation failed: {}&quot;, ex.getMessage());
+        return fallback;
+    }
+    return result;
+});
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Internal Architecture and Completion Nodes</h3>
+<p>Each method maps directly to a dedicated <code>UniCompletion</code> node in the lock-free Treiber stack:
+- <code>UniExceptionally</code>
+- <code>UniHandle</code>
+- <code>UniWhenComplete</code></p>
+<h4>Exception Collision in <code>whenComplete</code></h4>
+<p>If the antecedent future failed with exception $E_1$, and the action inside <code>whenComplete((r, ex) -&gt; { throw new E2(); })</code> also throws exception $E_2$:</p>
+<pre><code class="language-java">CompletableFuture&lt;String&gt; failed = CompletableFuture.failedFuture(new IOException(&quot;E1: Network down&quot;));
+
+CompletableFuture&lt;String&gt; monitored = failed.whenComplete((r, ex) -&gt; {
+    throw new IllegalStateException(&quot;E2: Metric service failed&quot;);
+});
+</code></pre>
+<ol>
+<li>The returned future <code>monitored</code> completes exceptionally with <strong>$E_2$ (<code>IllegalStateException</code>)</strong> as the primary cause.</li>
+<li>The original exception <strong>$E_1$ (<code>IOException</code>)</strong> is preserved via <code>E2.addSuppressed(E1)</code>.</li>
+<li>If the antecedent stage succeeded, but <code>whenComplete</code> throws an exception, the returned stage fails with the exception from <code>whenComplete</code>.</li>
+</ol>
+<h4>Asynchronous Error Recovery: <code>exceptionallyCompose</code> (Java 12+)</h4>
+<p>Because <code>exceptionally</code> accepts a synchronous <code>Function</code>, recovering via a secondary asynchronous call (e.g., remote backup replica) previously resulted in nested <code>CompletableFuture&lt;CompletableFuture&lt;T&gt;&gt;</code>.</p>
+<p>Java 12 introduced <code>exceptionallyCompose</code>:</p>
+<pre><code class="language-java">primaryCluster.queryAsync(data)
+    .exceptionallyCompose(ex -&gt; {
+        log.error(&quot;Primary cluster failed, failing over to secondary...&quot;, ex);
+        return secondaryCluster.queryAsync(data); // Returns CompletableFuture&lt;Result&gt;
+    });
+</code></pre>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Can <code>.exceptionally()</code> change the return type from <code>CompletableFuture&lt;String&gt;</code> to <code>CompletableFuture&lt;Integer&gt;</code>? How can this be achieved?</h3>
+<p><strong>Answer:</strong>
+<strong>No, <code>exceptionally()</code> cannot change the return type.</strong>
+Its method signature is <code>exceptionally(Function&lt;Throwable, ? extends T&gt; fn)</code>, requiring a return value of type $T$ or a subtype.
+If error recovery requires changing the pipeline's return type (e.g., returning an HTTP status code integer or a custom error DTO), you must use <strong><code>handle()</code></strong>, which accepts <code>BiFunction&lt;? super T, Throwable, ? extends U&gt;</code> and returns <code>CompletableFuture&lt;U&gt;</code>.</p>
+<h3>2. What arguments are passed to <code>.handle((result, ex) -&gt; ...)</code> if the antecedent <code>CompletableFuture&lt;Void&gt;</code> completes successfully?</h3>
+<p><strong>Answer:</strong>
+Both arguments — <code>result</code> and <code>ex</code> — will be <strong><code>null</code></strong>.
+- <code>ex == null</code> because the antecedent stage completed successfully without throwing an error.
+- <code>result == null</code> because <code>Void</code> has only one representation in Java: <code>null</code>.
+This is why checking <code>ex != null</code> is the only safe way to distinguish success from failure in <code>handle</code> and <code>whenComplete</code>.</p>
+<h3>3. Why is <code>whenComplete</code> strongly preferred over <code>handle</code> for telemetry, auditing, and logging in production systems?</h3>
+<p><strong>Answer:</strong>
+1. <strong>Type Signature Invariant</strong>: <code>whenComplete</code> guarantees that neither the payload type nor the returned value can be mutated by logging or metrics code.
+2. <strong>Prevention of Accidental Error Swallowing</strong>: By default, <code>handle</code> swallows exceptions unless the developer explicitly re-throws <code>throw new CompletionException(ex)</code>. Returning <code>null</code> or a default value from <code>handle</code> silently converts critical system outages into successful completions. <code>whenComplete</code> cannot swallow errors; exceptions automatically pass through to downstream handlers.</p>
+<h3>4. In which thread do the callbacks registered in <code>handle</code>, <code>exceptionally</code>, and <code>whenComplete</code> execute?</h3>
+<p><strong>Answer:</strong>
+Consistent with all non-async <code>CompletionStage</code> methods:
+- If the antecedent stage has <strong>already completed</strong> when the callback is attached, it executes <strong>synchronously on the caller thread</strong>.
+- If the antecedent stage is <strong>still pending</strong>, it executes on <strong>whichever worker thread completes the antecedent stage</strong>.
+To avoid blocking caller threads or shared worker pools during heavy logging or recovery operations, explicitly use their asynchronous counterparts: <code>handleAsync</code>, <code>whenCompleteAsync</code>, or <code>exceptionallyAsync</code> (Java 12+) with a dedicated <code>Executor</code>.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Summary in 60 Seconds</h3>
+<ul>
+<li><strong><code>exceptionally</code></strong>: Runs <strong>only on error</strong>; returns a fallback value of the same type $T$; acts like <code>catch</code>.</li>
+<li><strong><code>handle</code></strong>: Runs <strong>always</strong>; accepts <code>(result, ex)</code> and can return a new type $U$; acts like <code>try-catch-finally</code> with return.</li>
+<li><strong><code>whenComplete</code></strong>: Runs <strong>always</strong>; accepts <code>(result, ex)</code> for side effects; does not change return value or swallow exceptions.</li>
+<li>In <code>whenComplete</code>, an exception in the consumer replaces the root cause, but attaches the original error via <code>addSuppressed()</code>.</li>
+<li>Use <code>exceptionallyCompose</code> (Java 12+) for asynchronous fallback stages.</li>
+</ul>
+<h3>Common Interview Mistakes</h3>
+<ul>
+<li>Expecting <code>whenComplete</code> to swallow exceptions or return fallback defaults.</li>
+<li>Checking <code>if (result == null)</code> instead of <code>if (ex != null)</code> inside <code>handle</code>.</li>
+<li>Attempting to change the stage return type using <code>exceptionally</code>.</li>
+</ul>
+<h3>Related Questions</h3>
+<ul>
+<li>How to Handle Exceptions in CompletableFuture Chain</li>
+<li>What Happens If an Exception Occurs in CompletableFuture Chain</li>
+<li>What Do thenAccept() and thenRun() Methods Do</li>
+<li>What Does join() Method Do and How Does It Differ from get()</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="how-to-combine-results-of-multiple-completablefutures.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How to Combine Results of Multiple CompletableFutures</span><span class="lv m">INT</span></a><a href="what-does-allof-method-do-and-when-to-use-it.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What Does allOf() Method Do and When to Use It</span><span class="lv j">BEG</span></a><a href="what-does-anyof-method-do-and-when-is-it-useful.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What does anyOf() method do and when is it useful</span><span class="lv j">BEG</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Concurrency</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Optimistic vs pessimistic locking · Techno</title>
+<meta name="description" content="Optimistic vs pessimistic locking — Advanced Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="optimistic-vs-pessimistic-locking" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>SQL, transactions and locking</span></div>
+<h1>Optimistic vs pessimistic locking</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">SQL, transactions and locking</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Optimistic locking checks for a conflict at save time, while pessimistic locking blocks others from the start.</p>
+<p><strong>Story:</strong> Two people try to book the <strong>last seat</strong> at a cinema, at the same second.
+- <strong>Optimistic:</strong> Both pick the seat on screen. The first to press "Pay" wins. The second gets "Sorry, the seat was just taken. Please choose again."
+- <strong>Pessimistic:</strong> The first person to tap the seat holds it. The seat turns grey for 5 minutes. The second person cannot even select it.</p>
+<p>Without any locking, both pay, and two people get the same seat.</p>
+<p><strong>How optimistic locking works:</strong>
+1. The row has a <code>version</code> column, say <code>version = 7</code>.
+2. Both users read the row with version 7.
+3. User A saves: <code>UPDATE seat SET status='BOOKED', version=8 WHERE id=12 AND version=7</code>. 1 row updated.
+4. User B saves the same query. Version is now 8, so <strong>0 rows updated</strong>. The app sees a conflict.
+5. App tells user B to retry or reload.</p>
+<p><strong>How pessimistic locking works:</strong>
+1. User A runs <code>SELECT ... FROM seat WHERE id=12 FOR UPDATE</code>. The row is now locked.
+2. User B runs the same query. B <strong>waits</strong>.
+3. A updates and commits. Lock is released.
+4. B now reads the row, sees status = BOOKED, and stops.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant A as &quot;User A&quot;
+    participant DB as &quot;Database&quot;
+    participant B as &quot;User B&quot;
+    A-&gt;&gt;DB: &quot;read seat 12 (version 7)&quot;
+    B-&gt;&gt;DB: &quot;read seat 12 (version 7)&quot;
+    A-&gt;&gt;DB: &quot;update ... where version = 7&quot;
+    DB--&gt;&gt;A: &quot;1 row updated (version 8)&quot;
+    B-&gt;&gt;DB: &quot;update ... where version = 7&quot;
+    DB--&gt;&gt;B: &quot;0 rows: conflict, retry&quot;
+</pre></figure>
+<p><strong>Example: optimistic with JPA <code>@Version</code>.</strong></p>
+<pre><code class="language-java">@Entity
+public class Seat {
+    @Id Long id;
+    String status;
+    @Version Long version;   // Hibernate adds &quot;AND version = ?&quot; to every UPDATE
+}
+</code></pre>
+<pre><code class="language-java">@Transactional
+public void book(long seatId) {
+    Seat seat = seatRepository.findById(seatId).orElseThrow();
+    if (!&quot;FREE&quot;.equals(seat.status)) throw new SeatTakenException();
+    seat.status = &quot;BOOKED&quot;;   // on commit: 0 rows updated -&gt; exception
+}
+</code></pre>
+<ul>
+<li>When 0 rows are updated, Hibernate throws <code>OptimisticLockException</code>. Spring wraps it as <code>ObjectOptimisticLockingFailureException</code>.</li>
+<li>Catch it at the service or controller layer. Return HTTP 409 Conflict, or retry 2-3 times.</li>
+</ul>
+<p><strong>Example: pessimistic with <code>@Lock</code>.</strong></p>
+<pre><code class="language-java">public interface SeatRepository extends JpaRepository&lt;Seat, Long&gt; {
+    @Lock(LockModeType.PESSIMISTIC_WRITE)   // SQL: SELECT ... FOR UPDATE
+    @QueryHints(@QueryHint(name = &quot;jakarta.persistence.lock.timeout&quot;, value = &quot;3000&quot;))
+    @Query(&quot;select s from Seat s where s.id = :id&quot;)
+    Optional&lt;Seat&gt; findByIdForUpdate(Long id);
+}
+</code></pre>
+<ul>
+<li>Must run inside a <code>@Transactional</code> method. The lock is released at commit or rollback.</li>
+<li>Set a lock timeout (here 3 seconds) so a request does not wait forever.</li>
+</ul>
+<p><strong>When to use which:</strong>
+| | Optimistic | Pessimistic |
+|---|---|---|
+| Best when | Conflicts are rare (editing a profile, updating a product) | Conflicts are common (last seats, flash sale stock, wallet balance) |
+| Cost | No DB lock. Very cheap | Holds a row lock. Others wait |
+| On conflict | Error, user or code retries | Second user waits, then sees the new data |
+| Risk | Many retries if conflicts are frequent | Deadlocks and slow requests if held too long |</p>
+<p><strong>Deadlocks in simple words:</strong> Two cars meet on a narrow bridge from both sides. Neither can move forward, and neither will reverse. In a DB:
+1. T1 locks row A, then wants row B.
+2. T2 locks row B, then wants row A.
+3. Both wait for each other forever.</p>
+<p>The database detects this. It kills one transaction (MySQL error 1213, PostgreSQL "deadlock detected") so the other can finish.</p>
+<p><strong>How to avoid deadlocks:</strong>
+- <strong>Lock rows in the same order</strong> everywhere. Example: in a transfer, always lock the smaller account ID first.
+- Keep transactions short. No HTTP calls while holding locks.
+- Add indexes on columns in your <code>WHERE</code>. Without an index, the DB may lock many more rows than needed.
+- Retry the killed transaction once or twice. Deadlocks can still happen, so the code must handle them.</p>
+<p><strong>Good and bad:</strong>
+| Good | Bad |
+|---|---|
+| <code>@Version</code> on entities that users edit | No locking at all: lost updates and double booking |
+| <code>FOR UPDATE</code> with a timeout for hot rows | <code>FOR UPDATE</code> while calling a payment API: lock held for seconds |
+| Lock rows in a fixed order | Locking rows in random order across services |
+| Simple atomic SQL: <code>UPDATE stock SET qty = qty - 1 WHERE id = ? AND qty &gt; 0</code> | Read, change in Java, write back, with no check |</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>Optimistic locking uses a version column. Hibernate adds the version to the WHERE clause, and if 0 rows change it throws OptimisticLockException, so we retry or return 409. Pessimistic locking uses SELECT FOR UPDATE, so others wait until we commit. I use optimistic when conflicts are rare and pessimistic for hot rows like the last seat or wallet balance. To avoid deadlocks I lock rows in the same order, keep transactions short, and retry once if the DB kills one.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Can you lock across many app servers?</strong> A DB row lock already works across servers, because all servers use the same DB. For non-DB resources, use a distributed lock (Redis or ZooKeeper), with care.
+- <strong>What is <code>SKIP LOCKED</code>?</strong> <code>SELECT ... FOR UPDATE SKIP LOCKED</code> skips rows that others have locked. Good for job queues: many workers each take different rows.
+- <strong>What about <code>PESSIMISTIC_READ</code>?</strong> It is a shared lock (<code>FOR SHARE</code>). Many can read, nobody can write until they finish.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="sql-joins-and-self-join-with-sample-tables-second-highest-salary-find-duplicates.html"><svg class="i"><use href="#i-msg-q"/></svg><span>SQL joins and self join (with sample tables, second highest salary, find duplicates)</span><span class="lv m">INT</span></a><a href="transactions-and-isolation-levels-acid-dirty-non-repeatable-phantom-reads-mvcc.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Transactions and isolation levels (ACID, dirty / non-repeatable / phantom reads, MVCC)</span><span class="lv s">ADV</span></a><a href="optimistic-vs-pessimistic-locking-the-last-seat-story-version-select-for-update.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Optimistic vs pessimistic locking (the &quot;last seat&quot; story, `@Version`, `SELECT ... FOR UPDATE`, deadlocks)</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Async UI: findBy, waitFor and act() warnings · Techno</title>
+<meta name="description" content="Async UI: findBy, waitFor and act() warnings — Intermediate Frontend interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="async-ui-findby-waitfor-and-act-warnings" data-track="frontend">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layout"/></svg><a href="../topics.html#frontend">Frontend</a><svg class="i sm"><use href="#i-chev"/></svg><span>Testing JavaScript, TypeScript, React and Node.js</span></div>
+<h1>Async UI: findBy, waitFor and act() warnings</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Testing JavaScript, TypeScript, React and Node.js</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> When the screen changes later (after a fetch or a timer), wait for what the user waits for with <code>findBy…</code>, and the act() warning goes away.</p>
+<p><strong>Story:</strong> You order food in an app. You do not refresh every 1 millisecond. You wait until the "Delivered" message shows, with a sensible time limit.
+<code>findBy</code> is that wait: it checks again and again until the thing shows up, or it gives up after a timeout.</p>
+<p><strong>How it works:</strong>
+1. <code>await screen.findByRole(...)</code> = <code>getBy</code> + retry until found (default timeout 1000 ms).
+2. <code>await waitFor(() =&gt; expect(...))</code> retries any assertion. Put <strong>one</strong> assertion inside, and no side effects (no clicks inside <code>waitFor</code>).
+3. <code>waitForElementToBeRemoved(() =&gt; screen.queryByText('Loading...'))</code> waits for a spinner to go.
+4. <strong>What <code>act()</code> is:</strong> React's way to say "finish all state updates and effects before you check". RTL already wraps <code>render</code>, user-event actions, <code>findBy</code> and <code>waitFor</code> in <code>act</code>.
+5. <strong>Why the warning appears:</strong> a state update happened after your test stopped waiting. Example: a save finished 50 ms after the last check. React says "An update to X inside a test was not wrapped in act(...)".
+6. <strong>The fix is almost never to add <code>act()</code> by hand.</strong> Await the thing the user sees at the end: the button comes back, the toast shows, or the spinner goes.</p>
+<p><strong>Example (we ran both tests; only the first printed the act warning):</strong></p>
+<pre><code class="language-tsx">test('bad: does not wait for the button to come back', async () =&gt; {
+  const user = userEvent.setup();
+  const onSubmit = () =&gt; new Promise&lt;void&gt;((r) =&gt; setTimeout(r, 50)); // slow save
+  render(&lt;SignupForm onSubmit={onSubmit} /&gt;);
+  await user.type(screen.getByLabelText('Email'), 'a@b.com');
+  await user.click(screen.getByRole('button', { name: 'Sign up' }));
+  expect(screen.getByRole('button', { name: 'Saving...' })).toBeDisabled();
+  await new Promise((r) =&gt; setTimeout(r, 100)); // save finishes outside act -&gt; warning
+});
+
+test('good: wait for what the user waits for', async () =&gt; {
+  const user = userEvent.setup();
+  const onSubmit = () =&gt; new Promise&lt;void&gt;((r) =&gt; setTimeout(r, 50));
+  render(&lt;SignupForm onSubmit={onSubmit} /&gt;);
+  await user.type(screen.getByLabelText('Email'), 'a@b.com');
+  await user.click(screen.getByRole('button', { name: 'Sign up' }));
+  expect(screen.getByRole('button', { name: 'Saving...' })).toBeDisabled();
+  expect(await screen.findByRole('button', { name: 'Sign up' })).toBeEnabled(); // waits inside act
+});
+</code></pre>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>await screen.findByText('Saved')</code></td>
+<td><code>await new Promise(r =&gt; setTimeout(r, 500))</code></td>
+</tr>
+<tr>
+<td>One assertion inside <code>waitFor</code></td>
+<td>Clicks or several assertions inside <code>waitFor</code></td>
+</tr>
+<tr>
+<td>Fix the act warning by awaiting the end state</td>
+<td>Wrapping everything in <code>act()</code> to hide it</td>
+</tr>
+<tr>
+<td><code>findBy</code> for appear, <code>waitForElementToBeRemoved</code> for disappear</td>
+<td><code>findBy</code> for "not there" (it waits and then fails)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>For async UI I wait for what the user waits for. I use findBy for things that appear, and waitForElementToBeRemoved for spinners.
+The act warning means a state update happened after my test stopped watching. I fix it by awaiting the final visible state, not by adding act by hand.
+I never use fixed sleeps, because they are slow on a fast machine and flaky on a slow one.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>"When do you call <code>act</code> yourself?"</strong> When you change state outside RTL helpers, for example calling a function from <code>renderHook</code>'s <code>result.current</code>, or advancing fake timers that trigger React updates.
+- <strong>"Fake timers with user-event?"</strong> Use <code>userEvent.setup({ advanceTimers: vi.advanceTimersByTime })</code>, or user-event waits forever on its own delays.
+- <strong>"Test times out at 1 second?"</strong> Raise it for that query: <code>findByText('Done', {}, { timeout: 3000 })</code>. But first ask why the UI is so slow.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="testing-custom-hooks-with-renderhook.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Testing custom hooks with renderHook</span><span class="lv m">INT</span></a><a href="msw-mock-the-network-not-your-code.html"><svg class="i"><use href="#i-msg-q"/></svg><span>MSW: mock the network, not your code</span><span class="lv m">INT</span></a><a href="testing-state-redux-zustand-and-tanstack-query.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Testing state: Redux, Zustand and TanStack Query</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Frontend</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

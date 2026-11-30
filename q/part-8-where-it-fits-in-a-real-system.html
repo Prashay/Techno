@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Part 8: Where it fits in a real system · Techno</title>
+<meta name="description" content="Part 8: Where it fits in a real system — Intermediate System design interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="part-8-where-it-fits-in-a-real-system" data-track="system-design">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-network"/></svg><a href="../topics.html#system-design">System design</a><svg class="i sm"><use href="#i-chev"/></svg><span>Building blocks</span></div>
+<h1>Part 8: Where it fits in a real system</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Building blocks</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>1. Cache client picks the node (most common in interviews).</strong>
+Each app server has the ring inside its cache client library. No extra network hop.</p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    APP1[&quot;App server 1&quot;] --&gt; RING1[&quot;Ring in cache client&quot;]
+    APP2[&quot;App server 2&quot;] --&gt; RING2[&quot;Ring in cache client&quot;]
+    CFG[&quot;Config: list of cache nodes&quot;] -.-&gt;|&quot;same list for everyone&quot;| RING1
+    CFG -.-&gt;|&quot;same list for everyone&quot;| RING2
+    RING1 --&gt;|&quot;user:42&quot;| NA[&quot;Cache node A&quot;]
+    RING1 --&gt;|&quot;order:9&quot;| NC[&quot;Cache node C&quot;]
+    RING2 --&gt;|&quot;user:42&quot;| NA
+    RING2 --&gt;|&quot;cart:7&quot;| NB[&quot;Cache node B&quot;]
+</pre></figure>
+<p>All app servers <strong>must have the same server list</strong>. If app server 1 thinks there are 3 nodes and app server 2 thinks there are 4, the same key goes to two different nodes. One of them serves old data. Keep the list in one place (config service, ZooKeeper, etcd) and keep TTLs on cache entries.</p>
+<p><strong>2. Distributed database.</strong> Cassandra puts every node on a ring of tokens (Murmur3 hash, range −2^63 to 2^63 − 1). Nodes learn the ring from each other through <strong>gossip</strong>. Any node can take a request and forward it to the owners.</p>
+<p><strong>3. Load balancer with sticky routing.</strong> Send the same user or the same URL to the same backend, so its local cache stays warm. Nginx: <code>hash $request_uri consistent;</code> (uses ketama). HAProxy: <code>hash-type consistent</code>. Envoy: <code>RING_HASH</code> or <code>MAGLEV</code>.</p>
+<p><strong>Moving data:</strong> for a <strong>cache</strong>, a moved key is just a miss; the new node fills up from the database. For a <strong>database</strong>, the new node must first <strong>copy</strong> the data of its new arcs from the old owners, and only then start serving them. Cassandra calls this bootstrap streaming.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="other-ways-to-solve-the-same-problem.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Other ways to solve the same problem</span><span class="lv m">INT</span></a><a href="database-consistency-strong-vs-eventual.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Database consistency (strong vs eventual)</span><span class="lv s">ADV</span></a><a href="cap-theorem.html"><svg class="i"><use href="#i-msg-q"/></svg><span>CAP theorem</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>System design</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

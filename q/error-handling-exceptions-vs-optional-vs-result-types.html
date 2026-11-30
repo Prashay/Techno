@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Error handling: exceptions vs Optional vs result types · Techno</title>
+<meta name="description" content="Error handling: exceptions vs Optional vs result types — Intermediate LLD, OOP &amp; patterns interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="error-handling-exceptions-vs-optional-vs-result-types" data-track="lld">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-shapes"/></svg><a href="../topics.html#lld">LLD, OOP &amp; patterns</a><svg class="i sm"><use href="#i-chev"/></svg><span>Clean code</span></div>
+<h1>Error handling: exceptions vs Optional vs result types</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Clean code</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Use exceptions for things that should not happen, <code>Optional</code> for "maybe no value", and a result type when failure is a normal business outcome.</p>
+<p><strong>Story:</strong> At a bank counter: "no account with this number" is a normal answer (<code>Optional</code>). "Your loan is rejected, here is why" is a normal business result (result type). "The bank's server is on fire" is an exception.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Use for</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Unchecked exception</td>
+<td>Bugs and failures the caller cannot fix right here</td>
+<td><code>IllegalArgumentException</code>, <code>OrderNotFoundException</code> mapped to 404</td>
+</tr>
+<tr>
+<td>Checked exception</td>
+<td>Rare today; caller <em>must</em> handle it</td>
+<td><code>IOException</code> in file code</td>
+</tr>
+<tr>
+<td><code>Optional&lt;T&gt;</code></td>
+<td>A return value that may be absent</td>
+<td><code>Optional&lt;User&gt; findByEmail(String email)</code></td>
+</tr>
+<tr>
+<td>Result type (sealed)</td>
+<td>Expected failures with details the caller must branch on</td>
+<td>Validation, loan approval, payment declined</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>A small result type with a sealed interface:</strong></p>
+<pre><code class="language-java">public sealed interface Result&lt;T&gt; permits Ok, Err {}
+public record Ok&lt;T&gt;(T value) implements Result&lt;T&gt; {}
+public record Err&lt;T&gt;(String code, String message) implements Result&lt;T&gt; {}
+
+Result&lt;Loan&gt; decision = loanService.apply(request);
+
+String reply = switch (decision) {                   // compiler forces both cases
+    case Ok&lt;Loan&gt;(Loan loan) -&gt; &quot;Approved: &quot; + loan.id();
+    case Err&lt;Loan&gt;(String code, String msg) -&gt; &quot;Rejected (&quot; + code + &quot;): &quot; + msg;
+};
+</code></pre>
+<p><strong>Rules:</strong></p>
+<ul>
+<li>Never swallow: <code>catch (Exception e) {}</code> hides bugs. At least log it, or rethrow.</li>
+<li>Wrap with the cause: <code>throw new PaymentFailedException("order " + id, e);</code> keeps the stack trace.</li>
+<li>Do not use exceptions for normal flow (like "user not found" in a loop of 10,000 lookups). They are slow and confusing.</li>
+<li>Catch at the right level. In Spring, map exceptions to HTTP in one place with <code>@RestControllerAdvice</code> and <code>ProblemDetail</code> (see global error handling).</li>
+<li>Spring prefers unchecked exceptions. It turns <code>SQLException</code> into <code>DataAccessException</code>.</li>
+<li><code>Optional</code> is for return types. Not for fields, parameters or collections (return an empty list instead). See Optional.</li>
+<li>Remember: <code>@Transactional</code> rolls back on unchecked exceptions by default, not on checked ones.</li>
+</ul>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"Exceptions are for unexpected failures, Optional is for a missing value, and a sealed Result type is for expected business failures the caller must handle. I never swallow exceptions, I keep the cause when wrapping, and in Spring I map exceptions to HTTP responses in one RestControllerAdvice."</p>
+</blockquote></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="avoid-null.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Avoid null</span><span class="lv m">INT</span></a><a href="magic-numbers-guard-clauses-flags-and-long-parameter-lists.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Magic numbers, guard clauses, flags and long parameter lists</span><span class="lv m">INT</span></a><a href="code-smells-and-their-refactorings.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Code smells and their refactorings</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>LLD, OOP &amp; patterns</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

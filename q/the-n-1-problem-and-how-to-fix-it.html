@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The N+1 problem and how to fix it · Techno</title>
+<meta name="description" content="The N+1 problem and how to fix it — Advanced Spring &amp; Spring Boot interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="the-n-1-problem-and-how-to-fix-it" data-track="spring">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-leaf"/></svg><a href="../topics.html#spring">Spring &amp; Spring Boot</a><svg class="i sm"><use href="#i-chev"/></svg><span>Spring Data</span></div>
+<h1>The N+1 problem and how to fix it</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Spring Data</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> You run 1 query to load a list, then N more queries to load each item's children.</p>
+<p><strong>Story:</strong> You ask a shop helper for 50 orders and their items.
+The helper brings the list of 50 orders. Then the helper walks to the store room 50 times, once per order, to bring its items.
+That is 51 trips. One smart trip with a big trolley would be enough.</p>
+<p><strong>Example:</strong></p>
+<pre><code class="language-java">@Entity
+class Order {
+    @Id Long id;
+    @OneToMany(mappedBy = &quot;order&quot;)       // LAZY by default
+    List&lt;OrderItem&gt; items;
+}
+
+List&lt;Order&gt; orders = orderRepo.findAll();               // 1 query: select * from orders
+for (Order o : orders) {
+    total += o.getItems().size();                        // N queries: one per order!
+}
+</code></pre>
+<p>The log shows <code>select * from order_item where order_id = ?</code> 50 times.
+With 1,000 orders and 2 ms per query, that is 2 seconds of waiting, just in DB round trips.</p>
+<p><strong>Fixes:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Fix</th>
+<th>How</th>
+<th>When to use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>JOIN FETCH</code></td>
+<td><code>@Query("select o from Order o join fetch o.items where o.status = :s")</code></td>
+<td>You know you need the children in this query</td>
+</tr>
+<tr>
+<td><code>@EntityGraph</code></td>
+<td><code>@EntityGraph(attributePaths = "items")</code> on a repository method</td>
+<td>Same as join fetch, without writing JPQL</td>
+</tr>
+<tr>
+<td>Batch fetching</td>
+<td><code>spring.jpa.properties.hibernate.default_batch_fetch_size=50</code></td>
+<td>Many places, quick global fix. Loads children 50 parents at a time with <code>IN (...)</code>: 1 + N/50 queries</td>
+</tr>
+<tr>
+<td>DTO projection</td>
+<td><code>select new com.shop.OrderRow(o.id, count(i)) from Order o join o.items i group by o.id</code></td>
+<td>List screens and reports. Read only what you need</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-java">@EntityGraph(attributePaths = &quot;items&quot;)                  // one query with a join
+List&lt;Order&gt; findByStatus(Status status);
+</code></pre>
+<p><strong>Careful:</strong> <code>JOIN FETCH</code> on a collection plus paging does not mix.
+Hibernate cannot page joined rows correctly. So it loads <strong>all rows</strong> and pages in memory, with a warning in the log.
+For paging, first load one page of order IDs. Then fetch those orders with their items. Or use batch fetching.</p>
+<p><strong>LAZY vs EAGER:</strong>
+- <strong>LAZY:</strong> load the children only when the code touches them.
+- <strong>EAGER:</strong> always load them with the parent.
+- JPA defaults: <code>@ManyToOne</code> and <code>@OneToOne</code> are <strong>EAGER</strong>. <code>@OneToMany</code> and <code>@ManyToMany</code> are <strong>LAZY</strong>.
+- Best practice: make everything LAZY (<code>@ManyToOne(fetch = FetchType.LAZY)</code>). Fetch what you need per query.
+- EAGER does not fix N+1. It often causes N+1 on every query, even when you do not need the data.</p>
+<p><strong>LazyInitializationException:</strong> You touch a LAZY field after the persistence context is closed.
+For example, the controller or the JSON writer reads <code>order.getItems()</code> after the <code>@Transactional</code> service method has returned.
+Good fixes: fetch it in the query (join fetch or entity graph), or return a DTO from the service.
+Bad fixes: make it EAGER, turn on open-in-view, or set <code>hibernate.enable_lazy_load_no_trans</code>.</p>
+<p><strong>Open-in-view (OSIV):</strong>
+- Spring Boot sets <code>spring.jpa.open-in-view=true</code> by default. It prints a warning at startup about this.
+- It keeps the persistence context open for the <strong>whole web request</strong>, including the controller and JSON writing.
+- So lazy loading "just works" in the controller. That sounds nice, but:
+  - It hides N+1 queries, which now run while writing JSON.
+  - It can hold a DB connection for the whole request, including slow remote calls. Under load, the pool runs out.
+- Set <code>spring.jpa.open-in-view=false</code> in every new project. Load what you need inside the service.</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>N+1 means one query for the parents and one more query per parent for the children. I find it in the SQL logs or with a query-count check in tests. I fix it with join fetch or an entity graph when I need the children. I use batch fetching as a global safety net, and DTO projections for list screens. I keep all relations LAZY, and I turn off open-in-view, because it hides these queries and holds DB connections too long.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>What is a Hibernate proxy?</strong> A generated subclass of your entity that stands in for it. It loads the real data from the DB on the first method call. This is how LAZY works for single objects.
+- <strong>How do you catch N+1 before production?</strong> Turn on SQL logs in tests. Or count queries in a test with a library like datasource-proxy, and fail if the count is too high.
+- <strong>Does N+1 happen in Spring Data JDBC or MongoDB?</strong> It can happen with any tool that loads related data one by one. It is just most common with JPA lazy loading.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="transactional-deep-dive.html"><svg class="i"><use href="#i-msg-q"/></svg><span>@Transactional deep dive</span><span class="lv s">ADV</span></a><a href="spring-data-for-redis-mongodb-and-elasticsearch.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Spring Data for Redis, MongoDB and Elasticsearch</span><span class="lv m">INT</span></a><a href="database-migrations-with-flyway-or-liquibase.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Database migrations with Flyway or Liquibase</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Spring &amp; Spring Boot</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

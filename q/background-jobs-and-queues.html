@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Background jobs and queues · Techno</title>
+<meta name="description" content="Background jobs and queues — Intermediate Frontend interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="background-jobs-and-queues" data-track="frontend">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layout"/></svg><a href="../topics.html#frontend">Frontend</a><svg class="i sm"><use href="#i-chev"/></svg><span>Node.js for backend engineers</span></div>
+<h1>Background jobs and queues</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Node.js for backend engineers</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Put slow or retryable work on a queue, process it in separate workers with retries, and make every job idempotent.</p>
+<p><strong>Story:</strong> A restaurant order slip. The waiter does not cook. He writes a slip, pins it on the kitchen rail, and goes back to customers. Cooks take slips one by one. If the gas runs out, the slip goes back on the rail with a note "try again in 5 minutes". If a slip falls and is picked up twice, the cook checks the order number so the same dish is not cooked twice.</p>
+<p><strong>How it works:</strong>
+1. <strong>Why a queue:</strong> the HTTP request returns fast (<code>202 Accepted</code>), and slow work happens later. Spikes are smoothed. Failures get retried.
+2. <strong>BullMQ</strong> (6.x) is the common Node job queue. It stores jobs in <strong>Redis</strong>. Producers call <code>queue.add()</code>. Workers (<code>new Worker(queue, fn, { concurrency })</code>) process them.
+3. <strong>Retries:</strong> <code>attempts: 5, backoff: { type: 'exponential', delay: 1000 }</code>. After the last attempt, the job stays in the <strong>failed</strong> set (a dead-letter list). Alert on it.
+4. <strong>Idempotency:</strong> a job can run twice (worker crashed after doing the work but before marking it done). Give jobs a stable <code>jobId</code> (BullMQ ignores a duplicate id while the job exists), and check "already done?" in the DB before side effects. See microservices.md.
+5. <strong>Scheduled and repeating jobs:</strong> <code>delay</code> for "in 10 minutes". For cron-like jobs, BullMQ uses <strong>Job Schedulers</strong> (<code>queue.upsertJobScheduler(id, { pattern: '0 3 * * *' }, template)</code>). BullMQ 6 removed the old "repeatable jobs" API, so old code must migrate.
+6. <strong>Concurrency:</strong> I/O jobs can use <code>concurrency: 20</code> per worker. CPU jobs should use sandboxed processors (a separate process) or worker threads.
+7. <strong>Run workers as separate deployments</strong> from the API, so you scale them and restart them independently. Stop them gracefully: <code>await worker.close()</code> waits for running jobs.
+8. <strong>Kafka from Node</strong> for events between services (not a job queue):
+   - <strong>KafkaJS</strong> (2.2.4) was the most popular pure-JS client, but has had <strong>no release since February 2023</strong>. Treat it as unmaintained.
+   - <strong><code>@confluentinc/kafka-javascript</code></strong> (1.x, GA since late 2024): Confluent's official client, built on librdkafka (native C), with a KafkaJS-style API for easy migration. A good default for new code.
+   - <strong><code>@platformatic/kafka</code></strong>: a newer pure-JS client.
+   - Consumer rules are the same as in Java: consumer groups, commit after processing, handle duplicates. See kafka.md.</p>
+<p><strong>Diagram: a job's life in BullMQ.</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    API[&quot;API: queue.add (jobId = order id)&quot;] --&gt; W[&quot;waiting (Redis list)&quot;]
+    API --&gt;|&quot;delay: 10 min&quot;| D[&quot;delayed (Redis sorted set)&quot;]
+    D --&gt; W
+    W --&gt; A[&quot;active: worker picked it&quot;]
+    A --&gt;|&quot;success&quot;| C[&quot;completed&quot;]
+    A --&gt;|&quot;error, attempts left&quot;| D
+    A --&gt;|&quot;error, no attempts left&quot;| F[&quot;failed: alert, inspect, retry by hand&quot;]
+</pre></figure>
+<p><strong>Diagram: states of one job.</strong></p>
+<figure class="mmd"><pre class="mermaid">stateDiagram-v2
+    [*] --&gt; Waiting
+    Waiting --&gt; Active: worker takes it
+    Active --&gt; Completed: done
+    Active --&gt; Delayed: failed, backoff
+    Delayed --&gt; Waiting: delay passed
+    Active --&gt; Failed: attempts used up
+    Completed --&gt; [*]
+    Failed --&gt; Waiting: manual retry
+</pre></figure>
+<p><strong>Example: BullMQ producer and worker.</strong></p>
+<pre><code class="language-javascript">import { Queue, Worker } from 'bullmq';
+const connection = { host: 'localhost', port: 6379 };
+
+const emails = new Queue('emails', { connection });
+// In the API handler: return 202 right after this
+await emails.add('order-confirmation', { orderId: 'ord_1' }, {
+  jobId: 'order-confirmation:ord_1',              // same id again = no duplicate job
+  attempts: 5, backoff: { type: 'exponential', delay: 1000 }, // 1 s, 2 s, 4 s, 8 s
+  removeOnComplete: 1000,                         // keep Redis small
+});
+await emails.upsertJobScheduler('daily-report', { pattern: '0 3 * * *' }, { name: 'report', data: {} });
+
+// In a separate worker deployment
+const worker = new Worker('emails', async (job) =&gt; {
+  if (await db.emailAlreadySent(job.data.orderId)) return 'skipped'; // idempotent
+  await mailer.send(job.data.orderId);
+  await db.markEmailSent(job.data.orderId);
+}, { connection, concurrency: 10 });
+worker.on('failed', (job, err) =&gt; logger.warn({ jobId: job?.id, err }, 'job failed'));
+process.once('SIGTERM', async () =&gt; { await worker.close(); process.exit(0); }); // finish active jobs
+</code></pre>
+<p><strong>Queue choices:</strong>
+| Tool | Good for | Not good for |
+|---|---|---|
+| BullMQ (Redis) | Jobs inside one product: emails, PDFs, webhooks, retries, delays, cron | Long-term event history, replay by many teams |
+| Kafka | Events between many services, replay, high volume, ordering per key | Per-job delays and retries (you build them) |
+| RabbitMQ / SQS | Work queues with routing (RabbitMQ) or zero ops (SQS) | Replay of old messages |</p>
+<p><strong>Good and bad:</strong>
+| Good | Bad |
+|---|---|
+| API stays fast; work is retried automatically | Eventual: the user sees "processing" first |
+| Workers scale separately from the API | Jobs can run twice: everything must be idempotent |
+| Failed set gives you a dead-letter list for free | Redis memory and persistence now matter (use AOF, <code>noeviction</code> for BullMQ) |</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"Anything slow or retryable leaves the request path. In Node I usually use BullMQ on Redis: the API adds a job and returns 202, and a separate worker deployment processes it with retries and exponential backoff. Failed jobs stay in a failed list that we alert on. Because a job can run twice, I give it a stable job id and check in the database before side effects. For cron I use BullMQ job schedulers. For events between services I use Kafka; in Node I pick Confluent's JavaScript client today, because KafkaJS has not been released since 2023."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>How do you avoid a job running on every pod for cron?</strong> Use the queue's scheduler (one job per time slot in Redis), not <code>setInterval</code> in every pod. Or a Kubernetes CronJob.
+- <strong>What Redis settings does BullMQ need?</strong> <code>maxmemory-policy noeviction</code> (evicting job keys breaks queues) and persistence turned on. See redis.md.
+- <strong>How do you send an event and save to the DB safely?</strong> Transactional outbox: write the event to an outbox table in the same DB transaction, then publish it. See microservices.md.
+- <strong>How do you design a job scheduler at scale?</strong> See system design: job scheduler.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="real-time-websockets-and-server-sent-events.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Real-time: WebSockets and Server-Sent Events</span><span class="lv m">INT</span></a><a href="logging-and-observability-in-node.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Logging and observability in Node</span><span class="lv m">INT</span></a><a href="microservices-with-node.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Microservices with Node</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Frontend</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

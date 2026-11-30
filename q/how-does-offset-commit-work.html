@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How Does Offset Commit Work · Techno</title>
+<meta name="description" content="How Does Offset Commit Work — Intermediate Microservices &amp; messaging interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-does-offset-commit-work" data-track="microservices">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-boxes"/></svg><a href="../topics.html#microservices">Microservices &amp; messaging</a><svg class="i sm"><use href="#i-chev"/></svg><span>Kafka</span></div>
+<h1>How Does Offset Commit Work</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Kafka</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>30-Second Summary</h3>
+<p><strong>Offset Committing</strong> is the operation by which a consumer reports its reading progress back to the Kafka cluster: <em>"Our consumer group has successfully processed partition $P$ up to offset $N-1$. Upon restart or group rebalance, deliver records starting from offset $N$."</em></p>
+<p><strong>Core Principles:</strong>
+- <strong>The Golden +1 Rule:</strong> In Kafka, a committed offset is <strong>never</strong> the offset of the message just processed; it is always <strong>the offset of the next unread message</strong> (<code>record.offset() + 1</code>).
+- <strong>Internal Storage:</strong> Committed offsets are written durably to the internal, compacted Kafka system topic <strong><code>__consumer_offsets</code></strong>.
+- <strong>Failover Protection:</strong> Without offset commits, a restarted consumer instance would re-read the entire topic from the beginning (or from topic head), causing massive duplicate processing.</p>
+<hr />
+<h3>Real-World Analogy</h3>
+<p>Think of offset committing as a <strong>bookmark in a chef's cookbook</strong>:
+- A chef prepares recipes in sequence: Recipe #1, Recipe #2, Recipe #3.
+- Upon completing Recipe #3, the chef moves the physical bookmark to <strong>Recipe #4</strong> (<em>"I have completed #3; tomorrow I begin directly with #4"</em>).
+- If the kitchen suffers a power blackout, the chef returns the next morning, opens the book directly to Recipe #4, and does not waste ingredients re-cooking the first three meals.</p>
+<hr />
+<h3>Visualization of the Golden +1 Rule</h3>
+<pre><code>Topic Partition Log:
+[ Offset 0 ] [ Offset 1 ] [ Offset 2 ] [ Offset 3 ] [ Offset 4 ]
+                              ▲              ▲
+                              │              │
+                   Processed Record          │
+                  record.offset() = 2        │
+                                             │
+                               Committed Offset to Persist
+                               (record.offset() + 1 = 3)
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Synchronous vs. Asynchronous Commits</h3>
+<p>The <code>KafkaConsumer</code> Java client provides two manual commit primitives:</p>
+<pre><code class="language-java">// 1. Synchronous Commit (commitSync)
+// Blocks the calling thread until the broker acknowledges the write (5–50 ms latency)
+// Automatically retries transient network errors
+consumer.commitSync();
+
+// 2. Asynchronous Commit (commitAsync)
+// Non-blocking fire-and-forget; sends the request over the network loop (&lt;1 ms latency)
+// NEVER retries on failure to prevent out-of-order offset regressions!
+consumer.commitAsync((offsets, exception) -&gt; {
+    if (exception != null) {
+        log.warn(&quot;Asynchronous commit failed for offsets {}&quot;, offsets, exception);
+    }
+});
+</code></pre>
+<hr />
+<h3>Production Best Practice: Async in Loop + Sync on Shutdown</h3>
+<p>To achieve high throughput without blocking the event loop on network round-trips while guaranteeing zero data loss during pod shutdowns:</p>
+<pre><code class="language-java">try {
+    while (running) {
+        ConsumerRecords&lt;String, String&gt; records = consumer.poll(Duration.ofMillis(100));
+        for (ConsumerRecord&lt;String, String&gt; record : records) {
+            processBusinessLogic(record);
+        }
+        // Fast non-blocking commit inside the steady-state loop
+        consumer.commitAsync();
+    }
+} catch (WakeupException e) {
+    // Normal exception during graceful shutdown
+} catch (Exception e) {
+    log.error(&quot;Unexpected error in consumer processing loop&quot;, e);
+} finally {
+    try {
+        // Guaranteed blocking commit before releasing partitions during shutdown
+        consumer.commitSync();
+    } finally {
+        consumer.close();
+    }
+}
+</code></pre>
+<hr />
+<h3>Granular Per-Partition Commits</h3>
+<p>When processing large batches across multiple topic partitions, committing offsets incrementally limits duplicate replay in the event of an mid-batch crash:</p>
+<pre><code class="language-java">Map&lt;TopicPartition, OffsetAndMetadata&gt; currentOffsets = new HashMap&lt;&gt;();
+int processedCount = 0;
+
+for (ConsumerRecord&lt;String, String&gt; record : records) {
+    process(record);
+
+    currentOffsets.put(
+        new TopicPartition(record.topic(), record.partition()),
+        new OffsetAndMetadata(record.offset() + 1, &quot;audit-v2.1&quot;)
+    );
+
+    if (++processedCount % 100 == 0) {
+        consumer.commitAsync(currentOffsets, null);
+    }
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Network Protocol and Broker Internals</h3>
+<p>When a consumer commits progress:
+1. <strong>Network RPC:</strong> The client formats an <code>OffsetCommitRequest</code> and sends it to the <strong>Group Coordinator</strong> broker.
+2. <strong>Commit Log Persistence:</strong>
+   - The coordinator packages the commit as a record for the internal <code>__consumer_offsets</code> topic.
+   - <strong>Record Key:</strong> <code>[Group ID, Topic, Partition]</code>.
+   - <strong>Record Value:</strong> <code>[Committed Offset, Leader Epoch, Metadata String, Commit Timestamp]</code>.
+   - The coordinator writes the record to its local log and waits for ISR replication based on <code>offsets.topic.replication.factor</code>.
+3. <strong>In-Memory Offset Cache:</strong> Once replicated, the coordinator updates its high-speed in-memory hash table (<code>OffsetManager</code>). Subsequent <code>OffsetFetchRequest</code> queries are served from RAM without disk I/O.
+4. <strong>Client Response:</strong> The coordinator transmits an <code>OffsetCommitResponse</code> acknowledging the write.</p>
+<hr />
+<h3>Anatomy of <code>CommitFailedException</code></h3>
+<p>A frequent critical production failure:</p>
+<pre><code class="language-java">org.apache.kafka.clients.consumer.CommitFailedException: 
+Commit cannot be completed since the group has already rebalanced and assigned the partitions to another member.
+</code></pre>
+<p><strong>Failure Mechanism:</strong>
+1. The consumer polls a large batch (<code>max.poll.records = 500</code>).
+2. Downstream processing stalls on slow database queries or blocking external HTTP endpoints.
+3. The elapsed time between consecutive <code>consumer.poll()</code> calls exceeds <strong><code>max.poll.interval.ms</code></strong> (default 300,000 ms / 5 minutes).
+4. The Group Coordinator considers the consumer deadlocked, evicts it from the group, and triggers a <strong>Rebalance</strong>, reassigning its partitions to a sibling consumer.
+5. When the stalled consumer finishes and calls <code>commitSync()</code>, the coordinator rejects the commit because the consumer's <strong>Generation ID (Member Epoch)</strong> is obsolete!</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why does <code>KafkaConsumer.commitAsync()</code> deliberately avoid retrying failed requests, and what dangerous race condition would occur if it did?</h3>
+<p><strong>Answer:</strong>
+- <code>commitAsync()</code> is non-blocking and executes asynchronously.
+- <strong>The Out-of-Order Regression Hazard:</strong>
+  1. The consumer processes Batch 1 and issues <code>commitAsync(offset = 100)</code>.
+  2. The network experiences packet jitter, delaying the delivery of offset 100.
+  3. The consumer immediately processes Batch 2 and issues <code>commitAsync(offset = 200)</code>.
+  4. The request for offset 200 reaches the broker first; the coordinator records committed offset 200.
+  5. If <code>commitAsync</code> had an automatic retry mechanism, the delayed retry for offset 100 would arrive <strong>after</strong> offset 200, overwriting the valid progress with obsolete offset 100!
+- Upon failover, the consumer would unnecessarily re-process 100 messages. To maintain monotonic forward progress, <code>commitAsync()</code> never retries.</p>
+<hr />
+<h3>2. What happens if a developer mistakenly passes the current message's offset <code>record.offset()</code> to <code>commitSync()</code> instead of <code>record.offset() + 1</code>?</h3>
+<p><strong>Answer:</strong>
+- Kafka defines committed offset as the <strong>starting position of the next unread message</strong>.
+- If a consumer commits <code>record.offset()</code>, the coordinator records that exact processed record as unread.
+- When the consumer restarts or a rebalance occurs, the consumer queries the coordinator and resumes from <code>record.offset()</code>.
+- <strong>Result:</strong> The final processed message before the restart will be re-fetched and executed <strong>a second time (duplicate)</strong> upon every deployment, crash, or rebalance.</p>
+<hr />
+<h3>3. How do you resolve recurring <code>CommitFailedException</code> errors in a production microservice?</h3>
+<p><strong>Answer:</strong>
+- Eliminate delays that cause the interval between <code>consumer.poll()</code> calls to exceed <code>max.poll.interval.ms</code>:
+  1. <strong>Tune Batch Size:</strong> Reduce <code>max.poll.records</code> (e.g., from 500 to 50) so the consumer can process all records well within the timeout window.
+  2. <strong>Increase Timeout:</strong> Raise <code>max.poll.interval.ms</code> (e.g., from 5 minutes to 15 minutes) if heavy compute or database operations are normal and expected.
+  3. <strong>Decouple Ingestion from Processing:</strong> Offload records to an internal worker thread pool (<code>CompletableFuture</code> / Virtual Threads) so the consumer thread remains unblocked and can invoke <code>poll()</code> regularly.
+  4. <strong>Enforce Timeouts:</strong> Set strict connect and read timeouts (e.g., 2–3 seconds) on all downstream HTTP/REST or database clients.</p>
+<hr />
+<h3>4. How does Kafka sustain massive commit throughput when thousands of consumer groups commit offsets tens of thousands of times per second?</h3>
+<p><strong>Answer:</strong>
+- Throughput is maintained via three architectural designs:
+  1. <strong>In-Memory Offset Cache:</strong> The coordinator maintains all active group offsets in RAM. Offset lookups never perform disk reads.
+  2. <strong>Sequential Append-Only Logging:</strong> Writing to <code>__consumer_offsets</code> is an append-only sequential disk operation, matching raw memory write performance and leveraging the OS Page Cache.
+  3. <strong>Background Log Compaction:</strong> Background <code>LogCleaner</code> threads continuously compact <code>__consumer_offsets</code>, discarding superseded records for <code>[group, topic, partition]</code>. Disk consumption remains strictly bounded and proportional to the number of active partitions, not the number of historical commits.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Core Concepts at a Glance</h3>
+<ul>
+<li><strong>Definition:</strong> Persisting the consumer group's reading watermark to <code>__consumer_offsets</code>.</li>
+<li><strong>The +1 Invariant:</strong> Always commit <code>record.offset() + 1</code> (the next message to consume).</li>
+<li><strong><code>commitSync()</code>:</strong> Blocking, auto-retries transient faults, high reliability, latency penalty.</li>
+<li><strong><code>commitAsync()</code>:</strong> Non-blocking, never retries (prevents regression), high throughput.</li>
+<li><strong>Production Pattern:</strong> <code>commitAsync()</code> inside the poll loop + <code>commitSync()</code> in the <code>finally</code> close block.</li>
+<li><strong><code>CommitFailedException</code>:</strong> Triggered when processing exceeds <code>max.poll.interval.ms</code>, resulting in eviction and generation fencing.</li>
+<li><strong>Storage Optimization:</strong> Sequential append-only disk logging + in-memory cache + log compaction.</li>
+</ul>
+<hr />
+<h3>Commit Strategy Comparison</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Attribute</th>
+<th style="text-align: left;"><code>commitSync()</code></th>
+<th style="text-align: left;"><code>commitAsync()</code></th>
+<th style="text-align: left;">Auto-Commit (<code>enable.auto.commit</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Thread Impact</strong></td>
+<td style="text-align: left;">Blocking (5–50 ms)</td>
+<td style="text-align: left;">Non-blocking (&lt;1 ms)</td>
+<td style="text-align: left;">Non-blocking (background timer)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Retry on Failure</strong></td>
+<td style="text-align: left;">Yes (automatic)</td>
+<td style="text-align: left;">❌ No (anti-regression)</td>
+<td style="text-align: left;">No</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Data Loss Risk</strong></td>
+<td style="text-align: left;">❌ None</td>
+<td style="text-align: left;">Negligible</td>
+<td style="text-align: left;">⚠️ High (commits before processing)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Recommended Usage</strong></td>
+<td style="text-align: left;">Graceful shutdown <code>finally</code></td>
+<td style="text-align: left;">Primary message polling loop</td>
+<td style="text-align: left;">Non-production testing only</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>Red Flags to Avoid</h3>
+<ul>
+<li>❌ <em>"The committed offset is the offset of the message currently being processed."</em> (It must always be $\text{offset} + 1$).</li>
+<li>❌ <em>"When <code>commitAsync()</code> fails, Kafka automatically retries until it succeeds."</em> (It never retries to prevent overwriting newer offsets with older ones).</li>
+<li>❌ <em>"Enabling auto-commit every 5 seconds is suitable for reliable production microservices."</em> (Auto-commit easily drops messages during application crashes).</li>
+<li>❌ <em>"Kafka writes offset commits randomly across disk sectors."</em> (Writes are sequential append-only logs into <code>__consumer_offsets</code>).</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>What is the Difference Between Auto Commit and Manual Commit — Commit mode trade-offs</li>
+<li>What is Offset in Kafka — Offset landmarks and architecture</li>
+<li>How to Handle Errors When Reading Messages — Error handling and retry strategies</li>
+<li>What is Rebalancing and When Does It Happen — Rebalancing triggers and lifecycle</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-the-difference-between-auto-commit-and-manual-commit.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is the Difference Between Auto Commit and Manual Commit</span><span class="lv j">BEG</span></a><a href="what-is-rebalancing-and-when-does-it-happen.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Rebalancing and When Does It Happen</span><span class="lv s">ADV</span></a><a href="what-is-replication-in-kafka.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Replication in Kafka</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Microservices &amp; messaging</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

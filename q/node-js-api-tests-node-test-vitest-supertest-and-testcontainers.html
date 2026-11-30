@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Node.js API tests: node:test, Vitest, Supertest and Testcontainers · Techno</title>
+<meta name="description" content="Node.js API tests: node:test, Vitest, Supertest and Testcontainers — Intermediate Frontend interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="node-js-api-tests-node-test-vitest-supertest-and-testcontainers" data-track="frontend">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layout"/></svg><a href="../topics.html#frontend">Frontend</a><svg class="i sm"><use href="#i-chev"/></svg><span>Testing JavaScript, TypeScript, React and Node.js</span></div>
+<h1>Node.js API tests: node:test, Vitest, Supertest and Testcontainers</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Testing JavaScript, TypeScript, React and Node.js</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Test a Node API by calling its HTTP routes in-process with Supertest, using a real database in Docker (Testcontainers) for the parts where SQL matters.</p>
+<p><strong>Story:</strong> To test a new ticket counter, you do not build a full railway station. You set up the counter, a real ticket printer and a queue of test passengers.
+Supertest is the queue of passengers. Testcontainers gives you a real ticket printer (the database), not a cardboard one.</p>
+<p><strong>How it works:</strong>
+1. <strong>Build the app without listening:</strong> export <code>buildApp(deps)</code> that returns the Express/Fastify app. Only <code>server.ts</code> calls <code>listen()</code>. Tests can then create the app with fake or real dependencies.
+2. <strong>Supertest:</strong> <code>request(app).post('/orders').send(body).expect(201)</code>. It starts the app on a temporary port for you. For Fastify, <code>app.inject()</code> does the same with no network at all.
+3. <strong>Runner choice:</strong>
+   - <strong><code>node:test</code></strong>: built into Node, stable since Node 20, zero dependencies. Has mocks, fake timers (stable since Node 23.1), snapshots (stable since 23.4) and <code>--test-shard</code>. Coverage (<code>--experimental-test-coverage</code>) and module mocking (<code>--experimental-test-module-mocks</code>) are still experimental. Good for libraries and small services.
+   - <strong>Vitest</strong>: same API as your frontend, <code>test.each</code>, <code>vi.mock</code>, watch mode, nice coverage. Good for full-stack monorepos.
+4. <strong>Real database with Testcontainers:</strong> start Postgres in Docker in <code>beforeAll</code>, run migrations, <code>truncate</code> tables between tests. You test real SQL, constraints, transactions and JSON columns. An in-memory fake would lie about these.
+5. <strong>What to cover per endpoint:</strong> happy path, validation (400), auth (401/403), not found (404), conflict (409), and one "dependency down" case.
+6. <strong>Speed:</strong> start one container per test file (or per worker), not per test. Use the <code>postgres:17-alpine</code> image and keep it pulled on CI runners.</p>
+<p><strong>Diagram (API integration test):</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Test
+    participant Supertest
+    participant App
+    participant Postgres
+    Test-&gt;&gt;Postgres: start container, run migrations
+    Test-&gt;&gt;Supertest: POST /orders with JSON
+    Supertest-&gt;&gt;App: in-process HTTP call
+    App-&gt;&gt;Postgres: INSERT order
+    Postgres--&gt;&gt;App: new id
+    App--&gt;&gt;Supertest: 201 Created + Location
+    Supertest--&gt;&gt;Test: status, headers, body to assert
+</pre></figure>
+<p><strong>Example (Vitest + Supertest, run with Vitest 5.1, Express 5, Supertest 7):</strong></p>
+<pre><code class="language-ts">import request from 'supertest';
+import { buildApp } from './app';     // buildApp(repo) returns an Express app, no listen()
+
+const repo = { save: vi.fn(async () =&gt; ({ id: 'o-1' })) };
+const app = buildApp(repo);
+
+test('POST /orders creates an order', async () =&gt; {
+  const res = await request(app)
+    .post('/orders')
+    .send({ sku: 'shoe', qty: 2 })
+    .expect(201)
+    .expect('Location', '/orders/o-1');
+  expect(res.body).toEqual({ id: 'o-1' });
+  expect(repo.save).toHaveBeenCalledWith({ sku: 'shoe', qty: 2 });
+});
+
+test.each([{}, { sku: 'shoe' }, { sku: 'shoe', qty: 0 }])('400 for bad body %o', async (body) =&gt; {
+  await request(app).post('/orders').send(body).expect(400);
+  expect(repo.save).not.toHaveBeenCalled();
+});
+</code></pre>
+<p><strong>Example (<code>node:test</code> only, zero dependencies, run with Node 24.14):</strong></p>
+<pre><code class="language-js">import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+
+const server = createServer((req, res) =&gt; {
+  if (req.url === '/health') return res.writeHead(200, { 'content-type': 'application/json' }).end('{&quot;status&quot;:&quot;UP&quot;}');
+  res.writeHead(404).end();
+});
+let base;
+
+before(async () =&gt; {
+  await new Promise((r) =&gt; server.listen(0, r));          // port 0 = any free port
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+after(() =&gt; server.close());
+
+test('GET /health returns UP', async () =&gt; {
+  const res = await fetch(`${base}/health`);              // built-in fetch
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { status: 'UP' });
+});
+</code></pre>
+<p><strong>Example (<code>node:test</code> mocks and fake timers, run with Node 24.14):</strong></p>
+<pre><code class="language-js">import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+const userApi = { async get(id) { throw new Error('real network!'); } };
+
+test('builds the display name', async (t) =&gt; {
+  t.mock.method(userApi, 'get', async () =&gt; ({ first: 'Asha', last: 'Rao' })); // undone after test
+  const u = await userApi.get(7);
+  assert.equal(`${u.first} ${u.last}`, 'Asha Rao');
+  assert.equal(userApi.get.mock.calls[0].arguments[0], 7);
+});
+
+test('debounce fires once', (t) =&gt; {
+  t.mock.timers.enable({ apis: ['setTimeout'] });          // fake clock
+  const fn = t.mock.fn();
+  let timer;
+  const onType = () =&gt; { clearTimeout(timer); timer = setTimeout(fn, 300); };
+  onType(); onType(); t.mock.timers.tick(300);
+  assert.equal(fn.mock.callCount(), 1);
+});
+</code></pre>
+<p><code>node:test</code> has no <code>test.each</code>. A <code>for</code> loop over a table of cases does the same job.</p>
+<p><strong>Example (real Postgres with Testcontainers 12, type-checked; needs Docker):</strong></p>
+<pre><code class="language-ts">import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
+import pg from 'pg';
+
+let container: StartedPostgreSqlContainer;
+let pool: pg.Pool;
+
+beforeAll(async () =&gt; {
+  container = await new PostgreSqlContainer('postgres:17-alpine').start(); // real DB in Docker
+  pool = new pg.Pool({ connectionString: container.getConnectionUri() });
+  await pool.query('create table orders (id serial primary key, sku text not null, qty int check (qty &gt; 0))');
+}, 60_000);                                     // first image pull can be slow
+
+afterAll(async () =&gt; { await pool?.end(); await container?.stop(); });
+beforeEach(() =&gt; pool.query('truncate orders restart identity')); // clean data per test
+
+test('the DB rejects qty 0 (constraint is real, not mocked)', async () =&gt; {
+  await expect(pool.query(&quot;insert into orders (sku, qty) values ('shoe', 0)&quot;))
+    .rejects.toThrow(/check constraint/);
+});
+</code></pre>
+<p>In a real project, run your migration tool (Prisma, Drizzle, Knex, Flyway) instead of the <code>create table</code> line. The Java version of this idea is in spring-ecosystem.md.</p>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>buildApp(deps)</code> with no <code>listen()</code></td>
+<td>Tests that need the server already running on port 3000</td>
+</tr>
+<tr>
+<td>Real Postgres in Docker for repository and API tests</td>
+<td>SQLite or an in-memory fake "because it is like Postgres"</td>
+</tr>
+<tr>
+<td>Truncate or use a transaction per test</td>
+<td>Tests that depend on rows from other tests</td>
+</tr>
+<tr>
+<td>Test 400/401/404/409, not just 200</td>
+<td>Only happy paths</td>
+</tr>
+<tr>
+<td>Keep MSW out of the API test project</td>
+<td>MSW catching Supertest's local calls</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>I build the app in a function that does not call listen, so tests create it with the dependencies they want.
+Supertest calls routes in-process. For anything with SQL, I use Testcontainers to run real Postgres in Docker and clean the tables between tests.
+I use node:test for small libraries with no dependencies, and Vitest when the repo is full-stack and shares tooling with the frontend.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>"How to test outbound HTTP from Node (a call to a payment API)?"</strong> MSW's <code>setupServer</code> works in Node too. Or inject the client and pass a fake.
+- <strong>"Contract tests?"</strong> Consumer-driven contracts (Pact) let the frontend publish what it expects and the backend verify it in CI. Useful when teams deploy separately.
+- <strong>"Testcontainers is slow?"</strong> Start once per file or worker, reuse containers locally, and keep unit tests for the pure logic.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="typescript-type-tests.html"><svg class="i"><use href="#i-msg-q"/></svg><span>TypeScript type tests</span><span class="lv m">INT</span></a><a href="code-coverage-and-its-limits.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Code coverage and its limits</span><span class="lv m">INT</span></a><a href="flaky-tests-causes-and-fixes.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Flaky tests: causes and fixes</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Frontend</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

@@ -1,0 +1,779 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Design Hotstar live streaming (IPL scale) · Techno</title>
+<meta name="description" content="Design Hotstar live streaming (IPL scale) — Advanced System design interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="design-hotstar-live-streaming-ipl-scale" data-track="system-design">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-network"/></svg><a href="../topics.html#system-design">System design</a><svg class="i sm"><use href="#i-chev"/></svg><span>HLD case studies</span></div>
+<h1>Design Hotstar live streaming (IPL scale)</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">HLD case studies</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p>← System design basics · ← Main README</p>
+<p><strong>In one line:</strong> Serve small video chunks through many CDNs, and get the backend ready <em>before</em> crores of fans open the app.</p>
+<p><strong>Story:</strong> A sweet shop in Old Delhi knows the Diwali evening rush is coming.
+The owner does not start cooking when the line forms. He makes extra sweets the night before.
+He puts ready boxes at the front, so the counter is fast.
+If the rush is still too big, he stops selling the fancy items and sells only the main boxes.
+Live streaming at IPL scale works the same way: prepare early, serve from the front, and drop extras under stress.</p>
+<hr />
+<h2>1. How the interviewer asks it</h2>
+<ul>
+<li>"Design live streaming for a cricket match with 50 million people watching at the same time."</li>
+<li>"Design Hotstar / JioHotstar for the IPL final."</li>
+<li>"Design Twitch / YouTube Live."</li>
+<li>"Our app falls over every time there is a wicket. How would you fix it?"</li>
+</ul>
+<p>No source ties "design Hotstar" to one company. It is a natural prompt for Indian media and OTT (streaming app) companies.
+The related "design FB Live Comments" prompt is reported for Meta (candidate reports, not official).</p>
+<p><strong>What they are really testing:</strong></p>
+<ul>
+<li>Do you see that the hard part is the <strong>sudden spike</strong>, not the video itself?</li>
+<li>Do you know autoscaling is too slow for this, and plan capacity <em>before</em> the match?</li>
+<li>Do you protect the small backend APIs (login, entitlement, scorecard) that fall over first?</li>
+</ul>
+<hr />
+<h2>2. Questions to ask (with assumed answers)</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Why it matters</th>
+<th>What we assume</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Live only, or also replay?</td>
+<td>VOD is a different problem</td>
+<td>Live first; replay later from the same segments</td>
+</tr>
+<tr>
+<td>How many people watch <strong>at the same time</strong>?</td>
+<td>Concurrent viewers drive everything, not total views</td>
+<td>50M concurrent at peak</td>
+</tr>
+<tr>
+<td>How fast do people join?</td>
+<td>The spike shape decides the plan</td>
+<td>20M join in 5 minutes (toss, last overs)</td>
+</tr>
+<tr>
+<td>How much delay behind TV is OK?</td>
+<td>Lower delay costs more requests and more stalls</td>
+<td>15–30 s normal; optional low-latency mode</td>
+</tr>
+<tr>
+<td>Which devices and networks?</td>
+<td>Most viewers are on mobile data</td>
+<td>80% mobile; bitrates from 200 kbps to 6 Mbps</td>
+</tr>
+<tr>
+<td>Free or paid?</td>
+<td>Paid needs an entitlement check (is this user allowed?)</td>
+<td>Paid plans plus some free matches</td>
+</tr>
+<tr>
+<td>Many languages?</td>
+<td>Each commentary feed is a separate stream</td>
+<td>4–6 language feeds</td>
+</tr>
+<tr>
+<td>Ads?</td>
+<td>Ad breaks between overs are the revenue</td>
+<td>Yes, server-side ads in breaks</td>
+</tr>
+<tr>
+<td>Chat, emoji, live score?</td>
+<td>Extra systems that also spike</td>
+<td>Live score yes; chat and emoji are nice-to-have</td>
+</tr>
+<tr>
+<td>Must we show "X watching"?</td>
+<td>Needs a concurrency counter</td>
+<td>Yes, roughly right, updated every few seconds</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>3. Assumptions</h2>
+<ol>
+<li>Peak: 50M concurrent viewers (plan up to 60M).</li>
+<li>Join storm: 20M new viewers in 5 minutes.</li>
+<li>Average bitrate ~1.5 Mbps (mostly mobile).</li>
+<li>Delay 15–30 s behind live is OK.</li>
+<li>Segments of 4 s, HLS and DASH.</li>
+<li>Paid users need an entitlement check before playback.</li>
+<li>The match schedule is known weeks ahead.</li>
+<li>Mostly India, so CDN capacity inside India matters.</li>
+</ol>
+<hr />
+<h2>4. Requirements</h2>
+<p><strong>Functional (what it does):</strong></p>
+<ul>
+<li>Ingest the stadium feed and stream it live in many qualities and languages.</li>
+<li>Users open the app, see the match, and start watching in a few seconds.</li>
+<li>Check that a user is allowed to watch (entitlement).</li>
+<li>Show live score and "X watching".</li>
+<li>Insert ads in the breaks.</li>
+</ul>
+<p><strong>Non-functional (how well):</strong></p>
+<ul>
+<li><strong>Video must not stop</strong>, even when some features are off.</li>
+<li><strong>Handle the join storm</strong> with no "something went wrong" screens.</li>
+<li><strong>Start time</strong> under ~3 s; stalls (rebuffering) under ~1% of watch time.</li>
+<li><strong>Delay:</strong> 15–30 s behind real life.</li>
+<li><strong>Availability:</strong> the match is one-time. There is no "try again tomorrow".</li>
+</ul>
+<hr />
+<h2>5. Numbers</h2>
+<p>Method: Capacity estimation. Careful: <strong>views are not concurrent viewers.</strong> "60 crore views" over a tournament is a different number from "6 crore watching at once".</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Math</th>
+<th>Result</th>
+<th>Decision it drives</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Video bandwidth</td>
+<td>50M × 1.5 Mbps</td>
+<td>~75 Tbps</td>
+<td>Only CDNs can serve this. Use several CDNs.</td>
+</tr>
+<tr>
+<td>Segment requests</td>
+<td>50M viewers ÷ one 4 s segment each</td>
+<td>~12.5M req/s</td>
+<td>All from CDN cache. The origin must almost never be hit.</td>
+</tr>
+<tr>
+<td>Playlist reloads</td>
+<td>Each player reloads the live playlist every ~4 s</td>
+<td>another ~12.5M req/s</td>
+<td>Playlists also cached at the edge, with a short TTL</td>
+</tr>
+<tr>
+<td>Join rate</td>
+<td>20M ÷ 300 s</td>
+<td>~70,000 joins/s</td>
+<td>Login, entitlement, home page APIs see a spike</td>
+</tr>
+<tr>
+<td>Backend calls on join</td>
+<td>70,000 × ~6 calls</td>
+<td>~400,000 req/s</td>
+<td>Cache what we can at the CDN. Pre-scale the rest.</td>
+</tr>
+<tr>
+<td>Heartbeats for "X watching"</td>
+<td>50M ÷ every 60 s</td>
+<td>~830,000/s</td>
+<td>Never write each heartbeat to a DB. Count in memory.</td>
+</tr>
+<tr>
+<td>Time to add servers</td>
+<td>Detect 1–2 min + boot 2–4 min + warm up</td>
+<td>~5+ minutes</td>
+<td>The spike peaks in 1–2 minutes. Autoscaling is too slow.</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>The key point:</strong> the video bytes go to CDNs. Our own servers see the <em>API</em> spike, ~400,000 req/s in minutes. That is what falls over.</p>
+<hr />
+<h2>6. APIs</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>API</th>
+<th>What it does</th>
+<th>Cached at CDN?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /config</code></td>
+<td>App config and feature flags (panic mode)</td>
+<td>Yes, 30 s</td>
+</tr>
+<tr>
+<td><code>GET /matches/{id}</code></td>
+<td>Match page: teams, score, streams</td>
+<td>Yes, 5–10 s</td>
+</tr>
+<tr>
+<td><code>POST /playback/{matchId}</code></td>
+<td>Entitlement check. Returns CDN URL + playback token.</td>
+<td>No (per user)</td>
+</tr>
+<tr>
+<td><code>GET &lt;cdn&gt;/live/{streamId}/master.m3u8</code></td>
+<td>Live playlist (from CDN, not our API)</td>
+<td>Yes, ~2 s</td>
+</tr>
+<tr>
+<td><code>GET &lt;cdn&gt;/live/{streamId}/720p/seg_48211.ts</code></td>
+<td>Video segment</td>
+<td>Yes, long</td>
+</tr>
+<tr>
+<td><code>POST /heartbeat</code></td>
+<td>"I am still watching", every 60 s</td>
+<td>No</td>
+</tr>
+<tr>
+<td><code>GET /matches/{id}/watching</code></td>
+<td>"4.2 crore watching" badge</td>
+<td>Yes, 10 s</td>
+</tr>
+</tbody>
+</table></div>
+<p>Start playback:</p>
+<pre><code class="language-http">POST /playback/m_ipl_final
+Authorization: Bearer &lt;user token&gt;
+{ &quot;language&quot;: &quot;hindi&quot;, &quot;device&quot;: &quot;android&quot; }
+</code></pre>
+<pre><code class="language-json">{ &quot;manifestUrl&quot;: &quot;https://cdn-b.example.com/live/s_hin/master.m3u8&quot;,
+  &quot;playbackToken&quot;: &quot;eyJ...&quot;, &quot;tokenExpiresAt&quot;: &quot;2026-11-16T23:59:00Z&quot;,
+  &quot;maxBitrateKbps&quot;: 4000, &quot;heartbeatSec&quot;: 60 }
+</code></pre>
+<ul>
+<li>The playback token lives for the whole match. The player does not ask again on every segment.</li>
+<li>The server picks the CDN (<code>cdn-b</code>). It can move users between CDNs.</li>
+<li><code>maxBitrateKbps</code> lets us cap quality when CDN capacity is tight.</li>
+</ul>
+<hr />
+<h2>7. Data model</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Data</th>
+<th>Store</th>
+<th>Main fields</th>
+<th>Why this store</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Matches and streams</td>
+<td>PostgreSQL + Redis + CDN cache</td>
+<td><code>match_id</code>, <code>start_time</code>, <code>status</code>, <code>stream_id</code>, <code>language</code>, <code>qualities</code></td>
+<td>Small, read millions of times, rarely changes</td>
+</tr>
+<tr>
+<td>Entitlements</td>
+<td>Key-value store (DynamoDB / Cassandra) + cache</td>
+<td><code>user_id</code>, <code>plan</code>, <code>expires_at</code></td>
+<td>Simple lookups by user, huge read spike</td>
+</tr>
+<tr>
+<td>Live score</td>
+<td>Redis, pushed to the CDN</td>
+<td><code>match_id</code>, <code>score</code>, <code>over</code>, <code>updated_at</code></td>
+<td>Changes every ball; everyone reads the same thing</td>
+</tr>
+<tr>
+<td>Feature flags</td>
+<td>Config service, cached at the CDN</td>
+<td><code>flag</code>, <code>on/off</code>, <code>percent</code></td>
+<td>Must flip in seconds for all users</td>
+</tr>
+<tr>
+<td>Capacity plan</td>
+<td>PostgreSQL</td>
+<td><code>match_id</code>, <code>expected_peak</code>, <code>servers_per_service</code></td>
+<td>Used before the match</td>
+</tr>
+<tr>
+<td>Concurrency counts</td>
+<td>Redis / time-series DB</td>
+<td><code>match_id</code>, <code>window</code>, <code>count</code></td>
+<td>Written every few seconds, not per viewer</td>
+</tr>
+<tr>
+<td>Video segments</td>
+<td>Origin storage (S3-like)</td>
+<td>files, not rows</td>
+<td>Big bytes. See Blob storage.</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>8. Architecture, version 1 (simple)</h2>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    CAM[&quot;Stadium feed&quot;] --&gt; ENC[&quot;Live encoder (many qualities)&quot;]
+    ENC --&gt; PKG[&quot;Packager (HLS segments + playlist)&quot;]
+    PKG --&gt; ORG[&quot;Origin storage&quot;]
+    ORG --&gt; CDN[&quot;CDN&quot;]
+    CDN --&gt;|&quot;segments + playlist&quot;| P[&quot;Player app&quot;]
+    P --&gt; API[&quot;Backend API (login, entitlement, match info)&quot;]
+    API --&gt; DB[&quot;Database&quot;]
+</pre></figure>
+<ul>
+<li><strong>Encoder:</strong> turns the feed into 6 qualities in real time (240p to 1080p).</li>
+<li><strong>Packager:</strong> cuts each quality into 4-second segments and updates the live playlist.</li>
+<li><strong>Origin + CDN:</strong> the CDN pulls new segments and serves all viewers.</li>
+<li><strong>Player:</strong> reloads the playlist every few seconds and fetches the newest segments.</li>
+</ul>
+<p>This works for 1 lakh (100,000) viewers. At 5 crore (50M), one CDN may not have enough capacity. The backend API also dies in the first minute of the join storm.</p>
+<hr />
+<h2>9. Architecture, version 2 (at scale)</h2>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    subgraph video[&quot;Video path&quot;]
+        CAM[&quot;Stadium feed (2 links)&quot;] --&gt; ENC[&quot;Encoders in 2 regions&quot;]
+        ENC --&gt; PKG[&quot;Packager + ad markers&quot;]
+        PKG --&gt; SH[&quot;Origin + origin shield&quot;]
+        SH --&gt; CDNA[&quot;CDN A&quot;]
+        SH --&gt; CDNB[&quot;CDN B&quot;]
+    end
+    subgraph backend[&quot;Backend path&quot;]
+        EAPI[&quot;CDN for cacheable APIs (config, match, score)&quot;]
+        GW[&quot;API Gateway (rate limits, load shedding)&quot;]
+        PB[&quot;Playback + entitlement service&quot;]
+        ENT[&quot;Entitlement store + cache&quot;]
+        HB[&quot;Heartbeat collectors&quot;]
+        AGG[&quot;Concurrency aggregator&quot;]
+        CTRL[&quot;Control plane: pre-scaling + feature flags&quot;]
+    end
+    P[&quot;Player app&quot;] --&gt; CDNA
+    P --&gt; CDNB
+    P --&gt; EAPI
+    P --&gt; GW
+    GW --&gt; PB
+    PB --&gt; ENT
+    P --&gt; HB
+    HB --&gt; AGG
+    CTRL --&gt;|&quot;scale up + flags&quot;| GW
+</pre></figure>
+<p><strong>What changed and why:</strong></p>
+<ul>
+<li><strong>Two of everything on the video path:</strong> two feeds, two encoder regions. One failure does not stop the match.</li>
+<li><strong>Origin shield:</strong> CDNs ask the shield, not the origin. The origin sees a handful of requests per segment.</li>
+<li><strong>Multi-CDN:</strong> no single CDN has 75 Tbps in India. The playback service splits users across CDNs and moves them if one fails.</li>
+<li><strong>Cacheable APIs on a CDN domain:</strong> config, match page and score are the same for everyone. The CDN answers most of the join storm.</li>
+<li><strong>API gateway with load shedding:</strong> under overload, it drops low-priority calls first.</li>
+<li><strong>Control plane:</strong> scales services up <em>before</em> the match and flips feature flags during it.</li>
+<li><strong>Heartbeat collectors + aggregator:</strong> count viewers in memory. No DB write per viewer.</li>
+</ul>
+<hr />
+<h2>10. Step-by-step flows</h2>
+<h3>Viewer joins and watches (with CDN failure)</h3>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Player
+    participant Edge as CDNEdge
+    participant Playback as PlaybackService
+    participant Ent as EntitlementCache
+    participant CDNA
+    participant CDNB
+    Player-&gt;&gt;Edge: GET /config and /matches/m1 (cached)
+    Edge--&gt;&gt;Player: config, match page
+    Player-&gt;&gt;Playback: POST /playback/m1
+    Playback-&gt;&gt;Ent: is user allowed?
+    Ent--&gt;&gt;Playback: yes, plan active
+    Playback--&gt;&gt;Player: CDN A URL + match-long token
+    loop every 4 s
+        Player-&gt;&gt;CDNA: GET playlist, then newest segment
+        CDNA--&gt;&gt;Player: segment
+    end
+    alt CDN A errors or is too slow
+        Player-&gt;&gt;CDNB: retry same segment on backup URL
+        CDNB--&gt;&gt;Player: segment
+        Playback-&gt;&gt;Playback: steering moves new users to CDN B
+    end
+</pre></figure>
+<h3>Overload: graceful degradation</h3>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Mon as Monitoring
+    participant Ctrl as ControlPlane
+    participant Edge as CDNEdge
+    participant Player
+    participant GW as APIGateway
+    Mon-&gt;&gt;Ctrl: API error rate 3%, CDN at 90% capacity
+    Ctrl-&gt;&gt;Edge: config: panic mode on
+    Player-&gt;&gt;Edge: GET /config (every 30 s)
+    Edge--&gt;&gt;Player: hide recommendations and chat, max 720p
+    Player-&gt;&gt;Player: stops calling extra APIs
+    Ctrl-&gt;&gt;GW: shed low-priority routes
+    GW--&gt;&gt;Player: 503 for extras, playback still OK
+</pre></figure>
+<hr />
+<h2>11. Deep dives</h2>
+<h3>11.1 Join storm: pre-scaling vs autoscaling</h3>
+<p><strong>The problem:</strong> at the toss, or when Dhoni walks in, millions open the app in one or two minutes.
+This is a <em>thundering herd</em>: many clients hit the same thing at the same moment.</p>
+<p><strong>Why autoscaling is too slow:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    A[&quot;Spike starts&quot;] --&gt; B[&quot;Metrics notice: 1-2 min&quot;]
+    B --&gt; C[&quot;New machines boot: 2-4 min&quot;]
+    C --&gt; D[&quot;Apps start and warm caches: 1-2 min&quot;]
+    D --&gt; E[&quot;Ready after ~5+ min&quot;]
+</pre></figure>
+<p>The spike peaks in 1–2 minutes. By the time new servers are ready, users already saw errors.
+Hotstar's engineers said the same in their 2019 talks: they did not trust AWS autoscaling for "tsunami" traffic. They pre-provisioned and load tested with their own tool (<a href="https://hasgeek.com/rootconf/2019-pune/sub/scaling-hotstar-com-for-25-million-concurrent-view-MjkchhLMLRkf2E64gJgUGT">Rootconf 2019 talk</a>, <a href="https://dev.classmethod.jp/articles/reinvent-2019-cmy302/">re:Invent 2019 notes</a>).</p>
+<p><strong>What we do instead:</strong></p>
+<ol>
+<li><strong>Forecast the peak</strong> from past matches: teams, stage (final or league), day and time. Example: "IPL final, CSK vs MI, Sunday: 55M".</li>
+<li><strong>Write a scaling plan:</strong> for each service, how many servers per million viewers. Example: Playback = 40 pods per 1M viewers.</li>
+<li><strong>Scale up 60–90 minutes before the toss</strong> to forecast + 30% buffer.</li>
+<li><strong>Scale in steps</strong> (for example, 100–300 nodes at a time). Asking the cloud for 1,000 machines at once can fail.</li>
+<li><strong>Keep it up until the match ends.</strong> Scale down slowly; fans come back after a rain break.</li>
+<li><strong>Load test before the season</strong> with fake traffic from many regions, at 1.5× the forecast.</li>
+</ol>
+<p><strong>Help from the app side:</strong></p>
+<ul>
+<li>Retries use exponential backoff with <strong>jitter</strong> (random wait), so clients do not retry in sync. See Retry with exponential backoff and jitter.</li>
+<li>The app fetches config and the match page from the CDN, not our servers.</li>
+<li>Push notifications ("Kohli is batting!") go out in batches over a few minutes, not to 10 crore phones in one second.</li>
+</ul>
+<p><strong>What Hotstar changed later (2023):</strong> to plan for 50–60M viewers, it moved to Kubernetes (EKS) with 6 clusters. It put cacheable APIs on a separate CDN domain and used one Envoy gateway instead of 200+ load balancers. It also fixed a NAT gateway bottleneck and added nodes in steps of 100–300.</p>
+<p><strong>Real peaks (concurrent, not views):</strong> JioHotstar reported 6.12 crore (61.2M) peak concurrent viewers for the 2025 Champions Trophy final. The earlier record was 5.9 crore at the 2023 World Cup final (<a href="https://www.outlookbusiness.com/news/jiohotstar-sets-new-records-of-viewership-in-champions-trophy">Outlook Business</a>). These are company-reported numbers.</p>
+<h3>11.2 Delivering ~75 Tbps: CDN, origin shield, multi-CDN</h3>
+<p><strong>The live video path:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    P[&quot;Packager writes seg_48211 every 4 s&quot;] --&gt; O[&quot;Origin&quot;]
+    O --&gt; S[&quot;Origin shield&quot;]
+    S --&gt; A[&quot;CDN A edges&quot;]
+    S --&gt; B[&quot;CDN B edges&quot;]
+    A --&gt; V1[&quot;Viewers&quot;]
+    B --&gt; V2[&quot;Viewers&quot;]
+</pre></figure>
+<p><strong>Request collapsing (very important for live):</strong></p>
+<ul>
+<li>A new segment appears every 4 seconds. Millions of players ask for it in the same second.</li>
+<li>The edge must send <strong>one</strong> request upstream and make the others wait for that answer.</li>
+<li>Without it, the shield or origin gets a storm every 4 seconds.</li>
+</ul>
+<p><strong>Cache times:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>File</th>
+<th>TTL</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Segment</td>
+<td>Long (minutes to hours)</td>
+<td>It never changes once written</td>
+</tr>
+<tr>
+<td>Live playlist (<code>.m3u8</code>)</td>
+<td>~1–2 s (half a segment)</td>
+<td>It changes every 4 s; must not be stale</td>
+</tr>
+<tr>
+<td>Master playlist</td>
+<td>Minutes</td>
+<td>Lists qualities; rarely changes</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Multi-CDN:</strong></p>
+<ul>
+<li>No single CDN has enough capacity in India for 50M viewers. We split users, for example 50/30/20 across 3 CDNs.</li>
+<li>A <strong>steering</strong> service chooses the CDN in the playback response. It uses CDN health, cost and capacity.</li>
+<li>The player gets a backup URL. If one CDN fails for a segment, it retries on another.</li>
+</ul>
+<p><strong>Delay vs scale:</strong> the player keeps about 3 segments in its buffer.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>Segment size</th>
+<th>Delay behind live</th>
+<th>Cost</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Normal HLS</td>
+<td>4–6 s</td>
+<td>~15–30 s</td>
+<td>Fewest requests, most buffer, fewest stalls</td>
+</tr>
+<tr>
+<td>Short segments</td>
+<td>2 s</td>
+<td>~8–12 s</td>
+<td>2× more requests</td>
+</tr>
+<tr>
+<td>Low-Latency HLS / CMAF chunks</td>
+<td>parts of ~0.5–1 s</td>
+<td>~2–5 s</td>
+<td>Many more requests, small buffer, more stalls on weak mobile networks</td>
+</tr>
+</tbody>
+</table></div>
+<p>For 50M mostly-mobile viewers, we pick normal HLS. Few stalls matter more than a few seconds of delay.
+One catch: score push notifications can arrive <em>before</em> the video shows the wicket. Delay score pushes to match the video delay.
+See Video streaming basics and CDN.</p>
+<h3>11.3 Graceful degradation (panic mode)</h3>
+<p>When something is overloaded, we turn off extras so the video keeps playing.</p>
+<p><strong>Priority list, decided before the match:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Priority</th>
+<th>Feature</th>
+<th>Under stress</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P0</td>
+<td>Video playback, entitlement</td>
+<td>Never turn off</td>
+</tr>
+<tr>
+<td>P1</td>
+<td>Live score, ads</td>
+<td>Keep; serve from cache</td>
+</tr>
+<tr>
+<td>P2</td>
+<td>"X watching" badge, emoji reactions</td>
+<td>Slow down updates, then hide</td>
+</tr>
+<tr>
+<td>P3</td>
+<td>Recommendations, chat, watch history writes</td>
+<td>Turn off first</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Tools:</strong></p>
+<ul>
+<li><strong>Feature flags</strong> in <code>/config</code>, cached at the CDN for 30 s. Flip one flag and every app turns off chat within a minute.</li>
+<li><strong>Lower the max bitrate:</strong> remove 1080p from the playlist, or send <code>maxBitrateKbps</code>. If 10M viewers drop from 4 Mbps to 2.5 Mbps, we save ~15 Tbps.</li>
+<li><strong>Load shedding at the gateway:</strong> reject P3 calls first with 503. Keep P0 calls. See Bulkhead to keep a slow service from eating all threads.</li>
+<li><strong>Circuit breakers</strong> around slow services, so we fail fast. See Circuit breaker.</li>
+<li><strong>Entitlement fails open, with limits:</strong> if the entitlement store is down, allow users with a valid match-long token. Do not block lakhs of paid users because of our own bug.</li>
+</ul>
+<h3>11.4 Concurrency counter and ads (simple version)</h3>
+<p><strong>"4.2 crore watching" counter:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    P[&quot;Players: heartbeat every 60 s&quot;] --&gt; HC[&quot;Heartbeat collectors (many)&quot;]
+    HC --&gt;|&quot;partial count every 5 s&quot;| AG[&quot;Aggregator&quot;]
+    AG --&gt; R[&quot;Redis: match total&quot;]
+    R --&gt; E[&quot;CDN cached badge (10 s)&quot;]
+</pre></figure>
+<ol>
+<li>Each player sends a heartbeat every 60 seconds.</li>
+<li>Each collector keeps active sessions in memory (session id → last seen time).</li>
+<li>Every 5 seconds, each collector sends one number: "I have 1,23,456 active".</li>
+<li>The aggregator adds the numbers and writes the total to Redis.</li>
+<li>Apps read the badge from the CDN, cached for 10 seconds.</li>
+</ol>
+<ul>
+<li>830,000 heartbeats/s become a few hundred small writes per second.</li>
+<li>The count is approximate. A viewer can be counted twice for a moment. That is fine for a badge.</li>
+<li>Cross-check: CDN logs also show active sessions. Use them for official numbers.</li>
+</ul>
+<p><strong>Ads (server-side ad insertion, SSAI):</strong></p>
+<ul>
+<li>The broadcast feed has a marker at the start of an ad break (SCTE-35, a standard cue signal).</li>
+<li>At the break, the packager or a manifest service replaces the match segments in the playlist with ad segments.</li>
+<li>Ad segments are normal files on the CDN. The player just plays them. Ad blockers cannot skip them easily.</li>
+<li><strong>Do not make one playlist per user.</strong> That breaks CDN caching for 50M players.</li>
+<li>Instead, group users into a few hundred groups (city, language, device). Each group gets one cached playlist.</li>
+<li>The ad decision service must be pre-scaled too. Every viewer hits an ad break at the same moment.</li>
+</ul>
+<hr />
+<h2>12. Follow-up questions interviewers ask</h2>
+<ul>
+<li><strong>30M users open the app in 1 minute after a big wicket. What happens?</strong> Capacity was pre-scaled. Config, match page and score come from the CDN. Clients retry with jitter. Only playback and entitlement reach our servers.</li>
+<li><strong>One CDN goes down mid-match?</strong> Players retry the segment on the backup CDN. The steering service sends new users to the healthy CDNs.</li>
+<li><strong>Entitlement service is overloaded?</strong> The playback token lasts for the match, so players do not re-check. Entitlements are cached. If needed, fail open for users with a valid token.</li>
+<li><strong>How do you reduce the delay?</strong> Shorter segments or Low-Latency HLS. The cost is more requests and more stalls on weak networks.</li>
+<li><strong>How do you test for 50M?</strong> Load generators in many regions and game days before the season. Also chaos tests: kill a CDN, kill a zone.</li>
+<li><strong>How do you insert ads?</strong> Server-side insertion into the playlist at break markers. Use groups of users, not one playlist per user.</li>
+<li><strong>Your Kubernetes cluster cannot grow fast enough?</strong> Split into several clusters. Add nodes in steps of 100–300. Pre-warm before the toss.</li>
+<li><strong>What if the stadium feed drops?</strong> A second feed and a second encoder region take over. The player shows a "we'll be right back" slate (a fixed image) from the CDN.</li>
+<li><strong>How do you handle live chat for 50M?</strong> Do not send every message to everyone. Sample and aggregate (show 1 in 1,000, or emoji counts). Fan out per match room over pub/sub. See WhatsApp for chat basics.</li>
+<li><strong>What about the replay?</strong> The same segments are already in storage. Turn the live playlist into a VOD playlist after the match. See YouTube / Netflix.</li>
+</ul>
+<hr />
+<h2>13. What can go wrong</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>What we do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Join storm overloads backend APIs</td>
+<td>Pre-scale, cache APIs at the CDN, rate limit, shed P3 calls</td>
+</tr>
+<tr>
+<td>Autoscaling too slow</td>
+<td>Do not depend on it. Scale up 60–90 minutes before the toss.</td>
+</tr>
+<tr>
+<td>One CDN fails or runs out of capacity</td>
+<td>Multi-CDN with steering; player retries on backup URL</td>
+</tr>
+<tr>
+<td>New segment causes a request storm to the origin</td>
+<td>Origin shield + request collapsing at edges</td>
+</tr>
+<tr>
+<td>Entitlement store is slow</td>
+<td>Match-long tokens, cache, fail open for valid tokens</td>
+</tr>
+<tr>
+<td>Encoder or feed fails</td>
+<td>Two feeds, two encoder regions, automatic switch</td>
+</tr>
+<tr>
+<td>Score push arrives before the video</td>
+<td>Delay pushes by the stream delay</td>
+</tr>
+<tr>
+<td>Ad decision service overloaded at the break</td>
+<td>Pre-scale; fall back to a default ad or a slate</td>
+</tr>
+<tr>
+<td>Cloud runs out of a machine type</td>
+<td>Reserve capacity before big matches; allow 2–3 machine types</td>
+</tr>
+<tr>
+<td>NAT or load balancer limits hit (hidden limits)</td>
+<td>Find them in load tests. Hotstar reported a NAT gateway bottleneck before 2023.</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>14. Trade-offs</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>We chose</th>
+<th>We get</th>
+<th>We give up</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pre-scaling before matches</td>
+<td>Ready when the spike hits</td>
+<td>Paying for idle servers for an hour or two</td>
+</tr>
+<tr>
+<td>Normal HLS, 15–30 s delay</td>
+<td>Few stalls, fewer requests, cheaper</td>
+<td>Users on TV or radio may hear the wicket first</td>
+</tr>
+<tr>
+<td>Multi-CDN</td>
+<td>Enough capacity, survives a CDN failure</td>
+<td>More contracts, more monitoring, steering logic</td>
+</tr>
+<tr>
+<td>Cacheable APIs on CDN</td>
+<td>Join storm mostly absorbed by CDN</td>
+<td>Score and config can be a few seconds old</td>
+</tr>
+<tr>
+<td>Panic mode (turn off extras)</td>
+<td>Video keeps playing</td>
+<td>Fewer features at the busiest moment</td>
+</tr>
+<tr>
+<td>Fail open on entitlement</td>
+<td>Paid users are not blocked by our bug</td>
+<td>A few non-paying users may watch for a while</td>
+</tr>
+<tr>
+<td>Approximate viewer counter</td>
+<td>Cheap at 830,000 heartbeats/s</td>
+<td>Badge is a few seconds late and not exact</td>
+</tr>
+<tr>
+<td>Ads by user groups, not per user</td>
+<td>Playlists stay cacheable</td>
+<td>Less targeted ads</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>15. Say this in the interview</h2>
+<blockquote>
+<p>"The video is the easy part: encoders make 6 qualities, the packager makes 4-second HLS segments, and CDNs serve them.
+50M viewers at 1.5 Mbps is about 75 Tbps. So I use several CDNs, an origin shield, and request collapsing at the edges.
+The hard part is the join storm: 20M people in 5 minutes means ~400,000 API calls a second.
+Autoscaling takes 5+ minutes. So I pre-scale from a forecast an hour before the toss, in steps. I load test before the season.
+Config, match page and score are cached on the CDN. The playback token lasts the whole match.
+Under stress I turn on panic mode: turn off chat and recommendations, cap the bitrate, and shed low-priority calls. Video never stops.
+The 'X watching' badge comes from heartbeats counted in memory and summed every few seconds."</p>
+</blockquote>
+<hr />
+<h2>16. Mid vs senior vs staff</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Mid</th>
+<th>Senior</th>
+<th>Staff</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ingest → transcode → HLS → CDN</td>
+<td>Origin shield, request collapsing, playlist vs segment TTLs</td>
+<td>Multi-CDN steering by cost and capacity, CDN contracts and capacity booking</td>
+</tr>
+<tr>
+<td>"Autoscale the servers"</td>
+<td>Explains why autoscaling is too slow; pre-scaling plan with buffer</td>
+<td>Forecasting model, scaling in steps, hidden limits (NAT, LB, cloud quotas), game days</td>
+</tr>
+<tr>
+<td>Knows HLS has some delay</td>
+<td>Delay vs stalls vs request count table; picks a mode and says why</td>
+<td>Spoiler problem, low-latency mode for some users only</td>
+</tr>
+<tr>
+<td>Caches video at CDN</td>
+<td>Caches the APIs too; long-lived playback token</td>
+<td>Priority list per feature, panic mode run-book, fail-open policy</td>
+</tr>
+<tr>
+<td>Counter in a DB</td>
+<td>Heartbeats aggregated in memory</td>
+<td>Official numbers from CDN logs; views vs concurrent viewers</td>
+</tr>
+<tr>
+<td>Mentions ads</td>
+<td>Server-side ad insertion with markers</td>
+<td>Ad playlists per user group to keep caching; ad service pre-scaled for the break</td>
+</tr>
+</tbody>
+</table></div></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="hotstar-live-streaming-ipl-scale-join-storm-pre-scaling-vs-autoscaling.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Hotstar live streaming (IPL scale): Join storm: pre-scaling vs autoscaling</span><span class="lv s">ADV</span></a><a href="hotstar-live-streaming-ipl-scale-delivering-75-tbps-cdn-origin-shield-multi-cdn.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Hotstar live streaming (IPL scale): Delivering ~75 Tbps: CDN, origin shield, multi-CDN</span><span class="lv s">ADV</span></a><a href="hotstar-live-streaming-ipl-scale-graceful-degradation-panic-mode.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Hotstar live streaming (IPL scale): Graceful degradation (panic mode)</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>System design</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

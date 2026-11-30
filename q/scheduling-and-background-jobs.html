@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scheduling and background jobs · Techno</title>
+<meta name="description" content="Scheduling and background jobs — Intermediate Spring &amp; Spring Boot interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="scheduling-and-background-jobs" data-track="spring">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-leaf"/></svg><a href="../topics.html#spring">Spring &amp; Spring Boot</a><svg class="i sm"><use href="#i-chev"/></svg><span>Spring ecosystem: the libraries companies use</span></div>
+<h1>Scheduling and background jobs</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Spring ecosystem: the libraries companies use</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>Used by companies for:</strong> nightly reports, sending reminder emails, cleaning old data, retrying failed payments, and publishing outbox events.</p>
+<p><strong>In one line:</strong> <code>@Scheduled</code> runs a method on a timer, and <code>@Async</code> runs a method in a background thread.</p>
+<p><strong>Story:</strong> A housing society has a rule: "Water tank cleaning every Sunday at 6 AM."
+If the society has 3 watchmen, and each one reads the rule, the tank gets cleaned 3 times.
+You need one watchman to take the key from the key box. The others see the key is gone and do nothing.
+ShedLock is that key box.</p>
+<p><strong>How it works:</strong>
+1. Add <code>@EnableScheduling</code> to a config class.
+2. Add <code>@Scheduled</code> on a method with no arguments.
+3. <code>fixedRate = 60000</code>: start every 60 seconds, counted from the last start.
+4. <code>fixedDelay = 60000</code>: wait 60 seconds after the last run <strong>ends</strong>.
+5. <code>cron = "0 0 2 * * *"</code>: every day at 2:00 AM. Spring cron has 6 fields, starting with seconds. Set <code>zone</code> too.
+6. Spring Boot's scheduler uses <strong>one thread</strong> by default. One slow job delays all other jobs. Raise it with <code>spring.task.scheduling.pool.size</code>.</p>
+<p><strong>The cluster problem:</strong> <code>@Scheduled</code> runs in <strong>every instance</strong>. With 5 pods, the nightly email goes out 5 times.</p>
+<p><strong>Fixes:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Option</th>
+<th>How it works</th>
+<th>Good for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ShedLock</td>
+<td>Before running, take a lock row in the DB (or Redis). Others skip this run</td>
+<td>Simple jobs in an existing Spring app</td>
+</tr>
+<tr>
+<td>Quartz in cluster mode</td>
+<td>Jobs and triggers live in DB tables. Only one node fires each trigger. Handles missed runs</td>
+<td>Many jobs, jobs created at runtime, must not miss a run</td>
+</tr>
+<tr>
+<td>Kubernetes CronJob</td>
+<td>Kubernetes starts a separate pod on a schedule</td>
+<td>Heavy batch jobs, separate from the web app</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    P1[&quot;Pod 1 at 2:00 AM&quot;] --&gt; L[&quot;shedlock table in DB&quot;]
+    P2[&quot;Pod 2 at 2:00 AM&quot;] --&gt; L
+    P3[&quot;Pod 3 at 2:00 AM&quot;] --&gt; L
+    L --&gt;|&quot;lock taken&quot;| R[&quot;Pod 1 runs the job&quot;]
+    L --&gt;|&quot;lock busy, skip&quot;| S[&quot;Pods 2 and 3 do nothing&quot;]
+</pre></figure>
+<p><strong>Example: ShedLock:</strong></p>
+<pre><code class="language-java">@Configuration
+@EnableScheduling
+@EnableSchedulerLock(defaultLockAtMostFor = &quot;10m&quot;)
+class SchedulingConfig {
+    @Bean
+    LockProvider lockProvider(DataSource ds) {
+        return new JdbcTemplateLockProvider(ds);       // lock rows in the &quot;shedlock&quot; table
+    }
+}
+
+@Component
+class ReportJob {
+    @Scheduled(cron = &quot;0 0 2 * * *&quot;, zone = &quot;Asia/Kolkata&quot;)
+    @SchedulerLock(name = &quot;dailyReport&quot;, lockAtMostFor = &quot;30m&quot;, lockAtLeastFor = &quot;1m&quot;)  // only one pod runs it
+    public void dailyReport() { reportService.sendDaily(); }
+}
+</code></pre>
+<ul>
+<li><code>lockAtMostFor</code>: if the pod dies while running, the lock frees itself after 30 minutes.</li>
+<li><code>lockAtLeastFor</code>: keep the lock at least 1 minute, so a pod with a slightly different clock does not run it again.</li>
+</ul>
+<p><strong><code>@Async</code>:</strong>
+1. Add <code>@EnableAsync</code>. Put <code>@Async</code> on a public method of a Spring bean.
+2. The call returns at once. The work runs in another thread.
+3. Return <code>void</code> or <code>CompletableFuture&lt;T&gt;</code>.
+4. Spring Boot gives a default executor (<code>applicationTaskExecutor</code>). It is a thread pool with 8 core threads and an <strong>unbounded queue</strong>. With virtual threads turned on, it uses virtual threads instead.
+5. For important work, define your <strong>own executor</strong> with a bounded queue and a clear thread name.</p>
+<pre><code class="language-java">@Bean(name = &quot;emailExecutor&quot;)
+ThreadPoolTaskExecutor emailExecutor() {
+    var ex = new ThreadPoolTaskExecutor();
+    ex.setCorePoolSize(4);
+    ex.setMaxPoolSize(8);
+    ex.setQueueCapacity(500);                  // bounded: no endless memory growth
+    ex.setThreadNamePrefix(&quot;email-&quot;);
+    return ex;
+}
+
+@Async(&quot;emailExecutor&quot;)                         // runs in an &quot;email-&quot; thread
+public CompletableFuture&lt;Void&gt; sendWelcome(String email) {
+    mailClient.send(email, &quot;Welcome!&quot;);
+    return CompletableFuture.completedFuture(null);
+}
+</code></pre>
+<p><strong><code>@Async</code> traps:</strong>
+- Same proxy rules: no self-calls, no private methods.
+- Exceptions from <code>void</code> methods are lost unless you set an <code>AsyncUncaughtExceptionHandler</code>.
+- The transaction, <code>SecurityContext</code> and logging MDC (per-request log fields like trace ID) do not pass to the new thread by default.
+- If the app restarts, queued work in memory is <strong>lost</strong>. For work that must not be lost, use a DB table or Kafka.</p>
+<p>More on thread pools in Java concurrency.</p>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ShedLock or Quartz cluster mode when you have more than one pod</td>
+<td><code>@Scheduled</code> on 5 pods sending 5 emails</td>
+</tr>
+<tr>
+<td>Own executor with a bounded queue for <code>@Async</code></td>
+<td>Unbounded queue that grows until OutOfMemoryError</td>
+</tr>
+<tr>
+<td>Jobs that are safe to run twice (idempotent)</td>
+<td>Jobs that charge a card each time they run</td>
+</tr>
+<tr>
+<td>Kafka or a DB job table for work that must survive restarts</td>
+<td><code>@Async</code> for payment processing</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p><code>@Scheduled</code> runs on every instance, so in a cluster I add ShedLock. It takes a lock row in the database, so only one pod runs each job. For many jobs, or jobs that must never be missed, I use Quartz in cluster mode or a Kubernetes CronJob. I still make jobs idempotent, in case one runs twice. For <code>@Async</code> I define my own thread pool with a bounded queue. I remember that the transaction and security context do not pass to the new thread.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong><code>fixedRate</code> vs <code>fixedDelay</code>?</strong> <code>fixedRate</code> starts on a fixed clock: 2:00, 2:01, 2:02. If one run is slow, the next starts right after it ends. Runs of the same method do not overlap. <code>fixedDelay</code> waits for the last run to finish, then waits the full delay.
+- <strong>Why do my two scheduled jobs run late?</strong> The default scheduler has one thread. A slow job blocks the others. Increase the pool size or move the slow work to an executor.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="spring-ecosystem-interview-questions-part-1.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Spring ecosystem interview questions (part 1)</span><span class="lv m">INT</span></a><a href="observability-with-actuator-micrometer-and-opentelemetry.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Observability with Actuator, Micrometer and OpenTelemetry</span><span class="lv m">INT</span></a><a href="messaging-with-spring-kafka-and-spring-amqp.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Messaging with Spring Kafka and Spring AMQP</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Spring &amp; Spring Boot</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

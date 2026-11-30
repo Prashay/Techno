@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Caching · Techno</title>
+<meta name="description" content="Caching — Intermediate System design interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="caching-2" data-track="system-design">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-network"/></svg><a href="../topics.html#system-design">System design</a><svg class="i sm"><use href="#i-chev"/></svg><span>Building blocks</span></div>
+<h1>Caching</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Building blocks</span></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-git"/></svg>This question has 2 versions</span><div class="vpanel" style="padding:10px;border:1px solid var(--line);border-radius:12px"><a class="vrow" href="caching.html"><b>Version 1</b><span class="vt">Caching<small>AI &amp; LLMs · System design: a chatbot over company documents · full answer</small></span><span class="lv m">INT</span></a><a class="vrow cur" href="caching-2.html"><b>Version 2</b><span class="vt">Caching<small>System design · Building blocks · full answer</small></span><span class="lv m">INT</span></a></div></div>
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> A cache keeps often-used data in fast memory. So we don't go to the slow database every time.</p>
+<p><strong>Story:</strong> A cook in a busy restaurant keeps salt, chilli and oil right next to the stove.
+The big sacks stay in the storeroom.
+Going to the storeroom every time would be slow. So she keeps a small amount close.
+But if she forgets to refill, or the spice gets old, the food tastes wrong. That is the cache problem: <strong>stale data</strong>.</p>
+<p><strong>How it works (the main patterns):</strong></p>
+<ol>
+<li><strong>Cache-aside (most common).</strong> The app manages the cache.
+   - Read: check cache → if found ("hit"), return it → if not ("miss"), read DB, put in cache, return.
+   - Write: update DB, then <strong>delete</strong> the cache key. The next read loads fresh data.</li>
+<li><strong>Write-through.</strong> Every write goes to cache and DB together. The cache is always fresh. Writes are a little slower.</li>
+<li><strong>Write-behind (write-back).</strong> Write to cache first. Save to DB later, in batches. Very fast writes. But if the cache dies before saving, you <strong>lose data</strong>.</li>
+</ol>
+<p><strong>Other words you need:</strong>
+- <strong>TTL (time to live):</strong> the key deletes itself after some time, like 5 minutes. A safety net against stale data.
+- <strong>Eviction:</strong> when the cache is full, it removes something. <strong>LRU</strong> (least recently used) removes the key nobody touched for the longest time. <strong>LFU</strong> removes the key used the fewest times.
+- <strong>Hit ratio:</strong> hits ÷ total reads. Aim for 90%+ on a read-heavy system.</p>
+<p><strong>Diagram (cache-aside read):</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    A[&quot;App&quot;] --&gt;|&quot;GET product:42&quot;| C[&quot;Redis cache&quot;]
+    C --&gt;|&quot;miss&quot;| A
+    A --&gt;|&quot;SELECT on miss&quot;| D[&quot;Database&quot;]
+    D --&gt;|&quot;row&quot;| A
+    A --&gt;|&quot;SET with TTL 5 min&quot;| C
+</pre></figure>
+<p><strong>Where it fits:</strong> the cache sits between the app servers and the database. A hit stops at Redis. Only a miss goes on to the database.</p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    U[&quot;Users&quot;] --&gt; LB[&quot;Load balancer&quot;]
+    LB --&gt; A1[&quot;App instance 1 with small local cache&quot;]
+    LB --&gt; A2[&quot;App instance 2 with small local cache&quot;]
+    A1 --&gt;|&quot;Step 1: check Redis. Hit: done&quot;| R[&quot;Redis cache, shared by all instances&quot;]
+    A2 --&gt;|&quot;Step 1: check Redis. Hit: done&quot;| R
+    A1 --&gt;|&quot;Step 2: only on a miss&quot;| DB[&quot;Database&quot;]
+    A2 --&gt;|&quot;Step 2: only on a miss&quot;| DB
+</pre></figure>
+<p><strong>Example:</strong> Cache-aside with Spring Cache (works with Redis).</p>
+<pre><code class="language-java">@Service
+public class ProductService {
+    private final ProductRepository repo;
+    public ProductService(ProductRepository repo) { this.repo = repo; }
+
+    @Cacheable(value = &quot;products&quot;, key = &quot;#id&quot;) // miss → DB call, then stored in cache
+    public Product getProduct(long id) {
+        return repo.findById(id).orElseThrow();
+    }
+
+    @CacheEvict(value = &quot;products&quot;, key = &quot;#p.id()&quot;) // delete key after update
+    public Product update(Product p) {
+        return repo.save(p);
+    }
+}
+</code></pre>
+<p>Set TTL in config, for example <code>spring.cache.redis.time-to-live=5m</code>. Add <code>@EnableCaching</code> on a config class.</p>
+<p><strong>Common cache problems:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>What happens</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Cache stampede</strong></td>
+<td>A popular key expires. 10,000 requests miss at the same time and all hit the DB.</td>
+<td>Only one request reloads (a lock or "single flight"); others wait or get the old value. Refresh popular keys before they expire.</td>
+</tr>
+<tr>
+<td><strong>Hot key</strong></td>
+<td>One key (a celebrity's profile, the iPhone sale page) gets huge traffic. One Redis node melts.</td>
+<td>Add a small local cache in each instance (Caffeine, 5–10 seconds). Or copy the key as <code>key#1</code>…<code>key#10</code> and read a random one.</td>
+</tr>
+<tr>
+<td><strong>Stale data</strong></td>
+<td>DB changed but cache still has the old value.</td>
+<td>Delete the key on update. Keep a TTL as backup. For money or stock, read from DB.</td>
+</tr>
+<tr>
+<td><strong>Avalanche</strong></td>
+<td>Many keys expire at the same second, so the DB gets a flood.</td>
+<td>Add random jitter to TTL: 5 min ± 30 s.</td>
+</tr>
+<tr>
+<td><strong>Penetration</strong></td>
+<td>Requests for IDs that don't exist always miss and hit the DB.</td>
+<td>Cache "not found" for a short time, or use a Bloom filter (a small structure that says "surely not present").</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Reads in ~1 ms instead of ~5–50 ms</td>
+<td>Stale data risk</td>
+</tr>
+<tr>
+<td>DB load can drop by 90%</td>
+<td>One more system to run and watch</td>
+</tr>
+<tr>
+<td>Absorbs traffic spikes</td>
+<td>If the cache dies, the DB may get all traffic at once</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>When to use / when not to use:</strong>
+- Use for data read much more than it changes: product pages, user profiles, config.
+- Avoid for data that must be exact right now: bank balance, last item of stock.</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"I use cache-aside with Redis. On a miss, the app reads the DB and stores the result with a 5-minute TTL.
+On update, I write the DB first and then delete the cache key.
+For hot keys, I add a short local cache. To stop a stampede, only one request reloads a missing key."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Why delete the key on update, not update it?</strong> Two parallel updates can write to the cache in the wrong order. Then the cache keeps the wrong value until the TTL ends. Deleting is safer; the next read loads fresh data.
+- <strong>DB first or cache first on write?</strong> DB first, then delete the cache. If you delete first, another reader can load the old value back before the DB is updated.
+- <strong>Local cache or Redis?</strong> Local (Caffeine) is fastest (nanoseconds) but each instance has its own copy, so data can differ. Redis is shared. Many systems use both: small local cache plus Redis.
+- <strong>What is Redis's default eviction policy?</strong> <code>noeviction</code>: it returns errors when memory is full. For a cache, set <code>allkeys-lru</code> or <code>allkeys-lfu</code>.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="cdn.html"><svg class="i"><use href="#i-msg-q"/></svg><span>CDN</span><span class="lv m">INT</span></a><a href="database-replication-read-replicas.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Database replication (read replicas)</span><span class="lv s">ADV</span></a><a href="partitioning-and-sharding.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Partitioning and sharding</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>System design</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>2</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

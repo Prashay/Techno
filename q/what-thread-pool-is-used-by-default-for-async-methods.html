@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What thread pool is used by default for async methods · Techno</title>
+<meta name="description" content="What thread pool is used by default for async methods — Intermediate Concurrency interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-thread-pool-is-used-by-default-for-async-methods" data-track="concurrency">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-git"/></svg><a href="../topics.html#concurrency">Concurrency</a><svg class="i sm"><use href="#i-chev"/></svg><span>CompletableFuture and Asynchrony</span></div>
+<h1>What thread pool is used by default for async methods</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">CompletableFuture and Asynchrony</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p>By default, all asynchronous methods in <code>CompletableFuture</code> called without an explicit <code>Executor</code> parameter (e.g., <code>supplyAsync(supplier)</code>, <code>runAsync(runnable)</code>, <code>thenApplyAsync(fn)</code>) execute on the shared JVM-wide thread pool: <strong><code>ForkJoinPool.commonPool()</code></strong>.</p>
+<pre><code class="language-java">// Executes on a worker thread from ForkJoinPool.commonPool:
+CompletableFuture&lt;String&gt; future = CompletableFuture.supplyAsync(() -&gt; {
+    System.out.println(&quot;Thread: &quot; + Thread.currentThread().getName());
+    return &quot;Data&quot;;
+});
+</code></pre>
+<h3>Core Properties of <code>ForkJoinPool.commonPool()</code></h3>
+<ol>
+<li><strong>Parallelism Level</strong>: Defaults to the number of available logical CPU cores minus one:
+   $$\text{Parallelism} = \max(1, \text{Runtime.getRuntime().availableProcessors()} - 1)$$
+   On an 8-core CPU, the common pool defaults to 7 active worker threads.</li>
+<li><strong>Daemon Threads</strong>: All threads in <code>commonPool</code> are created as <strong>daemon threads</strong>. If the <code>main</code> thread terminates and no other non-daemon threads remain active, the JVM will exit immediately, abandoning any incomplete background tasks.</li>
+<li><strong>Work-Stealing Architecture</strong>: Each worker thread maintains a double-ended task queue (deque). Workers push and pop their own sub-tasks from the head (LIFO order for CPU cache locality), and steal pending tasks from the tail of busy peers' queues (FIFO order) when idle.</li>
+</ol>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>The "Tragedy of the Commons" (Noisy Neighbor Hazard)</h3>
+<p><code>ForkJoinPool.commonPool()</code> is a global JVM singleton shared across multiple components:
+- Default <code>CompletableFuture.*Async</code> methods.
+- Java Parallel Streams (<code>collection.parallelStream()</code>).
+- Internal mechanisms of various third-party libraries.</p>
+<p>If a developer executes a long-running computation or blocks a few threads on network I/O, <strong>all asynchronous operations across the entire application stall in queues</strong>.</p>
+<h3>Thread Starvation from Blocking I/O</h3>
+<p><code>ForkJoinPool</code> is engineered specifically for <strong>fast, compute-intensive, CPU-bound workloads</strong> that do not block threads:</p>
+<pre><code class="language-java">// DANGEROUS: Blocking I/O in the shared common pool
+CompletableFuture.supplyAsync(() -&gt; {
+    // Blocking HTTP call with 500ms latency:
+    return restTemplate.getForObject(&quot;https://api.external.com/rates&quot;, Rates.class);
+});
+</code></pre>
+<p>On a 4-core machine, <code>commonPool</code> has only 3 worker threads. If 3 concurrent requests perform blocking I/O, all worker threads are parked in <code>I/O wait</code>. The entire JVM suffers <strong>Thread Starvation</strong>, freezing parallel streams and other asynchronous tasks.</p>
+<h3>Sizing and Inspecting <code>commonPool</code></h3>
+<p>Parallelism can be customized at JVM launch using a system property:</p>
+<pre><code class="language-bash">-Djava.util.concurrent.ForkJoinPool.common.parallelism=16
+</code></pre>
+<p>To check current pool parallelism at runtime:</p>
+<pre><code class="language-java">int parallelism = ForkJoinPool.getCommonPoolParallelism();
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>The Hidden Fallback: <code>ThreadPerTaskExecutor</code></h3>
+<p><code>CompletableFuture</code> does <strong>not always</strong> use <code>ForkJoinPool.commonPool()</code>. The OpenJDK source contains the following logic:</p>
+<pre><code class="language-java">private static final boolean USE_COMMON_POOL = 
+    (ForkJoinPool.getCommonPoolParallelism() &gt; 1);
+
+private static final Executor ASYNC_POOL = USE_COMMON_POOL ?
+    ForkJoinPool.commonPool() : new ThreadPerTaskExecutor();
+
+private static final class ThreadPerTaskExecutor implements Executor {
+    public void execute(Runnable r) { new Thread(r).start(); }
+}
+</code></pre>
+<blockquote>
+<p>[!CAUTION]
+In containerized deployments (Docker/Kubernetes) configured with 1 core (<code>resources.limits.cpu &lt;= 1</code>), or when setting <code>-Djava.util.concurrent.ForkJoinPool.common.parallelism=0</code> (or 1), <code>getCommonPoolParallelism() &gt; 1</code> evaluates to <code>false</code>!
+<code>CompletableFuture</code> switches to <strong><code>ThreadPerTaskExecutor</code></strong>, spawning an unbounded, dedicated native OS <code>Thread</code> for <strong>every single asynchronous call</strong>. Under load, this causes thread explosion and <code>java.lang.OutOfMemoryError: unable to create new native thread</code>.</p>
+</blockquote>
+<h3>Bulkhead Pattern: Enterprise Thread Pool Segregation</h3>
+<p>In production enterprise architectures, using <code>commonPool</code> for business logic is an anti-pattern. Dedicated pools must be isolated using the Bulkhead Pattern:</p>
+<pre><code class="language-java">@Configuration
+public class ThreadPoolConfiguration {
+
+    // 1. Dedicated pool for blocking I/O (Databases, REST/SOAP clients)
+    @Bean(name = &quot;ioExecutor&quot;)
+    public ExecutorService ioExecutor() {
+        return new ThreadPoolExecutor(
+            16, 64, 60L, TimeUnit.SECONDS,
+            new LinkedBlockingQueue&lt;&gt;(1000),
+            new ThreadFactoryBuilder().setNameFormat(&quot;io-pool-%d&quot;).setDaemon(true).build(),
+            new ThreadPoolExecutor.CallerRunsPolicy() // Graceful backpressure
+        );
+    }
+
+    // 2. In Java 21+, Virtual Threads are ideal for blocking I/O
+    @Bean(name = &quot;virtualThreadExecutor&quot;)
+    public ExecutorService virtualThreadExecutor() {
+        return Executors.newVirtualThreadPerTaskExecutor();
+    }
+}
+</code></pre>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. What happens to tasks running in <code>ForkJoinPool.commonPool()</code> if the <code>main</code> thread terminates and no other user threads are active?</h3>
+<p><strong>Answer:</strong>
+The JVM <strong>exits immediately</strong>, abruptly halting incomplete tasks without running standard <code>finally</code> cleanup blocks.
+Threads in <code>ForkJoinPool.commonPool()</code> are initialized with <code>daemon = true</code>. The Java Virtual Machine terminates as soon as all non-daemon user threads have finished. To ensure tasks run to completion, the calling thread must explicitly wait via <code>join()</code> or keep at least one non-daemon thread alive.</p>
+<h3>2. In a Kubernetes container with <code>resources.limits.cpu: 1</code>, you invoke <code>CompletableFuture.supplyAsync(...)</code> 1,000 times concurrently without an explicit executor. What happens?</h3>
+<p><strong>Answer:</strong>
+The application spawns <strong>1,000 native OS threads</strong>!
+Because there is only 1 CPU core, <code>ForkJoinPool.getCommonPoolParallelism()</code> returns $\le 1$. <code>CompletableFuture</code> triggers its internal fallback to <code>ThreadPerTaskExecutor</code>, invoking <code>new Thread(task).start()</code> on every async invocation. Rather than throttling via a worker queue, the JVM attempts to allocate 1,000 OS thread stacks (~1 GB RAM), crashing the Linux kernel scheduler or throwing <code>java.lang.OutOfMemoryError: unable to create new native thread</code>.</p>
+<h3>3. Can you dynamically change the size of <code>ForkJoinPool.commonPool()</code> at runtime?</h3>
+<p><strong>Answer:</strong>
+<strong>No, runtime reconfiguration of <code>commonPool</code> parallelism is impossible.</strong>
+The <code>commonPool</code> instance is an immutable static singleton whose attributes (<code>parallelism</code>, <code>threadFactory</code>, <code>exceptionHandler</code>) are read from system properties <strong>once during the initialization of the <code>ForkJoinPool</code> class</strong>. The only mechanism to adjust its sizing is via the JVM startup parameter <code>-Djava.util.concurrent.ForkJoinPool.common.parallelism=N</code> before class loading.</p>
+<h3>4. Why can chaining <code>cf.supplyAsync(task, customExecutor).thenApplyAsync(fn)</code> destabilize an application if <code>customExecutor</code> is omitted from the second call?</h3>
+<p><strong>Answer:</strong>
+Because in <code>CompletableFuture</code>, <strong>the executor is not inherited downstream</strong>.
+While <code>supplyAsync</code> executes inside <code>customExecutor</code>, the subsequent parameterless <code>.thenApplyAsync(fn)</code> call defaults back to <code>ForkJoinPool.commonPool()</code>. If <code>fn</code> performs blocking I/O or long-running computations, that workload unintentionally escapes into the shared JVM common pool, starving parallel streams and other services.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Summary in 60 Seconds</h3>
+<ul>
+<li>Default executor is <code>ForkJoinPool.commonPool()</code>.</li>
+<li>Default sizing: $\text{CPU Cores} - 1$ (minimum 1).</li>
+<li>All common pool worker threads are daemons (<code>daemon = true</code>).</li>
+<li>Designed strictly for <strong>non-blocking, CPU-bound computations</strong>. Blocking I/O leads to JVM-wide thread starvation.</li>
+<li>If parallelism $\le 1$ (1-core containers), <code>CompletableFuture</code> falls back to <code>ThreadPerTaskExecutor</code>, spawning a new native thread per task.</li>
+<li>In production, always supply a custom <code>ThreadPoolExecutor</code> or Virtual Threads (<code>Executors.newVirtualThreadPerTaskExecutor()</code>).</li>
+</ul>
+<h3>Common Interview Mistakes</h3>
+<ul>
+<li>Claiming <code>commonPool</code> has threads equal to the exact number of CPU cores (it is $\text{cores} - 1$, reserving 1 core for the calling thread).</li>
+<li>Assuming <code>ForkJoinPool</code> automatically expands thread counts when threads block on ordinary I/O (it only expands for <code>ManagedBlocker</code> tasks).</li>
+<li>Assuming subsequent <code>*Async</code> stages automatically inherit the upstream stage's custom executor.</li>
+</ul>
+<h3>Related Questions</h3>
+<ul>
+<li>How to specify your own Executor for CompletableFuture</li>
+<li>Why is it important to avoid blocking operations in CompletableFuture</li>
+<li>What is the difference between thenApply() and thenApplyAsync()</li>
+<li>What is blocking code and how to distinguish it from non-blocking</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="how-to-specify-your-own-executor-for-completablefuture.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How to specify your own Executor for CompletableFuture</span><span class="lv m">INT</span></a><a href="what-is-blocking-code-and-how-to-distinguish-it-from-non-blocking.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is blocking code and how to distinguish it from non-blocking</span><span class="lv j">BEG</span></a><a href="why-is-it-important-to-avoid-blocking-operations-in-completablefuture.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Why is it important to avoid blocking operations in CompletableFuture</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Concurrency</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

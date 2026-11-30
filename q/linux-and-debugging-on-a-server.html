@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Linux and debugging on a server · Techno</title>
+<meta name="description" content="Linux and debugging on a server — Intermediate Behavioural &amp; career interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="linux-and-debugging-on-a-server" data-track="behavioural">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-users"/></svg><a href="../topics.html#behavioural">Behavioural &amp; career</a><svg class="i sm"><use href="#i-chev"/></svg><span>Senior and staff engineering: leadership, process and tools</span></div>
+<h1>Linux and debugging on a server</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Senior and staff engineering: leadership, process and tools</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Start from the symptom, use a few standard commands to check CPU, memory, disk, network and the JVM, and change one thing at a time.</p>
+<p><strong>Story:</strong> A car mechanic. He doesn't open the engine first. He checks the fuel gauge, the tyre pressure, listens to the engine, and reads the dashboard lights. Simple checks first, then the deep tools.</p>
+<p><strong>How it works:</strong> Brendan Gregg (a well-known performance engineer, formerly at Netflix) published a "first 60 seconds" checklist. It runs: <code>uptime</code>, <code>dmesg | tail</code>, <code>vmstat 1</code>, <code>mpstat -P ALL 1</code>, <code>pidstat 1</code>, <code>iostat -xz 1</code>, <code>free -m</code>, <code>sar -n DEV 1</code>, <code>sar -n TCP,ETCP 1</code>, <code>top</code>. Many of these come from the <code>sysstat</code> package.</p>
+<p><strong>Symptom → command:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Command</th>
+<th>What to look for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Box feels slow</td>
+<td><code>uptime</code></td>
+<td>Load average vs number of CPUs (load 16 on 4 CPUs = queueing)</td>
+</tr>
+<tr>
+<td>High CPU</td>
+<td><code>top</code> (press <code>1</code> for each CPU), <code>htop</code></td>
+<td>Which process; <code>%st</code> (steal) high = noisy neighbour VM; <code>%wa</code> high = waiting for disk</td>
+</tr>
+<tr>
+<td>Which Java thread uses CPU?</td>
+<td><code>top -H -p &lt;pid&gt;</code></td>
+<td>Thread id; convert to hex (<code>printf '%x' 12345</code>) and find <code>nid=0x3039</code> in the thread dump</td>
+</tr>
+<tr>
+<td>Memory</td>
+<td><code>free -h</code>, <code>vmstat 1</code></td>
+<td><code>available</code> column; <code>si</code>/<code>so</code> &gt; 0 = swapping (very slow)</td>
+</tr>
+<tr>
+<td>Process list</td>
+<td><code>ps aux --sort=-%mem \| head</code></td>
+<td>Biggest processes, zombie (<code>Z</code>) processes</td>
+</tr>
+<tr>
+<td>Disk full</td>
+<td><code>df -h</code>, <code>df -i</code>, <code>du -sh /var/log/* \| sort -h</code></td>
+<td>100% used, or out of inodes (too many small files)</td>
+</tr>
+<tr>
+<td>Disk slow</td>
+<td><code>iostat -xz 1</code></td>
+<td><code>%util</code> near 100, high <code>await</code> (ms per IO)</td>
+</tr>
+<tr>
+<td>Disk full but no big files</td>
+<td><code>lsof +L1</code></td>
+<td>Deleted files still held open by a process (restart it or rotate logs properly)</td>
+</tr>
+<tr>
+<td>Too many open files</td>
+<td><code>lsof -p &lt;pid&gt; \| wc -l</code>, <code>cat /proc/&lt;pid&gt;/limits</code></td>
+<td>Count vs "Max open files" limit</td>
+</tr>
+<tr>
+<td>Who uses port 8080?</td>
+<td><code>ss -tlnp</code> (or <code>lsof -i :8080</code>)</td>
+<td>Listening sockets and their process</td>
+</tr>
+<tr>
+<td>Connection problems</td>
+<td><code>ss -s</code>, <code>ss -tan state time-wait \| wc -l</code></td>
+<td>Many TIME-WAIT or CLOSE-WAIT (app not closing connections)</td>
+</tr>
+<tr>
+<td>Is the API slow or the network?</td>
+<td><code>curl -o /dev/null -s -w "dns=%{time_namelookup} connect=%{time_connect} tls=%{time_appconnect} ttfb=%{time_starttransfer} total=%{time_total}\n" https://api/health</code></td>
+<td>Which phase is slow: DNS, connect, TLS, or the server</td>
+</tr>
+<tr>
+<td>DNS problems</td>
+<td><code>dig +short orders.internal</code>, <code>dig @10.0.0.2 orders.internal</code></td>
+<td>Wrong IP, slow answer, different answers per DNS server</td>
+</tr>
+<tr>
+<td>What is on the wire?</td>
+<td><code>tcpdump -i any -nn port 5432 -c 200 -w pg.pcap</code></td>
+<td>Retransmits, resets; open the file in Wireshark</td>
+</tr>
+<tr>
+<td>Service logs (systemd)</td>
+<td><code>journalctl -u order-service --since "15 min ago" -f</code></td>
+<td>Errors, restarts</td>
+</tr>
+<tr>
+<td>Killed by the kernel?</td>
+<td><code>dmesg -T \| grep -i -E "oom\|killed"</code>, <code>journalctl -k</code></td>
+<td>OOM killer messages</td>
+</tr>
+<tr>
+<td>Process stuck, no logs</td>
+<td><code>strace -f -p &lt;pid&gt; -e trace=network</code> (or <code>strace -c -p &lt;pid&gt;</code>)</td>
+<td>Blocked syscalls. Warning: strace slows the process a lot; short use only</td>
+</tr>
+<tr>
+<td>JVM threads</td>
+<td><code>jcmd &lt;pid&gt; Thread.print</code> (or <code>jstack &lt;pid&gt;</code>)</td>
+<td>BLOCKED threads, all threads waiting on the same lock or pool</td>
+</tr>
+<tr>
+<td>JVM memory and GC</td>
+<td><code>jcmd &lt;pid&gt; GC.heap_info</code>, <code>jstat -gcutil &lt;pid&gt; 1000</code></td>
+<td>Old gen near 100%, full GCs every few seconds</td>
+</tr>
+<tr>
+<td>JVM native memory</td>
+<td><code>jcmd &lt;pid&gt; VM.native_memory summary</code></td>
+<td>Needs <code>-XX:NativeMemoryTracking=summary</code> at startup</td>
+</tr>
+<tr>
+<td>CPU profile of the JVM</td>
+<td><code>jcmd &lt;pid&gt; JFR.start duration=60s filename=/tmp/app.jfr</code></td>
+<td>Open in JDK Mission Control; or use async-profiler for a flame graph</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>In Kubernetes, many images are "distroless" and have no shell or tools. Use <code>kubectl debug</code> with a tools image, or <code>kubectl exec</code> into a sidecar. See debugging containers and the Kubernetes troubleshooting runbook.</li>
+<li>Thread dumps, heap dumps and JFR in depth: spring-debugging.md and Java concurrency diagnosis tools.</li>
+<li><strong>Heap dumps contain user data</strong> (passwords, tokens, personal data). Treat them as secrets.</li>
+</ul>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"I go from symptom to command. For CPU I use top and check steal and IO wait; for memory, free and vmstat for swapping; for disk, df, du, iostat and lsof for deleted files still open. For network I use ss, curl with timing, dig and, if needed, tcpdump. For Java I use jcmd for thread dumps, heap info and JFR, and top -H to find the hot thread. I change one thing at a time and write down what I saw."</p>
+</blockquote>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="walkthrough-the-api-is-slow-on-one-box.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Walkthrough: the API is slow on one box</span><span class="lv m">INT</span></a><a href="agile-and-scrum-honestly.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Agile and Scrum, honestly</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Behavioural &amp; career</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

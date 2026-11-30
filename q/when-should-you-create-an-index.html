@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>When should you create an index · Techno</title>
+<meta name="description" content="When should you create an index — Intermediate Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="when-should-you-create-an-index" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Databases SQL PostgreSQL</span></div>
+<h1>When should you create an index</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Databases SQL PostgreSQL</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p>You should create an index when <strong>queries on a table are unacceptably slow</strong> and you have identified specific columns frequently used for filtering, joining, or sorting.</p>
+<h3>Simple Analogy</h3>
+<p>If you frequently look up contacts in a directory by phone number instead of person name, it makes sense to add a dedicated "reverse lookup by phone number" index. But adding an index for shoe size or eye color would be a waste of paper, ink, and storage space.</p>
+<h3>Core Principle</h3>
+<ul>
+<li><strong>Indexes accelerate reads (<code>SELECT</code>) but penalize writes (<code>INSERT</code>, <code>UPDATE</code>, <code>DELETE</code>).</strong></li>
+<li><strong>Never create indexes "just in case"</strong> without verifying production query workloads and table access patterns.</li>
+<li>An index is justified only when the query performance gain outweighs the storage and write overhead.</li>
+</ul>
+<pre><code class="language-sql">-- Without an index: Reads 1,000,000 rows sequentially (~350 ms)
+SELECT * FROM users WHERE email = 'alex@example.com';
+
+-- Create an index on the highly selective column
+CREATE INDEX idx_users_email ON users(email);
+
+-- With an index: Traverses B-tree directly to the target row (~0.05 ms)
+SELECT * FROM users WHERE email = 'alex@example.com';
+</code></pre>
+<h3>When to Create an Index:</h3>
+<ol>
+<li><strong>High Selectivity Filters:</strong> Columns in <code>WHERE</code> clauses matching a small percentage of total rows (&lt; 5–10%, e.g., <code>email</code>, <code>uuid</code>, <code>username</code>).</li>
+<li><strong>Foreign Keys:</strong> Columns referencing parent tables in relationships (<code>user_id</code> in <code>orders</code>).</li>
+<li><strong>Join Predicates:</strong> Columns frequently used in <code>JOIN ... ON</code> conditions.</li>
+<li><strong>Sorting &amp; Pagination:</strong> Columns used in <code>ORDER BY</code> with <code>LIMIT</code> on large tables.</li>
+<li><strong>Significant Table Size:</strong> Tables with more than a few thousand rows.</li>
+</ol>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Identifying Indexing Candidates from Workload Metrics</h3>
+<p>Never guess where an index is needed. Use PostgreSQL's built-in performance telemetry:</p>
+<h4>1. Analyze Slow Query Logs</h4>
+<pre><code class="language-ini">log_min_duration_statement = 250  # Logs queries executing longer than 250 ms
+log_line_prefix = '%m [%p] %q%u@%d '
+</code></pre>
+<h4>2. Analyze Workload with <code>pg_stat_statements</code></h4>
+<pre><code class="language-sql">CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
+
+-- Identify top queries consuming the most cumulative database execution time
+SELECT 
+    query, 
+    calls,
+    round(mean_exec_time::numeric, 2) AS avg_time_ms,
+    round(total_exec_time::numeric, 2) AS total_time_ms,
+    shared_blks_read,   -- Disk reads (high ratio indicates missing indexes)
+    shared_blks_hit     -- Cache hits
+FROM pg_stat_statements
+ORDER BY total_exec_time DESC
+LIMIT 10;
+</code></pre>
+<h3>The 4 Major Architectural Indexing Triggers</h3>
+<h4>1. Foreign Key Columns (Crucial for Locking &amp; Cascades)</h4>
+<p>PostgreSQL <strong>does NOT automatically create indexes on Foreign Keys</strong>:</p>
+<pre><code class="language-sql">CREATE TABLE orders (
+    order_id BIGSERIAL PRIMARY KEY,
+    customer_id BIGINT REFERENCES customers(customer_id) -- ⚠️ Not indexed by default!
+);
+
+-- ✅ Always index foreign keys in OLTP systems:
+CREATE INDEX idx_orders_customer_id ON orders(customer_id);
+</code></pre>
+<p><em>Why?</em> When a parent row is deleted or updated in <code>customers</code>, PostgreSQL must verify referential integrity on <code>orders</code>. Without an index on <code>customer_id</code>, PostgreSQL is forced to perform a full <code>Seq Scan</code> on <code>orders</code>, taking row-share table locks that stall concurrent writes.</p>
+<h4>2. High Selectivity Filters in <code>WHERE</code></h4>
+<pre><code class="language-sql">-- ✅ High selectivity (each value matches 1 row) -&gt; Ideal index
+CREATE INDEX idx_users_ssn ON users(ssn);
+
+-- ❌ Low selectivity (values match 50% of the table) -&gt; Poor index
+CREATE INDEX idx_users_gender ON users(gender); -- 'M' / 'F'
+</code></pre>
+<h4>3. Pre-sorting for <code>ORDER BY</code> with <code>LIMIT</code></h4>
+<pre><code class="language-sql">CREATE INDEX idx_audit_created ON audit_logs(created_at DESC);
+
+-- Executes instantly via Index Backward Scan without an in-memory Sort node
+SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT 20;
+</code></pre>
+<h4>4. Covering Indexes for Hot Read Paths</h4>
+<p>When a query runs millions of times per hour, use the <code>INCLUDE</code> clause to achieve zero-heap <strong>Index Only Scans</strong>:</p>
+<pre><code class="language-sql">CREATE INDEX idx_users_lookup ON users(email) INCLUDE (user_id, status);
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Testing Virtual Indexes with <code>HypoPG</code></h3>
+<p>Before allocating tens of gigabytes of disk space and risking production write locks, test index efficacy in memory using the <strong><code>HypoPG</code></strong> extension:</p>
+<pre><code class="language-sql">CREATE EXTENSION IF NOT EXISTS hypopg;
+
+-- 1. Create a hypothetical in-memory index (consumes 0 disk space, 0 WAL)
+SELECT * FROM hypopg_create_index(
+    'CREATE INDEX idx_orders_customer_date ON orders(customer_id, created_at DESC)'
+);
+
+-- 2. Run EXPLAIN to verify if PostgreSQL's cost-based optimizer would choose it
+EXPLAIN SELECT * FROM orders WHERE customer_id = 42 ORDER BY created_at DESC LIMIT 10;
+-- Output will demonstrate: Index Scan using &lt;hypo_index_oid&gt;...
+
+-- 3. Remove the hypothetical index
+SELECT * FROM hypopg_reset();
+</code></pre>
+<h3>The Write Tax: Write Amplification &amp; Replication Lag</h3>
+<p>Every additional index incurs a substantial operational penalty:
+- <strong><code>INSERT</code> Cost:</strong> Every new row must be inserted into the heap and into <strong>every single index</strong> on the table.
+- <strong><code>UPDATE</code> Cost:</strong> Modifying an indexed column breaks <strong>HOT (Heap-Only Tuple)</strong> optimization, forcing index updates across all table indexes and generating heavy WAL traffic.
+- <strong>Replication Lag:</strong> High WAL write volumes cause physical streaming replication delays across read replicas.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: center;">Number of Indexes</th>
+<th style="text-align: center;">Relative INSERT Overhead</th>
+<th style="text-align: center;">Write-Ahead Log (WAL) Multiplier</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><strong>1–2</strong></td>
+<td style="text-align: center;">Baseline (+5–10%)</td>
+<td style="text-align: center;">1.0x</td>
+</tr>
+<tr>
+<td style="text-align: center;"><strong>5–7</strong></td>
+<td style="text-align: center;">+50–100%</td>
+<td style="text-align: center;">2.5x–3.0x</td>
+</tr>
+<tr>
+<td style="text-align: center;"><strong>10–15+</strong></td>
+<td style="text-align: center;">+200–500%</td>
+<td style="text-align: center;">6.0x–10.0x</td>
+</tr>
+</tbody>
+</table></div>
+<h3>When NOT to Create an Index</h3>
+<ol>
+<li><strong>Small Lookup Tables (&lt; 1,000 rows):</strong> Sequential scans in memory are faster than traversing B-tree blocks plus reading the heap.</li>
+<li><strong>High-Throughput Append-Only Tables:</strong> Ingestion pipelines, time-series telemetry, and audit sinks where write throughput is prioritized over read queries.</li>
+<li><strong>Low-Cardinality Columns Without Partial Filtering:</strong> Standard B-trees on booleans or enums waste space and are ignored by the planner.</li>
+<li><strong>Columns with High Update Frequency:</strong> If a column like <code>last_heartbeat_at</code> is updated every 5 seconds, an index will cause catastrophic page splits and bloat.</li>
+</ol>
+<h3>Bulk Data Loading Strategy</h3>
+<p>When inserting millions of records into a table, maintaining indexes on-the-fly degrades throughput by 5x–10x:</p>
+<pre><code class="language-sql">-- 1. Drop secondary indexes before bulk loading
+DROP INDEX idx_orders_customer_id;
+
+-- 2. Stream data directly to the heap
+COPY orders FROM '/data/orders_dump.csv' WITH (FORMAT csv);
+
+-- 3. Recreate the index in parallel
+CREATE INDEX CONCURRENTLY idx_orders_customer_id ON orders(customer_id);
+</code></pre>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why does PostgreSQL NOT automatically create indexes on Foreign Key columns?</h3>
+<p><strong>Answer:</strong><br />
+The SQL standard and database architecture do not mandate automatic FK indexing because in certain workloads (e.g., append-only child tables where parent rows are never updated or deleted), an FK index is a pure write tax with zero read benefits.<br />
+However, in production OLTP systems, <strong>omitting an FK index is a critical performance hazard</strong>: if a transaction executes <code>DELETE FROM parent WHERE id = ?</code>, PostgreSQL must verify that no child rows reference that ID. Without an index on <code>child.parent_id</code>, PostgreSQL must perform a full <code>Seq Scan</code> on the child table while holding a <code>ROW SHARE</code> lock, which can cascade into severe production lock contention.</p>
+<h3>2. How should you index a boolean column <code>is_processed</code> where 99% of rows are <code>true</code> and 1% are <code>false</code>?</h3>
+<p><strong>Answer:</strong><br />
+Creating a standard B-tree index on <code>is_processed</code> is an anti-pattern:
+- For <code>WHERE is_processed = true</code>, the planner ignores the index because fetching 99% of the table is cheaper with a <code>Seq Scan</code>.
+- The index consumes gigabytes of wasted storage and incurs write penalties on every update.<br />
+<strong>Correct Solution:</strong> Create a <strong>Partial Index</strong>:</p>
+<pre><code class="language-sql">CREATE INDEX idx_unprocessed_orders ON orders(order_id) 
+WHERE is_processed = false;
+</code></pre>
+<p>This index covers only the 1% active queue rows. It occupies megabytes instead of gigabytes, resides permanently in the RAM buffer cache, and executes in microseconds.</p>
+<h3>3. How do you identify completely unused indexes that should be dropped?</h3>
+<p><strong>Answer:</strong><br />
+Query the <code>pg_stat_user_indexes</code> catalog for indexes with zero scans:</p>
+<pre><code class="language-sql">SELECT 
+    schemaname,
+    relname AS table_name,
+    indexrelname AS index_name,
+    pg_size_pretty(pg_relation_size(indexrelid)) AS wasted_size,
+    idx_scan
+FROM pg_stat_user_indexes
+JOIN pg_index USING (indexrelid)
+WHERE idx_scan = 0
+  AND NOT indisunique       -- Do NOT drop unique constraints!
+  AND NOT indisprimary      -- Do NOT drop primary keys!
+ORDER BY pg_relation_size(indexrelid) DESC;
+</code></pre>
+<p><em>Caveat:</em> Always verify the server uptime and ensure the statistics have not been recently cleared (<code>pg_stat_reset()</code>). Also, ensure the index is not required by infrequent monthly or year-end financial reporting queries.</p>
+<h3>4. Why might an index created on a <code>VARCHAR</code> column be ignored when queried with a parameter like <code>WHERE code = 100</code>?</h3>
+<p><strong>Answer:</strong><br />
+Because of <strong>Data Type Precedence and Implicit Casting</strong>.<br />
+When comparing a <code>VARCHAR</code> column with an unquoted integer literal <code>100</code>, PostgreSQL's type resolution rules give precedence to <code>INTEGER</code>. The query planner rewrites the predicate internally as:</p>
+<pre><code class="language-sql">WHERE CAST(code AS integer) = 100
+</code></pre>
+<p>Wrapping the column in a cast function prevents the standard B-tree index on <code>code</code> from being used, triggering an unexpected <code>Seq Scan</code>. The query must pass matching string types (<code>WHERE code = '100'</code>) or use an expression index.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Core Decision Framework</h3>
+<ul>
+<li><strong>Index When:</strong> High selectivity filters in <code>WHERE</code> (&lt; 5–10%), Foreign Keys, frequent <code>JOIN</code> columns, and <code>ORDER BY ... LIMIT</code> queries on large tables (&gt; 10,000 rows).</li>
+<li><strong>Do NOT Index:</strong> Small lookup tables (&lt; 1,000 rows), low-cardinality columns, write-heavy audit streams, or frequently updated columns that break HOT updates.</li>
+<li><strong>Foreign Keys Are Not Automatic:</strong> Always explicitly index Foreign Key columns in OLTP databases to prevent full table scans and locking on parent deletions.</li>
+</ul>
+<h3>Diagnostic &amp; Optimization Tools</h3>
+<ul>
+<li><strong>Telemetry:</strong> Use <code>pg_stat_statements</code> to find queries with high cumulative time and high <code>shared_blks_read / calls</code> ratios.</li>
+<li><strong>Simulation:</strong> Use the <code>HypoPG</code> extension to create in-memory virtual indexes and verify optimizer plan changes before building on disk.</li>
+<li><strong>Production Safety:</strong> Always build production indexes using <code>CREATE INDEX CONCURRENTLY</code>.</li>
+<li><strong>Bulk Ingestion:</strong> Drop non-essential indexes before massive <code>COPY</code> ingestion, then rebuild in parallel.</li>
+</ul>
+<h3>Red Flags (What NOT to Say)</h3>
+<ul>
+<li>❌ <em>"Postgres automatically indexes foreign keys just like primary keys."</em> (Foreign keys are NOT indexed automatically; you must create them manually).</li>
+<li>❌ <em>"We should index every column to cover all possible search queries."</em> (Massive write amplification, WAL generation, and replica lag).</li>
+<li>❌ <em>"If an index has <code>idx_scan = 0</code>, it is safe to drop immediately."</em> (Must check statistics uptime; might be used by monthly or quarterly billing jobs).</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>What are indexes and why are they needed — Index fundamentals and scan types</li>
+<li>What are the disadvantages of indexes — Write tax and maintenance penalties</li>
+<li>What is a composite index — Multi-column indexing and prefix rules</li>
+<li>What is index cardinality — Selectivity thresholds and optimizer decisions</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-are-the-disadvantages-of-indexes.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What are the disadvantages of indexes</span><span class="lv m">INT</span></a><a href="what-is-index-cardinality.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is index cardinality</span><span class="lv s">ADV</span></a><a href="what-join-types-exist.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What JOIN types exist</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

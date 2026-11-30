@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Class loading · Techno</title>
+<meta name="description" content="Class loading — Intermediate JVM, memory &amp; GC interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="class-loading" data-track="jvm">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cpu"/></svg><a href="../topics.html#jvm">JVM, memory &amp; GC</a><svg class="i sm"><use href="#i-chev"/></svg><span>JVM internals</span></div>
+<h1>Class loading</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">JVM internals</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> A class goes through three phases before you can use it: <em>loading</em> (find the bytes), <em>linking</em> (verify, prepare, resolve) and <em>initialization</em> (run static code).</p>
+<p><strong>Story:</strong> A new employee joins. HR finds their file (loading). Security checks the documents, IT creates an empty desk and accounts (linking). On the first working day, the manager gives the welcome talk (initialization). This happens only once per employee, and only when they actually start working.</p>
+<p><strong>How it works:</strong>
+1. <strong>Loading:</strong> a class loader finds <code>Order.class</code> (in a JAR, module or generated in memory) and creates a <code>Class</code> object. Class info goes to <em>metaspace</em>.
+2. <strong>Linking:</strong>
+   - <em>Verification:</em> the bytecode verifier checks the code is safe (types match, no jumps outside the method, no stack overflow tricks).
+   - <em>Preparation:</em> static fields get memory and <strong>default values</strong> (0, null, false). No user code runs yet.
+   - <em>Resolution:</em> symbolic names (<code>"java/util/List"</code>) become direct references. HotSpot does this lazily, at first use.
+3. <strong>Initialization:</strong> the JVM runs <code>&lt;clinit&gt;</code>: static field initializers and <code>static {}</code> blocks, top to bottom in source order. Parent class first.
+4. <strong>When does initialization happen?</strong> On first <em>active use</em>: <code>new</code>, calling a static method, reading or writing a static field (that is not a compile-time constant), <code>Class.forName</code>, initializing a subclass, or the main class at start.
+5. The JVM holds a lock during initialization, so it runs exactly once, even with many threads. The holder singleton idiom relies on this.
+6. If static init throws, you get <code>ExceptionInInitializerError</code> the first time and <code>NoClassDefFoundError</code> on every later try.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    L[&quot;Loading: find bytes, create Class&quot;] --&gt; V[&quot;Verify: bytecode is safe&quot;]
+    V --&gt; P[&quot;Prepare: statics = 0 / null&quot;]
+    P --&gt; R[&quot;Resolve: symbols to references&quot;]
+    R --&gt; I[&quot;Initialize: run static blocks&quot;]
+    I --&gt; U[&quot;Use&quot;]
+    U --&gt; UN[&quot;Unload: only with its class loader&quot;]
+</pre></figure>
+<p><strong>Example (real output):</strong></p>
+<pre><code class="language-java">public class ConstInline {
+    static class Config {
+        static final int MAX = 10;                     // compile-time constant: inlined
+        static final String NAME = name();             // not a constant: needs class init
+        static { System.out.println(&quot;Config initialized&quot;); }
+        static String name() { return &quot;app&quot;; }
+    }
+    public static void main(String[] args) {
+        System.out.println(Config.MAX);                // does NOT initialize Config
+        System.out.println(Config.NAME);               // triggers static init now
+    }
+}
+// 10
+// Config initialized
+// app
+</code></pre>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"Class loading has three phases: loading finds the bytes, linking verifies, prepares static fields with defaults and resolves references, and initialization runs static initializers in source order. Initialization is lazy, on first active use, and the JVM guarantees it runs once even with many threads. Reading a compile-time constant doesn't even initialize the class, because javac copied the value."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>When is a class unloaded?</strong> Only when its class loader becomes unreachable. Classes from the bootstrap loader are never unloaded. A leaked web-app class loader is a classic metaspace leak.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="class-loaders-and-parent-delegation.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Class loaders and parent delegation</span><span class="lv m">INT</span></a><a href="static-and-instance-init-order.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Static and instance init order</span><span class="lv m">INT</span></a><a href="bytecode-and-javap.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Bytecode and javap</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>JVM, memory &amp; GC</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

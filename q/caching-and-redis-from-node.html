@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Caching and Redis from Node · Techno</title>
+<meta name="description" content="Caching and Redis from Node — Intermediate Frontend interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="caching-and-redis-from-node" data-track="frontend">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layout"/></svg><a href="../topics.html#frontend">Frontend</a><svg class="i sm"><use href="#i-chev"/></svg><span>Node.js for backend engineers</span></div>
+<h1>Caching and Redis from Node</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Node.js for backend engineers</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Small in-memory LRU for hot data, Redis for shared data, cache-aside with a TTL on every key, and a stampede guard.</p>
+<p>All Redis details (data types, eviction, cluster, locks, persistence) are in redis.md. This section is only the Node side.</p>
+<p><strong>Story:</strong> A tea stall. The most asked items (tea, biscuits) sit on the counter: that is the in-process cache, fastest but only this stall sees it. The shared store room behind three stalls is Redis: a few steps away, but everyone sees the same stock. The warehouse in another town is the database.</p>
+<p><strong>How it works:</strong>
+1. <strong>Clients:</strong> <code>ioredis</code> (6.x) and the official <code>redis</code> package (node-redis, 6.x). Both are promise-based and support Cluster and Sentinel. Create <strong>one client per process</strong> and reuse it; do not connect per request.
+2. <strong>Cache-aside:</strong> read Redis; on a miss, read the DB, then <code>SET key value EX 300</code>. On update, write the DB, then <strong>delete</strong> the key.
+3. <strong>Always set a TTL.</strong> It limits stale data and memory. Add a little random jitter so many keys do not expire at the same second.
+4. <strong>Stampede (thundering herd):</strong> a hot key expires and 1,000 requests hit the DB at once. In one process, share one in-flight promise per key (see the example). Across pods, use a short Redis lock or early refresh.
+5. <strong>Two levels:</strong> <code>lru-cache</code> in memory (microseconds) in front of Redis (about 1 ms in the same data centre). Each pod has its own memory copy, so keep the memory TTL short.
+6. <strong>Serialization:</strong> <code>JSON.stringify</code> of big objects blocks the loop. Cache small, ready-to-send values.
+7. <strong>Failure:</strong> if Redis is down, fall back to the DB with a timeout. Do not take the whole API down because the cache is down. Set <code>commandTimeout</code> and a reconnect strategy.
+8. Other Redis uses from Node: sessions, rate limit counters, BullMQ queues, Socket.IO adapter, idempotency keys, distributed locks.</p>
+<p><strong>Diagram: cache-aside with a stampede guard.</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant API
+    participant Memory
+    participant Redis
+    participant DB
+    API-&gt;&gt;Memory: get product:7 (in-flight promise?)
+    Memory--&gt;&gt;API: miss, start one load
+    API-&gt;&gt;Redis: GET product:7
+    Redis--&gt;&gt;API: nil (miss)
+    API-&gt;&gt;DB: SELECT product 7
+    DB--&gt;&gt;API: row
+    API-&gt;&gt;Redis: SET product:7 json EX 300
+    Note over API,Memory: other requests for product:7 awaited the same promise
+</pre></figure>
+<p><strong>Example: cache-aside with ioredis and request coalescing.</strong></p>
+<pre><code class="language-javascript">import Redis from 'ioredis';
+const redis = new Redis(config.REDIS_URL, { commandTimeout: 200, maxRetriesPerRequest: 1 });
+const inFlight = new Map();                         // key -&gt; promise (this process only)
+
+export async function getProduct(id) {
+  const key = `product:${id}`;
+  if (inFlight.has(key)) return inFlight.get(key);  // 1,000 callers share one DB load
+  const p = (async () =&gt; {
+    const cached = await redis.get(key).catch(() =&gt; null); // Redis down? fall back to DB
+    if (cached) return JSON.parse(cached);
+    const product = await db.findProduct(id);
+    const ttl = 300 + Math.floor(Math.random() * 30); // jitter: keys do not expire together
+    await redis.set(key, JSON.stringify(product), 'EX', ttl).catch(() =&gt; {});
+    return product;
+  })().finally(() =&gt; inFlight.delete(key));
+  inFlight.set(key, p);
+  return p;
+}
+
+export async function updateProduct(id, data) {
+  await db.updateProduct(id, data);
+  await redis.del(`product:${id}`);                 // delete, do not update: fewer races
+}
+</code></pre>
+<p><strong>Good and bad:</strong>
+| Good | Bad |
+|---|---|
+| Redis is shared by all pods, survives deploys | Stale data until TTL or delete; DB and cache can disagree |
+| In-memory LRU is very fast | Each pod has its own copy; invalidation is hard; counts toward heap |
+| Promise sharing stops stampedes in one process | Across 20 pods you still get 20 DB loads; use a lock or early refresh if that is too many |</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"From Node I use one Redis client per process, ioredis or node-redis, with short command timeouts. The default pattern is cache-aside: read Redis, on a miss read the database and set the key with a TTL plus some jitter. On writes I update the database and delete the key. For hot keys I share one in-flight promise per key, so a thousand requests cause one database read. If Redis is down I fall back to the database, because the cache must never take the API down."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Why delete instead of update the cache on write?</strong> Two writers can update the cache in the wrong order and leave old data. Deleting means the next read loads fresh data. See redis.md.
+- <strong>Where do you not cache?</strong> Data that must be exact right now: balances, stock at checkout. Read those from the database.
+- <strong>How do you cache HTTP responses?</strong> <code>Cache-Control</code> and <code>ETag</code> headers for clients and CDNs; Redis for server-side results.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="files-and-uploads.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Files and uploads</span><span class="lv m">INT</span></a><a href="background-jobs-and-queues.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Background jobs and queues</span><span class="lv m">INT</span></a><a href="real-time-websockets-and-server-sent-events.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Real-time: WebSockets and Server-Sent Events</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Frontend</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What are generations in GC · Techno</title>
+<meta name="description" content="What are generations in GC — Intermediate JVM, memory &amp; GC interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-are-generations-in-gc" data-track="jvm">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cpu"/></svg><a href="../topics.html#jvm">JVM, memory &amp; GC</a><svg class="i sm"><use href="#i-chev"/></svg><span>Memory and Garbage Collection</span></div>
+<h1>What are generations in GC</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Memory and Garbage Collection</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p>The Java Virtual Machine partitions memory into <strong>Generations</strong> based on the expected <strong>longevity of objects</strong>. Rather than scanning the entire multi-gigabyte heap on every collection pass, the JVM applies tailored, highly efficient collection algorithms to different regions depending on how long objects have survived.</p>
+<hr />
+<h3>Real-World Analogy</h3>
+<p>Consider an <strong>enterprise office mail and records system</strong>:
+- <strong>Young Generation (Active Work Desks):</strong> Incoming daily correspondence, scratch notes, and temporary meeting agendas. Over 90% are shredded and discarded within hours. A quick recycling sweep happens multiple times a day.
+- <strong>Old Generation (The Long-Term Archive):</strong> Corporate charters, tax records, and foundational contracts that have survived multiple operational quarters. Kept for years in organized storage and audited infrequently.
+- <strong>Metaspace (The Building Architecture):</strong> Blueprints and building codes stored outside the main office inventory in the municipal registry (<strong>Native OS Memory</strong>).</p>
+<hr />
+<h3>Generational Memory Layout</h3>
+<pre><code>┌────────────────────────────────────────────────────────────────────────────────────────┐
+│                                   JVM PROCESS MEMORY                                   │
+├───────────────────────────────────────────────────────────────┬────────────────────────┤
+│                          JAVA HEAP                            │   NATIVE OS MEMORY     │
+├─────────────────────────────────────┬─────────────────────────┼────────────────────────┤
+│          Young Generation           │     Old Generation      │       Metaspace        │
+│  ┌───────────────┬────────┬───────┐ │  ┌────────────────────┐ │  ┌───────────────────┐ │
+│  │     Eden      │   S0   │  S1   │ │  │      Tenured       │ │  │ Class Metadata    │ │
+│  │ (Allocations) │ (From) │ (To)  │ │  │ (Long-Lived State) │ │  │ Constant Pools    │ │
+│  └───────────────┴────────┴───────┘ │  └────────────────────┘ │  │ Method Bytecodes   │ │
+└─────────────────────────────────────┴─────────────────────────┴──┴───────────────────┘
+</code></pre>
+<h3>Generational Breakdown &amp; Default Ratios</h3>
+<ol>
+<li><strong>Young Generation:</strong>
+   - <strong>Eden Space:</strong> Where virtually all new objects are initially allocated via thread-local allocation buffers (TLABs).
+   - <strong>Survivor Spaces (S0 and S1):</strong> Two identically sized staging areas (From-space and To-space) that filter out short-lived objects via ping-pong copying.
+   - <em>Default Sizing:</em> Controlled by <code>-XX:NewRatio=2</code> (Old Gen is 2x Young Gen; Young is 1/3 of the heap, Old is 2/3) and <code>-XX:SurvivorRatio=8</code> (Eden is 8x the size of one Survivor space: Eden 80%, S0 10%, S1 10%).</li>
+<li><strong>Old Generation (Tenured Space):</strong>
+   - Houses long-lived objects that survived multiple Minor GCs, large cached entries, and application singletons.
+   - Collected via <strong>Major GC</strong> or concurrent background marking.</li>
+<li><strong>Metaspace (Off-Heap):</strong>
+   - Stores loaded class metadata, runtime constant pools, and method bytecodes in native OS memory (not subject to Java Heap <code>-Xmx</code> limits).</li>
+</ol>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>The Weak Generational Hypothesis</h3>
+<p>The entire architectural justification for generational memory rests upon the <strong>Weak Generational Hypothesis</strong>, an empirical rule confirmed across decades of production telemetry:</p>
+<p>$$\text{Infant Mortality Rate} \approx 90\% - 98\%$$</p>
+<ol>
+<li><strong>Most allocated objects die almost immediately:</strong> Intermediate string concatenations, DTOs, method parameters, stream pipeline nodes, and lambda captures survive for mere microseconds.</li>
+<li><strong>Objects that survive multiple collection cycles tend to remain alive for a very long time:</strong> Spring application context beans, database connection pools, long-term caches, and session registries.</li>
+</ol>
+<hr />
+<h3>Dual-Survivor Ping-Pong Evacuation Mechanics</h3>
+<p>A common interview question is: <em>"Why are there two Survivor spaces (S0 and S1) instead of just one?"</em></p>
+<p>The JVM uses two Survivor spaces to eliminate memory fragmentation without paying the steep CPU cost of sliding memory compaction:</p>
+<pre><code>Cycle 1: Minor GC
+Eden: [Live A][Dead][Live B] ──&gt; Evacuates Live A &amp; B to S0 (Empty)
+S0 (To):   [Live A (Age 1)][Live B (Age 1)]
+S1 (From): [ Empty ]
+Result: Eden is cleared instantly with zero fragmentation!
+
+Cycle 2: Minor GC
+Eden: [Live C][Dead]
+S0 (From): [Live A][Dead B]  ──&gt; Evacuates Live A &amp; C to S1 (Empty)
+S1 (To):   [Live A (Age 2)][Live C (Age 1)]
+S0: Cleared completely!
+</code></pre>
+<ul>
+<li>At any given moment, <strong>one Survivor space is strictly empty</strong> (<code>To-space</code>), while the other holds survivors from prior collections (<code>From-space</code>).</li>
+<li>When Eden fills, a <strong>Minor GC</strong> executes:
+  1. Live objects from Eden and the active <code>From-space</code> are evacuated into the clean <code>To-space</code>.
+  2. Surviving objects have their age counter incremented by 1.
+  3. Eden and the old <code>From-space</code> are reset in a single hardware pointer reset.
+  4. The roles of S0 and S1 swap.</li>
+</ul>
+<hr />
+<h3>Object Promotion to Old Generation</h3>
+<p>Objects transition (promote) from the Young Generation to the Old Generation under three distinct circumstances:</p>
+<ol>
+<li><strong>Reaching Tenuring Threshold:</strong> An object survives enough Minor GCs to reach the maximum age limit (<code>-XX:MaxTenuringThreshold</code>, default 15).</li>
+<li><strong>Dynamic Tenuring Exceeded (Premature Promotion):</strong> If cumulative survivor volume exceeds the target survivor capacity (<code>-XX:TargetSurvivorRatio</code>), younger objects are promoted early to prevent Survivor space overflow.</li>
+<li><strong>Direct Humongous Allocation:</strong> Objects or arrays that are too large to fit in Eden or exceed 50% of a G1 region bypass the Young Generation entirely and are allocated directly into the Old Generation.</li>
+</ol>
+<hr />
+<h3>PermGen vs. Metaspace (Java 8 Paradigm Shift)</h3>
+<p>Prior to Java 8, class metadata resided in <strong>PermGen (Permanent Generation)</strong> inside the Java Heap:</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Dimension</th>
+<th>PermGen (Java 7 and earlier)</th>
+<th>Metaspace (Java 8+)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Location</strong></td>
+<td>Contiguous segment inside <strong>Java Heap</strong></td>
+<td>Allocated in <strong>Native OS Memory (Off-Heap)</strong></td>
+</tr>
+<tr>
+<td><strong>Sizing</strong></td>
+<td>Fixed ceiling (<code>-XX:MaxPermSize=128m</code>); caused frequent crashes</td>
+<td>Auto-expands up to available OS RAM (<code>-XX:MaxMetaspaceSize</code>)</td>
+</tr>
+<tr>
+<td><strong>String Constant Pool</strong></td>
+<td>Stored in PermGen (moved to Heap in Java 7)</td>
+<td>Stored in <strong>Java Heap</strong></td>
+</tr>
+<tr>
+<td><strong>Static Class Variables</strong></td>
+<td>Stored in PermGen</td>
+<td>Stored in <strong>Java Heap</strong> (inside <code>java.lang.Class</code> instances)</td>
+</tr>
+<tr>
+<td><strong>Failure Mode</strong></td>
+<td><code>java.lang.OutOfMemoryError: PermGen space</code></td>
+<td><code>java.lang.OutOfMemoryError: Metaspace</code></td>
+</tr>
+</tbody>
+</table></div>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Dynamic Tenuring Threshold (<code>-XX:TargetSurvivorRatio</code>)</h3>
+<p>Configuring <code>-XX:MaxTenuringThreshold=15</code> does <strong>not</strong> guarantee that an object will survive 15 Minor GCs before promotion.</p>
+<p>HotSpot dynamically computes the actual promotion threshold at the conclusion of every Minor GC to protect Survivor spaces from exhaustion:</p>
+<ol>
+<li>The JVM compiles an <strong>Age Distribution Table</strong> of all surviving objects:
+   - Volume at Age 1 = $V_1$
+   - Volume at Age 2 = $V_2$
+   - Volume at Age $k$ = $V_k$</li>
+<li>It calculates the running cumulative sum:
+   $$S_k = \sum_{i=1}^{k} V_i$$</li>
+<li>By default, <code>-XX:TargetSurvivorRatio=50</code> (50% of Survivor capacity).</li>
+<li>If $S_k &gt; \text{TargetSurvivorCapacity}$, the JVM sets the <strong>effective tenuring threshold to $k$</strong>!</li>
+<li>All objects with $\text{Age} \ge k$ are immediately promoted to the Old Generation, even if their age is far below 15.</li>
+</ol>
+<hr />
+<h3>The 4-Bit Mark Word Constraint: Why MaxTenuringThreshold $\le 15$</h3>
+<p>A classic senior interview question: <em>"Why can you never configure <code>-XX:MaxTenuringThreshold</code> higher than 15?"</em></p>
+<p>In 64-bit HotSpot, the physical layout of an object's <strong>Mark Word</strong> is constrained by hardware and performance requirements:</p>
+<pre><code>64-bit Mark Word Layout (Normal / Unlocked Object):
+┌─────────────────────────┬──────────────────────┬─────────┬────────────┬─────────┐
+│ HashCode (31 bits)      │ Unused (25 bits)     │ Age (4) │ Biased (1) │ Tag (2) │
+└─────────────────────────┴──────────────────────┴─────────┴────────────┴─────────┘
+                                                  ▲
+                                                  │
+                                   Only 4 bits allocated for Age!
+</code></pre>
+<ul>
+<li>Exactly <strong>4 bits</strong> in the Mark Word are allocated to track an object's age.</li>
+<li>With 4 bits, the maximum representable binary integer is:
+  $$2^4 - 1 = 16 - 1 = 15 \quad (1111_2 = 15_{10})$$</li>
+<li>Attempting to pass <code>-XX:MaxTenuringThreshold=16</code> causes the JVM to fail at startup with an argument out-of-bounds error.</li>
+</ul>
+<hr />
+<h3>Modern Evolution: Generational ZGC (Java 21+ JEP 439)</h3>
+<p>When ZGC was introduced in Java 11–17, it was <strong>single-generational</strong>: it treated the entire heap as a single flat space and collected everything concurrently.</p>
+<p>While single-generational ZGC achieved sub-millisecond pauses, it suffered severe throughput penalties on write-heavy workloads because background GC threads had to scan millions of short-lived objects across the entire multi-terabyte heap.</p>
+<p>In Java 21, <strong>Generational ZGC</strong> (<code>-XX:+UseZGC -XX:+ZGenerational</code>) married generational theory with concurrent colored-pointer mechanics:
+- Young and Old generations are tracked independently.
+- The Young Generation is collected frequently and concurrently, recycling infant objects before they ever reach Old Gen.
+- Delivers a <strong>4x reduction in CPU allocation stalls</strong> and slashes CPU usage by ~50% compared to legacy ZGC while preserving the $&lt;1\text{ ms}$ pause guarantee.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why does the Young Generation require two Survivor spaces (S0 and S1) instead of just one?</h3>
+<p><strong>Answer:</strong> The dual-survivor design enables the JVM to use a high-speed <strong>Copying (Evacuation) algorithm</strong> that completely eliminates memory fragmentation without paying the heavy CPU cost of sliding memory compaction. If only one Survivor space existed, surviving objects from Eden and the single Survivor space would have to be compacted in-place or intermingled with dead objects, leaving fragmented holes that slow down subsequent allocations. With two spaces, one space is designated as <code>To-space</code> and is guaranteed to be 100% empty. Live objects are copied contiguously into <code>To-space</code> using instant pointer bumping, while Eden and the <code>From-space</code> are completely wiped clean in a single pointer reset.</p>
+<hr />
+<h3>2. Why is the JVM flag <code>-XX:MaxTenuringThreshold</code> strictly capped at 15?</h3>
+<p><strong>Answer:</strong> The limit is determined by the physical memory layout of the 64-bit JVM <strong>Mark Word</strong> in the object header. Exactly <strong>4 bits</strong> are reserved for the object's age counter (<code>age bits</code>). In unsigned binary representation, 4 bits can store integers from $0000_2$ (0) to $1111_2$ (15). Representing the number 16 would require a 5th bit, which does not exist in the Mark Word specification without stealing bits from the identity hashcode or lock-state metadata. Consequently, the JVM specification hard-codes 15 as the absolute ceiling.</p>
+<hr />
+<h3>3. Is Metaspace part of the Java Heap, and where are static class variables stored in modern Java?</h3>
+<p><strong>Answer:</strong> No, Metaspace is <strong>not</strong> part of the Java Heap; it is allocated out of the operating system's <strong>native memory (Off-Heap)</strong>. Prior to Java 8, class metadata resided in PermGen inside the Java Heap. In Java 8 and later, PermGen was eliminated, and class metadata (bytecode, constant pools) moved to native Metaspace. However, <strong>static class variables are NOT stored in Metaspace</strong>; they reside in the <strong>Java Heap</strong> as fields of the <code>java.lang.Class</code> mirror object. Similarly, the String Constant Pool is located inside the Java Heap.</p>
+<hr />
+<h3>4. What is the Dynamic Tenuring Threshold, and how does <code>-XX:TargetSurvivorRatio</code> influence premature object promotion?</h3>
+<p><strong>Answer:</strong> The Dynamic Tenuring Threshold is an adaptive promotion age calculated by the JVM at the end of each Minor GC to prevent Survivor spaces from overflowing. While <code>-XX:MaxTenuringThreshold</code> defines the upper age ceiling (e.g., 15), the JVM calculates a cumulative age histogram of surviving objects. If the sum of memory occupied by objects from age 1 up to age $k$ exceeds the target survivor ratio (configured via <code>-XX:TargetSurvivorRatio</code>, default 50%), the effective promotion threshold for that collection is dynamically reduced to $k$. All objects aged $k$ and older are immediately promoted to the Old Generation. If survivor spaces are undersized, this leads to premature promotion and frequent Full GCs.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Elevator Pitch</h3>
+<blockquote>
+<p>"JVM memory is partitioned into <strong>Generations</strong> based on the <strong>Weak Generational Hypothesis</strong>—the empirical observation that 90%+ of objects die shortly after creation. The <strong>Young Generation</strong> (Eden + dual Survivor spaces S0/S1) uses a high-speed, zero-fragmentation <strong>Copying algorithm</strong> during frequent Minor GCs. Objects surviving multiple cycles are promoted to the <strong>Old Generation</strong>, which is collected less frequently using mark-sweep-compact techniques. <strong>Metaspace</strong> resides in <strong>Native OS Memory</strong>, storing class metadata, while static variables and strings live in the Heap. The maximum promotion age is physically capped at <strong>15</strong> because an object's <strong>Mark Word</strong> allocates exactly <strong>4 bits</strong> for age tracking."</p>
+</blockquote>
+<hr />
+<h3>Key Architectural Takeaways</h3>
+<ul>
+<li><strong>Weak Generational Hypothesis:</strong> The foundation of JVM GC: most objects die young; long-lived objects remain alive indefinitely.</li>
+<li><strong>Young Gen Structure:</strong> Eden (80%) + S0 (10%) + S1 (10%); uses dual-survivor ping-pong copying to prevent fragmentation.</li>
+<li><strong>Tenuring Age Limit:</strong> Strictly bounded between 0 and 15 due to the 4-bit limit in the object header's Mark Word.</li>
+<li><strong>Dynamic Tenuring:</strong> If survivor occupancy exceeds <code>-XX:TargetSurvivorRatio</code> (default 50%), the promotion threshold drops below 15 dynamically.</li>
+<li><strong>Metaspace is Off-Heap:</strong> Replaced PermGen in Java 8; auto-expands in native OS RAM, while static fields and string literals live in the Heap.</li>
+<li><strong>Generational ZGC (Java 21):</strong> Extends ZGC with generational separation, cutting CPU overhead by ~50% while preserving $&lt;1\text{ ms}$ pauses.</li>
+</ul>
+<hr />
+<h3>Red Flags &amp; Anti-Patterns</h3>
+<ul>
+<li>🚩 <strong>Claiming "Metaspace is located inside the Java Heap":</strong> Fundamental error; Metaspace is in native OS memory.</li>
+<li>🚩 <strong>Setting <code>-XX:MaxTenuringThreshold</code> greater than 15:</strong> Fails JVM startup verification due to 4-bit Mark Word limits.</li>
+<li>🚩 <strong>Believing objects are only promoted to Old Gen at age 15:</strong> Overlooks Dynamic Tenuring Threshold and Survivor overflow.</li>
+<li>🚩 <strong>Assuming static variables live in Metaspace:</strong> Static variables live in the Java Heap inside the <code>Class</code> object.</li>
+<li>🚩 <strong>Undersizing Survivor spaces in high-throughput apps:</strong> Forces short-lived objects into Old Gen (Premature Promotion), causing frequent Full GCs.</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>What is Young Generation — Deep dive into Eden, Survivors, and TLABs</li>
+<li>What is Old Generation (Tenured) — Tenured space allocation and promotion mechanics</li>
+<li>What is Metaspace (or PermGen) — Off-heap metadata and ClassLoader lifecycle</li>
+<li>What GC algorithms exist — Copying vs Mark-Sweep vs Mark-Compact</li>
+<li>What are -Xms and -Xmx parameters — Heap sizing flags and generational tuning</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-young-generation.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Young Generation</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>JVM, memory &amp; GC</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

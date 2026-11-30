@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is Multi-Stage Build · Techno</title>
+<meta name="description" content="What is Multi-Stage Build — Intermediate DevOps &amp; cloud interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-multi-stage-build" data-track="devops">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cloud"/></svg><a href="../topics.html#devops">DevOps &amp; cloud</a><svg class="i sm"><use href="#i-chev"/></svg><span>Docker Kubernetes</span></div>
+<h1>What is Multi-Stage Build</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Docker Kubernetes</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>30-Second Interview Answer</h3>
+<p>A <strong>Multi-Stage Build</strong> is a Docker feature that enables using <strong>multiple <code>FROM</code> instructions in a single Dockerfile</strong> to cleanly separate the build environment from the production runtime environment.</p>
+<p>Each <code>FROM</code> statement initiates a <strong>new isolated build stage</strong> with its own clean filesystem. The defining capability is <strong><code>COPY --from=&lt;stage_name&gt;</code></strong>, which allows you to extract compiled artifacts (e.g., <code>app.jar</code>) from a heavyweight build container into a minimal runtime image.</p>
+<p><strong>Only the final stage forms the published Docker image</strong>:
+- Heavyweight compilers (JDK 21), build tools (Maven, Gradle), intermediate caches (<code>.m2</code>), source code files, and build secrets are discarded.
+- The production image contains only a slim JRE and the compiled artifact, slashing image sizes from ~900 MB down to ~150–200 MB and dramatically reducing vulnerabilities.</p>
+<hr />
+<h3>Real-World Analogy: The Bakery Kitchen</h3>
+<p>Imagine ordering a <strong>custom wedding cake</strong>:
+- <strong>Builder Stage (The Commercial Kitchen)</strong>: The baker uses heavy industrial ovens, messy stand mixers, bags of flour, measuring bowls, and spatulas.
+- <strong>Runtime Stage (The Delivery Box)</strong>: Once baked, the finished cake is transferred onto a clean cardboard base and placed inside an elegant presentation box.
+- The customer receives <strong>only the cake in the box</strong>. No one would ever expect the bakery to ship the dirty mixer, bags of flour, and iron baking pans inside the delivery box!</p>
+<hr />
+<h3>Clean Java 21 / Spring Boot 3 Example</h3>
+<pre><code class="language-dockerfile">FROM maven:3.9-eclipse-temurin-21-jammy AS builder
+WORKDIR /build
+
+COPY pom.xml .
+RUN mvn dependency:go-offline -B
+
+COPY src ./src
+RUN mvn clean package -DskipTests -B
+
+FROM eclipse-temurin:21-jre-jammy
+WORKDIR /app
+
+RUN addgroup --system appgroup &amp;&amp; adduser --system --ingroup appgroup appuser
+USER appuser
+
+COPY --from=builder /build/target/application.jar app.jar
+
+EXPOSE 8080
+ENTRYPOINT [&quot;java&quot;, &quot;-jar&quot;, &quot;app.jar&quot;]
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>The Evolution: Why Multi-Stage Builds Were Created</h3>
+<p>Prior to Docker 17.05, developers had to choose between two flawed paradigms:
+1. <strong>The "Fat" Monolithic Image</strong>: Compiling code directly inside the production Dockerfile. Images exceeded 1 GB, and attackers exploiting an application vulnerability gained access to <code>javac</code>, Maven, git, and original source files inside the container.
+2. <strong>The "Builder Pattern" (Multiple Dockerfiles)</strong>: Teams maintained <code>Dockerfile.build</code> (to compile code into a host mount) and <code>Dockerfile.runtime</code> (to package the artifact), glued together by complex, fragile Bash scripts. This broke build reproducibility across development machines and CI runners.</p>
+<p>Multi-stage builds resolved this completely: <strong>a single declarative file, a single <code>docker build</code> invocation, and a clean, secure runtime image</strong>.</p>
+<hr />
+<h3>Stage Targeting (<code>--target</code>) in CI/CD Pipelines</h3>
+<p>You can selectively execute any intermediate stage using the <code>--target</code> CLI flag:</p>
+<pre><code class="language-dockerfile">FROM maven:3.9-eclipse-temurin-21-jammy AS test-runner
+WORKDIR /app
+COPY . .
+RUN mvn test
+
+FROM maven:3.9-eclipse-temurin-21-jammy AS builder
+WORKDIR /app
+COPY . .
+RUN mvn package -DskipTests
+
+FROM eclipse-temurin:21-jre-jammy AS prod
+WORKDIR /app
+COPY --from=builder /app/target/*.jar app.jar
+ENTRYPOINT [&quot;java&quot;, &quot;-jar&quot;, &quot;app.jar&quot;]
+</code></pre>
+<p>In your GitLab CI / GitHub Actions pipeline:</p>
+<pre><code class="language-bash">docker build --target test-runner -t order-service:test .
+
+docker build --target prod -t order-service:latest .
+</code></pre>
+<hr />
+<h3>Copying from External Docker Images (<code>COPY --from=&lt;external_image&gt;</code>)</h3>
+<p>The <code>COPY --from</code> syntax is not restricted to local stages—it can pull files directly from <strong>any public or private image in a container registry</strong>:</p>
+<pre><code class="language-dockerfile">FROM eclipse-temurin:21-jre-jammy
+WORKDIR /app
+
+COPY --from=ghcr.io/vishnubob/wait-for-it:latest /wait-for-it /usr/local/bin/wait-for-it
+
+COPY target/app.jar app.jar
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Parallel Stage Execution in BuildKit (Directed Acyclic Graph)</h3>
+<p>Docker's modern build engine (<strong>BuildKit</strong>) models multi-stage Dockerfiles as a <strong>Directed Acyclic Graph (DAG)</strong>:
+- Independent stages execute in <strong>parallel</strong> across multiple CPU cores.
+- <strong>Unreferenced Stage Pruning</strong>: If a stage is not depended upon by the final stage and is not explicitly requested via <code>--target</code>, BuildKit <strong>skips its execution entirely</strong>, consuming zero CPU and disk I/O.</p>
+<h4>Polyglot Fullstack Parallel Build Example:</h4>
+<pre><code class="language-dockerfile">FROM node:20-alpine AS frontend-builder
+WORKDIR /frontend
+COPY frontend/package*.json ./
+RUN npm ci
+COPY frontend/ ./
+RUN npm run build
+
+FROM maven:3.9-eclipse-temurin-21 AS backend-builder
+WORKDIR /backend
+COPY pom.xml .
+RUN mvn dependency:go-offline
+COPY src ./src
+RUN mvn clean package -DskipTests
+
+FROM eclipse-temurin:21-jre-jammy
+WORKDIR /app
+COPY --from=backend-builder /backend/target/app.jar app.jar
+COPY --from=frontend-builder /frontend/dist /app/static
+EXPOSE 8080
+ENTRYPOINT [&quot;java&quot;, &quot;-jar&quot;, &quot;app.jar&quot;]
+</code></pre>
+<hr />
+<h3>Spring Boot 3 AOT &amp; GraalVM Native Image</h3>
+<p>For serverless workloads (AWS Lambda, Knative) requiring sub-second cold starts, multi-stage builds are paired with <strong>GraalVM Native Image Ahead-Of-Time (AOT)</strong> compilation:</p>
+<pre><code class="language-dockerfile">FROM ghcr.io/graalvm/native-image-community:21 AS native-builder
+WORKDIR /app
+RUN microdnf install -y findutils gcc glibc-devel zlib-devel
+COPY . .
+RUN ./mvnw -Pnative native:compile -DskipTests
+
+FROM gcr.io/distroless/base-debian12:nonroot
+WORKDIR /app
+COPY --from=native-builder /app/target/payment-service payment-service
+
+USER nonroot:nonroot
+EXPOSE 8080
+ENTRYPOINT [&quot;/app/payment-service&quot;]
+</code></pre>
+<ul>
+<li><strong>Image Size</strong>: Reduced from ~400 MB to <strong>~45 MB</strong>.</li>
+<li><strong>Cold-Start Time</strong>: Drops from 3–5 seconds to <strong>&lt; 50 milliseconds</strong>.</li>
+<li><strong>Base Memory Footprint</strong>: Runs on <strong>~35 MB RAM</strong> idle.</li>
+</ul>
+<hr />
+<h3>Custom Modular JRE Generation with <code>jlink</code></h3>
+<p>By leveraging Java’s module system and <code>jlink</code>, you can strip unneeded JDK/JRE modules (e.g., desktop GUI <code>java.desktop</code>) to produce a tailored 40 MB JRE:</p>
+<pre><code class="language-dockerfile">FROM eclipse-temurin:21-jdk-jammy AS jre-builder
+WORKDIR /app
+COPY target/app.jar app.jar
+
+RUN $JAVA_HOME/bin/jdeps \
+    --ignore-missing-deps \
+    --multi-release 21 \
+    --print-module-deps \
+    --class-path 'BOOT-INF/lib/*' app.jar &gt; modules.txt
+
+RUN $JAVA_HOME/bin/jlink \
+    --add-modules $(cat modules.txt),jdk.crypto.ec \
+    --strip-debug \
+    --no-man-pages \
+    --no-header-files \
+    --compress=zip-6 \
+    --output /custom-jre
+
+FROM debian:bookworm-slim
+COPY --from=jre-builder /custom-jre /opt/jre
+COPY target/app.jar /app/app.jar
+ENV PATH=&quot;/opt/jre/bin:$PATH&quot;
+ENTRYPOINT [&quot;java&quot;, &quot;-jar&quot;, &quot;/app/app.jar&quot;]
+</code></pre>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions with In-Depth Answers</span><div class="prose"><h3>1. How does Docker BuildKit optimize execution in a multi-stage Dockerfile, and in which cases is an intermediate stage completely skipped?</h3>
+<p><strong>Answer</strong>:
+BuildKit models multi-stage Dockerfiles as a Directed Acyclic Graph (DAG) analyzed backwards from the target stage (by default, the last stage in the file). 
+If an intermediate stage (e.g., <code>FROM node:20 AS linter</code>) does not have its output consumed by any subsequent stage via <code>COPY --from=linter</code>, and the user did not run <code>docker build --target linter</code>, BuildKit <strong>prunes the stage entirely from the execution graph</strong>. 
+The base image <code>node:20</code> is never pulled, commands inside the stage are never evaluated, and zero CI/CD build resources are consumed.</p>
+<h3>2. What happens if you run <code>COPY --from=builder /app/target/*.jar app.jar</code> when Maven generates both <code>app.jar</code> and <code>app-plain.jar</code>?</h3>
+<p><strong>Answer</strong>:
+This triggers a notorious Dockerfile failure:
+- When a wildcard pattern matches <strong>more than one file</strong>, Docker treats the target path <code>app.jar</code> <strong>as a directory rather than a file destination</strong>.
+- Docker creates a directory named <code>/app/app.jar/</code> and copies both files into it: <code>/app/app.jar/app.jar</code> and <code>/app/app.jar/app-plain.jar</code>.
+- When the container executes <code>ENTRYPOINT ["java", "-jar", "app.jar"]</code>, the JVM fails immediately with: <code>Error: Unable to access jarfile app.jar (is a directory)</code>.
+- <strong>Solution</strong>: Explicitly disable plain JAR generation in <code>pom.xml</code> (<code>&lt;classifier&gt;exec&lt;/classifier&gt;</code>), or specify an exact artifact name instead of using wildcards in <code>COPY</code>.</p>
+<h3>3. Why can Maven dependency caching on a builder stage reset across ephemeral CI/CD runners, and how do BuildKit Cache Mounts solve it?</h3>
+<p><strong>Answer</strong>:
+Standard Docker layer caching relies on the local Docker daemon's storage. In modern ephemeral CI/CD environments (GitLab Runner on Kubernetes, GitHub Actions runners, ephemeral AWS EC2 instances), each pipeline runs on a freshly provisioned host with an empty layer cache. Even though <code>pom.xml</code> has not changed, the runner has no parent layer cached, forcing <code>mvn dependency:go-offline</code> to re-download hundreds of megabytes of libraries on every commit.
+- <strong>Solution</strong>: Use <strong>BuildKit Cache Mounts</strong>:
+  <code>dockerfile
+  RUN --mount=type=cache,target=/root/.m2 mvn clean package -DskipTests</code>
+  The cache mount persists the local repository directory across build runs independently of layer cache invalidation.</p>
+<h3>4. What security vulnerabilities exist in container images built WITHOUT multi-stage builds, even if the application code contains no bugs?</h3>
+<p><strong>Answer</strong>:
+A single-stage container image packages the full compilation toolchain: <code>javac</code>, Maven, git, curl, compilers, package managers, and complete Java source code.
+If an attacker discovers a Remote Code Execution (RCE) vulnerability in a third-party dependency (e.g., Log4Shell, Spring4Shell, deserialization flaws):
+1. <strong>Live Exploitation</strong>: The presence of <code>javac</code> and package managers allows the attacker to compile custom native payloads, download malicious dependencies, or inject custom Java agents directly into the running container process memory.
+2. <strong>Intellectual Property &amp; Secrets</strong>: The attacker can read original source code, internal configurations, and database credentials that were accessible during the build phase.
+In contrast, a multi-stage distroless image lacks compilers, package managers, and shells, stopping post-exploitation attacks in their tracks.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Summary of Multi-Stage Builds</h3>
+<ul>
+<li><strong>Core Concept</strong>: Multiple <code>FROM</code> statements in one Dockerfile separating build from runtime.</li>
+<li><strong>Key Syntax</strong>: <code>COPY --from=&lt;stage_name&gt; /source /destination</code>.</li>
+<li><strong>Image Size Reduction</strong>: Typically 70% to 90% reduction (from ~850 MB to ~150 MB for JRE, down to ~45 MB for Native Image).</li>
+<li><strong>Security Hardening</strong>: Strips compilers, package managers, build secrets, and source code from production images.</li>
+<li><strong>BuildKit DAG Optimization</strong>: Executes independent stages in parallel and prunes unused stages automatically.</li>
+</ul>
+<h3>Multi-Stage Comparison for Java</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Stage Variant</th>
+<th>Base Image</th>
+<th>Role</th>
+<th>Artifacts in Final Image</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Builder Stage</strong></td>
+<td><code>maven:3.9-eclipse-temurin-21</code></td>
+<td>Dependency resolution, compilation, testing</td>
+<td><strong>None</strong> (Discarded)</td>
+</tr>
+<tr>
+<td><strong>Slim Runtime</strong></td>
+<td><code>eclipse-temurin:21-jre-jammy</code></td>
+<td>Standard enterprise runtime</td>
+<td>JRE + Application JAR</td>
+</tr>
+<tr>
+<td><strong>Custom JRE (<code>jlink</code>)</strong></td>
+<td><code>debian:bookworm-slim</code></td>
+<td>Ultra-compact modular runtime</td>
+<td>Stripped ~40 MB JRE + JAR</td>
+</tr>
+<tr>
+<td><strong>Distroless Runtime</strong></td>
+<td><code>gcr.io/distroless/java21-debian12</code></td>
+<td>Hardened runtime (no shell/package manager)</td>
+<td>Minimal binaries + JRE + JAR</td>
+</tr>
+<tr>
+<td><strong>GraalVM Native</strong></td>
+<td><code>gcr.io/distroless/base-debian12</code></td>
+<td>Sub-50ms instant boot</td>
+<td>Standalone native binary (~45 MB)</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Red Flags (DO NOT Say)</h3>
+<ul>
+<li>❌ <em>"Multi-stage builds are purely for saving disk space; they have nothing to do with security."</em> (Removing compilers and package managers removes critical post-exploitation attack vectors).</li>
+<li>❌ <em>"Every stage in a multi-stage Dockerfile adds layers to the final image."</em> (Only the final <code>FROM</code> stage produces layers in the published image).</li>
+<li>❌ <em>"You can only run tests by building the full production image."</em> (Use <code>docker build --target &lt;test_stage&gt;</code> to execute test stages independently in CI).</li>
+</ul>
+<h3>Related Questions</h3>
+<ul>
+<li>What is Dockerfile — Fundamental syntax and layer caching</li>
+<li>What are the Main Instructions Used in Dockerfile — Comprehensive instruction guide</li>
+<li>What is Containerization and Why is It Needed — OS process isolation</li>
+<li>What is the Difference Between Container and Virtual Machine — Architectural trade-offs</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-docker-compose.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Docker Compose</span><span class="lv j">BEG</span></a><a href="what-is-kubernetes-and-why-is-it-needed.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Kubernetes and Why is It Needed</span><span class="lv m">INT</span></a><a href="what-is-pod-in-kubernetes.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Pod in Kubernetes</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>DevOps &amp; cloud</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

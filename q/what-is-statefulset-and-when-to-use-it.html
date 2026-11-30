@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is StatefulSet and when to use it · Techno</title>
+<meta name="description" content="What is StatefulSet and when to use it — Advanced DevOps &amp; cloud interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-statefulset-and-when-to-use-it" data-track="devops">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cloud"/></svg><a href="../topics.html#devops">DevOps &amp; cloud</a><svg class="i sm"><use href="#i-chev"/></svg><span>Docker Kubernetes</span></div>
+<h1>What is StatefulSet and when to use it</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Docker Kubernetes</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>30-Second Summary</h3>
+<p>A <strong>StatefulSet</strong> is a specialized Kubernetes workload controller designed for managing applications that require <strong>persistent state, stable unique network identities, and dedicated persistent storage per pod</strong>.</p>
+<p>Unlike a standard <code>Deployment</code>, where pods are stateless, interchangeable, and assigned random hash suffixes (e.g., <code>web-78df6c-x9k2</code>), in a StatefulSet:
+1. <strong>Each pod receives a deterministic, ordinal index:</strong> <code>db-0</code>, <code>db-1</code>, <code>db-2</code>.
+2. <strong>Each pod receives a dedicated persistent disk:</strong> Defined via <code>volumeClaimTemplates</code>, independent PVCs (<code>pgdata-db-0</code>, <code>pgdata-db-1</code>) are provisioned. Upon pod restarts or node rescheduling, the pod re-attaches to its own specific storage volume.
+3. <strong>Startup and termination order is strictly sequential:</strong> Replicas start from index $0 \to 1 \to 2$ and shut down in reverse order: $2 \to 1 \to 0$.</p>
+<hr />
+<h3>Real-World Analogy</h3>
+<ul>
+<li><strong>Deployment is a fleet of city taxicabs:</strong> You don't care about the license plate or driver. If a cab breaks down, you hail another; all cabs are identical and interchangeable.</li>
+<li><strong>StatefulSet is a passenger train:</strong> Train cars are coupled in strict sequence: Engine/Lead car #0, followed by Car #1, then Car #2. You cannot substitute Car #1 with an arbitrary vehicle. If Car #1 is uncoupled for wheel maintenance, the repaired Car #1 must be reconnected in its exact position with all passengers' luggage intact.</li>
+</ul>
+<hr />
+<h3>Basic StatefulSet Manifest with Headless Service</h3>
+<pre><code class="language-yaml">apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-cluster
+spec:
+  clusterIP: None # 1. Mandatory Headless Service!
+  selector:
+    app: postgres
+  ports:
+  - port: 5432
+    name: postgres
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+spec:
+  serviceName: postgres-cluster # Binds to the Headless Service
+  replicas: 3
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      containers:
+      - name: postgres
+        image: postgres:16
+        ports:
+        - containerPort: 5432
+        volumeMounts:
+        - name: pgdata
+          mountPath: /var/lib/postgresql/data
+  # 2. Automatically provisions dedicated persistent storage per ordinal pod
+  volumeClaimTemplates:
+  - metadata:
+      name: pgdata
+    spec:
+      accessModes: [ &quot;ReadWriteOnce&quot; ]
+      resources:
+        requests:
+          storage: 20Gi
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>The 4 Architectural Pillars of StatefulSet</h3>
+<pre><code>                        [ StatefulSet: postgres (replicas: 3) ]
+                                           │
+         ┌─────────────────────────────────┼─────────────────────────────────┐
+         ▼                                 ▼                                 ▼
+    [ Pod: postgres-0 ]               [ Pod: postgres-1 ]               [ Pod: postgres-2 ]
+    DNS: postgres-0.postgres...       DNS: postgres-1.postgres...       DNS: postgres-2.postgres...
+         │                                 │                                 │
+         ▼                                 ▼                                 ▼
+    [ PVC: pgdata-postgres-0 ]        [ PVC: pgdata-postgres-1 ]        [ PVC: pgdata-postgres-2 ]
+    (Persistent Disk #0)              (Persistent Disk #1)              (Persistent Disk #2)
+</code></pre>
+<ol>
+<li><strong>Predictable Network DNS (Headless Service):</strong>
+   Because <code>clusterIP: None</code> disables round-robin VIP routing, CoreDNS creates dedicated A-records for each replica:
+   <code>&lt;pod-name&gt;.&lt;service-name&gt;.&lt;namespace&gt;.svc.cluster.local</code><br />
+   Example: <code>postgres-0.postgres-cluster.default.svc.cluster.local</code>. Clustered nodes always know exactly where to locate the designated primary/leader.</li>
+<li><strong>Dedicated Storage Lifecycle (<code>volumeClaimTemplates</code>):</strong>
+   When scaling out, the controller provisions a new <code>PersistentVolumeClaim</code>. When scaling in or deleting pods, the volume <strong>is NOT deleted</strong>, safeguarding application state.</li>
+<li><strong>Ordered Initialization:</strong>
+   Pod <code>postgres-1</code> will not start initializing until <code>postgres-0</code> reaches both <code>Running</code> and <code>Ready</code> states.</li>
+<li><strong>Ordered Termination:</strong>
+   When scaling down (<code>scale --replicas=1</code>), <code>postgres-2</code> is terminated and drained first, followed by <code>postgres-1</code>.</li>
+</ol>
+<hr />
+<h3>Comparative Analysis: StatefulSet vs. Deployment</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Feature</th>
+<th style="text-align: left;"><code>Deployment</code></th>
+<th style="text-align: left;"><code>StatefulSet</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Pod Naming</strong></td>
+<td style="text-align: left;">Randomized hash (<code>app-79d8f-kx9q</code>)</td>
+<td style="text-align: left;">Predictable ordinal index (<code>app-0</code>, <code>app-1</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Network Identity</strong></td>
+<td style="text-align: left;">Shared virtual <code>ClusterIP</code> VIP</td>
+<td style="text-align: left;">Direct, unique DNS record per pod (Headless)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Storage Binding</strong></td>
+<td style="text-align: left;">Ephemeral or shared volume</td>
+<td style="text-align: left;">Dedicated, isolated PV per ordinal index</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Startup / Teardown</strong></td>
+<td style="text-align: left;">Concurrent / Parallel</td>
+<td style="text-align: left;">Strictly sequential ($0 \to 1 \to 2$ / $2 \to 1 \to 0$)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Workload Targets</strong></td>
+<td style="text-align: left;">Stateless REST APIs, worker pods</td>
+<td style="text-align: left;">PostgreSQL, Kafka, Cassandra, ZooKeeper, Redis</td>
+</tr>
+</tbody>
+</table></div>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>The Multi-Tenancy Reality: Why Raw StatefulSets Do Not Make Databases Production-Ready</h3>
+<p>A fundamental insight for senior architects:</p>
+<blockquote>
+<p><strong>A StatefulSet manages Pods and Disks; it has ZERO awareness of database-level clustering, replication, or consensus protocols!</strong></p>
+</blockquote>
+<ul>
+<li>If you deploy a 3-replica PostgreSQL StatefulSet, Kubernetes simply starts three isolated PostgreSQL instances that <strong>know nothing about each other</strong>.</li>
+<li>StatefulSet cannot elect a new primary node during a master crash, configure streaming replication slots, manage write-ahead log (WAL) archiving, or prevent <strong>Split-Brain</strong> scenarios.</li>
+<li><strong>Enterprise Production Standard:</strong> Deploy databases using specialized <strong>Kubernetes Operators</strong>:</li>
+<li>PostgreSQL: <strong>CloudNativePG</strong>, <strong>Zalando Postgres Operator</strong> (powered by Patroni).</li>
+<li>Apache Kafka: <strong>Strimzi Operator</strong>.</li>
+<li>Redis: <strong>Redis Operator</strong>.</li>
+</ul>
+<hr />
+<h3>Storage Availability Zone Locking &amp; <code>WaitForFirstConsumer</code></h3>
+<p>In public cloud environments (AWS, GCP, Azure), block storage volumes (e.g., AWS EBS) are physically locked to a specific <strong>Availability Zone (AZ)</strong>, such as <code>us-east-1a</code>.</p>
+<h4>The <code>volumeBindingMode: Immediate</code> Failure Mode:</h4>
+<ol>
+<li>A PVC is created. With <code>Immediate</code> binding, the cloud provider provisions an EBS volume in a random zone (<code>us-east-1a</code>).</li>
+<li><code>kube-scheduler</code> later schedules the pod onto a worker node located in <code>us-east-1b</code> (where CPU/memory capacity is available).</li>
+<li>Kubelet attempts to attach the volume across zone boundaries, resulting in a fatal <strong><code>VolumeZoneMismatch / Multi-Attach error</code></strong>. The Pod hangs indefinitely in <code>ContainerCreating</code>.</li>
+</ol>
+<h4>Architectural Resolution:</h4>
+<p>Configure your <code>StorageClass</code> with <strong><code>volumeBindingMode: WaitForFirstConsumer</code></strong>:</p>
+<pre><code class="language-yaml">apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: ebs-gp3-sc
+provisioner: ebs.csi.aws.com
+volumeBindingMode: WaitForFirstConsumer # Delays volume creation until the scheduler binds the pod to a node in a specific AZ!
+</code></pre>
+<hr />
+<h3>Phased Canary Upgrades with <code>partition</code></h3>
+<p>StatefulSet supports canary rollouts of stateful workloads via the <code>partition</code> attribute:</p>
+<pre><code class="language-yaml">spec:
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      partition: 2 # Only update pods with an ordinal index &gt;= 2
+</code></pre>
+<p>In a 3-replica cluster (<code>0, 1, 2</code>), modifying the container image will update <strong>only <code>postgres-2</code></strong>. Replicas <code>0</code> and <code>1</code> remain untouched on the previous version. Once performance and replication health are verified on the canary node, set <code>partition: 0</code> to complete the cluster-wide upgrade.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why is a Headless Service (<code>clusterIP: None</code>) strictly required for a StatefulSet, and what breaks if a standard ClusterIP Service is used instead?</h3>
+<p><strong>Answer:</strong>
+- A standard <code>ClusterIP</code> Service assigns a single virtual IP (VIP) and distributes incoming TCP traffic across pods via <code>iptables</code> / <code>IPVS</code> round-robin routing.
+- Clustered stateful applications (such as Kafka, Cassandra, or PostgreSQL) require <strong>direct point-to-point addressing to specific nodes</strong> (e.g., write traffic must hit the designated master <code>db-0</code>, and replicas must replicate from a specific upstream node).
+- A Headless Service disables the virtual VIP (<code>clusterIP: None</code>). Instead, CoreDNS returns <strong>individual A-records for each pod</strong> (<code>db-0.db-headless</code>, <code>db-1.db-headless</code>). Without a Headless Service, nodes cannot discover cluster topology or establish direct peer-to-peer gossip connections.</p>
+<hr />
+<h3>2. Why does Kubernetes intentionally NOT delete <code>PersistentVolumeClaims</code> (PVCs) when a StatefulSet is scaled down or deleted?</h3>
+<p><strong>Answer:</strong>
+This is a critical architectural safety mechanism to prevent <strong>catastrophic, irreversible data loss</strong>:
+- If Kubernetes deleted PVCs on scaling down or deleting a StatefulSet, a pipeline typo or temporary scale-down in CI/CD would instantly destroy production database disks.
+- Decrementing replicas leaves PVCs in an orphaned state on cloud storage.
+- When the StatefulSet is scaled back up, the newly provisioned <code>db-0</code> pod discovers the existing PVC named <code>pgdata-db-0</code> and automatically re-attaches the volume with all data intact. If disk deletion is genuinely intended, an administrator must manually run <code>kubectl delete pvc -l app=db</code>.</p>
+<hr />
+<h3>3. How does a StatefulSet behave when a worker node hosting an active pod crashes (Node NotReady), and why does Kubernetes NOT reschedule the pod automatically?</h3>
+<p><strong>Answer:</strong>
+When a worker node becomes unresponsive, the StatefulSet controller <strong>DOES NOT automatically reschedule the pod on another node</strong>.
+- <strong>Reason:</strong> To prevent <strong>Split-Brain and data corruption</strong>. In distributed systems, a node might simply be experiencing a network partition rather than a physical hardware crash. If Kubernetes spawned a duplicate <code>db-0</code> on another node while the original was still running, both instances could write to the same underlying shared storage, destroying data integrity.
+- The pod remains in <code>Terminating</code> or <code>Unknown</code> status indefinitely.
+- The pod will only be recreated on another node once the original node recovers, or an operator forces eviction using Node Fencing (STONITH) or <code>kubectl delete pod db-0 --force --grace-period=0</code>.</p>
+<hr />
+<h3>4. When is it appropriate to change <code>podManagementPolicy</code> from <code>OrderedReady</code> to <code>Parallel</code> in a StatefulSet?</h3>
+<p><strong>Answer:</strong>
+By default, <code>OrderedReady</code> serializes pod creation. If each container requires 2 minutes to initialize, a 10-replica set takes 20 minutes to start.
+Setting <strong><code>podManagementPolicy: Parallel</code></strong> removes serialization: all pods launch and scale <strong>simultaneously in parallel</strong>, while still retaining all other StatefulSet capabilities (deterministic ordinal names <code>node-0</code>, dedicated PVCs, and stable Headless DNS).
+This is ideal for distributed systems designed to handle concurrent peer discovery and parallel boot sequences, such as <strong>Elasticsearch</strong> data nodes, <strong>Redis Cluster</strong> shards, or <strong>Apache Cassandra / ScyllaDB</strong> token rings.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Core StatefulSet Architecture</h3>
+<ul>
+<li><strong>Workload Target:</strong> Stateful applications requiring state persistence, deterministic names, and dedicated storage.</li>
+<li><strong>Predictable Identifiers:</strong> Sequential ordinal names (<code>pod-0</code>, <code>pod-1</code>, <code>pod-2</code>) preserved across restarts.</li>
+<li><strong>Headless Service:</strong> <code>clusterIP: None</code> is required to generate direct DNS A-records to each pod.</li>
+<li><strong><code>volumeClaimTemplates</code>:</strong> Automatically provisions a dedicated PVC for each replica; PVCs <strong>are never deleted automatically</strong>.</li>
+<li><strong>Ordered Lifecycle:</strong> Default <code>OrderedReady</code> starts $0 \to 1 \to 2$ and stops $2 \to 1 \to 0$.</li>
+<li><strong>Database Reality:</strong> Raw StatefulSets do not manage DB replication or failover; production databases require <strong>Kubernetes Operators</strong> (CloudNativePG, Strimzi).</li>
+<li><strong>Storage Scheduling:</strong> StorageClasses should use <code>volumeBindingMode: WaitForFirstConsumer</code> to avoid multi-AZ attachment mismatches.</li>
+</ul>
+<h3>StatefulSet vs. Deployment Comparison</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Parameter</th>
+<th style="text-align: left;">Deployment</th>
+<th style="text-align: left;">StatefulSet</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Pod Identity</strong></td>
+<td style="text-align: left;">Interchangeable (Cattle)</td>
+<td style="text-align: left;">Unique, named ordinals (Pets)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Storage Model</strong></td>
+<td style="text-align: left;">Shared volume or stateless</td>
+<td style="text-align: left;">Dedicated PVC per pod instance</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Networking</strong></td>
+<td style="text-align: left;">Shared Service VIP</td>
+<td style="text-align: left;">Direct DNS per pod (Headless)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Startup Order</strong></td>
+<td style="text-align: left;">Concurrent / Arbitrary</td>
+<td style="text-align: left;">Strictly sequential (<code>OrderedReady</code>)</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Red Flags (What NOT to Say)</h3>
+<ul>
+<li>❌ <em>"Deploying PostgreSQL in a 3-replica StatefulSet automatically configures master-slave streaming replication."</em> — StatefulSet manages pods and storage only; clustering requires an Operator.</li>
+<li>❌ <em>"StatefulSet is ideal for stateless Spring Boot REST APIs."</em> — Adds deployment latency and operational complexity without benefit.</li>
+<li>❌ <em>"Deleting a StatefulSet automatically wipes all associated cloud storage volumes."</em> — PVCs are deliberately preserved by design.</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>What is Pod in Kubernetes — Pod specs and lifecycle</li>
+<li>How to Organize Rolling Update in Kubernetes — Deployment update strategies</li>
+<li>How Does Scaling Work in Kubernetes — Horizontal and vertical scaling</li>
+<li>What Types of Service Exist (ClusterIP, NodePort, LoadBalancer) — Headless service mechanics</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="how-to-monitor-applications-in-kubernetes.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How to monitor applications in Kubernetes</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>DevOps &amp; cloud</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

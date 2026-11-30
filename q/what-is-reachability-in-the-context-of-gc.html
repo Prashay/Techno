@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is reachability in the context of GC · Techno</title>
+<meta name="description" content="What is reachability in the context of GC — Advanced JVM, memory &amp; GC interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-reachability-in-the-context-of-gc" data-track="jvm">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cpu"/></svg><a href="../topics.html#jvm">JVM, memory &amp; GC</a><svg class="i sm"><use href="#i-chev"/></svg><span>Memory and Garbage Collection</span></div>
+<h1>What is reachability in the context of GC</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Memory and Garbage Collection</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p><strong>Reachability</strong> defines the lifecycle status of an object in Java memory, determining whether the running application can access it through active reference paths originating from <strong>GC Roots</strong> (Garbage Collection Roots).</p>
+<p>According to the Java Language Specification (JLS §12.6.1) and the <code>java.lang.ref</code> package, there are <strong>5 official levels of object reachability</strong>:</p>
+<ol>
+<li><strong>Strongly Reachable:</strong> The object can be reached via a chain of normal, direct references without traversing any <code>Reference</code> wrapper objects (<code>Order order = new Order()</code>). The Garbage Collector never reclaims strongly reachable objects.</li>
+<li><strong>Softly Reachable:</strong> The object is not strongly reachable, but can be reached by traversing a <code>SoftReference</code>. Retained by the JVM until memory becomes scarce prior to an <code>OutOfMemoryError</code>.</li>
+<li><strong>Weakly Reachable:</strong> The object is neither strongly nor softly reachable, but can be reached via a <code>WeakReference</code>. Guaranteed to be reclaimed during the <strong>very next Garbage Collection cycle</strong>.</li>
+<li><strong>Phantom Reachable:</strong> The object has completed its lifecycle (finalized or ready for destruction), but has an active <code>PhantomReference</code> registered to monitor post-mortem cleanup. Calling <code>.get()</code> <strong>always returns <code>null</code></strong>.</li>
+<li><strong>Unreachable:</strong> No active references of any kind lead to the object. The object's memory is eligible for immediate physical deallocation.</li>
+</ol>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>1. Reference Strength &amp; Reclamation Lifecycle</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Reachability Level</th>
+<th style="text-align: left;">Wrapper Class</th>
+<th style="text-align: left;">Value of <code>.get()</code></th>
+<th style="text-align: left;">Eviction Timing</th>
+<th style="text-align: left;">Primary Production Use Case</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Strong</strong></td>
+<td style="text-align: left;">Direct reference</td>
+<td style="text-align: left;">Direct instance</td>
+<td style="text-align: left;">Never, while rooted</td>
+<td style="text-align: left;">Core application domain models</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Soft</strong></td>
+<td style="text-align: left;"><code>SoftReference&lt;T&gt;</code></td>
+<td style="text-align: left;">Instance or <code>null</code></td>
+<td style="text-align: left;">Low heap memory (before OOME)</td>
+<td style="text-align: left;">Memory-sensitive caches</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Weak</strong></td>
+<td style="text-align: left;"><code>WeakReference&lt;T&gt;</code></td>
+<td style="text-align: left;">Instance or <code>null</code></td>
+<td style="text-align: left;">Next GC run (Minor or Major)</td>
+<td style="text-align: left;"><code>WeakHashMap</code>, metadata mapping</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Phantom</strong></td>
+<td style="text-align: left;"><code>PhantomReference&lt;T&gt;</code></td>
+<td style="text-align: left;"><strong>Always <code>null</code></strong></td>
+<td style="text-align: left;">After object reclamation</td>
+<td style="text-align: left;">Off-heap cleanup, <code>Cleaner</code> API</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-java">// 1. Direct Strong Reference
+User user = new User(&quot;Alice&quot;);
+
+// 2. Soft Reference (Memory-sensitive fallback)
+SoftReference&lt;User&gt; softUser = new SoftReference&lt;&gt;(user);
+
+// 3. Weak Reference (Short-lived association)
+WeakReference&lt;User&gt; weakUser = new WeakReference&lt;&gt;(user);
+
+// 4. Phantom Reference (Post-mortem tracking via queue)
+ReferenceQueue&lt;User&gt; refQueue = new ReferenceQueue&lt;&gt;();
+PhantomReference&lt;User&gt; phantomUser = new PhantomReference&lt;&gt;(user, refQueue);
+
+// Severing the strong link transitions reachability:
+user = null;
+</code></pre>
+<hr />
+<h3>2. The <code>ReferenceQueue</code> and <code>Reference Handler</code> Daemon</h3>
+<p>When the Garbage Collector discovers that an object's reachability status has degraded:
+1. The GC clears the internal <code>referent</code> pointer inside <code>SoftReference</code> or <code>WeakReference</code>.
+2. The JVM appends the <code>Reference</code> instance to an internal JVM linked list (<code>jdk.internal.ref.Reference.pending</code>).
+3. A high-priority HotSpot system daemon thread, <strong><code>Reference Handler</code></strong> (<code>MAX_PRIORITY = 10</code>), continuously unlinks references from the pending list and enqueues them into the associated user-level <strong><code>ReferenceQueue</code></strong>.
+4. Application background threads poll <code>ReferenceQueue.poll()</code> to perform cleanup operations (such as releasing native buffers or file descriptors) asynchronously without blocking the GC.</p>
+<pre><code>[GC Detects Reachability Degradation]
+                 │
+                 ▼
+[HotSpot Native pending List]
+                 │
+                 ▼ (Reference Handler Thread, Priority = 10)
+[Application ReferenceQueue]
+                 │
+                 ▼ (Application poll() loop)
+[Deterministic Native Resource Release]
+</code></pre>
+<hr />
+<h3>3. Modern Resource Disposal: <code>java.lang.ref.Cleaner</code> (Java 9+)</h3>
+<p>Because <code>Object.finalize()</code> was deprecated in Java 9 (and deprecated for removal in Java 18+), modern code leverages <strong><code>java.lang.ref.Cleaner</code></strong>, which wraps <code>PhantomReference</code> to provide deterministic cleanup without object resurrection:</p>
+<pre><code class="language-java">package com.example.resources;
+
+import java.lang.ref.Cleaner;
+
+public class NativeBufferHolder implements AutoCloseable {
+    private static final Cleaner CLEANER = Cleaner.create();
+
+    private final long nativeAddress;
+    private final Cleaner.Cleanable cleanable;
+
+    public NativeBufferHolder(int sizeBytes) {
+        this.nativeAddress = allocateNativeMemory(sizeBytes);
+        // CRITICAL: CleaningAction must NEVER capture 'this' (the outer instance)!
+        this.cleanable = CLEANER.register(this, new CleaningAction(this.nativeAddress));
+    }
+
+    private static class CleaningAction implements Runnable {
+        private final long address;
+
+        CleaningAction(long address) {
+            this.address = address;
+        }
+
+        @Override
+        public void run() {
+            freeNativeMemory(address);
+        }
+    }
+
+    @Override
+    public void close() {
+        cleanable.clean(); // Idempotent explicit cleanup
+    }
+
+    private static native long allocateNativeMemory(int bytes);
+    private static native void freeNativeMemory(long address);
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>1. The SoftReference Lifespan Formula in HotSpot</h3>
+<p><code>SoftReference</code> instances are not cleared randomly. HotSpot calculates their retention lifespan based on elapsed time since last access and the volume of free heap space:</p>
+<p>$$\text{Retention Lifespan (ms)} = \text{Free Heap Space (in MB)} \times \text{-XX:SoftRefLRUPolicyMSPerMB}$$</p>
+<ul>
+<li><strong>Default Flag:</strong> <code>-XX:SoftRefLRUPolicyMSPerMB=1000</code> (1,000 milliseconds = 1 second per megabyte of free heap).</li>
+<li><strong>Example:</strong> On a server with 16 GB of free heap, a soft reference will be retained for:
+  $$16{,}384\text{ MB} \times 1{,}000\text{ ms} \approx 16{,}384\text{ seconds } (\sim 4.5\text{ hours})$$</li>
+<li><strong>High-Load Failure Mode:</strong> Under a sudden burst of memory-intensive requests, available heap drops rapidly. To prevent an imminent <code>OutOfMemoryError</code>, HotSpot is forced to trigger an emergency Stop-The-World Full GC to clear all soft references simultaneously. This leads to <strong>GC thrashing</strong> and severe latency spikes. Consequently, production systems avoid <code>SoftReference</code> caches in favor of bounded explicit caches (e.g., Caffeine W-TinyLFU).</li>
+</ul>
+<hr />
+<h3>2. The <code>WeakHashMap</code> Memory Leak Trap</h3>
+<p><code>java.util.WeakHashMap</code> stores its <strong>keys as <code>WeakReference</code></strong>, but holds its <strong>values as strong references</strong>:</p>
+<pre><code class="language-java">// ❌ SILENT PRODUCTION MEMORY LEAK:
+Map&lt;SessionKey, SessionContext&gt; sessionMap = new WeakHashMap&lt;&gt;();
+
+class SessionContext {
+    private final SessionKey key; // Strong back-reference to key!
+
+    public SessionContext(SessionKey key) {
+        this.key = key;
+    }
+}
+
+SessionKey key = new SessionKey(&quot;usr_1024&quot;);
+sessionMap.put(key, new SessionContext(key));
+key = null; // External strong reference removed
+</code></pre>
+<p><strong>Why the entry is NEVER garbage collected:</strong>
+1. The map's internal <code>Entry</code> holds a strong reference to <code>Value</code> (<code>SessionContext</code>).
+2. <code>SessionContext</code> holds a strong back-reference to <code>SessionKey</code>.
+3. An unbroken chain of strong references exists: <code>WeakHashMap -&gt; Entry -&gt; Value -&gt; Key</code>.
+4. The key never drops to weakly reachable, so the GC never clears the weak reference, preventing the entry from ever being removed from the table.</p>
+<hr />
+<h3>3. Object Resurrection and Why <code>PhantomReference.get()</code> Returns <code>null</code></h3>
+<p>Under legacy finalization (<code>Object.finalize()</code>), an object in the <em>Finalizer Reachable</em> state could resurrect itself by storing its own reference into an active static field:</p>
+<pre><code class="language-java">// ⚠️ THE OBJECT RESURRECTION ANTI-PATTERN
+@Override
+protected void finalize() {
+    GlobalCache.RESURRECTED_LIST.add(this); // Object brought back to life!
+}
+</code></pre>
+<p>This caused severe memory corruption, non-deterministic lifecycles, and delayed garbage collection.</p>
+<p>To eliminate this flaw entirely:
+- <strong><code>PhantomReference.get()</code> unconditionally returns <code>null</code></strong> by JVM design.
+- Application code can never retrieve a reference to the referent through a <code>PhantomReference</code>.
+- The phantom reference serves strictly as an immutable notification that the underlying heap object has already been fully reclaimed and finalized, making it safe to free associated off-heap native resources.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why is <code>PhantomReference.get()</code> designed to unconditionally return <code>null</code>, and how does this eliminate the Object Resurrection flaw of <code>finalize()</code>?</h3>
+<p><strong>Answer:</strong>
+Under legacy finalization, an object undergoing finalization could execute arbitrary bytecode inside <code>finalize()</code> and assign <code>this</code> to an active GC Root (e.g., a static collection). This "resurrected" the dead object back into a strongly reachable state, confusing the Garbage Collector and resulting in delayed memory leaks and undefined object states.</p>
+<p><code>PhantomReference.get()</code> hardcodes a <code>return null</code> at the JVM level. Because the caller cannot obtain an object pointer to the underlying referent, it is impossible to resurrect the instance. The phantom reference serves purely as a post-mortem cleanup notification sent to a <code>ReferenceQueue</code> after the referent has already been finalized and reclaimed.</p>
+<hr />
+<h3>2. How can <code>WeakHashMap</code> cause a severe memory leak even though all its keys are wrapped in <code>WeakReference</code>?</h3>
+<p><strong>Answer:</strong>
+<code>WeakHashMap</code> wraps its keys in <code>WeakReference</code>, but its internal hash table array (<code>Entry[]</code>) maintains <strong>strong references</strong> to the stored values (<code>entry.value</code>).</p>
+<p>If a stored value contains a direct or indirect reference back to its own key:
+$$\text{WeakHashMap} \longrightarrow \text{Entry} \stackrel{\text{strong}}{\longrightarrow} \text{Value} \stackrel{\text{strong}}{\longrightarrow} \text{Key}$$
+A cyclic strong reference path is formed from the active map directly into the key. Because of this strong reference chain originating from the map itself, the key never transitions to the <em>Weakly Reachable</em> state. The Garbage Collector cannot clear the key's weak reference, and the map entry remains pinned in memory forever.</p>
+<hr />
+<h3>3. Why is using <code>SoftReference</code> for high-throughput in-memory caching considered an anti-pattern in production microservices?</h3>
+<p><strong>Answer:</strong>
+<code>SoftReference</code> clearing is non-deterministic and driven by memory starvation. According to HotSpot's <code>SoftRefLRUPolicyMSPerMB</code> algorithm, soft references remain pinned in memory as long as free heap is abundant, accumulating millions of stale entries over hours.</p>
+<p>When a sudden traffic spike occurs, free heap is rapidly depleted. The JVM responds by triggering emergency Stop-The-World Full Garbage Collection cycles to sweep all softly reachable objects across the entire heap. This induces severe <strong>GC thrashing</strong> (multiple consecutive STW pauses lasting seconds), causing request timeouts and cascading circuit-breaker trips. Modern microservices use bounded in-memory cache libraries (such as Caffeine) that enforce explicit capacity limits (TinyLFU / LRU eviction) and time-to-live policies without relying on JVM memory pressure.</p>
+<hr />
+<h3>4. What is the subtle memory leak bug when using <code>java.lang.ref.Cleaner</code> with a non-static inner class or lambda expression?</h3>
+<p><strong>Answer:</strong>
+When registering a cleaning action with <code>java.lang.ref.Cleaner</code>:</p>
+<pre><code class="language-java">cleaner.register(this, () -&gt; freeNativeMemory(this.nativeHandle)); // ❌ LEAK!
+</code></pre>
+<p>If the cleanup <code>Runnable</code> is implemented as an anonymous class, non-static inner class, or a lambda referencing instance fields (<code>this.nativeHandle</code>), the compiler automatically generates a hidden, synthetic strong reference to the outer instance (<code>this</code>).</p>
+<p>The <code>Cleaner</code> internal registry holds a strong reference to the <code>Runnable</code>, which in turn holds a strong reference to <code>this</code>. As a result, the target object is kept strongly reachable by the <code>Cleaner</code> itself, preventing the object from ever becoming phantom reachable. The cleaning action is never triggered, and both the Java object and the native resource leak permanently. The cleaning task <strong>must always be a static class</strong> or static lambda capturing only primitive handles.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Summary</h3>
+<blockquote>
+<p>"Reachability defines an object's accessibility status from GC Roots across five official tiers: <strong>Strong</strong> (standard references, never collected), <strong>Soft</strong> (evicted only under heap pressure based on <code>SoftRefLRUPolicyMSPerMB</code>), <strong>Weak</strong> (reclaimed on the very next GC cycle, used in <code>WeakHashMap</code>), <strong>Phantom</strong> (<code>.get()</code> always returns <code>null</code>, used with <code>ReferenceQueue</code> for safe native cleanup), and <strong>Unreachable</strong> (physically collected). Modern Java uses <code>java.lang.ref.Cleaner</code> instead of deprecated <code>finalize()</code>, ensuring safe post-mortem cleanup without object resurrection."</p>
+</blockquote>
+<h3>Common Follow-up Questions</h3>
+<ul>
+<li><em>"At what stage is a WeakReference enqueued vs a PhantomReference?"</em> → A <code>WeakReference</code> is cleared and enqueued <em>before</em> finalization when the object is deemed weakly reachable; a <code>PhantomReference</code> is enqueued <em>after</em> finalization and heap reclamation have completed.</li>
+<li><em>"What is Finalizer Reachable?"</em> → An intermediate legacy state where an object has no strong, soft, or weak references, but has a non-trivial <code>finalize()</code> method that has not yet been executed by the <code>Finalizer</code> daemon thread.</li>
+<li><em>"How does Caffeine Cache avoid the problems of SoftReference?"</em> → Caffeine uses deterministic memory bounds, Window TinyLFU eviction, and ring buffers for asynchronous eviction events, avoiding GC thrashing.</li>
+</ul>
+<h3>Red Flags (DO NOT Say)</h3>
+<ul>
+<li>❌ <em>"SoftReference and WeakReference are cleared at the same time."</em> (Weak references are cleared on the next GC run; Soft references survive until low heap memory).</li>
+<li>❌ <em>"PhantomReference allows you to resurrect an object before it is reclaimed."</em> (Phantom reference <code>.get()</code> unconditionally returns <code>null</code> to eliminate resurrection).</li>
+<li>❌ <em>"Using <code>WeakHashMap</code> guarantees that entries will never leak."</em> (If the value holds a strong back-reference to the key, the entry leaks permanently).</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>What are GC roots — The anchors determining reachability</li>
+<li>When does an object become eligible for GC — Unreachability conditions</li>
+<li>What is a memory leak in Java — Unintended strong reachability</li>
+<li>What is Garbage Collection — Tracing GC graph mechanics</li>
+<li>Why you should not call System.gc() — Impact on reference processing</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="can-you-manually-invoke-gc.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Can you manually invoke GC</span><span class="lv j">BEG</span></a><a href="why-you-should-not-call-system-gc.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Why you should not call System.gc()</span><span class="lv m">INT</span></a><a href="what-is-stored-in-stack.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is stored in Stack</span><span class="lv j">BEG</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>JVM, memory &amp; GC</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

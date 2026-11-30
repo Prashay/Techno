@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is G1 GC · Techno</title>
+<meta name="description" content="What is G1 GC — Advanced JVM, memory &amp; GC interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-g1-gc" data-track="jvm">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cpu"/></svg><a href="../topics.html#jvm">JVM, memory &amp; GC</a><svg class="i sm"><use href="#i-chev"/></svg><span>Memory and Garbage Collection</span></div>
+<h1>What is G1 GC</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Memory and Garbage Collection</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p>The <strong>Garbage-First (G1) Garbage Collector</strong> is the default server-class Garbage Collector in the HotSpot JVM (enabled by default since Java 9). It is engineered for multi-gigabyte heaps, offering a high-throughput, soft real-time collector with predictable, user-configurable pause times.</p>
+<hr />
+<h3>Real-World Analogy</h3>
+<p>Think of a <strong>large logistics shipping warehouse</strong>:
+- Legacy collectors treated the warehouse as two massive rooms: a small sorting dock (<strong>Young Gen</strong>) and a massive storage hall (<strong>Old Gen</strong>). Cleaning the storage hall meant shutting down the entire warehouse for hours.
+- G1 divides the warehouse floor into <strong>thousands of uniform modular storage pallets (Regions)</strong>.
+- G1 continuously monitors the trash density on every single pallet. When a scheduled cleaning break arrives, rather than cleaning the entire warehouse, the crew targets the specific pallets containing the <strong>most trash first ("Garbage-First")</strong>, evacuating valid shipments to clean pallets and freeing the dirtiest pallets within the allotted 15-minute break.</p>
+<hr />
+<h3>The "Garbage-First" Philosophy</h3>
+<p>Unlike legacy collectors that enforce physically contiguous boundaries for Young and Old generations, G1 dynamically divides the JVM Heap into approximately <strong>2,048 equal-sized, logical Regions</strong> (ranging from <strong>1 MB to 32 MB</strong>, always a power of 2).</p>
+<pre><code>┌──────┬──────┬──────┬──────┬──────┬──────┬──────┬──────┐
+│  E   │  O   │  F   │  E   │  S   │  O   │  H   │  F   │
+├──────┼──────┼──────┼──────┼──────┼──────┼──────┼──────┤
+│  O   │  E   │  S   │  F   │  O   │  F   │  E   │  H   │
+└──────┴──────┴──────┴──────┴──────┴──────┴──────┴──────┘
+  E = Eden Region          S = Survivor Region      O = Old Gen Region
+  H = Humongous Region     F = Free Region (Awaiting allocation)
+</code></pre>
+<ul>
+<li><strong>Dynamic Role Assignment:</strong> Regions are not physically tied to specific generations. A region that serves as Eden during cycle 1 can be wiped clean and repurposed as an Old Generation or Survivor region during cycle 2.</li>
+<li><strong>Predictable Pause Target:</strong> Developers configure a soft real-time latency target via <code>-XX:MaxGCPauseMillis=200</code> (default 200 ms). G1 dynamically sizes collection work to stay within this pause budget.</li>
+</ul>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>The Core Internal Data Structures: CSet vs. RSet</h3>
+<p>A classic senior interview question evaluates the distinction between <strong>Collection Sets</strong> and <strong>Remembered Sets</strong>:</p>
+<pre><code>┌────────────────────────────────────────────────────────┬────────────────────────────────────────────────────────┐
+│                Collection Set (CSet)                   │                Remembered Set (RSet)                   │
+├────────────────────────────────────────────────────────┼────────────────────────────────────────────────────────┤
+│ • &quot;What regions am I collecting right now?&quot;            │ • &quot;Which external regions contain pointers to ME?&quot;     │
+│ • The set of memory regions selected to be evacuated   │ • Maintained per region as a localized card table.     │
+│   during the current Stop-The-World (STW) pause.       │ • Enables G1 to evacuate an individual region without  │
+│ • Young GC: CSet = All Eden + Survivor regions.        │   scanning the entire multi-gigabyte heap!             │
+│ • Mixed GC: CSet = All Young + Highest-Yield Old Regs. │ • Updated asynchronously via JIT Write Barriers.       │
+└────────────────────────────────────────────────────────┴────────────────────────────────────────────────────────┘
+</code></pre>
+<hr />
+<h3>G1 Collection Lifecycle</h3>
+<p>G1 alternates between two primary collection modes supported by background marking:</p>
+<pre><code>1. Young GC (STW)
+   - Evacuates all Eden and Survivor regions into clean Survivor/Old regions.
+   - Updates RSet tracking data.
+        │
+        ▼ (Old Gen occupancy surpasses IHOP threshold, default 45%)
+2. Concurrent Marking Cycle
+   - Initial Mark (STW): Piggybacked on a Young GC; marks GC Roots.
+   - Concurrent Mark: Background threads trace live graph using SATB.
+   - Remark (STW): Drains pending SATB buffers; clears 100% empty regions.
+   - Cleanup (STW): Recovers completely dead regions; updates RSet metadata.
+        │
+        ▼
+3. Mixed GC Phase (STW, executed in ~8 incremental batches)
+   - Evacuates all Young regions alongside a selected batch of the
+     highest-garbage Old Generation regions (&quot;Garbage-First&quot;).
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Evacuation Failure (<code>to-space exhausted</code>)</h3>
+<p>During a Minor or Mixed GC pause, G1 evacuates live objects from regions in the CSet by copying them into available <strong>Free Regions</strong>.</p>
+<h4>The Catastrophe:</h4>
+<ul>
+<li>If the application's allocation rate is too high, or if Survivor/Old Gen regions are exhausted, G1 runs out of Free regions to receive surviving objects.</li>
+<li>The collector reports <strong>Evacuation Failure (<code>to-space exhausted</code>)</strong>.</li>
+<li><strong>Consequences:</strong> G1 must abort the evacuation, unroll partially moved references, self-heal pointers, and trigger an emergency fallback: a <strong>multi-threaded Stop-The-World Full GC</strong>.</li>
+<li>In modern Java (Java 10+), Full GC in G1 is parallelized (<code>Parallel Full GC</code>), but it still halts all application threads for several seconds, violating latency SLAs.</li>
+</ul>
+<h4>Production Fixes:</h4>
+<ol>
+<li>Increase total heap headroom (<code>-Xmx</code>).</li>
+<li>Increase <code>-XX:G1ReservePercent=15</code> (default 10%), expanding the emergency buffer of free regions.</li>
+<li>Lower the concurrent marking threshold: <code>-XX:InitiatingHeapOccupancyPercent=35</code> to start background marking earlier.</li>
+</ol>
+<hr />
+<h3>Humongous Objects &amp; Region Fragmentation</h3>
+<p>Any single object or array whose memory footprint exceeds <strong>50% of a G1 region size</strong> is classified as a <strong>Humongous Object</strong>:
+- <strong>Allocation:</strong> Bypasses TLAB and Young Generation entirely; allocated directly into a contiguous sequence of Old Generation regions.
+- <strong>The Hazard:</strong> Humongous objects are never moved or compacted during Minor or Mixed GCs (they are reclaimed only during Cleanup or Full GC). If an application creates numerous short-lived byte arrays of several megabytes each, it rapidly fragments the free region pool. If a contiguous block of free regions cannot be found, G1 triggers a catastrophic Full GC.
+- <strong>Tuning Fix:</strong> Increase region size to ensure large objects remain under the 50% threshold:
+  <code>bash
+  -XX:G1HeapRegionSize=16m # (or 32m, always a power of 2)</code></p>
+<hr />
+<h3>Transparent String Deduplication (<code>-XX:+UseStringDeduplication</code>)</h3>
+<p>Enterprise web applications often accumulate millions of duplicate <code>String</code> instances (e.g., identical HTTP headers, country codes, JSON keys).</p>
+<p>By passing <code>-XX:+UseStringDeduplication</code> (introduced in Java 8u20):
+1. During region evacuation, G1 inspects candidate strings that have survived a few Minor GCs.
+2. If two distinct <code>String</code> objects share the exact same character sequence, G1 modifies the second string's internal <code>byte[] value</code> reference to point to the first string's array.
+3. The duplicate array is reclaimed, typically slashing heap occupancy by <strong>10%–25%</strong> with near-zero runtime CPU overhead.</p>
+<hr />
+<h3>Production Tuning Blueprint for G1 GC</h3>
+<pre><code class="language-bash">-XX:MaxGCPauseMillis=200
+
+-XX:+G1UseAdaptiveIHOP
+
+-XX:G1HeapRegionSize=16m
+
+-XX:+UseStringDeduplication
+
+-Xlog:gc*,gc+phases=debug:file=/var/log/gc.log:time,uptime,pid:filecount=5,filesize=100M
+</code></pre>
+<blockquote>
+<p>[!CAUTION]
+<strong>The Golden Tuning Rule of G1:</strong> <strong>NEVER specify <code>-Xmn</code> or <code>-XX:NewRatio</code>!</strong>
+Hardcoding Young Generation size overrides G1's adaptive sizing algorithms. G1 can no longer contract Young Gen during traffic spikes, leading to severe pause-time SLA violations.</p>
+</blockquote>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why is the collector named "Garbage-First", and how does it determine which regions to collect?</h3>
+<p><strong>Answer:</strong> The name "Garbage-First" reflects G1's core heuristic: prioritizing the collection of regions that contain the highest percentage of dead data. During the concurrent marking phase, G1 calculates the exact liveness and garbage density of every Old Generation region in the heap. When scheduling subsequent Mixed GC pauses, G1 sorts Old regions by garbage density and builds a <strong>Collection Set (CSet)</strong> starting with the "dirtiest" regions first. This maximizes the volume of reclaimed heap space per millisecond of pause time, ensuring the collector operates at peak efficiency within the configured <code>-XX:MaxGCPauseMillis</code> budget.</p>
+<hr />
+<h3>2. What is the fundamental difference between a Collection Set (CSet) and a Remembered Set (RSet)?</h3>
+<p><strong>Answer:</strong> A <strong>Collection Set (CSet)</strong> represents the dynamic list of regions selected to be evacuated and reclaimed during the <em>current</em> GC pause (in a Young GC, it contains all Eden and Survivor regions; in a Mixed GC, it includes all Young regions plus a selected subset of high-yield Old regions). A <strong>Remembered Set (RSet)</strong> is a permanent, per-region card table structure that tracks which <em>external</em> regions hold references pointing into objects within <em>this</em> region. The RSet is what gives G1 its region-independence: during a collection pause, G1 scans only the RSets of the regions in the CSet to discover external pointers, avoiding the need to scan the rest of the heap.</p>
+<hr />
+<h3>3. What causes an Evacuation Failure (<code>to-space exhausted</code>) in G1 GC, and what are its performance consequences?</h3>
+<p><strong>Answer:</strong> Evacuation Failure occurs when G1 is evacuating surviving objects from regions in the Collection Set, but the pool of clean <strong>Free Regions</strong> is completely exhausted. Because G1 cannot find a destination region to copy surviving objects into, it is forced to abort the evacuation. It unrolls partially updated object pointers, locks the surviving objects in their original regions, and triggers an emergency <strong>Stop-The-World Full GC</strong> to sweep and slide-compact the entire heap. This halts application mutator threads for several seconds, producing severe latency spikes and violating application SLAs.</p>
+<hr />
+<h3>4. Why is hardcoding the Young Generation size via <code>-Xmn</code> considered a critical anti-pattern when using G1 GC?</h3>
+<p><strong>Answer:</strong> G1's primary design goal is meeting a user-defined pause target (<code>-XX:MaxGCPauseMillis</code>, default 200 ms). To achieve this, G1 dynamically adjusts the Young Generation size between a lower bound (<code>-XX:G1NewSizePercent</code>, default 5%) and an upper bound (<code>-XX:G1MaxNewSizePercent</code>, default 60%) based on historical evacuation speeds. If allocation bursts cause evacuation pauses to exceed the target, G1 contracts the Young Gen in subsequent cycles to reduce the volume of data that needs evacuation. Hardcoding <code>-Xmn</code> freezes the Young Gen size to a rigid constant, completely disabling G1's dynamic pause-time adjustment heuristics and causing severe, uncontrollable pause-time overshoots.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Elevator Pitch</h3>
+<blockquote>
+<p>"<strong>G1 GC (Garbage-First)</strong> is the default server-class collector since Java 9, engineered for multi-gigabyte heaps with predictable pause time targets (<code>-XX:MaxGCPauseMillis=200</code>). It partitions the heap into ~2,048 modular <strong>Regions</strong> (1–32 MB). To collect regions independently without whole-heap scanning, G1 maintains per-region <strong>Remembered Sets (RSets)</strong>. Old Generation space is reclaimed incrementally alongside Young Gen regions during <strong>Mixed GCs</strong>, targeting the regions with the highest garbage density first (<strong>Garbage-First</strong>). In production, never hardcode <strong><code>-Xmn</code></strong>, ensure large arrays do not cause <strong>Humongous Allocations</strong>, and enable <strong><code>-XX:+UseStringDeduplication</code></strong> to save 10–25% heap memory."</p>
+</blockquote>
+<hr />
+<h3>Key Architectural Takeaways</h3>
+<ul>
+<li><strong>Dynamic Regions:</strong> Heap is sliced into ~2,048 regions (1–32 MB); regions dynamically change roles (Eden, Survivor, Old, Humongous, Free).</li>
+<li><strong>CSet vs RSet:</strong> CSet = regions being evacuated in current pause; RSet = per-region card table tracking incoming pointers from other regions.</li>
+<li><strong>Mixed GC:</strong> Evacuates all Young regions + the highest-yield Old regions across incremental cycles to satisfy pause targets.</li>
+<li><strong>Adaptive IHOP:</strong> Dynamically initiates background concurrent marking based on allocation speed and marking history.</li>
+<li><strong>To-Space Exhausted:</strong> Evacuation failure when free regions run out, triggering a fallback multi-second Full GC.</li>
+<li><strong>String Deduplication:</strong> <code>-XX:+UseStringDeduplication</code> consolidates duplicate string byte arrays during GC evacuation.</li>
+</ul>
+<hr />
+<h3>Red Flags &amp; Anti-Patterns</h3>
+<ul>
+<li>🚩 <strong>Setting <code>-Xmn</code> or <code>-XX:NewRatio</code> with G1 GC:</strong> Disables G1's adaptive pause-time heuristic, leading to severe latency spikes.</li>
+<li>🚩 <strong>Configuring an unrealistic pause target like <code>-XX:MaxGCPauseMillis=5</code>:</strong> Forces Young Gen down to an absurdly small size, causing hyper-frequent GCs and throughput collapse.</li>
+<li>🚩 <strong>Confusing CSet with RSet:</strong> CSet is what you are collecting; RSet is who points into your region.</li>
+<li>🚩 <strong>Ignoring Humongous Object allocations in GC logs:</strong> Large allocations ($&gt;50\%$ of region size) bypass Young Gen and cause Old Gen fragmentation.</li>
+<li>🚩 <strong>Believing G1 never suffers from Full GCs:</strong> Evacuation failure or concurrent marking falling behind allocation will trigger an emergency STW Full GC.</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>What are generations in GC — Heap vs Off-Heap generational architecture</li>
+<li>What is Old Generation (Tenured) — Mixed GC and Promotion Failure</li>
+<li>What GC algorithms exist — Algorithmic strategies and collector taxonomy</li>
+<li>What is ZGC — Sub-millisecond pause collector comparison</li>
+<li>What is stop-the-world — Safepoints and pause-time impact during Full GCs</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-zgc.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is ZGC</span><span class="lv s">ADV</span></a><a href="what-is-shenandoah-gc.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Shenandoah GC</span><span class="lv s">ADV</span></a><a href="what-is-stop-the-world.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is stop-the-world</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>JVM, memory &amp; GC</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

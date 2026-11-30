@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Can you reuse a single CompletableFuture in multiple chains · Techno</title>
+<meta name="description" content="Can you reuse a single CompletableFuture in multiple chains — Beginner Concurrency interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="can-you-reuse-a-single-completablefuture-in-multiple-chains" data-track="concurrency">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-git"/></svg><a href="../topics.html#concurrency">Concurrency</a><svg class="i sm"><use href="#i-chev"/></svg><span>CompletableFuture and Asynchrony</span></div>
+<h1>Can you reuse a single CompletableFuture in multiple chains</h1>
+<div class="qmeta"><span class="lv j">BEGINNER</span><span class="tag">CompletableFuture and Asynchrony</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p><strong>Yes, absolutely.</strong> A single <code>CompletableFuture</code> instance can serve as the data source for any number of independent downstream chains and subscribers. In software architecture, this pattern is known as <strong>Fan-out</strong> (one producer, multiple consumers).</p>
+<pre><code class="language-java">// Single asynchronous data source:
+CompletableFuture&lt;User&gt; userFuture = userService.fetchUserAsync(userId);
+
+// Branch 1: send welcome email
+userFuture.thenAccept(user -&gt; emailService.sendWelcome(user.getEmail()));
+
+// Branch 2: populate user cache
+userFuture.thenAccept(user -&gt; userCache.put(user.getId(), user));
+
+// Branch 3: collect analytics metrics
+userFuture.thenRun(() -&gt; metrics.increment(&quot;users.loaded&quot;));
+</code></pre>
+<h3>Key Properties of Fan-out:</h3>
+<ol>
+<li><strong>Single Execution</strong>: The background operation runs <strong>exactly once</strong>.</li>
+<li><strong>Idempotence and Identity</strong>: All registered branches receive a reference to the <strong>exact same completed result</strong>.</li>
+<li><strong>Late Subscription</strong>: You can attach new callbacks (<code>thenApply</code>, <code>thenAccept</code>) either before the future completes or long after it has completed (in which case the callback executes immediately).</li>
+</ol>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Request Collapsing Pattern (Thundering Herd Defense)</h3>
+<p>In high-throughput distributed systems, reusing a <code>CompletableFuture</code> prevents the <strong>Thundering Herd</strong> or <strong>Cache Stampede</strong> problem, where hundreds of concurrent requests for the same missing cache key bombard the primary database:</p>
+<pre><code class="language-java">@Service
+public class ProductService {
+    // In-flight request registry
+    private final ConcurrentMap&lt;String, CompletableFuture&lt;Product&gt;&gt; inFlight = new ConcurrentHashMap&lt;&gt;();
+
+    public CompletableFuture&lt;Product&gt; getProduct(String sku) {
+        return inFlight.computeIfAbsent(sku, key -&gt;
+            // The first arriving thread initiates the actual database request:
+            databaseClient.fetchProductAsync(key)
+                // When complete (success or error), evict future from in-flight map:
+                .whenComplete((res, ex) -&gt; inFlight.remove(key))
+        );
+    }
+}
+</code></pre>
+<p><strong>Result</strong>: If 100 concurrent HTTP requests simultaneously ask for product <code>sku_123</code>, <strong>exactly 1 database call</strong> is executed. All 100 callers attach to the same <code>CompletableFuture</code> and receive the result concurrently as soon as it resolves.</p>
+<h3>Danger: Shared Mutable State and Race Conditions</h3>
+<p>All consumer branches receive a reference to the <strong>same object in heap memory</strong>:</p>
+<pre><code class="language-java">CompletableFuture&lt;Order&gt; orderFuture = fetchOrderAsync(id);
+
+// Branch A (mutates shared domain entity):
+orderFuture.thenAccept(order -&gt; order.getDiscount().apply(0.5));
+
+// Branch B (concurrently reads discount):
+orderFuture.thenAccept(order -&gt; billingService.calculate(order.getDiscount()));
+// DATA RACE: Branch B may observe a partially or unpredictably mutated discount!
+</code></pre>
+<blockquote>
+<p>[!CAUTION]
+The result object inside a <code>CompletableFuture</code> reused across multiple branches <strong>must be immutable</strong> (e.g., Java <code>record</code>, unmodifiable collections). If a branch requires modification, it must create an explicit defensive copy.</p>
+</blockquote>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Execution Order: Treiber Stack and LIFO Behavior</h3>
+<p>When multiple synchronous callbacks are registered on an uncompleted <code>CompletableFuture</code>:</p>
+<pre><code class="language-java">cf.thenRun(() -&gt; System.out.println(&quot;First registered&quot;));
+cf.thenRun(() -&gt; System.out.println(&quot;Second registered&quot;));
+cf.thenRun(() -&gt; System.out.println(&quot;Third registered&quot;));
+</code></pre>
+<p>Under the hood, <code>CompletableFuture</code> stores pending callbacks in a lock-free, single-linked Treiber stack (<code>volatile Completion stack</code>). Each callback registration executes a CAS operation pushing a new <code>Completion</code> node to the head of the stack.</p>
+<p>Upon completion (<code>cf.complete()</code>), <code>postComplete()</code> unpacks the stack. <strong>In current OpenJDK implementations, callbacks execute in reverse registration order (LIFO):</strong>
+<code>"Third registered"</code> -&gt; <code>"Second registered"</code> -&gt; <code>"First registered"</code>.</p>
+<blockquote>
+<p>[!WARNING]
+Never base business logic on the invocation order of sibling subscriber callbacks. The <code>CompletionStage</code> specification intentionally leaves execution order undefined. When strict sequencing is required, use explicit sequential composition via <code>thenCompose()</code>.</p>
+</blockquote>
+<h3>Memory Leak Hazard in Long-Lived Root Futures</h3>
+<p>If an application maintains a global, long-lived <code>CompletableFuture</code> (e.g., application lifecycle listener or global event bus) and repeatedly attaches subscriber callbacks:
+- Every call to <code>thenApply()</code> or <code>thenAccept()</code> pushes an internal <code>Completion</code> node onto the root future's <code>stack</code>.
+- The root future maintains strong references to all registered <code>Completion</code> nodes and their captured closure scopes.
+- If the root future never completes (or retains callbacks after completion without cleanup), it creates an unbounded <strong>memory leak</strong> in heap memory, holding subscriber objects as GC roots.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. In what order will callbacks execute if they are registered on the same CompletableFuture before its completion?</h3>
+<p><strong>Answer:</strong>
+In the standard OpenJDK implementation, synchronous callbacks execute in <strong>LIFO (Last-In, First-Out) order</strong> — meaning the callback registered last executes first.
+This occurs because pending completion subscribers are pushed onto the head of a lock-free Treiber stack (<code>volatile Completion stack</code>) via CAS. When <code>complete()</code> calls <code>postComplete()</code>, it pops nodes from the top of the stack. However, the <code>CompletionStage</code> specification does not guarantee this order as part of its contract, so relying on this behavior in production logic is an anti-pattern.</p>
+<h3>2. If one consumer branch throws an unhandled exception, does it affect sibling branches attached to the same CompletableFuture?</h3>
+<p><strong>Answer:</strong>
+<strong>No, sibling branches are completely isolated.</strong>
+Each transformation or consumption method (<code>thenApply</code>, <code>thenAccept</code>) creates and returns a <strong>new, independent <code>CompletableFuture</code> instance</strong>. If Branch A throws an unhandled runtime exception, only Branch A's resulting downstream future transitions into an exceptionally completed state (<code>AltResult</code>). The root future and sibling Branch B remain healthy and continue uninterrupted.</p>
+<h3>3. What happens if a downstream branch calls <code>childFuture.cancel(true)</code>?</h3>
+<p><strong>Answer:</strong>
+<strong>Only that specific downstream branch is cancelled.</strong>
+The root <code>CompletableFuture</code> continues executing in its background thread, and all other sibling downstream branches will successfully receive the root's result. In <code>CompletableFuture</code>, cancellation propagates strictly downstream, never upstream or sideways across sibling branches.</p>
+<h3>4. In the Request Collapsing pattern with <code>ConcurrentHashMap&lt;String, CompletableFuture&lt;Data&gt;&gt;</code>, what happens if the database query fails and we forget to remove the key in <code>whenComplete</code>?</h3>
+<p><strong>Answer:</strong>
+This causes permanent <strong>Cache Poisoning</strong>.
+The map retains a reference to a <code>CompletableFuture</code> completed exceptionally with <code>CompletionException</code>. Every subsequent request for that key will immediately return the cached failed future without querying the database, causing 100% failure for that key until the application restarts or the cache entry is explicitly cleared. Evicting the entry in <code>whenComplete((res, ex) -&gt; inFlight.remove(key))</code> is mandatory.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Summary in 60 Seconds</h3>
+<ul>
+<li>A single <code>CompletableFuture</code> can be reused safely across multiple independent branches (Fan-out).</li>
+<li>The root computation runs exactly once; all attached subscribers receive the identical result.</li>
+<li>Essential for <strong>Request Collapsing / Single-Flight</strong> patterns to eliminate redundant concurrent backend calls (preventing Cache Stampedes).</li>
+<li><strong>Critical Requirement</strong>: The shared payload must be <strong>immutable</strong> (use Java <code>record</code>) to avoid data races across parallel branches.</li>
+<li>Execution order of sibling callbacks is LIFO in OpenJDK, but unspecified by the contract.</li>
+<li>Failures and cancellations in one branch do not propagate upstream or affect sibling branches.</li>
+</ul>
+<h3>Common Interview Traps</h3>
+<ul>
+<li>Assuming each subscriber re-triggers the underlying <code>supplyAsync</code> computation (it runs only once).</li>
+<li>Mutating shared result objects inside one consumer callback, corrupting data read by concurrent sibling callbacks.</li>
+<li>Assuming <code>child.cancel()</code> aborts the root future or sibling branches.</li>
+<li>Forgetting to evict failed futures in request-deduplicating maps, causing cache poisoning.</li>
+</ul>
+<h3>Related Questions</h3>
+<ul>
+<li>How to properly execute multiple parallel requests to microservices</li>
+<li>How to combine results of multiple CompletableFutures</li>
+<li>How to cancel CompletableFuture execution</li>
+<li>What happens if an exception occurs in CompletableFuture chain</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="how-to-implement-timeout-for-completablefuture.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How to implement timeout for CompletableFuture</span><span class="lv m">INT</span></a><a href="what-does-ortimeout-method-do-in-java-9.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What does orTimeout() method do in Java 9+</span><span class="lv j">BEG</span></a><a href="what-is-the-difference-between-thencombine-and-thencompose.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is the difference between thenCombine() and thenCompose()</span><span class="lv j">BEG</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Concurrency</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Beginner</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is Projection in JPA · Techno</title>
+<meta name="description" content="What is Projection in JPA — Intermediate Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-projection-in-jpa" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Hibernate JPA</span></div>
+<h1>What is Projection in JPA</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Hibernate JPA</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>Why Projections are Essential</h3>
+<p>When executing a standard query like <code>SELECT u FROM User u</code>, Hibernate:
+1. Generates a <code>SELECT *</code> query fetching all table columns (including wide text columns, metadata, and audit fields).
+2. Instantiates full <code>User</code> Java objects in heap memory.
+3. Clones the state into an internal <code>loadedState</code> array in the First-Level Cache (L1) for dirty checking.
+4. Initializes relation proxy handlers.</p>
+<p>If a view only requires displaying a user's name and email address in a summary table, loading full entities wastes substantial system resources. <strong>Projections fetch only the required columns:</strong></p>
+<pre><code class="language-java">// Immutable Java Record:
+public record UserSummary(String name, String email) {}
+
+// JPQL Constructor Expression:
+TypedQuery&lt;UserSummary&gt; query = entityManager.createQuery(&quot;&quot;&quot;
+    SELECT new com.example.dto.UserSummary(u.name, u.email)
+    FROM User u
+    &quot;&quot;&quot;, UserSummary.class);
+
+List&lt;UserSummary&gt; summaries = query.getResultList();
+// Generated SQL: SELECT name, email FROM users;
+// Bypasses L1 snapshotting and dirty checking overhead!
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>5 Projection Varieties in JPA and Spring Data</h3>
+<h4>1. Untyped Raw Array (<code>Object[]</code>)</h4>
+<pre><code class="language-java">List&lt;Object[]&gt; rows = entityManager.createQuery(&quot;SELECT u.name, u.email FROM User u&quot;).getResultList();
+String name = (String) rows.get(0)[0]; // Brittle and type-unsafe
+</code></pre>
+<h4>2. Tuple Projection (<code>jakarta.persistence.Tuple</code>)</h4>
+<p>Provides column access via string aliases with type safety at extraction:</p>
+<pre><code class="language-java">List&lt;Tuple&gt; tuples = entityManager.createQuery(&quot;&quot;&quot;
+    SELECT u.name AS userName, u.email AS userEmail FROM User u
+    &quot;&quot;&quot;, Tuple.class).getResultList();
+
+String name = tuples.get(0).get(&quot;userName&quot;, String.class);
+</code></pre>
+<h4>3. DTO Constructor Expressions (<code>SELECT new ...</code>)</h4>
+<p>Standard JPA mechanism supporting both standard Java classes and <strong>Java Records</strong>:</p>
+<pre><code class="language-java">public record UserInfoDto(Long id, String email) {}
+
+@Query(&quot;SELECT new com.example.dto.UserInfoDto(u.id, u.email) FROM User u&quot;)
+List&lt;UserInfoDto&gt; fetchUsers();
+</code></pre>
+<p><em>Requirement:</em> The fully qualified class name including package must be specified in the JPQL query string (<code>new com.example.dto.UserInfoDto(...)</code>).</p>
+<h4>4. Closed Interface Projections (Spring Data JPA)</h4>
+<p>Spring Data allows defining interface contracts with getter methods:</p>
+<pre><code class="language-java">public interface UserContactView {
+    String getName();
+    String getEmail();
+}
+
+public interface UserRepository extends JpaRepository&lt;User, Long&gt; {
+    List&lt;UserContactView&gt; findAllByActiveTrue();
+}
+</code></pre>
+<p>Spring Data inspects the interface getters and generates optimized SQL querying only the <code>name</code> and <code>email</code> columns.</p>
+<h4>5. Dynamic Projections</h4>
+<p>A single repository method can return different projection representations dynamically based on a type token:</p>
+<pre><code class="language-java">public interface UserRepository extends JpaRepository&lt;User, Long&gt; {
+    &lt;T&gt; List&lt;T&gt; findByStatus(String status, Class&lt;T&gt; type);
+}
+
+// Usage:
+List&lt;UserSummary&gt; list1 = repo.findByStatus(&quot;ACTIVE&quot;, UserSummary.class);
+List&lt;UserDetailDto&gt; list2 = repo.findByStatus(&quot;ACTIVE&quot;, UserDetailDto.class);
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>The Open Projection Trap in Spring Data (<code>@Value</code> / SpEL)</h3>
+<p>Spring Data supports "Open Projections" using the Spring Expression Language (SpEL):</p>
+<pre><code class="language-java">// ❌ HIDDEN PERFORMANCE DEGRADATION:
+public interface UserFullNameView {
+    @Value(&quot;#{target.firstName + ' ' + target.lastName}&quot;)
+    String getFullName();
+}
+</code></pre>
+<h4>Why Open Projections are Harmful:</h4>
+<ul>
+<li>With a <strong>Closed Projection</strong> (<code>String getFirstName()</code>), Spring Data optimizes the SQL query: <code>SELECT first_name FROM users</code>.</li>
+<li>With an <strong>Open Projection</strong> using <code>@Value</code>, Spring Data cannot reliably determine which fields will be referenced by the SpEL expression during runtime evaluation.</li>
+<li><strong>Consequence:</strong> Spring Data <strong>executes a full <code>SELECT *</code></strong>, loading the entire database row into memory, wraps it inside a dynamic proxy, and evaluates the expression in the JVM. All database and network bandwidth optimization is lost.</li>
+</ul>
+<hr />
+<h3>Projections and Collections: JPA Specification Limitations</h3>
+<p>The JPA specification prohibits passing collections directly into constructor expressions:</p>
+<pre><code class="language-java">// ❌ INVALID JPQL SYNTAX:
+public record OrderWithItemsDto(Long orderId, List&lt;ItemDto&gt; items) {}
+
+// Compiling this query throws a parsing error:
+@Query(&quot;SELECT new com.example.OrderWithItemsDto(o.id, o.items) FROM Order o&quot;)
+List&lt;OrderWithItemsDto&gt; findOrders();
+</code></pre>
+<h4>Senior Strategies for Projecting 1:N Hierarchies:</h4>
+<ol>
+<li><strong>Two-Query Staged Retrieval:</strong> Retrieve the parent DTOs first, then fetch the child DTOs via an <code>IN (:parentIds)</code> query, grouping children into their parents in application memory using <code>Collectors.groupingBy()</code>.</li>
+<li><strong>Hibernate <code>TupleTransformer</code>:</strong> In Hibernate 6, transform flat SQL <code>JOIN</code> rows into a nested DTO structure using a custom <code>TupleTransformer</code>.</li>
+<li><strong>Blaze-Persistence:</strong> An enterprise extension on top of JPA that provides native support for nested collection projections directly in queries.</li>
+</ol>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Are DTOs or projections retrieved via <code>SELECT new UserDto(...)</code> managed by Hibernate's Dirty Checking mechanism?</h3>
+<p><strong>Answer:</strong>
+1. <strong>No, absolutely not.</strong>
+2. DTO objects are not JPA entities (<code>@Entity</code>). They are instantiated directly via standard Java constructors (<code>new UserDto(...)</code>) populated from the JDBC <code>ResultSet</code>.
+3. They are not stored in the <code>StatefulPersistenceContext.entitiesByKey</code> map and have no corresponding <code>EntityEntry</code>.
+4. Mutating properties on a DTO will never trigger an SQL <code>UPDATE</code> statement upon transaction commit.</p>
+<hr />
+<h3>2. Why are Java Records preferred over Spring Data Interface Projections in high-throughput (HighLoad) systems?</h3>
+<p><strong>Answer:</strong>
+1. For interface projections, Spring Data creates a dynamic JDK proxy (<code>java.lang.reflect.Proxy</code>) wrapping an internal attribute map for every single row in the result set.
+2. Proxy generation and reflective getter invocation introduce measurable CPU overhead and heap allocation pressure when processing large result sets (10,000+ rows).
+3. Java Records compile to native bytecode constructors. They are instantiated directly without reflection, providing minimal heap footprint and zero proxy indirection.</p>
+<hr />
+<h3>3. Can you combine Spring Data pagination (<code>Pageable</code>) with an interface or record projection?</h3>
+<p><strong>Answer:</strong>
+1. <strong>Yes, fully supported.</strong>
+2. A repository method such as <code>Page&lt;UserView&gt; findByActive(boolean active, Pageable pageable)</code> executes two optimized queries:
+   - <code>SELECT COUNT(id) FROM users WHERE active = ?</code> (calculating the total count for pagination).
+   - <code>SELECT id, name, email FROM users WHERE active = ? LIMIT ? OFFSET ?</code> (fetching only the projected columns for the requested page slice).</p>
+<hr />
+<h3>4. What happens if a DTO constructor parameter type does not match the JPQL query expression type (e.g., <code>Long</code> in constructor vs. <code>Integer</code> from the database)?</h3>
+<p><strong>Answer:</strong>
+1. Hibernate uses reflection to look up a constructor whose parameter types match the query expression types exactly.
+2. The JPA query compiler does not perform automatic widening conversions (e.g., auto-casting <code>Integer</code> to <code>Long</code> or <code>Double</code> to <code>BigDecimal</code>).
+3. If no matching constructor is located, query bootstrap fails at runtime with:
+   <code>org.hibernate.query.SemanticException: Unable to locate appropriate constructor on class [com.example.UserDto]</code>.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Elevator Pitch</h3>
+<blockquote>
+<p>"JPA Projections allow fetching only required columns rather than full managed entities. This reduces network payload size, cuts JVM heap memory allocation, and eliminates the overhead of First-Level Cache snapshotting and dirty checking. Core patterns include DTO Constructor Expressions (using Java Records <code>SELECT new ...</code>) and Spring Data closed interface projections. A critical architectural caveat: open interface projections using <code>@Value</code> SpEL expressions force Spring Data to fetch all columns (<code>SELECT *</code>), defeating the optimization. For read-only queries and REST API responses, projecting directly into Java Records is the industry gold standard."</p>
+</blockquote>
+<hr />
+<h3>Key Production Metrics &amp; Indicators</h3>
+<ul>
+<li><strong>GC Allocation Rate (MB/sec)</strong>: Replacing entity queries with DTO projections typically reduces per-request memory allocation by 60–80%.</li>
+<li><strong>Network Ingress/Egress on Database Links</strong>: Significant reduction in transferred bytes when excluding wide text/binary columns.</li>
+<li><strong>HikariCP Connection Hold Time</strong>: Queries return faster because less tabular data is streamed and serialized across the network.</li>
+</ul>
+<hr />
+<h3>Red Flags (What NOT to Say)</h3>
+<ul>
+<li>❌ <em>"Modifying a DTO projection updates the database when the transaction commits."</em> — Projections are plain unmanaged objects; dirty checking does not track them.</li>
+<li>❌ <em>"Open projections with <code>@Value</code> are the most performant way to compute fields."</em> — False; open projections cause Hibernate to fetch all entity columns.</li>
+<li>❌ <em>"You can pass child <code>@OneToMany</code> collections directly into JPQL constructor expressions."</em> — Forbidden by the JPA specification; causes query parsing errors.</li>
+<li>❌ <em>"Always load full entities for read-only reports and API endpoints."</em> — Anti-pattern causing excessive memory consumption and potential $N+1$ query issues.</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>What is JPQL and How Does It Differ from SQL — Query language fundamentals</li>
+<li>What is Criteria API and When to Use It — Programmatic projections</li>
+<li>How to Avoid Infinite Recursion When Serializing Entities — DTO mapping for REST APIs</li>
+<li>How to Use JOIN FETCH to Solve the N+1 Problem — Comparison with entity fetching</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-inheritance-types-does-jpa-support.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What Inheritance Types Does JPA Support</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

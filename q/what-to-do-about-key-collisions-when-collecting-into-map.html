@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What to do about key collisions when collecting into Map · Techno</title>
+<meta name="description" content="What to do about key collisions when collecting into Map — Intermediate Core Java interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-to-do-about-key-collisions-when-collecting-into-map" data-track="core-java">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cup"/></svg><a href="../topics.html#core-java">Core Java</a><svg class="i sm"><use href="#i-chev"/></svg><span>Stream API</span></div>
+<h1>What to do about key collisions when collecting into Map</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Stream API</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>30-Second Summary</h3>
+<p>A <strong>Key Collision</strong> occurs when two or more elements in a stream evaluate to the identical key after application of the <code>keyMapper</code> function.</p>
+<p>By default, the two-argument method <code>Collectors.toMap(keyMapper, valueMapper)</code> cannot resolve key conflicts. Encountering a duplicate key immediately throws a runtime exception:
+<code>IllegalStateException: Duplicate key &lt;key&gt; (attempted merging values &lt;v1&gt; and &lt;v2&gt;)</code>.</p>
+<p>To handle collisions safely, you must use the three- or four-argument overload of <code>Collectors.toMap</code> by providing a <strong>merge function (<code>BinaryOperator&lt;U&gt; mergeFunction</code>)</strong>. This lambda determines which value to retain when a collision is detected:</p>
+<pre><code class="language-java">// Retain the first encountered value (Keep First):
+(existing, replacement) -&gt; existing
+
+// Retain the newest/latest value (Keep Last / Overwrite):
+(existing, replacement) -&gt; replacement
+</code></pre>
+<hr />
+<h3>Java 21 Code Examples</h3>
+<pre><code class="language-java">import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+public class KeyCollisionDemo {
+
+    public record Employee(int id, String name, double salary) {}
+
+    public static void main(String[] args) {
+        List&lt;Employee&gt; staff = List.of(
+            new Employee(101, &quot;Ivan (Junior)&quot;, 80_000),
+            new Employee(102, &quot;Anna (Middle)&quot;, 160_000),
+            new Employee(101, &quot;Ivan (Senior)&quot;, 250_000) // Duplicate ID 101!
+        );
+
+        // Strategy 1: Retain the first encountered value (Keep First)
+        Map&lt;Integer, Employee&gt; firstStaff = staff.stream()
+            .collect(Collectors.toMap(
+                Employee::id,
+                e -&gt; e,
+                (existing, replacement) -&gt; existing
+            ));
+        System.out.println(&quot;First: &quot; + firstStaff.get(101).name()); // Ivan (Junior)
+
+        // Strategy 2: Overwrite with latest value (Keep Last)
+        Map&lt;Integer, Employee&gt; latestStaff = staff.stream()
+            .collect(Collectors.toMap(
+                Employee::id,
+                e -&gt; e,
+                (existing, replacement) -&gt; replacement
+            ));
+        System.out.println(&quot;Latest: &quot; + latestStaff.get(101).name()); // Ivan (Senior)
+
+        // Strategy 3: Domain aggregation (Select highest compensation)
+        Map&lt;Integer, Employee&gt; highestPaid = staff.stream()
+            .collect(Collectors.toMap(
+                Employee::id,
+                e -&gt; e,
+                (e1, e2) -&gt; e1.salary() &gt;= e2.salary() ? e1 : e2
+            ));
+        System.out.println(&quot;Top Salary: &quot; + highestPaid.get(101).salary()); // 250000.0
+    }
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>The 4 Core Collision Resolution Strategies</h3>
+<p>The <code>BinaryOperator&lt;U&gt;</code> functional interface accepts <code>(U existingValue, U newValue)</code> and produces a single unified value of type <code>U</code>:</p>
+<h4>1. Deduplication (Keep First):</h4>
+<p>Used when the earliest encountered entity is considered canonical:</p>
+<pre><code class="language-java">(oldVal, newVal) -&gt; oldVal
+</code></pre>
+<h4>2. Upsert / State Update (Keep Last):</h4>
+<p>Used when a stream is ordered chronologically by timestamp or sequence, and the newest state should overwrite previous values:</p>
+<pre><code class="language-java">(oldVal, newVal) -&gt; newVal
+</code></pre>
+<h4>3. Arithmetic Aggregation:</h4>
+<p>Used to aggregate counts, volumes, or summaries across records:</p>
+<pre><code class="language-java">Map&lt;String, Integer&gt; productTotals = orders.stream()
+    .collect(Collectors.toMap(Order::product, Order::quantity, Integer::sum));
+</code></pre>
+<h4>4. Domain Priority Reducer:</h4>
+<p>Resolves collisions using domain business logic (e.g. keeping highest priority or status):</p>
+<pre><code class="language-java">(v1, v2) -&gt; v1.priority() &gt;= v2.priority() ? v1 : v2
+</code></pre>
+<hr />
+<h3>When <code>toMap</code> with <code>mergeFunction</code> is an Architectural Anti-Pattern</h3>
+<p>If a business requirement mandates preserving <strong>all</strong> entities associated with a duplicate key, using <code>toMap()</code> is an architectural anti-pattern. You must use <strong><code>Collectors.groupingBy()</code></strong> instead:</p>
+<pre><code class="language-java">// ❌ WRONG: Attempting manual list accumulation inside toMap
+// .toMap(User::dept, u -&gt; new ArrayList&lt;&gt;(List.of(u)), (l1, l2) -&gt; { l1.addAll(l2); return l1; })
+
+// ✅ IDIOMATIC &amp; OPTIMAL: groupingBy cleanly aggregates into Map&lt;String, List&lt;User&gt;&gt;
+Map&lt;String, List&lt;User&gt;&gt; usersByDept = users.stream()
+    .collect(Collectors.groupingBy(User::department));
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Associativity Requirement in <code>parallelStream()</code></h3>
+<p>In parallel pipelines (<code>parallelStream()</code>), the stream is split across worker threads in the <code>ForkJoinPool</code>:
+1. Each worker thread constructs its own partial sub-map.
+2. When merging partial results across thread boundaries, <code>combiner</code> invokes <code>Map.merge()</code>, calling <code>mergeFunction</code> whenever identical keys were generated in different subtasks.
+3. For parallel execution to guarantee deterministic results, the <code>mergeFunction</code> <strong>must be strictly associative</strong>:
+   $$(v_1 \circ v_2) \circ v_3 = v_1 \circ (v_2 \circ v_3)$$</p>
+<pre><code>Worker 1: Map [Key=A -&gt; Val 1] \
+                                ──► mergeFunction(Val 1, Val 2) \
+Worker 2: Map [Key=A -&gt; Val 2] /                                 ──► mergeFunction(Res1, Val 3)
+                                                                /
+Worker 3: Map [Key=A -&gt; Val 3] ────────────────────────────────
+</code></pre>
+<blockquote>
+<p>[!WARNING]
+In <code>parallelStream()</code>, the "Keep Last" strategy <code>(v1, v2) -&gt; v2</code> <strong>does not guarantee</strong> which element is retained because the merge order of completion tasks across <code>ForkJoinPool</code> threads is non-deterministic. To guarantee deterministic resolution in parallel pipelines, elements must contain an explicit ordering attribute (e.g., version number or timestamp comparator).</p>
+</blockquote>
+<hr />
+<h3>Production Audit and Collision Logging</h3>
+<p>In financial and transactional architectures, silently discarding duplicate records leads to catastrophic data loss. Production systems should log collisions:</p>
+<pre><code class="language-java">import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+public class SafeMergeCollector {
+    private static final Logger log = LoggerFactory.getLogger(SafeMergeCollector.class);
+
+    public static &lt;T, K, V&gt; Map&lt;K, V&gt; toMapWithAudit(
+            List&lt;T&gt; items, 
+            Function&lt;T, K&gt; keyMapper,
+            Function&lt;T, V&gt; valueMapper) {
+
+        return items.stream().collect(Collectors.toMap(
+            keyMapper,
+            valueMapper,
+            (existing, replacement) -&gt; {
+                log.warn(&quot;KEY COLLISION DETECTED! Key collided. Retaining: [{}], Discarded: [{}]&quot;, 
+                         existing, replacement);
+                return existing;
+            }
+        ));
+    }
+}
+</code></pre>
+<hr />
+<h3>Static Analysis Guardrails (SonarQube &amp; Google Error-Prone)</h3>
+<p>Enterprise static code analyzers, including <strong>Google Error-Prone</strong> and <strong>SonarQube</strong> (Rule <code>java:S2201</code> / <code>DuplicateKeyException</code>), flag the two-argument <code>Collectors.toMap(keyMapper, valueMapper)</code> as a <strong>High-Risk Code Smell</strong>.</p>
+<p>Production guidelines mandate supplying an explicit <code>mergeFunction</code> or refactoring to <code>groupingBy()</code>.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why is the two-argument <code>Collectors.toMap(k, v)</code> considered a high-risk code smell in enterprise production applications?</h3>
+<p><strong>Answer:</strong>
+The two-argument <code>Collectors.toMap()</code> internally delegates to a merge function (<code>throwingMerger()</code>) that unconditionally throws <code>IllegalStateException</code>.</p>
+<p>If input datasets from external systems, user inputs, or database queries contain unforeseen duplicate keys, the entire application request crashes with an unhandled exception. Providing an explicit <code>mergeFunction</code> guarantees resilient behavior by defining how conflicts are resolved gracefully without throwing runtime errors.</p>
+<hr />
+<h3>2. What happens if a <code>mergeFunction</code> returns <code>null</code> when a collision occurs?</h3>
+<p><strong>Answer:</strong>
+If the <code>mergeFunction</code> evaluates to <code>null</code>, <code>Map.merge()</code> removes the entry for that key from the target map entirely:</p>
+<pre><code class="language-java">// OpenJDK Map.java merge contract:
+if (value != null) {
+    V newValue = remappingFunction.apply(oldValue, value);
+    if (newValue != null)
+        put(key, newValue);
+    else
+        remove(key);
+}
+</code></pre>
+<p>Returning <code>null</code> acts as a deletion instruction, causing the key to vanish from the final <code>Map</code>.</p>
+<hr />
+<h3>3. Why can the "Keep Last" strategy <code>(v1, v2) -&gt; v2</code> yield non-deterministic results in a multi-threaded <code>parallelStream()</code>?</h3>
+<p><strong>Answer:</strong>
+In <code>parallelStream()</code>, the dataset is partitioned into multiple chunks processed by separate worker threads in <code>ForkJoinPool</code>. The completion order and task tree combination order depend on OS thread scheduling and work-stealing dynamics.</p>
+<p>Because the order in which thread-local maps are combined is non-deterministic, <code>v2</code> might represent an element that originated from an earlier index in the source collection if that partition completed later. To achieve deterministic behavior in parallel mode, use a comparator-based merge function (e.g. <code>(a, b) -&gt; a.timestamp() &gt;= b.timestamp() ? a : b</code>).</p>
+<hr />
+<h3>4. How does <code>Collectors.toMap()</code> with a merge function differ fundamentally from <code>Collectors.groupingBy()</code>?</h3>
+<p><strong>Answer:</strong>
+- <strong><code>Collectors.toMap()</code> with a merge function:</strong> Enforces a <strong>1-to-1</strong> mapping. The map retains exactly one value per key by applying a reduction operator to reduce conflicting elements into a single entity ($O(1)$ value cardinality).
+- <strong><code>Collectors.groupingBy()</code>:</strong> Enforces a <strong>1-to-Many</strong> mapping. It preserves all elements associated with each key by accumulating them into a collection (<code>Map&lt;K, List&lt;V&gt;&gt;</code>), guaranteeing that zero information is discarded.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Collision Handling Strategy Matrix</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Strategy</th>
+<th style="text-align: left;"><code>mergeFunction</code> Implementation</th>
+<th style="text-align: left;">When to Use</th>
+<th style="text-align: left;"><code>parallelStream()</code> Behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Fail-Fast Crash</strong></td>
+<td style="text-align: left;">None (2-arg <code>toMap</code>)</td>
+<td style="text-align: left;">Uniqueness is a strict data invariant</td>
+<td style="text-align: left;">💥 Throws <code>IllegalStateException</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Keep First</strong></td>
+<td style="text-align: left;"><code>(oldVal, newVal) -&gt; oldVal</code></td>
+<td style="text-align: left;">Retain earliest canonical record</td>
+<td style="text-align: left;">Deterministic on ordered sources</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Keep Last</strong></td>
+<td style="text-align: left;"><code>(oldVal, newVal) -&gt; newVal</code></td>
+<td style="text-align: left;">Overwrite with newest record</td>
+<td style="text-align: left;">Non-deterministic across threads</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Numeric Sum</strong></td>
+<td style="text-align: left;"><code>Integer::sum</code></td>
+<td style="text-align: left;">Accumulate metrics by key</td>
+<td style="text-align: left;">🟢 Deterministic (Associative)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Comparator Pick</strong></td>
+<td style="text-align: left;"><code>(a, b) -&gt; a.val() &gt;= b.val() ? a : b</code></td>
+<td style="text-align: left;">Select highest priority or version</td>
+<td style="text-align: left;">🟢 Deterministic</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Group Multiples</strong></td>
+<td style="text-align: left;"><code>Collectors.groupingBy()</code></td>
+<td style="text-align: left;">Preserve all elements per key</td>
+<td style="text-align: left;">🟢 Deterministic (<code>Map&lt;K, List&lt;V&gt;&gt;</code>)</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>Key Takeaways</h3>
+<ul>
+<li><strong>Collision Root Cause:</strong> Duplicate keys evaluate through <code>keyMapper</code> into the same bucket.</li>
+<li><strong>Fail-Fast Default:</strong> 2-arg <code>toMap()</code> throws <code>IllegalStateException</code>.</li>
+<li><strong>Merge Function:</strong> 3-arg <code>toMap(k, v, mergeFn)</code> specifies resolution rules.</li>
+<li><strong>Associativity Constraint:</strong> Parallel stream mergers require associative merge operations.</li>
+<li><strong>1-to-Many Alternative:</strong> Use <code>Collectors.groupingBy()</code> when values must not be discarded.</li>
+</ul>
+<hr />
+<h3>Red Flags &amp; Anti-Patterns to Avoid</h3>
+<ul>
+<li>❌ <strong>Omitting <code>mergeFunction</code> when consuming untrusted data:</strong> Unchecked duplicate keys will crash production threads.</li>
+<li>❌ <strong>Using <code>(v1, v2) -&gt; v2</code> in <code>parallelStream()</code> expecting chronologically last items:</strong> Parallel task combinations are non-deterministic.</li>
+<li>❌ <strong>Manually collecting lists inside <code>toMap()</code>:</strong> Violates idiomatic design; use <code>groupingBy()</code>.</li>
+<li>❌ <strong>Returning <code>null</code> inside <code>mergeFunction</code> inadvertently:</strong> Silently removes entries from the map.</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>How to collect Stream into Map</li>
+<li>What is Collector and what built-in Collectors exist</li>
+<li>What does collect() operation do</li>
+<li>What is lazy evaluation in Stream</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="how-to-work-with-optional-in-stream.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How to work with Optional in Stream</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Core Java</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

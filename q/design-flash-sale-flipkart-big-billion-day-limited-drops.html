@@ -1,0 +1,619 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Design Flash sale (Flipkart Big Billion Day / limited drops) · Techno</title>
+<meta name="description" content="Design Flash sale (Flipkart Big Billion Day / limited drops) — Advanced System design interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="design-flash-sale-flipkart-big-billion-day-limited-drops" data-track="system-design">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-network"/></svg><a href="../topics.html#system-design">System design</a><svg class="i sm"><use href="#i-chev"/></svg><span>HLD case studies</span></div>
+<h1>Design Flash sale (Flipkart Big Billion Day / limited drops)</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">HLD case studies</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p>← System design basics · ← Main README</p>
+<p><strong>In one line:</strong> Let millions knock, let only the stock count of people buy, and keep the database away from the crowd.</p>
+<p><strong>Story:</strong> A temple gives free prasad (blessed sweets) on a festival day. There are 10,000 boxes and 10 lakh (1 million) people.
+If everyone rushes inside, people get hurt and the counter breaks.
+So guards stand at the gate with 10,000 tokens. Once the tokens are gone, they tell the crowd "finished" at the gate itself.
+Inside, the counter staff work at a calm speed, one token at a time.
+A flash sale is the same: the gate (CDN, queue, Redis counter) does the hard work. The counter (order DB) stays calm.</p>
+<h2>1. How the interviewer asks it</h2>
+<ul>
+<li>"Design a flash sale: 10,000 iPhones at a low price, 10 million users at 12 PM."</li>
+<li>"Design Big Billion Days / Prime Day checkout so we never oversell."</li>
+<li>"Design inventory management for an e-commerce site."</li>
+</ul>
+<p>Reported at (candidate reports and prep sites, not official lists):</p>
+<ul>
+<li><strong>Amazon</strong>: "design an inventory management system" (Glassdoor, 2025).</li>
+<li>No direct report ties the flash-sale wording to Flipkart. It is still a natural fit for Big Billion Days.</li>
+</ul>
+<p><strong>What they are really testing:</strong></p>
+<ul>
+<li>Can you sell exactly the stock, with no overselling, under a huge spike?</li>
+<li>Can you protect the database when demand is 1,000x the stock?</li>
+<li>Do you have a plan for after stock hits 0, when millions still keep clicking?</li>
+</ul>
+<h2>2. Questions to ask (with assumed answers)</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Why it matters</th>
+<th>What we assume</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>How much stock, and how many users?</td>
+<td>Demand vs stock decides the design.</td>
+<td>10,000 units, 10M users. 1,000x more demand than stock.</td>
+</tr>
+<tr>
+<td>One product or many?</td>
+<td>One product = one hot key.</td>
+<td>A few products per sale. One very hot one.</td>
+</tr>
+<tr>
+<td>Is overselling ever OK?</td>
+<td>Decides where the truth lives.</td>
+<td>Never. Selling a few less (underselling) is OK.</td>
+</tr>
+<tr>
+<td>Per-user limit?</td>
+<td>Stops one buyer taking all.</td>
+<td>1 unit per user.</td>
+</tr>
+<tr>
+<td>How long to hold a unit for payment?</td>
+<td>Unpaid units must come back.</td>
+<td>10 minutes.</td>
+</tr>
+<tr>
+<td>When does the spike come?</td>
+<td>Planned spikes let us pre-warm.</td>
+<td>Exactly 12:00 PM. We know the time weeks ahead.</td>
+</tr>
+<tr>
+<td>Login required?</td>
+<td>Needed for limits and bot checks.</td>
+<td>Yes. Login before the sale starts.</td>
+</tr>
+<tr>
+<td>Bots a concern?</td>
+<td>Bots buy and resell.</td>
+<td>Yes.</td>
+</tr>
+<tr>
+<td>Do we have a normal order system already?</td>
+<td>We reuse it after the gate.</td>
+<td>Yes: Amazon order processing.</td>
+</tr>
+<tr>
+<td>What must stay up if the sale breaks?</td>
+<td>The rest of the site must not fall.</td>
+<td>Normal shopping and payments must not be hurt.</td>
+</tr>
+</tbody>
+</table></div>
+<h2>3. Assumptions</h2>
+<ol>
+<li>10,000 units of one hot phone, 10M users, sale starts at 12:00 PM.</li>
+<li>1 unit per user. Hold for 10 minutes to pay.</li>
+<li>Never oversell. A few unsold units are OK and can be sold later.</li>
+<li>Users are logged in. Product pages are mostly static.</li>
+<li>Peak about 1M requests/s for a few minutes, then it drops fast.</li>
+<li>The normal order and payment system exists. We add a gate in front of it.</li>
+</ol>
+<h2>4. Requirements</h2>
+<p>Functional (what it does):</p>
+<ul>
+<li>Show the sale page with a countdown.</li>
+<li>At 12:00, let users click "Buy".</li>
+<li>Reserve one unit per winner, then let them pay within 10 minutes.</li>
+<li>Create the order for winners. Tell everyone else "sold out" quickly.</li>
+<li>Release unpaid units back to stock.</li>
+</ul>
+<p>Non-functional (how well it does it):</p>
+<ul>
+<li><strong>No overselling. Ever.</strong></li>
+<li>Answer every click fast (yes, no or "you are in line") in under 1 second.</li>
+<li>The rest of the site stays up, even if the sale has trouble.</li>
+<li>Fair: earlier users get a better chance. Bots are blocked.</li>
+</ul>
+<h2>5. Numbers</h2>
+<p>Method: Capacity estimation.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>What</th>
+<th>Calculation</th>
+<th>Result</th>
+<th>Decision it drives</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Users at 12:00</td>
+<td>10M in about 1 minute</td>
+<td>~170,000 users/s</td>
+<td>More than any app tier we keep running normally.</td>
+</tr>
+<tr>
+<td>Requests with refresh</td>
+<td>each user clicks and refreshes ~5 times</td>
+<td>~1M requests/s for a few minutes</td>
+<td>Most must stop at the CDN or the gate.</td>
+</tr>
+<tr>
+<td>Real winners</td>
+<td>10,000 units</td>
+<td>10,000 orders</td>
+<td>99.9% of buy clicks must get "sold out" or "wait".</td>
+</tr>
+<tr>
+<td>Order writes</td>
+<td>10,000 orders spread over ~2 minutes by a queue</td>
+<td>~100 orders/s</td>
+<td>Easy for one SQL primary, if we pace it.</td>
+</tr>
+<tr>
+<td>DB if not protected</td>
+<td>1M requests/s on one row</td>
+<td>impossible</td>
+<td>One SQL DB does a few thousand writes/s. So the DB must never see the crowd.</td>
+</tr>
+<tr>
+<td>Redis counter</td>
+<td>one Redis node does ~100,000 simple ops/s</td>
+<td>one key is close to the limit</td>
+<td>Split stock into buckets (part 11d).</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Real world:</strong> Flipkart has said its systems handle about 1.5M requests/s when Big Billion Days opens (2023). (<a href="https://stories.flipkart.com/innovation-customer-first-qna-jeyandran-venugopal">Flipkart Stories</a>)
+Shopify reported a 2024 BFCM (Black Friday) peak of 284M requests a minute at its edge. (<a href="https://shopify.engineering/bfcm-readiness-2025">Shopify Engineering</a>)</p>
+<p><strong>Key point:</strong> The order DB only needs ~100 writes/s. The problem is the 1M requests/s in front of it. So the design is about the gate, not the DB.</p>
+<h2>6. APIs</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>API</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /sales/{saleId}</code></td>
+<td>Sale page data. Static, served from the CDN.</td>
+</tr>
+<tr>
+<td><code>GET /sales/{saleId}/status</code></td>
+<td><code>UPCOMING</code>, <code>LIVE</code> or <code>SOLD_OUT</code>. Cached for 1 second at the CDN.</td>
+</tr>
+<tr>
+<td><code>POST /sales/{saleId}/enter</code></td>
+<td>Join the queue. Returns a position or an entry pass.</td>
+</tr>
+<tr>
+<td><code>POST /sales/{saleId}/reserve</code></td>
+<td>Try to take one unit. Needs the pass and an <code>Idempotency-Key</code>.</td>
+</tr>
+<tr>
+<td><code>POST /orders</code></td>
+<td>Pay for a reserved unit. Same API as order processing.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Reserve one unit:</p>
+<pre><code class="language-http">POST /sales/bbd-42/reserve
+Authorization: Bearer &lt;login token&gt;
+X-Sale-Pass: &lt;signed pass from the queue&gt;
+Idempotency-Key: 8c1d0e7b-4a2f-4b9e-9f63-7d2a1c5e8b90
+</code></pre>
+<pre><code class="language-json">{ &quot;result&quot;: &quot;RESERVED&quot;, &quot;reservationId&quot;: &quot;res_bbd42_77123&quot;, &quot;payBefore&quot;: &quot;2026-10-08T12:11:30Z&quot; }
+</code></pre>
+<ul>
+<li>Other answers: <code>"SOLD_OUT"</code>, <code>"ALREADY_BOUGHT"</code> or <code>"TRY_AGAIN"</code> with a <code>retryAfter</code> in seconds.</li>
+<li><code>reserve</code> only touches Redis. It never waits for the order DB.</li>
+</ul>
+<h2>7. Data model</h2>
+<p><strong>Which store and why:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Store</th>
+<th>What</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Redis</strong></td>
+<td><code>stock:{bbd42:b0}</code> … <code>stock:{bbd42:b9}</code> (10 stock buckets), <code>buyers:{bbd42:b0}</code> … (user ids per bucket)</td>
+<td>Atomic counters in memory, ~100,000 ops/s per node.</td>
+</tr>
+<tr>
+<td><strong>Kafka</strong></td>
+<td>topic <code>sale-reservations</code>, key = <code>reservationId</code></td>
+<td>Buffers winners so the DB gets a steady flow.</td>
+</tr>
+<tr>
+<td><strong>PostgreSQL</strong></td>
+<td><code>sale_reservations</code>, <code>orders</code>, <code>inventory</code></td>
+<td>Source of truth, transactions, unique constraints.</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>sale_reservations</code> table:</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Column</th>
+<th>Note</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>reservation_id</code></td>
+<td>Primary key. Also the idempotency key downstream.</td>
+</tr>
+<tr>
+<td><code>sale_id</code>, <code>sku</code>, <code>user_id</code></td>
+<td><code>UNIQUE (sale_id, user_id)</code>: one unit per user, enforced again in the DB.</td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td><code>RESERVED</code>, <code>PAID</code>, <code>EXPIRED</code>.</td>
+</tr>
+<tr>
+<td><code>expires_at</code></td>
+<td>10 minutes after reserve.</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>The <code>{bbd42:b0}</code> part in Redis keys is a <em>hash tag</em>. Redis Cluster puts keys with the same tag on the same node.</li>
+<li>So the stock key and buyers key of one bucket sit together, and one Lua script can touch both. Different buckets can sit on different nodes.</li>
+<li>Redis is the <strong>gate</strong>. PostgreSQL is the <strong>record</strong>. If they disagree, the DB wins and we fix Redis.</li>
+</ul>
+<h2>8. Architecture, version 1 (simple)</h2>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    App[&quot;Mobile / Web app&quot;] --&gt; CDN[&quot;CDN (sale page, status)&quot;]
+    App --&gt; GW[&quot;API Gateway + rate limit&quot;]
+    GW --&gt; SS[&quot;Sale Service&quot;]
+    SS --&gt;|&quot;atomic check + decrement&quot;| R[&quot;Redis (stock counter)&quot;]
+    SS --&gt;|&quot;winners only&quot;| K[&quot;Kafka&quot;]
+    K --&gt; OW[&quot;Order Worker&quot;]
+    OW --&gt; DB[&quot;Order DB (PostgreSQL)&quot;]
+</pre></figure>
+<ul>
+<li><strong>CDN</strong> serves the sale page and a 1-second cached status. Most traffic ends here. See CDN.</li>
+<li><strong>API Gateway</strong> rate limits per user and IP. See Rate limiting algorithms.</li>
+<li><strong>Sale Service</strong> runs one Lua script in Redis. Yes = reserved, no = sold out.</li>
+<li><strong>Kafka + Order Worker</strong> create orders at a steady speed. The DB never sees the spike.</li>
+<li>This works for a mid-size sale (say 100,000 users).</li>
+</ul>
+<h2>9. Architecture, version 2 (at scale)</h2>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    App[&quot;Mobile / Web app&quot;] --&gt; CDN[&quot;CDN + bot check&quot;]
+    CDN --&gt; GW[&quot;API Gateway + rate limit&quot;]
+    GW --&gt; WR[&quot;Waiting Room Service&quot;]
+    WR --&gt; RQ[&quot;Redis (queue)&quot;]
+    GW --&gt; SS[&quot;Sale Service (pre-scaled)&quot;]
+    SS --&gt; R[&quot;Redis Cluster (stock buckets)&quot;]
+    SS --&gt;|&quot;sold out flag&quot;| CDN
+    SS --&gt; K[&quot;Kafka&quot;]
+    K --&gt; OW[&quot;Order Worker&quot;]
+    OW --&gt; OS[&quot;Order Service (normal flow)&quot;]
+    OS --&gt; DB[&quot;Order + Inventory DB&quot;]
+    OS --&gt; PP[&quot;Payment provider&quot;]
+    EJ[&quot;Expiry + reconcile job&quot;] --&gt; R
+    EJ --&gt; DB
+</pre></figure>
+<p><strong>What changed and why:</strong></p>
+<ul>
+<li><strong>Bot check at the edge:</strong> CAPTCHA and device checks before the request reaches us.</li>
+<li><strong>Waiting room:</strong> only users with a pass can call <code>reserve</code>. Same idea as BookMyShow's waiting room.</li>
+<li><strong>Stock buckets:</strong> one hot key becomes 10 keys across Redis nodes (part 11d).</li>
+<li><strong>Sold-out flag at the CDN:</strong> once stock is 0, the CDN answers "sold out" itself. Millions of late clicks never reach us.</li>
+<li><strong>Order Service (normal flow):</strong> winners go through the usual saga. Reuse Amazon order processing.</li>
+<li><strong>Expiry + reconcile job:</strong> gives back unpaid units and checks Redis against the DB.</li>
+<li><strong>Pre-scaled Sale Service:</strong> we add instances before 12:00. Autoscaling is too slow for a spike that comes in seconds.</li>
+</ul>
+<h2>10. Step-by-step flows</h2>
+<p><strong>Buy click: winner and loser.</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant App
+    participant Sale
+    participant Redis
+    participant Kafka
+    participant Worker
+    participant DB
+    App-&gt;&gt;Sale: POST reserve (pass, key)
+    Sale-&gt;&gt;Redis: EVAL reserve script (user, bucket)
+    alt stock left and user has not bought
+        Redis--&gt;&gt;Sale: 1 (reserved)
+        Sale-&gt;&gt;Kafka: ReservationMade (reservationId)
+        Sale--&gt;&gt;App: RESERVED, pay in 10 min
+        Kafka-&gt;&gt;Worker: ReservationMade
+        Worker-&gt;&gt;DB: insert reservation (unique sale, user)
+    else stock is 0
+        Redis--&gt;&gt;Sale: 0 (sold out)
+        Sale-&gt;&gt;Sale: set sold out flag
+        Sale--&gt;&gt;App: SOLD_OUT
+    end
+</pre></figure>
+<p><strong>Unit not paid in 10 minutes.</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Job
+    participant DB
+    participant Redis
+    Job-&gt;&gt;DB: find RESERVED where expires_at passed
+    Job-&gt;&gt;DB: UPDATE status EXPIRED where status RESERVED
+    DB--&gt;&gt;Job: 1 row updated
+    Job-&gt;&gt;Redis: INCR stock bucket, remove user from buyers
+    Note over Job,Redis: Only after the DB update wins, so we never give back twice
+</pre></figure>
+<h2>11. Deep dives</h2>
+<h3>11a. The stock counter without overselling</h3>
+<p><strong>Wrong way:</strong> <code>GET stock</code>, check <code>&gt; 0</code>, then <code>SET stock = stock - 1</code>. Two servers read 1 at the same time. Both sell. Oversold.</p>
+<p><strong>Simple right way:</strong> <code>DECR stock</code>. Redis runs one command at a time, so <code>DECR</code> is atomic (it cannot be split).</p>
+<ul>
+<li>If the result is below 0, <code>INCR</code> it back and say sold out.</li>
+<li>Problem: it does not check the per-user limit in the same step.</li>
+</ul>
+<p><strong>Better way: one Lua script.</strong> Redis runs the whole script as one step. Nothing runs in between.</p>
+<pre><code class="language-lua">-- KEYS[1] = stock bucket, KEYS[2] = buyers set of that bucket, ARGV[1] = userId
+if redis.call('SISMEMBER', KEYS[2], ARGV[1]) == 1 then
+  return -1                                   -- already bought
+end
+local left = tonumber(redis.call('GET', KEYS[1]) or '0')
+if left &lt;= 0 then
+  return 0                                    -- sold out
+end
+redis.call('DECR', KEYS[1])                   -- check and take in ONE atomic step
+redis.call('SADD', KEYS[2], ARGV[1])
+return 1                                      -- reserved
+</code></pre>
+<ul>
+<li><strong>Without Redis:</strong> the DB way is <code>UPDATE inventory SET qty = qty - 1 WHERE sku = ? AND qty &gt; 0</code>. It is correct, but the row lock makes everyone queue. Fine for small sales. See Optimistic vs pessimistic locking.</li>
+<li><strong>Same idea in order processing:</strong> no overselling deep dive.</li>
+</ul>
+<h3>11b. Admission: queue, tokens, rate limits and bots</h3>
+<p>Most of the 1M requests/s must be stopped early and cheaply.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>What it stops</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CDN</td>
+<td>Page loads and status checks. Cached, never reach us.</td>
+</tr>
+<tr>
+<td>Bot check at the edge</td>
+<td>Scripts. CAPTCHA, device checks, known bad IPs.</td>
+</tr>
+<tr>
+<td>Rate limit at the gateway</td>
+<td>One user clicking 50 times a second. E.g. 1 reserve call per user per 2 seconds.</td>
+</tr>
+<tr>
+<td>Waiting room</td>
+<td>Fair order. Only users with a signed pass can call <code>reserve</code>.</td>
+</tr>
+<tr>
+<td>Sold-out flag</td>
+<td>Everyone after stock hits 0. Answered from the CDN.</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>Queue or no queue?</strong> With 10,000 units and 10M users, a queue makes it fair and calm. For small sales, the Lua gate alone is enough.</li>
+<li><strong>Token-based admission:</strong> the waiting room gives a short signed pass (valid 2 minutes) to the next batch. <code>reserve</code> checks the pass signature. No DB lookup needed.</li>
+<li><strong>Bots:</strong> login required before the sale, 1 unit per account, per-device limits, and pre-registration for very hot drops.</li>
+<li><strong>Back pressure</strong> (slowing input when the system is full): if Kafka lag grows, the waiting room lets in fewer users.</li>
+</ul>
+<h3>11c. What happens to the DB: async order creation</h3>
+<p>The DB is the record, but it must not see the spike.</p>
+<ol>
+<li>Redis says "reserved". The Sale Service sends <code>ReservationMade</code> to Kafka and answers the user at once.</li>
+<li>Order Workers read Kafka at a steady speed, e.g. 100 per second.</li>
+<li>Each worker inserts into <code>sale_reservations</code>. <code>UNIQUE (sale_id, user_id)</code> is a second guard against double buys.</li>
+<li>The worker hands the reservation to the normal Order Service. Payment, saga and outbox work as in order processing.</li>
+</ol>
+<p><strong>Safety rules:</strong></p>
+<ul>
+<li>Kafka can deliver twice. The worker uses <code>reservation_id</code> as the idempotency key. See Handling duplicate events.</li>
+<li>Redis said yes but the Kafka send failed? The Sale Service retries. If it still fails, it gives the unit back to Redis and says "try again".</li>
+<li>Redis said yes but the DB insert failed? Kafka keeps the message. The worker retries with backoff.</li>
+<li><strong>Reconcile job:</strong> every minute, compare <code>initial stock − Redis stock</code> with reservations in the DB. Alert on a mismatch. The DB wins.</li>
+</ul>
+<h3>11d. Hot key, pre-warming and the sold-out flag</h3>
+<p><strong>Hot key:</strong> one Redis key for one product means one Redis node takes all clicks.</p>
+<ul>
+<li>Split 10,000 units into 10 buckets of 1,000. Keys <code>stock:{bbd42:b0}</code> to <code>stock:{bbd42:b9}</code>. Each bucket can live on a different node.</li>
+<li>Pick the bucket by <code>hash(userId) % 10</code>. The same user always lands on the same bucket. So the per-user limit still works.</li>
+<li>If a bucket is empty, try one other bucket. At the end, a few units may stay unsold. We sell them later. Underselling is OK, overselling is not.</li>
+</ul>
+<p><strong>Pre-warming (getting ready before 12:00):</strong></p>
+<ul>
+<li>Load stock into Redis 30 minutes before. Check the numbers twice.</li>
+<li>Push the sale page and images to the CDN early.</li>
+<li>Scale up Sale Service and gateways 1 hour before. Autoscaling reacts in minutes. The spike comes in seconds.</li>
+<li>Run a load test at 2x expected traffic a few days before.</li>
+<li>Turn off heavy extras for the sale page (recommendations, "people also bought").</li>
+</ul>
+<p><strong>Sold-out flag:</strong></p>
+<ul>
+<li>When the Lua script returns 0 for all buckets, set the key <code>sale:bbd42:soldout</code> to <code>true</code>.</li>
+<li>The status API reads it. The CDN caches it for 1 second.</li>
+<li>Now most late clicks are answered by the CDN. Without this, the gate gets hit for 30 more minutes for nothing.</li>
+</ul>
+<h2>12. Follow-up questions interviewers ask</h2>
+<ul>
+<li><strong>Redis says sold, but the DB write fails?</strong> Kafka keeps the event and the worker retries. The reconcile job catches the rest. Redis is the gate, the DB is the record.</li>
+<li><strong>Redis crashes mid-sale?</strong> Fail over to the replica. The replica may miss the last few decrements, so pause the sale for a minute and rebuild counts from the DB. A pause is better than an oversell.</li>
+<li><strong>User pays after the 10-minute hold expired?</strong> If the unit was not given to anyone else, accept. If it was, refund automatically.</li>
+<li><strong>Should the cart reserve stock?</strong> No. Most carts are abandoned. Reserve only at "Buy" or checkout.</li>
+<li><strong>Stock in many warehouses?</strong> Pre-allocate sale stock to warehouses before the sale. The gate sells the total. Pick the warehouse when the order is created.</li>
+<li><strong>Why not just use the DB with a conditional update?</strong> It is correct. But 1M requests/s on one row is too much. It works for a small sale.</li>
+<li><strong>How do you stop one user using 10 accounts?</strong> Per-device and per-payment-card limits, phone number check, and pre-registration.</li>
+<li><strong>How is this different from BookMyShow?</strong> Here all units are the same, so it is a counter. In BookMyShow each seat is different, so it is a lock per seat.</li>
+<li><strong>What do you monitor?</strong> Redis ops/s and latency, reserve success rate, Kafka lag, unpaid reservations, Redis vs DB stock difference.</li>
+</ul>
+<h2>13. What can go wrong</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>What we do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Spike bigger than planned</td>
+<td>Waiting room lets in fewer users. Rate limits reject extra calls fast.</td>
+</tr>
+<tr>
+<td>Hot Redis key</td>
+<td>Stock buckets spread load across nodes.</td>
+</tr>
+<tr>
+<td>Redis node fails</td>
+<td>Replica takes over. Pause the sale, rebuild counts from the DB, then resume.</td>
+</tr>
+<tr>
+<td>Kafka slow or down</td>
+<td>Reservations wait. Waiting room slows admission (back pressure).</td>
+</tr>
+<tr>
+<td>Order DB slow</td>
+<td>Workers slow down. Users already have a "reserved" answer, so they just wait to pay.</td>
+</tr>
+<tr>
+<td>Users never pay</td>
+<td>Expiry job gives units back after 10 minutes.</td>
+</tr>
+<tr>
+<td>Bots</td>
+<td>Edge bot check, login, per-account and per-device limits.</td>
+</tr>
+<tr>
+<td>Sale breaks the rest of the site</td>
+<td>Separate Sale Service and Redis, with their own limits (a bulkhead). Normal shopping stays up.</td>
+</tr>
+</tbody>
+</table></div>
+<h2>14. Trade-offs</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>We chose</th>
+<th>We get</th>
+<th>We give up</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Redis as the gate</td>
+<td>Atomic, fast, in memory</td>
+<td>Can lose the last writes in a crash. Need reconciliation.</td>
+</tr>
+<tr>
+<td>Lua script</td>
+<td>Stock and per-user check in one step</td>
+<td>Script must be short. Keys must be on one node.</td>
+</tr>
+<tr>
+<td>Async order creation via Kafka</td>
+<td>DB gets a calm, steady flow</td>
+<td>User sees "reserved" before the order row exists</td>
+</tr>
+<tr>
+<td>Stock buckets</td>
+<td>No single hot key</td>
+<td>A few units may stay unsold at the end</td>
+</tr>
+<tr>
+<td>Waiting room</td>
+<td>Fair and safe</td>
+<td>Users wait. One more service.</td>
+</tr>
+<tr>
+<td>Sold-out flag at the CDN</td>
+<td>Late clicks cost nothing</td>
+<td>Up to 1 second of stale "live" status</td>
+</tr>
+<tr>
+<td>Pre-scaling</td>
+<td>Ready for the spike</td>
+<td>Pay for idle servers for an hour</td>
+</tr>
+</tbody>
+</table></div>
+<h2>15. Say this in the interview</h2>
+<blockquote>
+<p>"We have 10,000 units and 10 million users at 12 PM, so demand is 1,000 times the stock.
+The order DB only needs about 100 writes a second. The real problem is 1 million requests a second in front of it.
+So I stop traffic in layers: CDN for pages, bot checks, rate limits, and a waiting room with signed passes.
+The stock lives in Redis. One Lua script checks stock and the per-user limit and decrements in one atomic step.
+Winners go to Kafka, and workers create orders at a steady speed using the normal order flow.
+When stock hits zero, a sold-out flag is cached at the CDN. Unpaid units come back after 10 minutes.
+Redis is the gate and the DB is the record. A reconcile job checks they match."</p>
+</blockquote>
+<h2>16. Mid vs senior vs staff</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Mid</th>
+<th>Senior</th>
+<th>Staff</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Uses a conditional UPDATE or Redis <code>DECR</code> to avoid overselling</td>
+<td>Lua script with per-user limit; explains why read-then-write fails</td>
+<td>Stock buckets for hot keys, and how per-user limits still work with buckets</td>
+</tr>
+<tr>
+<td>Adds a cache and a queue</td>
+<td>Async order creation via Kafka with idempotent workers</td>
+<td>Back pressure: Kafka lag controls the waiting room admit rate</td>
+</tr>
+<tr>
+<td>Mentions rate limiting</td>
+<td>Layered defence: CDN, bot check, rate limit, waiting room, sold-out flag</td>
+<td>Pre-warming plan, load tests, and a bulkhead so the sale cannot take down the site</td>
+</tr>
+<tr>
+<td>Releases unpaid stock</td>
+<td>Expiry job that gives stock back once, guarded by the DB</td>
+<td>Redis failover plan, reconciliation, and "pause rather than oversell" as a clear rule</td>
+</tr>
+</tbody>
+</table></div></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="flash-sale-flipkart-big-billion-day-limited-drops-11a-the-stock-counter-without.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Flash sale (Flipkart Big Billion Day / limited drops): 11a. The stock counter without overselling</span><span class="lv s">ADV</span></a><a href="flash-sale-flipkart-big-billion-day-limited-drops-11b-admission-queue-tokens-rat.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Flash sale (Flipkart Big Billion Day / limited drops): 11b. Admission: queue, tokens, rate limits and bots</span><span class="lv s">ADV</span></a><a href="flash-sale-flipkart-big-billion-day-limited-drops-11c-what-happens-to-the-db-asy.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Flash sale (Flipkart Big Billion Day / limited drops): 11c. What happens to the DB: async order creation</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>System design</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

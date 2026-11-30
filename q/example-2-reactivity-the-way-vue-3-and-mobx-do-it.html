@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Example 2: reactivity, the way Vue 3 and MobX do it · Techno</title>
+<meta name="description" content="Example 2: reactivity, the way Vue 3 and MobX do it — Intermediate Frontend interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="example-2-reactivity-the-way-vue-3-and-mobx-do-it" data-track="frontend">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layout"/></svg><a href="../topics.html#frontend">Frontend</a><svg class="i sm"><use href="#i-chev"/></svg><span>Proxy and Reflect</span></div>
+<h1>Example 2: reactivity, the way Vue 3 and MobX do it</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Proxy and Reflect</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p>The idea behind Vue 3 <code>reactive()</code> and MobX <code>observable</code>:
+- <strong>Track:</strong> while an effect runs, every <code>get</code> records "this effect reads this key".
+- <strong>Trigger:</strong> every <code>set</code> re-runs only the effects that read that key.</p>
+<pre><code class="language-js">let activeEffect = null;
+const deps = new WeakMap();                     // target -&gt; Map(key -&gt; Set of effects)
+
+function reactive(obj) {
+  return new Proxy(obj, {
+    get(target, key, receiver) {
+      if (activeEffect) {                       // track: &quot;this effect reads this key&quot;
+        if (!deps.has(target)) deps.set(target, new Map());
+        const byKey = deps.get(target);
+        if (!byKey.has(key)) byKey.set(key, new Set());
+        byKey.get(key).add(activeEffect);
+      }
+      return Reflect.get(target, key, receiver);
+    },
+    set(target, key, value, receiver) {
+      const ok = Reflect.set(target, key, value, receiver);
+      deps.get(target)?.get(key)?.forEach(fn =&gt; fn()); // trigger: re-run effects that read it
+      return ok;
+    },
+  });
+}
+function effect(fn) { activeEffect = fn; fn(); activeEffect = null; }
+
+const cart = reactive({ qty: 1, price: 50, note: &quot;&quot; });
+effect(() =&gt; console.log(&quot;total:&quot;, cart.qty * cart.price));  // total: 50
+cart.qty = 3;                                                 // total: 150
+cart.note = &quot;gift wrap&quot;;                                      // (nothing: no effect reads &quot;note&quot;)
+</code></pre>
+<ul>
+<li>Why <code>WeakMap</code> for <code>deps</code>? When the state object is gone, its tracking data can be garbage collected too. See <a href="#map-set-weakmap-weakset-and-weakref">WeakMap</a>.</li>
+<li>Real Vue also makes nested objects reactive on first read, batches updates, and cleans old dependencies.</li>
+<li><strong>Vue 2 vs Vue 3:</strong> Vue 2 used getters and setters from <code>Object.defineProperty</code>, so it could not see new keys or array index writes. A Proxy sees everything, including new keys and <code>delete</code>.</li>
+<li><strong>Immer</strong> (used by Redux Toolkit) also uses a Proxy: you "change" a draft, and it records the changes to build a new immutable object.</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="limits-and-traps.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Limits and traps</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Frontend</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

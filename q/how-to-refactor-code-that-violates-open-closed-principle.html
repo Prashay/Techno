@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How to Refactor Code That Violates Open Closed Principle · Techno</title>
+<meta name="description" content="How to Refactor Code That Violates Open Closed Principle — Intermediate LLD, OOP &amp; patterns interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-to-refactor-code-that-violates-open-closed-principle" data-track="lld">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-shapes"/></svg><a href="../topics.html#lld">LLD, OOP &amp; patterns</a><svg class="i sm"><use href="#i-chev"/></svg><span>OOP and SOLID</span></div>
+<h1>How to Refactor Code That Violates Open Closed Principle</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">OOP and SOLID</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>Recognizing an OCP Violation in Practice</h3>
+<p>Code violates the <strong>Open/Closed Principle (OCP)</strong> when introducing every new business feature, data format, or payment channel requires opening a battle-tested class and appending new <code>if-else</code> or <code>switch</code> branches.</p>
+<h3>Anti-Pattern: Delivery Calculator Before Refactoring</h3>
+<pre><code class="language-java">// ❌ BEFORE: Every new delivery type requires editing this existing method
+public class DeliveryCostCalculator {
+    public BigDecimal calculateCost(String deliveryType, double weightKg, double distanceKm) {
+        if (&quot;COURIER&quot;.equalsIgnoreCase(deliveryType)) {
+            return BigDecimal.valueOf(weightKg * 10.0 + distanceKm * 5.0 + 150.0);
+        } else if (&quot;POST&quot;.equalsIgnoreCase(deliveryType)) {
+            return BigDecimal.valueOf(weightKg * 5.0 + distanceKm * 2.0 + 50.0);
+        } else if (&quot;PICKUP_POINT&quot;.equalsIgnoreCase(deliveryType)) {
+            return BigDecimal.valueOf(distanceKm &gt; 10 ? 100.0 : 0.0);
+        } else {
+            throw new IllegalArgumentException(&quot;Unsupported delivery type: &quot; + deliveryType);
+        }
+    }
+}
+</code></pre>
+<p><strong>Why this code is fragile:</strong>
+1. Adding "Drone Express Delivery" requires altering this core class.
+2. An accidental typo could break calculations for postal delivery (<code>POST</code>).
+3. It bundles multiple independent business calculation formulas into a single method (violating both SRP and OCP).</p>
+<hr />
+<h3>Step-by-Step Refactoring: Replace Conditional with Polymorphism</h3>
+<p>Following Martin Fowler's refactoring catalog (<em>Replace Conditional with Polymorphism</em>):</p>
+<h4>Step 1: Define a Strategy Interface</h4>
+<pre><code class="language-java">public interface DeliveryStrategy {
+    boolean supports(String deliveryType);
+    BigDecimal calculate(double weightKg, double distanceKm);
+}
+</code></pre>
+<h4>Step 2: Implement Concrete Strategy Classes</h4>
+<pre><code class="language-java">public class CourierDeliveryStrategy implements DeliveryStrategy {
+    @Override
+    public boolean supports(String deliveryType) {
+        return &quot;COURIER&quot;.equalsIgnoreCase(deliveryType);
+    }
+
+    @Override
+    public BigDecimal calculate(double weightKg, double distanceKm) {
+        return BigDecimal.valueOf(weightKg * 10.0 + distanceKm * 5.0 + 150.0);
+    }
+}
+
+public class PostDeliveryStrategy implements DeliveryStrategy {
+    @Override
+    public boolean supports(String deliveryType) {
+        return &quot;POST&quot;.equalsIgnoreCase(deliveryType);
+    }
+
+    @Override
+    public BigDecimal calculate(double weightKg, double distanceKm) {
+        return BigDecimal.valueOf(weightKg * 5.0 + distanceKm * 2.0 + 50.0);
+    }
+}
+</code></pre>
+<h4>Step 3: Delegate via Strategy Registry</h4>
+<pre><code class="language-java">public class DeliveryCostCalculator {
+    private final List&lt;DeliveryStrategy&gt; strategies;
+
+    public DeliveryCostCalculator(List&lt;DeliveryStrategy&gt; strategies) {
+        this.strategies = List.copyOf(strategies);
+    }
+
+    public BigDecimal calculateCost(String deliveryType, double weightKg, double distanceKm) {
+        return strategies.stream()
+            .filter(s -&gt; s.supports(deliveryType))
+            .findFirst()
+            .orElseThrow(() -&gt; new IllegalArgumentException(&quot;Unsupported delivery type: &quot; + deliveryType))
+            .calculate(weightKg, distanceKm);
+    }
+}
+</code></pre>
+<p>Adding a new delivery mechanism now requires creating a <strong>new class</strong>; <code>DeliveryCostCalculator</code> is closed for modification.</p>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>1. Refactoring Patterns by Martin Fowler</h3>
+<ol>
+<li><strong>Replace Conditional with Polymorphism:</strong> Extract repeated <code>switch</code>/<code>if-else</code> conditionals checking type codes into polymorphic subclasses or strategy implementations.</li>
+<li><strong>Replace Type Code with Strategy / State:</strong> When an object alters its internal behavior dynamically based on status (e.g., <code>OrderState</code>: <code>NEW</code>, <code>PAID</code>, <code>SHIPPED</code>), delegate operations to a state object.</li>
+<li><strong>Strategy Registry / Factory:</strong> Decouple strategy execution from strategy selection by building an $O(1)$ lookup registry (<code>Map&lt;Type, Strategy&gt;</code>).</li>
+</ol>
+<hr />
+<h3>2. Enterprise Spring Boot Implementation</h3>
+<p>In enterprise applications, strategies are managed as Spring beans. Injecting a collection into a map provides high performance and automated discovery:</p>
+<pre><code class="language-java">public enum PaymentType {
+    CARD, PAYPAL, CRYPTO
+}
+
+public interface PaymentProcessor {
+    PaymentType getSupportedType();
+    PaymentResult process(PaymentRequest request);
+}
+
+@Component
+public class PayPalPaymentProcessor implements PaymentProcessor {
+    @Override
+    public PaymentType getSupportedType() {
+        return PaymentType.PAYPAL;
+    }
+
+    @Override
+    public PaymentResult process(PaymentRequest request) {
+        // PayPal SDK integration
+        return new PaymentResult(PaymentStatus.SUCCESS, &quot;PP-TX-9901&quot;);
+    }
+}
+
+@Service
+public class PaymentRoutingService {
+
+    private final Map&lt;PaymentType, PaymentProcessor&gt; processorRegistry;
+
+    // Spring collects all PaymentProcessor beans into a List and injects them
+    public PaymentRoutingService(List&lt;PaymentProcessor&gt; processors) {
+        this.processorRegistry = processors.stream()
+            .collect(Collectors.toUnmodifiableMap(
+                PaymentProcessor::getSupportedType,
+                Function.identity()
+            ));
+    }
+
+    public PaymentResult executePayment(PaymentRequest request) {
+        PaymentProcessor processor = processorRegistry.get(request.paymentType());
+        if (processor == null) {
+            throw new UnsupportedPaymentTypeException(request.paymentType());
+        }
+        return processor.process(request);
+    }
+}
+</code></pre>
+<hr />
+<h3>3. Safe Refactoring Protocol</h3>
+<p>To prevent production regressions when converting large conditional blocks:
+1. <strong>Safety Net (Test Harness):</strong> Write comprehensive unit tests covering all existing <code>if-else</code> branches before changing production code.
+2. <strong>Strangler Method Pattern:</strong>
+   - Extract the interface.
+   - Implement one strategy for a single branch.
+   - Route that single branch to the strategy while leaving remaining branches in temporary <code>else</code> statements.
+   - Run tests. Repeat branch by branch.
+3. <strong>Deprecate and Remove:</strong> Eliminate legacy conditional logic once all branches are covered by dedicated strategies.</p>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>1. Industrial Refactoring: Branch by Abstraction &amp; Golden Master</h3>
+<p>In core banking or high-volume payment processing, refactoring a legacy conditional block in a single Pull Request is high-risk.</p>
+<pre><code>Branch by Abstraction Workflow:
+Step 1: [Clients] ---&gt; [Legacy 25-Branch Conditional Service]
+
+Step 2: [Clients] ---&gt; [Abstraction Router] ---&gt; [Legacy Service]
+                                            ---&gt; [New Strategy Pipeline]
+                                                 (Guarded by Feature Toggle)
+
+Step 3: Canary rollout (Route 1% -&gt; 10% -&gt; 100% live traffic to Strategy Pipeline).
+Step 4: Decommission legacy service and router abstraction.
+</code></pre>
+<h4>Characterization Tests (Golden Master Pattern)</h4>
+<p>When legacy documentation is outdated and edge cases are undocumented:
+1. Capture production request/response payloads (10,000+ real transactions).
+2. Create an automated test comparing the output of the new strategy architecture against the recorded <strong>Golden Master</strong> baseline.
+3. Ensure 100% equivalence, including preserving quirky legacy edge-case behaviors that clients rely on.</p>
+<hr />
+<h3>2. Performance Comparison: Switch vs. Polymorphic Strategy</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Evaluation Metric</th>
+<th style="text-align: left;"><code>switch</code> on <code>int</code> / <code>enum</code></th>
+<th style="text-align: left;">Polymorphic Strategy (Interface + Map)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Bytecode Instructions</strong></td>
+<td style="text-align: left;"><code>tableswitch</code> ($O(1)$ jump table) or <code>lookupswitch</code> ($O(\log N)$ binary search).</td>
+<td style="text-align: left;"><code>invokeinterface</code> with <code>itable</code> resolution and indirect pointer jumps.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>JIT Optimization</strong></td>
+<td style="text-align: left;">C2 compiler aggressively inlines branches into contiguous machine code.</td>
+<td style="text-align: left;">Inlining disabled when call site becomes megamorphic ($&gt;2$ implementations).</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Memory Allocation</strong></td>
+<td style="text-align: left;">Zero heap allocation; values live in CPU registers and thread stack.</td>
+<td style="text-align: left;"><code>Map.get()</code> creates potential CPU cache line misses and boxed object allocations.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Architectural Extensibility</strong></td>
+<td style="text-align: left;">Poor: Requires editing source file, recompiling, and redeploying.</td>
+<td style="text-align: left;">Superior: Clean modularity, plugin architectures, and dynamic classloading.</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p>[!TIP]
+In ultra-high-throughput systems ($&gt;1,000,000\text{ ops/sec}$, such as network packet parsing or HFT matching engines), keep <code>switch</code> expressions on enums for branch performance. In standard enterprise web backends, the sub-microsecond cost of interface dispatch is negligible compared to database and network I/O, making polymorphic strategies the superior choice.</p>
+</blockquote>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. What should you do if legacy <code>if-else</code> branches share and mutate local variables?</h3>
+<p><strong>Answer:</strong>
+Shared mutable state indicates tight coupling between branches.
+1. Apply the <strong>Extract Parameter Object</strong> or <strong>Command Pattern</strong>: Encapsulate shared execution state inside a dedicated context object (<code>ExecutionContext</code> or <code>OrderContext</code>).
+2. Pass the context into the strategy interface: <code>void execute(OrderContext context)</code>.
+3. If strategies must execute sequentially and pass computed results forward, replace simple strategy dispatch with a <strong>Pipeline / Chain of Responsibility Pattern</strong>, where each stage receives an immutable context and returns an enriched copy.</p>
+<h3>2. Can replacing <code>switch</code> with <code>Map&lt;Type, Strategy&gt;</code> lead to thread-safety bugs or memory leaks?</h3>
+<p><strong>Answer:</strong>
+- <strong>Thread Safety:</strong> If the map is initialized once during startup and published immutably (<code>Map.copyOf</code> or <code>Collections.unmodifiableMap</code>), it is completely thread-safe without synchronization locks. If strategies are added dynamically at runtime, use <code>ConcurrentHashMap</code>.
+- <strong>Memory Leaks:</strong> A leak can occur if dynamic plugins loaded via custom <code>ClassLoader</code> instances register strategies into a static or root-level application context. The permanent references in the map prevent the plugin <code>ClassLoader</code> from being garbage-collected, resulting in a <strong>Metaspace Memory Leak</strong>.</p>
+<h3>3. Is refactoring to separate classes always better than an enum with abstract methods?</h3>
+<p><strong>Answer:</strong>
+No. Java enums support constant-specific class bodies:</p>
+<pre><code class="language-java">public enum Operation {
+    PLUS  { public double apply(double a, double b) { return a + b; } },
+    MINUS { public double apply(double a, double b) { return a - b; } };
+
+    public abstract double apply(double a, double b);
+}
+</code></pre>
+<p>If the domain variations are mathematically finite and fixed (e.g., arithmetic operations, chess movements, card suits), an enum with abstract methods is cleaner, faster, and avoids class bloat.</p>
+<h3>4. How does each strategy manage its own external dependencies without turning the router into a God Object?</h3>
+<p><strong>Answer:</strong>
+In monolithic code, the central class must inject dependencies for every branch (PayPal client, Stripe client, Crypto RPC client), becoming an overloaded God Object.</p>
+<p>With OCP refactoring, each strategy is an independent Spring <code>@Component</code>. It injects <strong>only its own required dependencies</strong> via constructor injection. The router (<code>PaymentRoutingService</code>) depends solely on the <code>PaymentProcessor</code> interface, keeping fan-out coupling to a minimum.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Core Concepts:</h3>
+<ul>
+<li><strong>Refactoring Pattern:</strong> <em>Replace Conditional with Polymorphism</em> (Strategy Pattern + Map Registry).</li>
+<li><strong>Standard Flow:</strong> Safety Net Tests $\to$ Extract Interface $\to$ Concrete Strategies $\to$ Strategy Map Lookup $\to$ Delete Legacy Conditionals.</li>
+<li><strong>Spring Boot Pattern:</strong> Collect <code>List&lt;Strategy&gt;</code> in constructor and build an immutable <code>Map&lt;Type, Strategy&gt;</code>.</li>
+<li><strong>Zero-Downtime Migration:</strong> Use <strong>Branch by Abstraction</strong> and <strong>Feature Toggles</strong> to safely migrate production traffic.</li>
+<li><strong>Regression Prevention:</strong> Validate refactoring parity against legacy behavior using <strong>Characterization Tests (Golden Master)</strong>.</li>
+</ul>
+<h3>Red Flags to Avoid:</h3>
+<ul>
+<li>❌ Starting refactoring on a complex conditional block without writing unit tests first.</li>
+<li>❌ Over-engineering fixed, two-branch conditionals that will never change (violates YAGNI).</li>
+<li>❌ Passing <code>Object</code> or using <code>instanceof</code> checks inside strategy classes (violates LSP).</li>
+</ul>
+<h3>Related Topics:</h3>
+<ul>
+<li>What is Open Closed Principle</li>
+<li>How do SOLID principles help when extending functionality</li>
+<li>How to refactor God Object</li>
+<li>What is Liskov Substitution Principle</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-liskov-substitution-principle.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Liskov Substitution Principle</span><span class="lv m">INT</span></a><a href="give-an-example-of-liskov-substitution-principle-violation.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Give an Example of Liskov Substitution Principle Violation</span><span class="lv m">INT</span></a><a href="what-is-interface-segregation-principle.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Interface Segregation Principle</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>LLD, OOP &amp; patterns</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

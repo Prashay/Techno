@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is Consumer Group · Techno</title>
+<meta name="description" content="What is Consumer Group — Intermediate Microservices &amp; messaging interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-consumer-group" data-track="microservices">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-boxes"/></svg><a href="../topics.html#microservices">Microservices &amp; messaging</a><svg class="i sm"><use href="#i-chev"/></svg><span>Kafka</span></div>
+<h1>What is Consumer Group</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Kafka</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>30-Second Summary</h3>
+<p>A <strong>Consumer Group</strong> in Apache Kafka is a logical cooperative cluster of consumer instances (threads or application processes) sharing a common <code>group.id</code> that work together to consume and process data from one or more topics in parallel.</p>
+<p><strong>Core Rules of a Consumer Group:</strong>
+1. <strong>Exclusive Partition Ownership:</strong> Each partition in a topic is assigned to <strong>at most one</strong> consumer instance within the group at any given time, preventing duplicate processing.
+2. <strong>Horizontal Parallelism:</strong> If a topic contains 10 partitions and the group has 10 consumers, data is ingested across 10 concurrent streams.
+3. <strong>Group Independence (Pub/Sub):</strong> Different consumer groups (e.g., <code>group.id = "billing-service"</code> and <code>group.id = "audit-analytics"</code>) consume the same topic <strong>completely independently</strong>. Each group maintains its own committed offsets and receives a full, isolated copy of all topic messages.</p>
+<hr />
+<h3>Real-World Analogy</h3>
+<p>Think of a Consumer Group as a <strong>crew of logistics workers unloading delivery semi-trailers</strong>:
+- The topic is a fleet of 4 semi-trucks (4 partitions).
+- The "Builders" crew (<code>group.id = "builders"</code>) consists of 4 workers (consumers).
+- The warehouse supervisor assigns each worker to unload exactly one truck. Two builders never climb into the same truck at the same time—they do not get in each other's way and never unload the same crate twice.
+- If an independent "Auditors" crew (<code>group.id = "auditors"</code>) operates at the facility, they inspect the contents of the exact same 4 trucks on their own schedule without interfering with the builders.</p>
+<hr />
+<h3>Basic Java 21 / Spring Boot 3 Example</h3>
+<pre><code class="language-java">@Service
+public class OrderNotificationConsumer {
+
+    // &quot;notifications-group&quot;: multiple replicas of this service share topic partitions
+    @KafkaListener(
+        topics = &quot;orders&quot;, 
+        groupId = &quot;notifications-group&quot;,
+        concurrency = &quot;3&quot; // Spawns 3 parallel consumer threads inside this JVM instance
+    )
+    public void consumeOrder(ConsumerRecord&lt;String, String&gt; record) {
+        System.out.printf(&quot;Partition: %d, Offset: %d, Message: %s%n&quot;,
+            record.partition(), record.offset(), record.value());
+    }
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Consumer-to-Partition Ratios and Idle Consumers</h3>
+<p>Parallelism in Kafka is bounded strictly by the partition count of the subscribed topics:</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Scenario</th>
+<th style="text-align: left;">Distribution</th>
+<th style="text-align: left;">Behavior &amp; Resource Utilization</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Consumers &lt; Partitions</strong> (e.g., 2 consumers, 4 partitions)</td>
+<td style="text-align: left;">C1 $\to$ [P0, P1]<br>C2 $\to$ [P2, P3]</td>
+<td style="text-align: left;">Both consumers handle multiple partitions. High throughput per worker.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Consumers == Partitions</strong> (e.g., 4 consumers, 4 partitions)</td>
+<td style="text-align: left;">C1 $\to$ P0, C2 $\to$ P1<br>C3 $\to$ P2, C4 $\to$ P3</td>
+<td style="text-align: left;"><strong>Optimal balance</strong>. Maximum parallelism without wasted compute resources.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Consumers &gt; Partitions</strong> (e.g., 6 consumers, 4 partitions)</td>
+<td style="text-align: left;">C1..C4 $\to$ P0..P3<br>C5, C6 $\to$ <strong>IDLE</strong></td>
+<td style="text-align: left;">Consumers 5 and 6 remain completely idle (standby), consuming no records until an active consumer crashes.</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>Offset Storage Architecture: The <code>__consumer_offsets</code> System Topic</h3>
+<p>In early Kafka versions (pre-0.9), committed consumer offsets were stored in ZooKeeper, which created massive write bottlenecks and cluster instability. Modern Kafka stores all consumer group offsets internally in a dedicated, highly optimized system topic named <strong><code>__consumer_offsets</code></strong>:
+- Configured with 50 partitions and a replication factor of 3 by default.
+- <strong>Record Key:</strong> <code>[group.id, topic, partition]</code> (identifies the specific consumer stream).
+- <strong>Record Value:</strong> <code>[offset, leaderEpoch, metadata, commitTimestamp]</code>.
+- <strong>Cleanup Policy:</strong> <code>cleanup.policy = compact</code> (Kafka retains only the latest committed offset record for each group-topic-partition key, discarding historical commits).</p>
+<hr />
+<h3>What Triggers a Consumer Group Rebalance?</h3>
+<p>A <strong>Rebalance</strong> is the distributed protocol that redistributes partition assignments among consumers in a group. It is triggered by the broker in four core events:
+1. <strong>Member Addition:</strong> A new consumer joins the group (e.g., autoscaling a microservice up).
+2. <strong>Member Departure:</strong> An existing consumer shuts down cleanly or crashes (e.g., pod killed or node hardware failure).
+3. <strong>Partition Alteration:</strong> An administrator increases the partition count of a subscribed topic.
+4. <strong>Processing Livelock:</strong> An active consumer fails to invoke <code>poll()</code> within <code>max.poll.interval.ms</code>.</p>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Rebalance Protocols: Eager vs. Cooperative Sticky Rebalance</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Dimension</th>
+<th style="text-align: left;">Legacy Eager Protocol (Kafka &lt; 2.3)</th>
+<th style="text-align: left;">Cooperative Sticky Protocol (Kafka 2.3+ / KIP-429)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Processing Impact</strong></td>
+<td style="text-align: left;"><strong>Stop-the-World:</strong> All consumers revoke all partitions and freeze processing (5–30+ seconds).</td>
+<td style="text-align: left;"><strong>Incremental:</strong> Active consumers keep processing unaffected partitions without pausing.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Partition Revocation</strong></td>
+<td style="text-align: left;">100% of partitions revoked globally across all members.</td>
+<td style="text-align: left;">Only the specific partitions migrating to new members are revoked.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Kubernetes Impact</strong></td>
+<td style="text-align: left;">Severe "rebalance storms" during rolling updates, leading to cascading lags and timeouts.</td>
+<td style="text-align: left;">Smooth, transparent rolling updates; zero disruption on unmigrated partitions.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Configuration</strong></td>
+<td style="text-align: left;"><code>RangeAssignor</code> / <code>RoundRobinAssignor</code></td>
+<td style="text-align: left;"><code>org.apache.kafka.clients.consumer.CooperativeStickyAssignor</code></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-properties">partition.assignment.strategy=org.apache.kafka.clients.consumer.CooperativeStickyAssignor
+</code></pre>
+<hr />
+<h3>Static Membership (KIP-345): Eliminating Rebalance Storms in Kubernetes</h3>
+<p>In cloud-native container environments like Kubernetes, pods restart frequently during deployments, node drains, and canary rollouts. Under dynamic membership, every single pod restart triggers two disruptive rebalances:
+1. Pod terminates $\to$ Member leaves group $\to$ Global rebalance.
+2. New pod starts $\to$ Member joins group $\to$ Global rebalance.</p>
+<p><strong>The Solution — Static Membership:</strong>
+By assigning a persistent, unique identity to each consumer instance:</p>
+<pre><code class="language-properties">group.instance.id=payment-service-pod-0
+</code></pre>
+<ul>
+<li>When a pod restarts, the group coordinator does <strong>not</strong> trigger an immediate rebalance.</li>
+<li>The coordinator holds the pod's existing partition assignments for up to <code>session.timeout.ms</code> (e.g., 45 seconds).</li>
+<li>When the restarted pod returns with the same <code>group.instance.id</code>, it <strong>instantly resumes reading its assigned partitions without triggering a group-wide rebalance</strong>.</li>
+</ul>
+<hr />
+<h3>Group Coordinator Selection Mechanics</h3>
+<p>The broker responsible for coordinating a given consumer group is selected mathematically:
+1. The client determines the partition of the offset topic:</p>
+<p>$$\text{offsetPartition} = \text{Utils.abs}(\text{groupId.hashCode()}) \pmod{50}$$</p>
+<ol start="2">
+<li>The Kafka broker acting as the <strong>Leader replica</strong> for that specific <code>__consumer_offsets</code> partition automatically becomes the <strong>Group Coordinator</strong> for that group.</li>
+<li>All group members direct their <code>JoinGroup</code>, <code>SyncGroup</code>, <code>Heartbeat</code>, and <code>OffsetCommit</code> requests to this specific broker.</li>
+</ol>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why did the legacy Eager Rebalance protocol cause catastrophic "rebalance storms" during Kubernetes rolling updates, and how does Cooperative Sticky Assignor eliminate them?</h3>
+<p><strong>Answer:</strong>
+- Under Eager Rebalancing, whenever any pod restarted, the coordinator revoked every single partition from every running instance in the group. All consumer threads halted message processing during the JoinGroup and SyncGroup phases.
+- During a rolling deployment of 20 pods, this triggered 40 consecutive Stop-the-World pauses. The accumulated consumer lag overwhelmed pod memory and CPU upon resumption, triggering extended Garbage Collection pauses that breached <code>max.poll.interval.ms</code>. Consumers were evicted from the group, triggering further rebalances in an endless, self-sustaining failure loop ("Rebalance Storm").
+- <strong>Cooperative Sticky Rebalance</strong> operates incrementally. Unaffected consumers never revoke their partitions and continue processing without interruption. Only partitions migrating between pods are paused, reducing group reassignment latency from minutes to milliseconds.</p>
+<hr />
+<h3>2. Why can a consumer be expelled from a Consumer Group due to a timeout even though its background Heartbeat Thread is running perfectly and sending heartbeats?</h3>
+<p><strong>Answer:</strong>
+- Since Apache Kafka 0.10.1, the Java consumer runs an internal architecture with separated threads:
+  - The <strong>Heartbeat Thread</strong> sends background ping requests to the coordinator every <code>heartbeat.interval.ms</code> (default 3s) to prevent <code>session.timeout.ms</code> expiration.
+  - The <strong>Application Thread</strong> runs the user's processing logic and periodically invokes <code>consumer.poll()</code>.
+- If the application thread hangs on a long-running database lock, slow external HTTP call, or complex computation that exceeds <strong><code>max.poll.interval.ms</code></strong> (default 5 minutes):
+- The coordinator assumes the consumer thread is deadlocked or livelocked. Despite valid heartbeats arriving from the background thread, the broker <strong>forcefully expels the consumer from the group</strong> and initiates a rebalance.
+- When the hung consumer thread finally finishes and attempts to commit offsets, Kafka throws a <code>CommitFailedException</code>.</p>
+<hr />
+<h3>3. How does Kafka select which physical broker serves as the Group Coordinator, and why does this matter for cluster load balancing?</h3>
+<p><strong>Answer:</strong>
+- The coordinator is derived via hashing: <code>Math.abs(groupId.hashCode()) % offsets.topic.num.partitions</code> (default 50).
+- The broker hosting the leader replica of that computed <code>__consumer_offsets</code> partition becomes the Group Coordinator.
+- <strong>Load Balancing Implication:</strong> If an enterprise provisions hundreds of consumer groups that happen to share naming conventions yielding hash collisions onto the same offset partition, a single broker ends up coordinating all heartbeats, joins, and commits for the entire system.
+- Designing descriptive, differentiated group naming conventions ensures uniform distribution of coordination workloads across all cluster brokers.</p>
+<hr />
+<h3>4. What happens if a Kubernetes pod configured with Static Membership (<code>group.instance.id</code>) is killed by OOMKilled and fails to restart within <code>session.timeout.ms</code>?</h3>
+<p><strong>Answer:</strong>
+- With Static Membership, the coordinator preserves partition ownership for the disconnected instance until <code>session.timeout.ms</code> (e.g., 45 seconds) elapses.
+- During these 45 seconds, the assigned partitions remain completely unread ("frozen"), and incoming records accumulate consumer lag.
+- If the pod fails to recover before <code>session.timeout.ms</code> expires, the coordinator formally registers member death, removes it from group membership, and initiates a rebalance to redistribute its partitions among the surviving live members.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Core Concepts at a Glance</h3>
+<ul>
+<li><strong>Definition:</strong> Cooperative pool of consumers sharing partitions under a unified <code>group.id</code>.</li>
+<li><strong>Partition Invariant:</strong> 1 topic partition is consumed by at most 1 member per group at any instant.</li>
+<li><strong>Standby Members:</strong> Excess consumers exceeding partition count remain idle.</li>
+<li><strong>Pub/Sub Isolation:</strong> Different <code>group.id</code> values consume the topic independently with isolated offset trackers.</li>
+<li><strong>Offset Storage:</strong> Recorded in the internal compacted topic <code>__consumer_offsets</code> (50 partitions).</li>
+<li><strong>Coordinator Broker:</strong> Leader of <code>__consumer_offsets</code> partition derived via <code>abs(groupId.hashCode()) % 50</code>.</li>
+<li><strong>Cooperative Sticky Assignor:</strong> Modern non-blocking assignment protocol replacing Stop-the-World Eager rebalancing.</li>
+<li><strong>Static Membership:</strong> Assigning <code>group.instance.id</code> eliminates rebalances during rolling container restarts.</li>
+</ul>
+<hr />
+<h3>Rebalance Protocol Comparison</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Metric</th>
+<th style="text-align: left;">Eager Protocol</th>
+<th style="text-align: left;">Cooperative Sticky Protocol</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Pipeline Interruption</strong></td>
+<td style="text-align: left;">Group-wide Stop-the-World pause</td>
+<td style="text-align: left;">Zero pause on unaffected partitions</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Partition Revocation</strong></td>
+<td style="text-align: left;">Global revocation of all partitions</td>
+<td style="text-align: left;">Incremental revocation of moving partitions</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Cloud / K8s Suitability</strong></td>
+<td style="text-align: left;">Prone to rebalance storms</td>
+<td style="text-align: left;">Cloud-native standard for containerized workloads</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Default In</strong></td>
+<td style="text-align: left;">Kafka &lt; 2.3</td>
+<td style="text-align: left;">Modern Kafka (2.4+)</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>Red Flags to Avoid</h3>
+<ul>
+<li>❌ <em>"Two consumers in the same group can read from the same partition concurrently to double processing speed."</em> (Kafka guarantees single-consumer partition exclusivity).</li>
+<li>❌ <em>"Kafka consumer offsets are managed and stored in Apache ZooKeeper."</em> (Deprecated since Kafka 0.9; managed internally via <code>__consumer_offsets</code>).</li>
+<li>❌ <em>"If the heartbeat thread is alive, Kafka will never evict the consumer."</em> (Exceeding <code>max.poll.interval.ms</code> will trigger forced eviction regardless of heartbeats).</li>
+<li>❌ <em>"Enabling static membership means a crashed pod will never trigger a rebalance."</em> (If <code>session.timeout.ms</code> expires without recovery, a rebalance is triggered).</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>How Does Consumer Balancing Work in a Group — Assignment algorithms (Range, RoundRobin, Sticky)</li>
+<li>Can You Have More Consumers Than Partitions — Idle consumer mechanics</li>
+<li>What Happens When You Add a New Consumer to the Group — Rebalancing lifecycle</li>
+<li>What is Rebalancing and When Does It Happen — Heartbeats, timeouts, and join protocols</li>
+<li>How Does Commit Offset Work — Internal offset commit mechanics</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="how-does-consumer-balancing-work-in-a-group.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How Does Consumer Balancing Work in a Group</span><span class="lv m">INT</span></a><a href="can-you-have-more-consumers-than-partitions.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Can You Have More Consumers Than Partitions</span><span class="lv j">BEG</span></a><a href="what-happens-when-you-add-a-new-consumer-to-the-group.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What Happens When You Add a New Consumer to the Group</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Microservices &amp; messaging</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

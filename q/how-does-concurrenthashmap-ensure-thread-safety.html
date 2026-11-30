@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How does ConcurrentHashMap ensure thread-safety · Techno</title>
+<meta name="description" content="How does ConcurrentHashMap ensure thread-safety — Advanced Collections &amp; HashMap interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-does-concurrenthashmap-ensure-thread-safety" data-track="collections">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layers"/></svg><a href="../topics.html#collections">Collections &amp; HashMap</a><svg class="i sm"><use href="#i-chev"/></svg><span>Collections</span></div>
+<h1>How does ConcurrentHashMap ensure thread-safety</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Collections</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>1. Fundamental Principle of Thread Safety</h3>
+<p>The <strong><code>ConcurrentHashMap</code></strong> class delivers thread safety in multi-threaded architectures without resorting to coarse global object locking. Instead of forcing all threads to queue behind a single monitor (as in legacy <code>Hashtable</code> or <code>Collections.synchronizedMap</code>), <code>ConcurrentHashMap</code> coordinates three cooperative low-level mechanisms:</p>
+<ol>
+<li><strong>Lock-Free Reads (<code>get</code>):</strong> Read operations execute <strong>without acquiring any locks whatsoever</strong>, running concurrently with active write operations.</li>
+<li><strong>Atomic CAS (Compare-And-Swap):</strong> CPU-level atomic instructions insert new elements into unoccupied buckets with zero lock contention.</li>
+<li><strong>Fine-Grained Node-Level Synchronization:</strong> When a hash collision occurs, <code>ConcurrentHashMap</code> synchronizes <strong>strictly on the head node of that specific bucket</strong> (<code>synchronized (head)</code>). All other buckets in the hash table remain completely open for simultaneous parallel writes by other threads.</li>
+</ol>
+<pre><code>Thread 1 ──► put(&quot;A&quot;, 1) ──► Bucket [2] (Locks monitor of node 'A')
+Thread 2 ──► put(&quot;B&quot;, 2) ──► Bucket [7] (Unoccupied, CAS insertion, runs concurrently!)
+Thread 3 ──► get(&quot;C&quot;)    ──► Bucket [5] (Lock-free volatile read, runs concurrently!)
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>1. Java Memory Model (JMM) Guarantees &amp; Volatile Visibility</h3>
+<p>Inside <code>ConcurrentHashMap</code>, bucket array elements and node fields are explicitly declared with <code>volatile</code> semantics:</p>
+<pre><code class="language-java">// Internal table bucket array:
+transient volatile Node&lt;K,V&gt;[] table;
+
+// Collision chain node definition:
+static class Node&lt;K,V&gt; implements Map.Entry&lt;K,V&gt; {
+    final int hash;
+    final K key;
+    volatile V val;          // Volatile value reference!
+    volatile Node&lt;K,V&gt; next; // Volatile successor link!
+}
+</code></pre>
+<h4>Why Read Operations (<code>get</code>) are Completely Lock-Free:</h4>
+<ol>
+<li>Bucket array elements are accessed via <code>tabAt(table, i)</code> using <code>volatile load</code> semantics (via <code>Unsafe</code> / <code>VarHandle</code>).</li>
+<li>The payload reference <code>val</code> and the collision pointer <code>next</code> are both declared <code>volatile</code>.</li>
+<li>Under the Java Memory Model specification, writing to a <code>volatile</code> variable establishes a formal <strong>Happens-Before</strong> relationship with any subsequent read of that same variable.</li>
+<li>A reading thread is guaranteed to observe the most recent value written by any thread without acquiring a mutual exclusion lock (<code>mutex</code>).</li>
+</ol>
+<hr />
+<h3>2. Step-by-Step Insertion Lifecycle: <code>putVal()</code></h3>
+<p>When a thread calls <code>map.put(key, value)</code>:</p>
+<pre><code>                          ┌───────────────────────────┐
+                          │   Invoke put(key, value)  │
+                          └─────────────┬─────────────┘
+                                        │
+                         Hash Spread: spread(key.hashCode())
+                                        │
+                                        ▼
+                                ┌───────────────┐
+                     ┌──────────┤ table == null?├──────────┐
+                     │          └───────────────┘          │
+                  YES│                                     │ NO
+                     ▼                                     ▼
+           initTable() via CAS                  Index i = (n - 1) &amp; hash
+                     │                                     │
+                     └──────────────────┐                  ▼
+                                        │         ┌─────────────────┐
+                                        └────────►│  table[i] empty?│
+                                                  └────────┬────────┘
+                                                 YES│             │ NO
+                                                    │             │
+                    ┌───────────────────────────────┘             ▼
+                    ▼                                   ┌────────────────────┐
+        CAS: casTabAt(table, i, null, node)             │ hash == MOVED (-1)?│
+                    │                                   └─────────┬──────────┘
+           ┌────────┴────────┐                                 YES│         │ NO
+        SUCCESS            FAIL                                   │         │
+           │                 │                                    │         ▼
+         DONE              RETRY              helpTransfer() ◄────┘   synchronized (head) {
+                                                                        Insert into List/Tree
+                                                                      }
+</code></pre>
+<ol>
+<li><strong>Null Validation:</strong> If <code>key == null</code> or <code>value == null</code>, it immediately throws <code>NullPointerException</code>.</li>
+<li><strong>Hash Code Spreading:</strong> <code>hash = (h ^ (h &gt;&gt;&gt; 16)) &amp; HASH_BITS</code>, preserving non-negative integers for standard nodes.</li>
+<li><strong>Empty Bucket Insertion (CAS):</strong> If <code>table[i] == null</code>, the thread attempts an atomic <code>casTabAt(table, i, null, node)</code>:
+   - If the slot is still null, the node is inserted in <strong>1 CPU clock cycle</strong> without locking.
+   - If a peer thread beat it to the slot, CAS returns <code>false</code>, and the loop retries.</li>
+<li><strong>Resizing Co-operation (<code>MOVED</code>):</strong> If <code>head.hash == -1</code> (<code>MOVED</code>), the bucket is currently migrating; the thread calls <code>helpTransfer()</code> to accelerate the resize.</li>
+<li><strong>Collision Resolution (<code>synchronized</code>):</strong> If elements already exist in the bucket, the thread acquires the intrinsic monitor of the head node:
+   <code>java
+   synchronized (f) {
+       if (tabAt(tab, i) == f) { // Double-Check: verifies head has not changed
+           if (fh &gt;= 0) {
+               // Linear traversal: update existing key or append to tail
+           } else if (f instanceof TreeBin) {
+               // Red-Black Tree insertion
+           }
+       }
+   }</code></li>
+<li><strong>Treeification:</strong> If collision chain length reaches 8 (<code>TREEIFY_THRESHOLD</code>) and capacity $\ge 64$, <code>treeifyBin()</code> converts the bucket into a Red-Black Tree (<code>TreeBin</code>).</li>
+</ol>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>1. Cooperative Distributed Resizing (<code>ForwardingNode</code> &amp; <code>helpTransfer()</code>)</h3>
+<p>Unlike <code>HashMap</code> where resizing locks or destabilizes the entire structure, resizing in <code>ConcurrentHashMap</code> is <strong>concurrent, distributed, and cooperative</strong>:</p>
+<ol>
+<li>When capacity thresholds are crossed, the initiating thread allocates <code>nextTable</code> with double the size ($2N$).</li>
+<li>The table is partitioned into chunks of buckets called <strong>strides</strong> (minimum 16 buckets per thread).</li>
+<li>As soon as a thread finishes migrating a bucket to <code>nextTable</code>, it places a sentinel <strong><code>ForwardingNode</code></strong> with hash <code>-1</code> (<code>MOVED</code>) into the old bucket, pointing to <code>nextTable</code>.</li>
+<li><strong>Cooperation:</strong> Any thread arriving to execute <code>put()</code>, <code>remove()</code>, or <code>merge()</code> that encounters a <code>ForwardingNode</code> does not block; it invokes <code>helpTransfer()</code>, claims an unclaimed stride of buckets, and helps transfer entries in parallel.</li>
+<li><strong>Non-blocking Reads during Resizing:</strong> A thread invoking <code>get()</code> on a bucket holding a <code>ForwardingNode</code> does not wait; it calls <code>ForwardingNode.find()</code>, searching the already-migrated node directly in <code>nextTable</code>.</li>
+</ol>
+<hr />
+<h3>2. Special Sentinel Nodes Encoded via Negative Hashes</h3>
+<p><code>ConcurrentHashMap</code> encodes internal node archetypes using negative hash codes on the bucket head:</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Node Type</th>
+<th style="text-align: left;">Hash Code</th>
+<th style="text-align: left;">Architectural Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>Node&lt;K,V&gt;</code></strong></td>
+<td style="text-align: left;">$\ge 0$</td>
+<td style="text-align: left;">Standard single-linked collision list entry</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>ForwardingNode</code></strong></td>
+<td style="text-align: left;"><code>-1</code> (<code>MOVED</code>)</td>
+<td style="text-align: left;">Resizing placeholder; routes <code>get()</code> to <code>nextTable</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>TreeBin</code></strong></td>
+<td style="text-align: left;"><code>-2</code> (<code>TREEBIN</code>)</td>
+<td style="text-align: left;">Red-Black Tree root wrapper; manages tree read/write lock bits</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>ReservationNode</code></strong></td>
+<td style="text-align: left;"><code>-3</code> (<code>RESERVED</code>)</td>
+<td style="text-align: left;">Placeholder for atomic <code>computeIfAbsent()</code> execution</td>
+</tr>
+</tbody>
+</table></div>
+<h4>The Role of <code>ReservationNode</code>:</h4>
+<p>When <code>computeIfAbsent(key, mappingFunction)</code> is invoked for a key mapping to an empty bucket, the map cannot know the result of <code>mappingFunction</code> beforehand. To prevent race conditions, the thread installs a <code>ReservationNode</code> via CAS, acquires <code>synchronized (reservationNode)</code>, computes the value via the user lambda, and atomically replaces the sentinel with the newly computed <code>Node</code>.</p>
+<hr />
+<h3>3. Architectural Evolution: Why Java 8 Abandoned <code>Segment</code>s</h3>
+<p>In <strong>Java 7</strong>, <code>ConcurrentHashMap</code> was composed of an array of <code>Segment&lt;K,V&gt;</code> instances (each extending <code>ReentrantLock</code>):
+- <em>Problem 1:</em> Fixed concurrency level (default 16 segments). Maximum simultaneous writers was strictly capped at 16, regardless of CPU core counts or table capacity.
+- <em>Problem 2:</em> High memory footprint from allocating 16 heavy <code>ReentrantLock</code> objects and their associated AbstractQueuedSynchronizer (AQS) queues.
+- <em>Problem 3:</em> <code>size()</code> had to lock all segments sequentially if concurrent modifications occurred during two non-blocking probe passes.</p>
+<p>In <strong>Java 8+</strong>, the architecture transitioned to <strong>Node-Level Locking</strong>:
+- Locks are placed directly on the existing <code>Node</code> object header using intrinsic <code>synchronized(head)</code>.
+- Eliminates auxiliary lock objects, slashing heap footprint.
+- Concurrency scales dynamically with table capacity (thousands of concurrent write channels).
+- Leverages HotSpot's intrinsic monitor optimizations (biased locking, adaptive spinning, lock coarsening).</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why does reading <code>get()</code> require no locks even while another thread is restructuring the collision list or treeifying?</h3>
+<p><strong>Answer:</strong>
+1. <strong>Volatile Link Visibility:</strong> <code>Node.val</code> and <code>Node.next</code> are <code>volatile</code>. In a singly-linked list, modifications append to the tail or update values in place; readers traversing <code>next</code> references observe consistent, fully initialized state via JMM Happens-Before guarantees.
+2. <strong>Atomic TreeBin Read-Write State:</strong> When a bucket converts to a Red-Black Tree (<code>TreeBin</code>), writers acquire an internal state lock. However, readers do not block on this lock: if a writer is holding the tree lock, <code>TreeBin.find()</code> falls back to traversing an auxiliary singly-linked list that is maintained alongside the tree.
+3. <strong>Resizing Delegation:</strong> If a bucket is being transferred, the reader encounters a <code>ForwardingNode</code> and transparently searches <code>nextTable</code> via <code>ForwardingNode.find()</code>.</p>
+<hr />
+<h3>2. Why does <code>putVal()</code> perform a double-check <code>if (tabAt(tab, i) == f)</code> inside <code>synchronized (f)</code>?</h3>
+<p><strong>Answer:</strong>
+This is an application of the Double-Checked Locking pattern.
+Between the moment the thread observed node <code>f</code> at index <code>i</code> via <code>tabAt()</code> and the moment it successfully acquired the intrinsic lock <code>synchronized (f)</code>, a context switch could occur. During that window, another thread could have deleted the node, converted the bucket to a <code>TreeBin</code>, or replaced the bucket with a <code>ForwardingNode</code> during a resize. The check confirms that <code>f</code> remains the genuine, current head of bucket <code>i</code>.</p>
+<hr />
+<h3>3. Why did the Java 8 architects choose intrinsic <code>synchronized (node)</code> over <code>ReentrantLock</code> for bucket head locking?</h3>
+<p><strong>Answer:</strong>
+1. <strong>Memory Footprint:</strong> Each <code>ReentrantLock</code> is an independent heap object with an inner <code>Sync</code> subclass extending AQS, consuming 32–48 bytes of heap memory. Allocating a <code>ReentrantLock</code> for every bucket in a table with 65,536 buckets would squander megabytes of memory. In contrast, <code>synchronized(node)</code> requires <strong>zero additional objects</strong>, utilizing the existing 8-byte Mark Word inside the node's object header.
+2. <strong>JVM Compiler &amp; Hardware Optimization:</strong> HotSpot applies adaptive spinning, lock coarsening, and lock elision directly to intrinsic monitors. Under low contention, entering an uncontended <code>synchronized</code> block executes via a single CAS on the Mark Word with zero OS kernel context switches.</p>
+<hr />
+<h3>4. What is the role of <code>ReservationNode</code> (hash -3) during <code>computeIfAbsent()</code>, and what concurrency problem does it solve?</h3>
+<p><strong>Answer:</strong>
+When <code>computeIfAbsent()</code> is called on an empty bucket slot, the value must be generated by executing a user-provided lambda. If the map simply executed the lambda and then attempted a CAS, two concurrent threads could execute the expensive lambda simultaneously, causing duplicate computation.
+To prevent this, <code>ConcurrentHashMap</code> installs a <code>ReservationNode</code> (with hash <code>RESERVED = -3</code>) into the empty slot using CAS <em>before</em> running the lambda. It synchronizes on this node, executes the user's mapping function safely, and then replaces the <code>ReservationNode</code> with the actual computed node.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Elevator Pitch</h3>
+<blockquote>
+<p>"<code>ConcurrentHashMap</code> in Java 8+ achieves high-throughput thread safety using a three-tier architecture:
+1. <strong>Lock-Free Reads:</strong> <code>get()</code> uses zero locks, reading <code>volatile</code> array slots (<code>tabAt</code>), <code>volatile val</code>, and <code>volatile next</code> references under JMM Happens-Before rules.
+2. <strong>Lock-Free Empty Bucket Writes:</strong> Empty slots are populated via atomic CPU Compare-And-Swap (<code>casTabAt</code>).
+3. <strong>Fine-Grained Node-Level Locking:</strong> Bucket collisions lock strictly the first node of that bucket (<code>synchronized(head)</code>), allowing thousands of parallel writes to different buckets.
+Resizing is cooperative and parallelized via <code>ForwardingNode</code> and <code>helpTransfer()</code>, while sizing is scaled across threads via <code>CounterCell</code> stripes."</p>
+</blockquote>
+<h3>High-Impact Architectural Facts</h3>
+<ul>
+<li><strong>Memory Optimization:</strong> Uses <code>synchronized(headNode)</code> rather than <code>ReentrantLock</code> to avoid allocating lock objects; uses the node's native Mark Word header.</li>
+<li><strong>Negative Sentinel Hashes:</strong> <code>MOVED</code> (<code>-1</code>) indicates resizing; <code>TREEBIN</code> (<code>-2</code>) indicates Red-Black Tree; <code>RESERVED</code> (<code>-3</code>) reserves a slot for <code>computeIfAbsent()</code>.</li>
+<li><strong>Double-Checked Locking:</strong> Validates <code>tabAt(tab, i) == head</code> inside <code>synchronized(head)</code> to guard against concurrent structural mutations.</li>
+<li><strong>TreeBin Readers Never Block:</strong> If a thread is writing to a <code>TreeBin</code>, reading threads traverse a secondary linked list maintained alongside the tree.</li>
+</ul>
+<h3>Common Pitfalls &amp; Red Flags</h3>
+<ul>
+<li>❌ <strong>Believing Java 8 CHM uses Segments:</strong> Segments were eliminated in Java 8; modern CHM locks individual bucket head nodes.</li>
+<li>❌ <strong>Assuming <code>get()</code> acquires read locks:</strong> <code>get()</code> is 100% lock-free in all scenarios.</li>
+<li>❌ <strong>Wrapping <code>ConcurrentHashMap</code> in external synchronization:</strong> Destroys parallel execution; use <code>compute()</code>, <code>merge()</code>, or <code>putIfAbsent()</code>.</li>
+<li>❌ <strong>Running slow or blocking code in <code>computeIfAbsent()</code>:</strong> Holds the bucket monitor lock, blocking all peer operations on that bucket.</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>What is ConcurrentHashMap — Interface and functional overview</li>
+<li>What is Map and what implementations exist — Map hierarchy overview</li>
+<li>When to use synchronized collections — Coarse vs fine-grained locking</li>
+<li>What is CopyOnWriteArrayList — Snapshot concurrency pattern</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-the-difference-between-list-set-and-queue.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is the difference between List, Set and Queue</span><span class="lv j">BEG</span></a><a href="what-is-copyonwritearraylist.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is CopyOnWriteArrayList</span><span class="lv s">ADV</span></a><a href="when-to-use-synchronized-collections.html"><svg class="i"><use href="#i-msg-q"/></svg><span>When to use synchronized collections</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Collections &amp; HashMap</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

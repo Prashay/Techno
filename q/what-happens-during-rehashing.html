@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What Happens During Rehashing · Techno</title>
+<meta name="description" content="What Happens During Rehashing — Advanced Collections &amp; HashMap interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-happens-during-rehashing" data-track="collections">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layers"/></svg><a href="../topics.html#collections">Collections &amp; HashMap</a><svg class="i sm"><use href="#i-chev"/></svg><span>HashMap equals hashCode</span></div>
+<h1>What Happens During Rehashing</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">HashMap equals hashCode</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>Short Interview Answer (30 seconds)</h3>
+<p><strong>Rehashing (or table resizing)</strong> is an internal <code>HashMap</code> procedure where a new bucket array of <strong>double the previous capacity ($2N$)</strong> is allocated, and all existing entries are redistributed into their new bucket positions.</p>
+<h3>Step-by-Step Execution:</h3>
+<ol>
+<li><strong>Array Allocation:</strong> A new array <code>Node&lt;K,V&gt;[]</code> of double the size ($16 \to 32$, $32 \to 64$, etc.) is allocated on the heap.</li>
+<li><strong>Node Relocation:</strong> Every existing node from the old table is migrated. Due to power-of-two arithmetic, an element either <strong>remains at its original index</strong> or moves to <code>oldIndex + oldCap</code>.</li>
+<li><strong>Threshold Update:</strong> The next resize threshold is doubled: $\text{threshold} = \text{newCapacity} \times \text{loadFactor}$.</li>
+<li><strong>Old Array Reclamation:</strong> The <code>table</code> reference is redirected to the new array, allowing the Garbage Collector (GC) to reclaim the old array.</li>
+</ol>
+<hr />
+<h3>Code Demonstration in Java 21</h3>
+<pre><code class="language-java">import java.util.HashMap;
+import java.util.Map;
+
+public class RehashingVisualDemo {
+    public static void main(String[] args) {
+        // Initial capacity = 16, threshold = 12
+        Map&lt;Integer, String&gt; map = new HashMap&lt;&gt;();
+
+        for (int i = 1; i &lt;= 12; i++) {
+            map.put(i, &quot;Value&quot; + i);
+        }
+
+        // Inserting the 13th element triggers resize():
+        // 1. Allocates new array of 32 slots
+        // 2. All 13 entries are migrated into the new slots
+        // 3. New threshold becomes 24 (32 * 0.75)
+        map.put(13, &quot;TriggerResize&quot;);
+    }
+}
+</code></pre>
+<blockquote>
+<p><strong>Real-World Analogy:</strong> Imagine a coatroom with 16 numbered sections. The room expands to 32 sections. Rather than reshuffling every coat randomly, the attendant follows a simple rule: keep the coat in its current section or move it forward by exactly 16 sections.</p>
+</blockquote>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>The Single-Bit Decision: <code>(e.hash &amp; oldCap)</code></h3>
+<p>The defining architectural improvement in Java 8+ resizing is that <code>HashMap</code> <strong>never recalculates hash codes</strong> and does not compute full bitmask indexing <code>(newCap - 1) &amp; hash</code> for every node.</p>
+<p>Because capacity is strictly a power of two ($2^k$), doubling the table exposes exactly one additional high bit in the index mask (corresponding to the binary weight of <code>oldCap</code>):</p>
+<pre><code class="language-text">Old Capacity (16):  oldCap = 00010000_2
+Old Mask (15):      n - 1  = 00001111_2
+New Capacity (32):  newCap = 00100000_2
+New Mask (31):      n - 1  = 00011111_2
+                                ^
+                      The single newly exposed bit!
+</code></pre>
+<p>An entry's destination depends entirely on that single bit in its precomputed hash code:</p>
+<pre><code class="language-java">if ((e.hash &amp; oldCap) == 0) {
+    // Newly exposed bit is 0 -&gt; Index REMAINS UNCHANGED (oldIndex)
+} else {
+    // Newly exposed bit is 1 -&gt; Index MOVES to (oldIndex + oldCap)
+}
+</code></pre>
+<hr />
+<h3>Partitioning Collision Chains: Lo- and Hi-Lists</h3>
+<p>When iterating through a collision list, <code>HashMap</code> partitions the chain into two independent linked lists in a single linear pass using <strong>Tail Insertion</strong>:</p>
+<pre><code class="language-java">// OpenJDK HashMap.java resize() partition loop:
+Node&lt;K,V&gt; loHead = null, loTail = null; // Sub-list for original index
+Node&lt;K,V&gt; hiHead = null, hiTail = null; // Sub-list for (index + oldCap)
+Node&lt;K,V&gt; next;
+
+do {
+    next = e.next;
+    if ((e.hash &amp; oldCap) == 0) {
+        if (loTail == null)
+            loHead = e;
+        else
+            loTail.next = e;
+        loTail = e;
+    } else {
+        if (hiTail == null)
+            hiHead = e;
+        else
+            hiTail.next = e;
+        hiTail = e;
+    }
+} while ((e = next) != null);
+
+if (loTail != null) {
+    loTail.next = null;
+    newTab[j] = loHead; // Placed at original index
+}
+if (hiTail != null) {
+    hiTail.next = null;
+    newTab[j + oldCap] = hiHead; // Placed at offset index
+}
+</code></pre>
+<ul>
+<li><strong>Tail Insertion Advantage:</strong> Appending to the tail preserves the relative sequence of nodes. In Java 7, Head Insertion was used, which reversed node order during migration. Under concurrent access, that reversal caused circular pointer references, trapping worker threads in 100% CPU infinite loops.</li>
+</ul>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Red-Black Tree Splitting &amp; Untreeification (<code>TreeNode.split</code>)</h3>
+<p>When a bucket containing a Red-Black tree is resized, the operation delegates to <code>TreeNode.split(this, newTab, j, oldCap)</code>.</p>
+<p>A <code>TreeNode</code> exhibits a dual nature: it maintains both Red-Black tree pointers (<code>left</code>, <code>right</code>, <code>parent</code>) and doubly linked list pointers (<code>prev</code>, <code>next</code>).</p>
+<p>During tree splitting:
+1. <code>split()</code> traverses the <code>next</code> pointers of the doubly linked list, building <code>loHead</code> and <code>hiHead</code> chains while counting their nodes (<code>lc</code> and <code>hc</code>).
+2. <strong>Untreeification:</strong> If a partitioned sub-group contains $\le \text{UNTREEIFY_THRESHOLD}$ (6 nodes), the tree structure is dismantled and converted back into a standard <code>Node</code> linked list:
+   <code>java
+   if (lc &lt;= UNTREEIFY_THRESHOLD)
+       tab[index] = loHead.untreeify(map);
+   else {
+       tab[index] = loHead;
+       if (hiHead != null)
+           loHead.treeify(tab); // Full Red-Black Tree rebalancing
+   }</code>
+3. If a partition retains 7 or more elements, <code>treeify(tab)</code> rebalances the nodes into an independent Red-Black tree with updated colors and rotations.</p>
+<hr />
+<h3>Heap Footprint &amp; Garbage Collector Pressure</h3>
+<p>During <code>resize()</code>:
+- <strong>Concurrent Array Memory:</strong> Both <code>oldTab</code> and <code>newTab</code> exist simultaneously in the heap.
+  - At capacity 2 million: <code>oldTab</code> claims $\approx 8\text{ MB}$ of reference slots (with Compressed OOPs); <code>newTab</code> claims $\approx 16\text{ MB}$. Peak memory temporarily demands 24 MB for pointer arrays alone.
+- <strong>GC Write Barriers:</strong> Reassigning references across millions of array slots triggers Garbage Collector write barriers (in G1, ZGC, Shenandoah), registering updates in Card Tables and Remembered Sets.
+- <strong>Old Generation Burden:</strong> Once <code>resize()</code> finishes, the old array becomes garbage. If the map is long-lived, reclaiming that array requires an Old Generation concurrent marking or mixed GC cycle.</p>
+<hr /></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>1. 30-Second Elevator Pitch</h3>
+<p>During rehashing, <code>HashMap</code> doubles its bucket array ($2N$) and redistributes entries. In Java 8+, hash codes are never recalculated; instead, a single bit check <code>(e.hash &amp; oldCap) == 0</code> partitions entries into <code>Lo</code> (original index) and <code>Hi</code> (index + oldCap) lists using tail-insertion. Treeified buckets split their nodes; if a sub-list drops to $\le 6$ nodes, it untreeifies back into a linked list. The 2-element gap between treeification (8) and untreeification (6) implements hysteresis to prevent thrashing.</p>
+<hr />
+<h3>2. 4 Tricky Interview Questions with Deep Answers</h3>
+<h4>Question 1: Why is <code>key.hashCode()</code> never recomputed during rehashing in Java 8+?</h4>
+<p><strong>Answer:</strong>
+Each <code>Node&lt;K,V&gt;</code> caches the 32-bit hash code computed upon initial insertion in an immutable field: <code>final int hash;</code>. During <code>resize()</code>, <code>HashMap</code> reads <code>e.hash</code> directly and performs the bitwise test <code>(e.hash &amp; oldCap) == 0</code>. This eliminates all CPU overhead associated with re-hashing complex objects (such as long strings or composite records).</p>
+<h4>Question 2: Why is <code>UNTREEIFY_THRESHOLD = 6</code> rather than 8?</h4>
+<p><strong>Answer:</strong>
+The 2-unit gap between treeification (8) and untreeification (6) is an architectural <strong>hysteresis</strong> mechanism designed to prevent <strong>flapping (thrashing)</strong>. If both thresholds were 8, alternating <code>put()</code> and <code>remove()</code> operations near the boundary would cause continuous, expensive conversions between linked lists and Red-Black trees. The buffer between 6 and 8 absorbs boundary fluctuations smoothly.</p>
+<h4>Question 3: What happens if Thread A invokes <code>map.get("key")</code> while Thread B is executing <code>resize()</code>?</h4>
+<p><strong>Answer:</strong>
+<code>HashMap</code> is not thread-safe. Unsynchronized concurrent access leads to:
+1. <strong>Phantom <code>null</code> Lookups:</strong> <code>resize()</code> assigns the new array reference <code>table = newTab</code> early in the process. If Thread A queries <code>table</code> before Thread B has migrated that specific bucket, it reads a <code>null</code> array slot and falsely concludes the key does not exist.
+2. <strong><code>ConcurrentModificationException</code>:</strong> Active iterators tracking <code>modCount</code> fail fast.
+3. <strong>Memory Visibility Lags:</strong> Without memory barriers or <code>volatile</code> fields, Thread A may read stale <code>next</code> pointers from CPU core caches.</p>
+<h4>Question 4: Can the table capacity exceed <code>MAXIMUM_CAPACITY</code> ($2^{30}$) during rehashing?</h4>
+<p><strong>Answer:</strong>
+No. In <code>resize()</code>, HotSpot enforces:</p>
+<pre><code class="language-java">if (oldCap &gt;= MAXIMUM_CAPACITY) {
+    threshold = Integer.MAX_VALUE;
+    return oldTab;
+}
+</code></pre>
+<p>If capacity has already reached $2^{30}$, resizing is permanently halted. The threshold is set to <code>Integer.MAX_VALUE</code> ($2^{31} - 1$), and all subsequent insertions are placed into existing buckets, lengthening collision chains and trees without allocating new arrays.</p>
+<hr />
+<h3>3. Common Pitfalls &amp; Red Flags</h3>
+<ul>
+<li>
+<p>❌ <em>"Rehashing calls <code>hashCode()</code> on every key in the map."</em><br />
+<em>Correction:</em> It reuses the cached <code>final int hash</code> on each node; <code>key.hashCode()</code> is never called again.</p>
+</li>
+<li>
+<p>❌ <em>"Rehashing redistributes elements randomly across the table."</em><br />
+<em>Correction:</em> It deterministically partitions each bucket into at most two specific destination slots: <code>index</code> or <code>index + oldCap</code>.</p>
+</li>
+<li>
+<p>❌ <em>"Java 8 tail-insertion makes HashMap safe for multithreaded use."</em><br />
+<em>Correction:</em> It fixes the infinite circular reference loop bug of Java 7, but race conditions, silent data loss, and phantom <code>null</code>s remain. <code>ConcurrentHashMap</code> must be used for concurrency.</p>
+</li>
+<li>
+<p>❌ <em>"Trees are never converted back into linked lists once formed."</em><br />
+<em>Correction:</em> Resizing splits tree nodes; any partition with $\le 6$ nodes is converted back into a linked list via <code>untreeify()</code>.</p>
+</li>
+</ul>
+<hr />
+<h3>4. Related Topics</h3>
+<ul>
+<li>What is Capacity in HashMap — Power-of-two invariants</li>
+<li>When Does Rehashing Occur in HashMap — Resize triggers</li>
+<li>What Happens When 8 Elements Are Reached in One Bucket — Treeification details</li>
+<li>How HashMap Works in a Multi-threaded Environment — Data race hazards</li>
+<li>What is ConcurrentHashMap and How Does It Differ from HashMap — Cooperative concurrent resizing</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-the-time-complexity-of-get-and-put-operations-in-hashmap.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is the Time Complexity of get() and put() Operations in HashMap</span><span class="lv j">BEG</span></a><a href="when-can-time-complexity-become-o-n.html"><svg class="i"><use href="#i-msg-q"/></svg><span>When Can Time Complexity Become O(n)</span><span class="lv m">INT</span></a><a href="how-hashmap-works-in-a-multi-threaded-environment.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How HashMap Works in a Multi-threaded Environment</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Collections &amp; HashMap</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

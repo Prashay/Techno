@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What Does the refresh() Method Do · Techno</title>
+<meta name="description" content="What Does the refresh() Method Do — Beginner Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-does-the-refresh-method-do" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Hibernate JPA</span></div>
+<h1>What Does the refresh() Method Do</h1>
+<div class="qmeta"><span class="lv j">BEGINNER</span><span class="tag">Hibernate JPA</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>Core Purpose and Fundamental Behavior</h3>
+<p>By default, Hibernate relies on the First-Level Cache (L1): once an entity is managed in a session, subsequent <code>find()</code> invocations return the in-memory instance without querying the database. The <code>refresh()</code> method bypasses the L1 cache, forces a physical SQL <code>SELECT</code> against the database, and replaces the object's current field values with fresh database state:</p>
+<pre><code class="language-java">@Transactional
+public void demonstrateRefresh() {
+    User user = entityManager.find(User.class, 1L); // user.getName() == &quot;Ivan&quot;
+
+    // 1. Mutate state locally in JVM memory
+    user.setName(&quot;Temporary Name&quot;); 
+
+    // 2. Force database re-read
+    entityManager.refresh(user); 
+    // Hibernate executes: SELECT id, name, email FROM users WHERE id = 1;
+
+    // 3. Local in-memory changes are completely overwritten!
+    System.out.println(user.getName()); // Prints &quot;Ivan&quot; from database!
+
+    // At transaction commit, ZERO SQL UPDATE statements are generated.
+}
+</code></pre>
+<h3>Key Rules of <code>refresh()</code></h3>
+<ol>
+<li><strong>Requires <code>Managed</code> Lifecycle State:</strong>
+   Passing an entity in the <code>Detached</code> or <code>Transient</code> state immediately triggers:
+   <code>java.lang.IllegalArgumentException: Entity not managed</code>.</li>
+<li><strong>Discards Unsaved In-Memory Mutations:</strong> All property changes made in Java before invoking <code>refresh()</code> are permanently lost (unless explicitly synchronized via <code>flush()</code> prior to refresh).</li>
+<li><strong>Resets Dirty Checking Snapshots:</strong> The baseline snapshot (<code>loadedState</code>) in the L1 cache is updated with the fresh database values, marking the entity as clean.</li>
+</ol>
+<pre><code>                      REFRESH() EXECUTION LIFECYCLE
+
+  [ JVM Heap: User@0x1 ]                  [ Relational Database: users ]
+    name = &quot;Changed in Memory&quot;              id = 1, name = &quot;Ivan in DB&quot;
+              │                                      │
+              │──── 1. entityManager.refresh(user) ──│
+              │                                      │
+              │&lt;─── 2. SQL SELECT * WHERE id = 1 ────│
+              │     (Fetches committed DB row)       │
+              ▼                                      ▼
+  [ JVM Heap: User@0x1 ]                  [ Relational Database: users ]
+    name = &quot;Ivan in DB&quot;                     id = 1, name = &quot;Ivan in DB&quot;
+    (Snapshot updated; UPDATE canceled)
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Production Use Cases for <code>refresh()</code></h3>
+<ol>
+<li><strong>Database Triggers and Stored Procedures:</strong>
+   When relational database triggers (<code>BEFORE INSERT</code> / <code>BEFORE UPDATE</code>) calculate column values (e.g., promotional codes, discount totals, status flags), Hibernate remains unaware of these backend computations.
+   <code>java
+   entityManager.persist(order);
+   entityManager.flush(); // Sends physical INSERT; database trigger fires
+   entityManager.refresh(order); // Reloads trigger-computed columns into memory</code></li>
+<li><strong>Retrieving Database Default Values (<code>DEFAULT</code>):</strong>
+   When table columns are initialized by the database engine (<code>created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP</code>), calling <code>refresh()</code> fetches the server-generated timestamp.</li>
+<li><strong>Synchronizing After Direct Bulk Operations (<code>@Modifying</code>):</strong>
+   Bulk updates (<code>UPDATE User u SET u.active = false</code>) execute directly against the database engine, bypassing the active <code>PersistenceContext</code>. Entities already held in memory become stale. Calling <code>refresh()</code> resynchronizes them with the database.</li>
+</ol>
+<h3>Pessimistic Locking with <code>refresh()</code></h3>
+<p>The <code>refresh()</code> method allows developers to acquire pessimistic database locks dynamically on already loaded entities within a single SQL statement:</p>
+<pre><code class="language-java">// Upgrades to an exclusive row-level lock: SELECT ... FOR UPDATE
+entityManager.refresh(account, LockModeType.PESSIMISTIC_WRITE);
+
+// Pessimistic lock with lock acquisition timeout
+Map&lt;String, Object&gt; hints = Map.of(&quot;jakarta.persistence.lock.timeout&quot;, 3000); // 3 seconds timeout
+entityManager.refresh(account, LockModeType.PESSIMISTIC_WRITE, hints);
+</code></pre>
+<h3>Cascading Refresh (<code>CascadeType.REFRESH</code>)</h3>
+<p>By default, calling <code>refresh(order)</code> refreshes only the scalar columns of <code>Order</code>. Related child collections are not refreshed unless cascading is explicitly declared:</p>
+<pre><code class="language-java">@Entity
+public class Order {
+    @Id
+    private Long id;
+
+    @OneToMany(mappedBy = &quot;order&quot;, cascade = CascadeType.REFRESH)
+    private List&lt;OrderItem&gt; items = new ArrayList&lt;&gt;();
+}
+</code></pre>
+<p>When <code>entityManager.refresh(order)</code> is called, Hibernate automatically executes a cascading <code>refresh()</code> on each associated <code>OrderItem</code> element.</p>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Internal Engine Mechanics: <code>StatefulPersistenceContext</code> Impact</h3>
+<p>Inside Hibernate (<code>SessionImpl</code>), <code>refresh()</code> is processed by <code>DefaultRefreshEventListener</code>:</p>
+<ol>
+<li>It validates the entity's status in <code>entityEntries</code>. If the entity is not <code>Status.MANAGED</code>, it aborts with an <code>IllegalArgumentException</code>.</li>
+<li>Any pending actions targeting the entity in the <code>ActionQueue</code> are evaluated.</li>
+<li>Hibernate constructs an SQL <code>SELECT</code> covering all mapped columns and executes it over JDBC.</li>
+<li>Extracted column values are written into the target Java object instance (via direct field reflection or property setters).</li>
+<li><strong>The Critical Snapshot Step:</strong> The <code>Object[] loadedState</code> array inside <code>EntityEntry</code> is completely overwritten with the fresh column values. Consequently, subsequent dirty checking scans evaluate the entity as unchanged (<code>not dirty</code>).</li>
+<li><strong>Collection Handling (<code>PersistentCollection</code>):</strong>
+   - If an associated collection is uninitialized, it remains an uninitialized lazy proxy.
+   - If an associated collection is already loaded in memory, Hibernate clears its cached elements and re-initializes it from the database.</li>
+</ol>
+<h3>Modern Hibernate 6 Alternative: <code>@Generated</code></h3>
+<p>In modern applications running on Hibernate 6+, manually calling <code>flush() + refresh()</code> to retrieve database-computed defaults or trigger values is considered an anti-pattern. Hibernate provides the <code>@Generated</code> annotation:</p>
+<pre><code class="language-java">@Entity
+public class Invoice {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    // Hibernate 6 automatically populates this via SQL RETURNING / post-insert read
+    @Generated(event = EventType.INSERT)
+    @Column(name = &quot;created_at&quot;, insertable = false, updatable = false)
+    private Instant createdAt;
+
+    @Generated(event = {EventType.INSERT, EventType.UPDATE})
+    @Column(name = &quot;total_amount&quot;, insertable = false, updatable = false)
+    private BigDecimal totalAmount;
+}
+</code></pre>
+<p>When using <code>@Generated</code>, Hibernate utilizes PostgreSQL's <code>INSERT ... RETURNING created_at, total_amount</code> (or executes an immediate post-insert query), completely eliminating the need for manual <code>flush()</code> and <code>refresh()</code> calls.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. What happens if you modify an entity field <code>user.setEmail("new@mail.com")</code>, call <code>entityManager.refresh(user)</code>, and subsequently commit the transaction? Will an SQL UPDATE be issued?</h3>
+<p><strong>Answer:</strong>
+1. Zero SQL <code>UPDATE</code> statements will be executed.
+2. The <code>refresh()</code> method executes an immediate SQL <code>SELECT</code>, reads the original email from the database, and overwrites the field in JVM heap memory.
+3. Simultaneously, Hibernate updates the <code>loadedState</code> snapshot inside the <code>PersistenceContext</code> to reflect the fresh database value.
+4. During transaction commit, Dirty Checking compares the current in-memory field with the updated snapshot. Finding zero differences, Hibernate cancels update scheduling.</p>
+<h3>2. What happens if you call <code>entityManager.refresh(user)</code>, but the underlying database row was deleted by a concurrent database transaction?</h3>
+<p><strong>Answer:</strong>
+1. The <code>refresh()</code> method executes <code>SELECT * FROM users WHERE id = ?</code>.
+2. The database returns an empty <code>ResultSet</code> (0 rows found).
+3. The JPA specification mandates that Hibernate immediately throw:
+   <code>jakarta.persistence.EntityNotFoundException: Entity no longer exists in the database</code>.
+4. The active transaction is automatically marked as <strong><code>Rollback-Only</code></strong>.</p>
+<h3>3. We executed a Spring Data JPA query: <code>@Modifying @Query("UPDATE User u SET u.active = false")</code>. Why do already loaded entities still reflect <code>active = true</code> without calling <code>refresh()</code>?</h3>
+<p><strong>Answer:</strong>
+1. The <code>@Modifying</code> annotation executes a direct bulk SQL/JPQL <code>UPDATE</code> against the database table, completely bypassing the First-Level Cache (<code>PersistenceContext</code>).
+2. Entities already loaded into the current session have no awareness of the out-of-band database update and continue holding their initial in-memory state.
+3. To resynchronize, you must either invoke <code>entityManager.refresh(user)</code> on each entity or configure <code>@Modifying(clearAutomatically = true)</code>. The <code>clearAutomatically = true</code> setting clears the entire L1 cache, forcing subsequent <code>find()</code> queries to re-read fresh records from the database.</p>
+<h3>4. Can invoking <code>refresh()</code> cause a <code>NonUniqueObjectException</code> if the session contains associated entities?</h3>
+<p><strong>Answer:</strong>
+1. For the target entity being refreshed, identity collisions are impossible because Hibernate updates the existing Java instance in-place according to the Identity Map pattern.
+2. However, if a cascading <code>refresh(order)</code> reloads a collection containing child entities that were previously detached and re-instantiated elsewhere in code outside the session, attempting to associate the duplicate child instance can trigger an identity collision in the <code>PersistenceContext</code>.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Elevator Pitch</h3>
+<blockquote>
+<p>"The <code>entityManager.refresh()</code> method forcefully reloads a <code>Managed</code> entity's state from the database via an immediate SQL <code>SELECT</code> by primary key. It discards unsaved in-memory property changes and updates the entity's baseline snapshot (<code>loadedState</code>) in the First-Level Cache, preventing unwanted <code>UPDATE</code> statements on commit. Key production use cases include capturing database trigger calculations, loading database defaults, resynchronizing after bulk <code>@Modifying</code> queries, and dynamically acquiring pessimistic locks via <code>refresh(entity, LockModeType.PESSIMISTIC_WRITE)</code>. In Hibernate 6+, using <code>@Generated</code> is preferred over manual <code>refresh()</code> for database-computed columns."</p>
+</blockquote>
+<h3>Key Production Metrics &amp; Health Checks</h3>
+<ul>
+<li><strong>SELECT Query Rate per Transaction</strong>: Excessive <code>refresh()</code> calls indicate poor caching design or redundant reads of already managed data.</li>
+<li><strong>EntityNotFoundException Frequency</strong>: Spikes in this metric highlight concurrency issues where rows are deleted externally before transactional sync completes.</li>
+</ul>
+<h3>Red Flags to Avoid</h3>
+<ul>
+<li>❌ <em>"I call <code>refresh()</code> after every <code>persist()</code> to verify the row was saved properly."</em> — A severe anti-pattern that doubles database queries without providing any real guarantees.</li>
+<li>❌ <em>"You can call <code>refresh()</code> on detached entities or REST DTOs."</em> — <code>refresh()</code> strictly requires entities in the <code>Managed</code> state; it throws <code>IllegalArgumentException</code> otherwise.</li>
+<li>❌ <em>"Calling <code>refresh()</code> pushes in-memory changes to the database."</em> — Completely backwards: <code>flush()</code> pushes to the DB; <code>refresh()</code> reads from the DB and overwrites memory.</li>
+<li>❌ <em>"Calling <code>refresh()</code> commits the transaction."</em> — <code>refresh()</code> only executes a read query; the transaction remains open.</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>What Are the Transient, Persistent, Detached, Removed States — Managed state</li>
+<li>What is the Difference Between persist() and merge() — Entity lifecycle transitions</li>
+<li>What is Dirty Checking in Hibernate — Snapshot updates</li>
+<li>How Does the Flush Mechanism Work in Hibernate — Database synchronization</li>
+<li>How to Implement Pessimistic Locking in JPA — Pessimistic lock modes</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-entitymanager-and-how-does-it-differ-from-session.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is EntityManager and How Does It Differ from Session</span><span class="lv m">INT</span></a><a href="how-to-implement-optimistic-locking-in-jpa.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How to Implement Optimistic Locking in JPA</span><span class="lv m">INT</span></a><a href="how-to-implement-pessimistic-locking-in-jpa.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How to Implement Pessimistic Locking in JPA</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Beginner</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

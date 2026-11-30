@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>When to use synchronized collections · Techno</title>
+<meta name="description" content="When to use synchronized collections — Intermediate Collections &amp; HashMap interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="when-to-use-synchronized-collections" data-track="collections">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layers"/></svg><a href="../topics.html#collections">Collections &amp; HashMap</a><svg class="i sm"><use href="#i-chev"/></svg><span>Collections</span></div>
+<h1>When to use synchronized collections</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Collections</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>1. What Are Synchronized Collections</h3>
+<p><strong>Synchronized Collections</strong> are decorator wrappers around standard Java Collections Framework classes (<code>ArrayList</code>, <code>HashSet</code>, <code>HashMap</code>), created via static factory methods in <code>java.util.Collections</code>. In these wrappers, every single method invocation is guarded by a coarse-grained mutual exclusion lock on an internal mutex object (<code>synchronized (mutex)</code>):</p>
+<pre><code class="language-java">List&lt;String&gt; syncList = Collections.synchronizedList(new ArrayList&lt;&gt;());
+Map&lt;String, Integer&gt; syncMap = Collections.synchronizedMap(new HashMap&lt;&gt;());
+Set&lt;String&gt; syncSet = Collections.synchronizedSet(new HashSet&lt;&gt;());
+</code></pre>
+<p>This category also includes legacy classes from Java 1.0 — <strong><code>Vector</code></strong> and <strong><code>Hashtable</code></strong>, which enforce synchronization directly inside their method signatures.</p>
+<hr />
+<h3>2. The Core Architectural Problem: Serialized Access</h3>
+<p>Synchronized collections enforce a <strong>single global monitor lock</strong> across all operations:
+- If Thread 1 is reading an element via <code>get(0)</code>, Thread 2 <strong>cannot even read</strong> <code>get(1)</code> and Thread 3 <strong>cannot write</strong> via <code>add("item")</code>.
+- On modern multi-core architectures, this completely eliminates concurrency: overall application throughput degrades to the speed of a single CPU core, causing massive thread queueing and context-switching overhead.</p>
+<p>In modern Java software development, data structures from the <strong><code>java.util.concurrent</code></strong> package are preferred:</p>
+<pre><code class="language-java">// ❌ OBSOLETE &amp; SLOW (Coarse lock serializes all reads and writes):
+Map&lt;String, User&gt; map = Collections.synchronizedMap(new HashMap&lt;&gt;());
+
+// ✅ MODERN STANDARD (Lock-Free reads + fine-grained per-bucket locks):
+Map&lt;String, User&gt; map = new ConcurrentHashMap&lt;&gt;();
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>1. The Compound Operations Trap (Check-Then-Act Race Condition)</h3>
+<p>Synchronizing individual methods <strong>does not make multi-step transactions atomic</strong>:</p>
+<pre><code class="language-java">// ❌ CRITICAL BUG: Check-Then-Act Race Condition!
+if (!syncList.contains(user)) {
+    // Thread can be preempted here!
+    // Another thread checks and inserts the user during this window.
+    syncList.add(user); // Duplicate inserted!
+}
+
+// ✅ MANDATORY PATTERN: Explicit external synchronization block
+synchronized (syncList) {
+    if (!syncList.contains(user)) {
+        syncList.add(user);
+    }
+}
+</code></pre>
+<p>Individually, <code>contains()</code> and <code>add()</code> acquire and release the lock. However, the lock is released between the two invocations, leaving a window of vulnerability where concurrent threads can corrupt business invariants.</p>
+<hr />
+<h3>2. Mandatory Manual Synchronization During Iteration</h3>
+<p>Calling <code>syncList.iterator()</code> or executing an enhanced <code>for-each</code> loop <strong>does not automatically hold the collection lock for the duration of the traversal</strong>:</p>
+<pre><code class="language-java">// ❌ CRASHES IN PRODUCTION (ConcurrentModificationException):
+for (String item : syncList) {
+    process(item);
+}
+
+// ✅ MANDATORY JDK CONTRACT: Manual synchronization over full iteration
+synchronized (syncList) {
+    for (String item : syncList) {
+        process(item);
+    }
+}
+</code></pre>
+<p>The method <code>syncList.iterator()</code> returns a standard fail-fast iterator from the backing collection. The lock is held only during the brief invocation of <code>iterator()</code>, not during subsequent calls to <code>hasNext()</code> and <code>next()</code>. If a peer thread mutates the list between steps, <code>modCount</code> changes and the loop throws a <code>ConcurrentModificationException</code>.</p>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>1. When Synchronized Collections Are Still Justified</h3>
+<p>Despite the superiority of <code>java.util.concurrent</code>, specific engineering scenarios still warrant using <code>Collections.synchronized*</code>:</p>
+<ol>
+<li>
+<p><strong>Monolithic Coarse-Grained Batch Operations (Whole-Collection Atomicity):</strong>
+   When an application must perform a complex sequence of transformations atomically across the entire list (e.g., clearing, repopulating, and sorting), having a single shared mutex simplifies locking:
+   <code>java
+   synchronized (syncList) {
+       syncList.clear();
+       syncList.addAll(newBatch);
+       Collections.sort(syncList);
+   }</code>
+   In <code>ConcurrentHashMap</code> or <code>CopyOnWriteArrayList</code>, locking the entire data structure from the outside for a multi-step batch update is impossible without introducing separate external locks.</p>
+</li>
+<li>
+<p><strong>Frequent Random-Access Indexed Writes:</strong>
+   The <code>java.util.concurrent</code> package intentionally lacks a "ConcurrentArrayList". If a workload demands frequent mutations and reads <strong>by index</strong> (<code>list.get(i)</code>, <code>list.set(i, val)</code>), <code>CopyOnWriteArrayList</code> is unusable due to $O(N)$ array copying. In this specific scenario, <code>Collections.synchronizedList(new ArrayList&lt;&gt;())</code> remains the standard JDK solution.</p>
+</li>
+<li>
+<p><strong>Interoperability with Legacy APIs:</strong>
+   When integrating with third-party libraries that require standard <code>List</code> or <code>Map</code> interfaces and expect serialized synchronization without changing the type hierarchy.</p>
+</li>
+</ol>
+<hr />
+<h3>2. The Aliasing / Reference Leak Vulnerability</h3>
+<p>A severe bug when working with synchronized wrappers is retaining and using a reference to the raw, unsynchronized collection:</p>
+<pre><code class="language-java">List&lt;String&gt; rawList = new ArrayList&lt;&gt;();
+List&lt;String&gt; syncList = Collections.synchronizedList(rawList);
+
+// Thread 1 interacts via the wrapper:
+syncList.add(&quot;alpha&quot;);
+
+// Thread 2 accidentally retains and uses rawList:
+rawList.add(&quot;beta&quot;); // ❌ DISASTER: Mutates list bypassing the synchronization lock!
+</code></pre>
+<p>Direct access to <code>rawList</code> bypasses the mutex, corrupting array state and triggering race conditions.</p>
+<blockquote>
+<p>[!IMPORTANT]
+<strong>Best Practice:</strong> Never preserve a reference to the backing collection instance:
+<code>List&lt;String&gt; list = Collections.synchronizedList(new ArrayList&lt;&gt;());</code></p>
+</blockquote>
+<hr />
+<h3>3. Architecture Selection Matrix</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Workload / Use Case</th>
+<th style="text-align: left;">Recommended Collection</th>
+<th style="text-align: left;">Why Not <code>Collections.synchronized*</code>?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Key-Value Dictionary (Map)</strong></td>
+<td style="text-align: left;"><code>ConcurrentHashMap</code></td>
+<td style="text-align: left;">Lock-free reads, CAS empty buckets, orders of magnitude higher throughput</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Unique Elements (Set)</strong></td>
+<td style="text-align: left;"><code>ConcurrentHashMap.newKeySet()</code></td>
+<td style="text-align: left;">Lock-free reads, non-blocking bucket distribution</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Read-Heavy Lists (Listeners/Observers)</strong></td>
+<td style="text-align: left;"><code>CopyOnWriteArrayList</code></td>
+<td style="text-align: left;">Zero-lock reads, snapshot iteration without CME</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Task Queue (Producer-Consumer)</strong></td>
+<td style="text-align: left;"><code>BlockingQueue</code> / <code>ConcurrentLinkedQueue</code></td>
+<td style="text-align: left;">Hardware-optimized dual-lock queues or lock-free CAS nodes</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>List with Frequent Random Writes</strong></td>
+<td style="text-align: left;"><code>Collections.synchronizedList</code></td>
+<td style="text-align: left;"><code>COWAL</code> causes $O(N)$ allocation thrashing; no ConcurrentArrayList in JDK</td>
+</tr>
+</tbody>
+</table></div>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why does iterating over <code>Collections.synchronizedList(list)</code> throw <code>ConcurrentModificationException</code> if the list is synchronized?</h3>
+<p><strong>Answer:</strong>
+A <code>for-each</code> loop compiles into sequential calls to <code>iterator.hasNext()</code> and <code>iterator.next()</code>.
+While <code>syncList.iterator()</code> is synchronized, it releases the lock immediately upon returning the iterator instance. As the loop iterates, the lock is <strong>not held</strong> between iterations. If a concurrent thread invokes <code>add()</code> or <code>remove()</code> during traversal, the backing array's <code>modCount</code> increments. The next call to <code>iterator.next()</code> detects that <code>modCount != expectedModCount</code> and immediately throws <code>ConcurrentModificationException</code>.
+To prevent this, the entire iteration loop must be enclosed in an explicit <code>synchronized (syncList) { ... }</code> block.</p>
+<hr />
+<h3>2. In what structural ways does <code>Vector</code> differ from <code>Collections.synchronizedList(new ArrayList&lt;&gt;())</code>?</h3>
+<p><strong>Answer:</strong>
+1. <strong>Lock Target:</strong> <code>Vector</code> synchronizes every method on <code>this</code> (its own instance). <code>SynchronizedList</code> synchronizes on a dedicated internal <code>final Object mutex</code>, allowing custom mutex objects to be supplied via its constructor.
+2. <strong>Growth Factor:</strong> When capacity is exceeded, <code>Vector</code> doubles its buffer size ($2.0\times$ growth, or by a custom <code>capacityIncrement</code>), whereas <code>ArrayList</code> inside <code>SynchronizedList</code> grows by $1.5\times$ (<code>newCapacity = oldCapacity + (oldCapacity &gt;&gt; 1)</code>), reducing memory waste.
+3. <strong>Design Pattern:</strong> <code>Vector</code> is a concrete legacy class; <code>SynchronizedList</code> is a decorator wrapper that can wrap any arbitrary <code>List</code> implementation (including <code>LinkedList</code>).</p>
+<hr />
+<h3>3. Is a counter increment atomic in <code>Collections.synchronizedMap</code>: <code>map.put(key, map.get(key) + 1)</code>?</h3>
+<p><strong>Answer:</strong>
+<strong>No, absolutely not.</strong>
+This expression consists of three distinct operations: reading the current value (<code>map.get</code>), incrementing the integer in the CPU register, and storing the updated value (<code>map.put</code>).
+The map's lock is acquired and released twice independently. Between <code>get()</code> and <code>put()</code>, a concurrent thread can update or delete the key, causing lost updates. To ensure atomicity, the operation must be enclosed in an external <code>synchronized (map) { ... }</code> block or migrated to <code>ConcurrentHashMap.merge(key, 1, Integer::sum)</code>.</p>
+<hr />
+<h3>4. Why is there no <code>ConcurrentArrayList</code> in <code>java.util.concurrent</code>, and what should be used for concurrent random-access writes?</h3>
+<p><strong>Answer:</strong>
+Maintaining a dynamic array with $O(1)$ indexed reads and writes under lock-free concurrency is algorithmically problematic:
+- Shifting elements during insertions or deletions (<code>System.arraycopy</code>) invalidates indexed slots across all concurrent threads simultaneously, making lock-free linearizability nearly impossible without coarse locking.
+- <code>CopyOnWriteArrayList</code> solves this by copying the entire array on writes, but this is only viable when writes are rare.
+When high-frequency random-access writes by index are required across multiple threads, <strong><code>Collections.synchronizedList(new ArrayList&lt;&gt;())</code></strong> remains the standard JDK solution, or applications partition data across multiple independent sub-lists (striping).</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Elevator Pitch</h3>
+<blockquote>
+<p>"<code>Collections.synchronized*</code> methods wrap standard collections in a decorator that protects every method with a single shared mutex lock (<code>synchronized (mutex)</code>). While this provides basic thread safety, it serializes all operations—including concurrent reads—crippling performance on multi-core systems. Individual method calls are safe, but compound operations (Check-Then-Act) and iterations require manual external <code>synchronized (collection)</code> blocks to avoid race conditions and <code>ConcurrentModificationException</code>. Modern applications should almost always choose <code>java.util.concurrent</code> classes (<code>ConcurrentHashMap</code>, <code>CopyOnWriteArrayList</code>, <code>BlockingQueue</code>), reserving synchronized collections primarily for whole-collection batch atomicity or lists requiring frequent random-access indexed writes."</p>
+</blockquote>
+<h3>High-Impact Architectural Facts</h3>
+<ul>
+<li><strong>Coarse Serialization:</strong> A single mutex guards the entire collection; reader threads block reader threads and writer threads alike.</li>
+<li><strong>Iteration Invariant:</strong> Enhanced <code>for-each</code> loops are not internally locked; iterating without an external <code>synchronized (list)</code> block will throw <code>ConcurrentModificationException</code> under concurrency.</li>
+<li><strong>Compound Action Vulnerability:</strong> <code>if (!map.containsKey(k)) map.put(k, v)</code> releases the lock between calls; requires an external <code>synchronized</code> block.</li>
+<li><strong>Aliasing Bug:</strong> Exposing or mutating the underlying backing collection directly completely bypasses the synchronized wrapper.</li>
+</ul>
+<h3>Common Pitfalls &amp; Red Flags</h3>
+<ul>
+<li>❌ <strong>Using <code>Collections.synchronizedMap</code> in high-throughput systems:</strong> Causes severe thread contention; use <code>ConcurrentHashMap</code>.</li>
+<li>❌ <strong>Iterating over a synchronized collection without external synchronization:</strong> A classic production source of <code>ConcurrentModificationException</code>.</li>
+<li>❌ <strong>Assuming <code>syncMap.put(k, syncMap.get(k) + 1)</code> is thread-safe:</strong> It is a non-atomic composite operation; requires <code>ConcurrentHashMap.merge()</code>.</li>
+<li>❌ <strong>Using <code>CopyOnWriteArrayList</code> for frequent writes:</strong> Incurs $O(N)$ copying overhead; <code>Collections.synchronizedList</code> is vastly more efficient for write-heavy indexed lists.</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>How to get a synchronized collection — Factory methods and usage patterns</li>
+<li>What is ConcurrentHashMap — Lock-free and fine-grained concurrent map</li>
+<li>What is CopyOnWriteArrayList — Snapshot-based list alternative</li>
+<li>What is ConcurrentModificationException — Mechanics of fail-fast detection</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="how-to-get-a-synchronized-collection.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How to get a synchronized collection</span><span class="lv m">INT</span></a><a href="what-is-collections-unmodifiablelist.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Collections.unmodifiableList()</span><span class="lv j">BEG</span></a><a href="how-does-collections-unmodifiablelist-work-internally.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How does Collections.unmodifiableList() work internally</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Collections &amp; HashMap</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

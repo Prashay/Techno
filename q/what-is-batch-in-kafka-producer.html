@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is Batch in Kafka Producer · Techno</title>
+<meta name="description" content="What is Batch in Kafka Producer — Beginner Microservices &amp; messaging interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-batch-in-kafka-producer" data-track="microservices">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-boxes"/></svg><a href="../topics.html#microservices">Microservices &amp; messaging</a><svg class="i sm"><use href="#i-chev"/></svg><span>Kafka</span></div>
+<h1>What is Batch in Kafka Producer</h1>
+<div class="qmeta"><span class="lv j">BEGINNER</span><span class="tag">Kafka</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>What is Batching in Kafka Producer?</h3>
+<p><strong>Batching</strong> in the Apache Kafka Producer is the architectural mechanism of aggregating multiple individual records (<code>ProducerRecord</code>) destined for the same topic partition into a single in-memory data buffer (<code>ProducerBatch</code>) before transmitting them across the network via a single TCP socket round-trip (RTT).</p>
+<p>Rather than making an expensive OS socket write system call for every individual invocation of <code>producer.send()</code>, the Kafka client serializes records into an internal in-memory accumulator. A dedicated background I/O thread (<code>Sender</code>) drains these accumulated batches and dispatches them to the partition Leader broker in consolidated network requests.</p>
+<pre><code>Without Batching (RPS = 10,000):
+App Thread ──send()──&gt; TCP Packet 1 (IP + TCP + Kafka Header ~100B + Payload 100B) ──&gt; Broker
+App Thread ──send()──&gt; TCP Packet 2 ────────────────────────────────────────────────&gt; Broker
+App Thread ──send()──&gt; TCP Packet 3 ────────────────────────────────────────────────&gt; Broker
+Result: 10,000 network interruptions, 10,000 disk fsync operations, massive packet overhead.
+
+With Producer Batching:
+App Thread 1 ──send()─┐
+App Thread 2 ──send()─┼─&gt; [RecordAccumulator: ProducerBatch 64KB] ──Sender Thread──&gt; 1 Consolidated TCP Request ──&gt; Broker
+App Thread 3 ──send()─┘
+Result: Optimal network saturation, sequential block writes to disk, multi-record dictionary compression.
+</code></pre>
+<h3>Why Batching is Indispensable</h3>
+<ol>
+<li><strong>Dramatic Throughput Surge:</strong> Network protocol headers (IP, TCP, Kafka protocol framing) are amortized across thousands of records simultaneously.</li>
+<li><strong>High-Ratio Block Compression:</strong> Streaming compression algorithms (LZ4, ZSTD, Snappy, GZIP) rely on shared dictionary patterns. Compressing an isolated 200-byte JSON payload yields negligible savings (and can even increase size due to framing headers). Compressing a 64 KB batch of 300 JSON records yields a 3x–7x compression ratio, slashing network egress and OS PageCache consumption.</li>
+<li><strong>Optimized Broker Disk I/O:</strong> Brokers append the incoming batch directly into the partition <code>.log</code> segment via sequential file channel writes, preventing physical file fragmentation on broker disks.</li>
+</ol>
+<h3>Basic Configuration Parameters</h3>
+<pre><code class="language-java">Properties props = new Properties();
+props.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, &quot;kafka-broker1:9092,kafka-broker2:9092&quot;);
+props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
+props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
+
+// 1. Batch byte size limit per partition (default: 16,384 bytes = 16 KB)
+props.put(ProducerConfig.BATCH_SIZE_CONFIG, 65536); // 64 KB recommended for high throughput
+
+// 2. Artificial accumulation delay (default: 0 ms)
+props.put(ProducerConfig.LINGER_MS_CONFIG, 10); // Wait up to 10 ms for batch to fill
+
+// 3. Total memory pool available to accumulator (default: 33,554,432 bytes = 32 MB)
+props.put(ProducerConfig.BUFFER_MEMORY_CONFIG, 67108864L); // 64 MB
+
+// 4. Batch compression algorithm
+props.put(ProducerConfig.COMPRESSION_TYPE_CONFIG, &quot;lz4&quot;);
+
+KafkaProducer&lt;String, String&gt; producer = new KafkaProducer&lt;&gt;(props);
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Message Lifecycle and Batch Transmission Triggers</h3>
+<p>When the application invokes <code>producer.send(record, callback)</code>:
+1. Producer interceptors execute.
+2. Key and Value serializers convert objects into raw byte arrays (<code>byte[]</code>).
+3. The <code>Partitioner</code> determines the destination partition.
+4. The serialized payload is appended to the partition's queue in the <code>RecordAccumulator</code>.</p>
+<p>A <code>ProducerBatch</code> transitions to the <strong>ready</strong> state and is picked up by the <code>Sender</code> thread upon meeting <strong>any one of the following 5 conditions</strong>:
+1. <strong>Capacity Threshold Reached (<code>batch.size</code>):</strong> Appending a new record fills the batch up to or beyond <code>batch.size</code> (e.g., 64 KB). The batch is immediately sealed and queued for dispatch.
+2. <strong>Time Threshold Expired (<code>linger.ms</code>):</strong> The first record was appended at time $T_0$. If the batch has not filled to <code>batch.size</code> by $T_0 + \text{linger.ms}$, it is dispatched anyway, bounding end-to-end latency.
+3. <strong>Buffer Memory Pressure (<code>buffer.memory</code>):</strong> When the free memory pool is fully depleted, the accumulator forces immediate drainage of incomplete batches to free memory buffers.
+4. <strong>Explicit Application Flush (<code>producer.flush()</code>):</strong> The calling thread blocks until all in-flight and pending batches are dispatched and acknowledged.
+5. <strong>Client Shutdown (<code>producer.close()</code>):</strong> All pending buffers undergo graceful draining within the specified timeout.</p>
+<h3>Trade-Off Matrix: <code>batch.size</code> vs. <code>linger.ms</code></h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Scenario</th>
+<th style="text-align: left;"><code>batch.size</code></th>
+<th style="text-align: left;"><code>linger.ms</code></th>
+<th style="text-align: left;">System Behavior</th>
+<th style="text-align: left;">Ideal Use Case</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Ultra-Low Latency</strong></td>
+<td style="text-align: left;">16 KB (default)</td>
+<td style="text-align: left;"><code>0</code> (immediate)</td>
+<td style="text-align: left;">Batches are sent instantly whenever the socket is ready. Batching only occurs when network queues back up.</td>
+<td style="text-align: left;">High-frequency trading, real-time alerts.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>High Throughput</strong></td>
+<td style="text-align: left;">64 KB – 128 KB</td>
+<td style="text-align: left;"><code>5 – 20 ms</code></td>
+<td style="text-align: left;">The <code>Sender</code> thread pauses up to $N$ ms, allowing parallel application threads to densely pack batches.</td>
+<td style="text-align: left;">Clickstreams, telemetry, ETL/CDC pipelines.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Misconfiguration 1</strong></td>
+<td style="text-align: left;"><code>1 KB</code> (too small)</td>
+<td style="text-align: left;"><code>50 ms</code></td>
+<td style="text-align: left;">The batch fills with 1–2 records in &lt; 1 ms; <code>linger.ms</code> is rendered useless, flooding the network with micro-requests.</td>
+<td style="text-align: left;">Architectural anti-pattern.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Misconfiguration 2</strong></td>
+<td style="text-align: left;"><code>1 MB</code> (oversized)</td>
+<td style="text-align: left;"><code>0 ms</code></td>
+<td style="text-align: left;">Giant buffers allocated, but low-traffic periods send nearly empty batches due to <code>linger.ms = 0</code>. Burst traffic creates severe memory spikes.</td>
+<td style="text-align: left;">Copy-paste misconfiguration.</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Memory Exhaustion: <code>buffer.memory</code> and <code>max.block.ms</code></h3>
+<p>The memory allocated to <code>buffer.memory</code> (default: 32 MB) is shared across all partition queues managed by that <code>KafkaProducer</code> instance.</p>
+<p>If a broker slows down, a network partition occurs, or the application produces faster than the network can drain:
+1. Free memory slots in the internal <code>BufferPool</code> become exhausted.
+2. Subsequent <code>producer.send()</code> calls block synchronously.
+3. The blocking duration is bounded by <code>max.block.ms</code> (default: 60,000 ms / 1 minute).
+4. If memory remains unavailable when <code>max.block.ms</code> expires, <code>send()</code> throws:
+   <code>org.apache.kafka.common.errors.TimeoutException: Failed to allocate memory within the configured max blocking time</code>.</p>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Under the Hood: <code>RecordAccumulator</code> and <code>BufferPool</code> Architecture</h3>
+<p>Within <code>org.apache.kafka.clients.producer.internals</code>, batching is governed by two core components: <code>RecordAccumulator</code> and <code>BufferPool</code>:</p>
+<pre><code>                 KafkaProducer.send() (Application Threads)
+                            │
+                            ▼
+                   RecordAccumulator
+                            │
+           ConcurrentMap&lt;TopicPartition, Deque&lt;ProducerBatch&gt;&gt;
+           ┌─────────────────────────────────────────────────┐
+           │ &quot;orders-0&quot;: [Batch 1 (full)] -&gt; [Batch 2 (open)] │
+           │ &quot;orders-1&quot;: [Batch 1 (open)]                    │
+           │ &quot;users-0&quot;:  [Batch 1 (open)]                    │
+           └─────────────────────────────────────────────────┘
+                            │
+                   Request Memory Buffer
+                            │
+                            ▼
+                       BufferPool
+           ┌─────────────────────────────────────────────────┐
+           │ totalMemory = 32 MB                             │
+           │ poolableSize = batch.size (16 KB)               │
+           │ freeSlots: ArrayDeque&lt;ByteBuffer&gt; [16KB, 16KB..]│
+           │ nonPooledAvailableMemory: long                  │
+           │ waiters: ArrayDeque&lt;Condition&gt;                  │
+           └─────────────────────────────────────────────────┘
+</code></pre>
+<h4>BufferPool Mechanics and Zero-GC Memory Recycling</h4>
+<ol>
+<li><strong>Buffer Recycling:</strong> To eliminate severe Garbage Collection pressure (allocating and destroying hundreds of thousands of byte arrays per second), Kafka manages its own off-heap/heap <code>BufferPool</code>.</li>
+<li>When a batch requires exactly <code>batch.size</code> bytes, the pool delivers an existing pre-allocated <code>ByteBuffer</code> from its internal <code>freeSlots</code> (<code>ArrayDeque&lt;ByteBuffer&gt;</code>).</li>
+<li>Once the broker acknowledges the batch, the client calls <code>deallocate()</code>. The buffer is cleared via <code>buffer.clear()</code> and returned back to <code>freeSlots</code>. Zero heap garbage is generated!</li>
+<li><strong>The Hazard of Oversized Records:</strong>
+   If a single serialized message exceeds <code>batch.size</code> (e.g., a 250 KB record when <code>batch.size = 64 KB</code>):
+   - <code>BufferPool</code> <strong>cannot</strong> satisfy the request from its pooled <code>freeSlots</code>.
+   - The pool dynamically allocates an unpooled buffer via <code>ByteBuffer.allocate(recordSize)</code> from <code>nonPooledAvailableMemory</code>.
+   - Once dispatched, this buffer <strong>cannot be returned</strong> to <code>freeSlots</code> and is thrown away to the JVM Garbage Collector.
+   - If an application continually streams oversized records, it bypasses the buffer pool entirely, causing intense Eden/Old-Gen GC thrashing and Stop-the-World pauses.</li>
+</ol>
+<hr />
+<h3>Threading Model: Multiplexing in the Sender Thread</h3>
+<p>Kafka strictly decouples producer application concurrency from network execution:
+- <strong>Application Threads:</strong> Serialize records and append them into the thread-safe <code>Deque&lt;ProducerBatch&gt;</code> for their designated <code>TopicPartition</code>. Contention is minimal and localized per partition deque.
+- <strong>Background <code>Sender</code> Thread (Daemon):</strong>
+  - Iterates over the <code>RecordAccumulator</code> to identify all <code>ready</code> batches.
+  - Groups ready batches by <strong>Leader Broker (<code>NodeId</code>)</strong>. If Broker 1 hosts partition leaders <code>orders-0</code>, <code>orders-1</code>, and <code>payments-2</code>, their respective batches are multiplexed into a <strong>single consolidated network <code>ClientRequest</code></strong> (<code>ProduceRequest</code>).
+  - Passes the request to the underlying non-blocking Java NIO <code>Selector</code>.</p>
+<hr />
+<h3>Eliminating Partition Fragmentation: The Uniform Sticky Partitioner</h3>
+<p>Prior to Kafka 2.4, messages published without a key (<code>key == null</code>) used round-robin distribution: record 1 went to partition 0, record 2 to partition 1, etc.
+- <strong>The Batching Bottleneck:</strong> In a topic with 50 partitions and <code>batch.size = 16 KB</code>, the producer had to generate $50 \times 16 \text{ KB} = 800 \text{ KB}$ before any batch could fill. In low-to-medium traffic, records trickled out as single-message packets triggered by <code>linger.ms</code>, devastating compression and throughput.</p>
+<p>Introduced in Kafka 2.4 (KIP-480) and refined in Kafka 3.3 (KIP-794), the <strong>Uniform Sticky Partitioner</strong> solved this:
+- Unkeyed records "stick" to a single active partition until its batch fills to <code>batch.size</code> or <code>linger.ms</code> expires.
+- Once that batch is sealed and dispatched, the partitioner rotates to the next available partition.
+- <strong>Impact:</strong> Decreases p99 latency by 30%–50% and raises batch fill density to 95%+ without code changes.</p>
+<pre><code>Round-Robin (Legacy):
+Record 1 ──&gt; Partition 0 [rec1 (sparse)] ──linger.ms expires──&gt; Dispatches 1 record
+Record 2 ──&gt; Partition 1 [rec2 (sparse)] ──linger.ms expires──&gt; Dispatches 1 record
+Record 3 ──&gt; Partition 2 [rec3 (sparse)] ──linger.ms expires──&gt; Dispatches 1 record
+
+Sticky Partitioner (Modern Standard):
+Record 1 ──┐
+Record 2 ──┼─&gt; Partition 0 [rec1, rec2, rec3, ... recN] ──batch.size filled──&gt; Dispatches 64 KB
+Record 3 ──┘
+(Rotates to Partition 1 for the next full batch)
+</code></pre>
+<hr />
+<h3>Idempotence and Sequence Numbers in Batches</h3>
+<p>When <code>enable.idempotence = true</code> (default since Kafka 3.0):
+- Every batch is assigned a unique <code>ProducerId</code> (PID), a <code>ProducerEpoch</code>, and a <code>baseSequence</code> number corresponding to the first record in the batch.
+- The broker tracks the highest 5 acknowledged sequences per partition (<code>max.in.flight.requests.per.connection &lt;= 5</code>).
+- If a transient network drop occurs after the broker writes to disk but before the ACK reaches the client, the producer retries.
+- The broker recognizes <code>(PID, Epoch, baseSequence)</code> as already committed, replies with success, and discards duplicate storage, guaranteeing strictly-once partition persistence.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. What happens if a single message exceeds <code>batch.size</code>, but is smaller than <code>max.request.size</code>?</h3>
+<p><strong>Answer:</strong>
+The message <strong>is successfully sent</strong>, but incurs significant performance overhead:
+1. <code>BufferPool</code> detects that the requested size exceeds <code>poolableSize</code> (<code>batch.size</code>).
+2. It allocates a non-pooled, ad-hoc <code>ByteBuffer</code> using <code>ByteBuffer.allocate(recordSize)</code> from <code>nonPooledAvailableMemory</code>.
+3. A dedicated <code>ProducerBatch</code> is instantiated around this single record, sealed immediately, and flagged as ready for the <code>Sender</code> thread.
+4. After transmission and broker acknowledgment, the buffer <strong>cannot be recycled</strong> into <code>freeSlots</code> and is abandoned to the JVM Garbage Collector.
+5. If the record exceeds <code>max.request.size</code> (default: 1 MB), the producer immediately throws <code>RecordTooLargeException</code> without attempting memory allocation.</p>
+<hr />
+<h3>2. An application configures <code>linger.ms = 100</code>, yet batches are dispatched every 0.5 ms without filling up to <code>batch.size</code>. What causes this?</h3>
+<p><strong>Answer:</strong>
+Four common architectural causes explain this behavior:
+1. <strong>Synchronous Invocation:</strong> The application executes <code>producer.send(record).get()</code>. Blocking on the <code>Future</code> prevents parallel accumulation; only one record ever exists in memory at a time.
+2. <strong>Single In-Flight Slot Available (<code>max.in.flight.requests.per.connection = 1</code>):</strong> As soon as an in-flight request finishes, the <code>Sender</code> thread awakens on a socket selector event. If another record is already waiting in the accumulator, the sender will dispatch it immediately to keep the TCP pipeline occupied rather than sitting idle waiting for <code>linger.ms</code>.
+3. <strong>Memory Pool Starvation (<code>buffer.memory</code> exhausted):</strong> When available memory hits zero, the accumulator forcibly awakens the <code>Sender</code> thread to drain partial batches immediately to unblock waiting application threads.
+4. <strong>Explicit Flushing:</strong> Another application thread is periodically invoking <code>producer.flush()</code>.</p>
+<hr />
+<h3>3. How do <code>delivery.timeout.ms</code>, <code>request.timeout.ms</code>, <code>linger.ms</code>, and retries interact?</h3>
+<p><strong>Answer:</strong>
+Kafka 2.0 introduced <code>delivery.timeout.ms</code> (default: 120,000 ms / 2 minutes) as an overarching upper bound on total record lifespan. The configuration invariant is:
+$$\text{delivery.timeout.ms} \ge \text{linger.ms} + \text{request.timeout.ms}$$</p>
+<ul>
+<li><strong>Clock Start:</strong> The timer starts the instant the record enters the <code>RecordAccumulator</code>, <strong>not</strong> when it hits the network socket.</li>
+<li>The record spends time waiting to batch (<code>linger.ms</code> or capacity), followed by time waiting in the socket queue.</li>
+<li>If the broker rejects the batch with a retriable error (e.g., <code>NOT_ENOUGH_REPLICAS</code>), the batch returns to the head of the partition deque.</li>
+<li>The producer continues retrying until the cumulative elapsed time exceeds <code>delivery.timeout.ms</code>. Once breached, the callback fails with a <code>TimeoutException</code>, regardless of how many retry attempts remain.</li>
+</ul>
+<hr />
+<h3>4. Why is compression (<code>compression.type</code>) applied per <code>ProducerBatch</code> rather than across the entire consolidated <code>ClientRequest</code>?</h3>
+<p><strong>Answer:</strong>
+This design decision preserves Kafka's end-to-end <strong>Zero-Copy broker architecture</strong>:
+1. A single network <code>ClientRequest</code> can package batches destined for multiple disparate topics and partitions managed by the target broker.
+2. If compression were applied to the entire request, the broker would be forced to decompress the entire payload into CPU memory, partition the records into separate log files, and recompress each partition log independently before writing to disk, exhausting broker CPU.
+3. By compressing each <code>ProducerBatch</code> individually on the client:
+   - The broker performs lightweight header validation.
+   - The broker writes the compressed bytes directly into the partition log (<code>.log</code>) via OS PageCache <strong>without decompressing</strong>.
+   - When consumers read data, the broker streams the compressed segment directly from PageCache to the socket via the zero-copy <code>sendfile(2)</code> system call.
+   - Decompression is performed solely on the consumer client.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Core Concepts</h3>
+<ul>
+<li><strong>Definition:</strong> Grouping records for the same partition into an in-memory buffer before sending via one TCP request.</li>
+<li><strong>Core Levers:</strong> <code>batch.size</code> (memory limit per partition, default: 16 KB) and <code>linger.ms</code> (wait window, default: 0 ms).</li>
+<li><strong>Trigger Rule:</strong> A batch dispatches as soon as <code>batch.size</code> is reached OR <code>linger.ms</code> expires.</li>
+<li><strong>Zero-Copy Integrity:</strong> Compression happens per batch so brokers can write compressed bytes directly to disk without CPU decompression.</li>
+<li><strong>Buffer Recycling:</strong> <code>BufferPool</code> recycles 16 KB/64 KB buffers via <code>freeSlots</code> to avoid generating JVM garbage.</li>
+</ul>
+<h3>Production Monitoring Metrics</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">JMX Metric</th>
+<th style="text-align: left;">Production Meaning</th>
+<th style="text-align: left;">Healthy Target</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>batch-size-avg</code></strong></td>
+<td style="text-align: left;">Average byte size of dispatched batches</td>
+<td style="text-align: left;">Close to configured <code>batch.size</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>record-queue-time-avg</code></strong></td>
+<td style="text-align: left;">Average time records wait in accumulator</td>
+<td style="text-align: left;">Close to configured <code>linger.ms</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>bufferpool-wait-time-ns</code></strong></td>
+<td style="text-align: left;">Time application threads block waiting for memory</td>
+<td style="text-align: left;">Strictly 0</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>buffer-exhausted-rate</code></strong></td>
+<td style="text-align: left;">Rate at which producer memory is completely starved</td>
+<td style="text-align: left;">Strictly 0</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>records-per-request-avg</code></strong></td>
+<td style="text-align: left;">Number of individual records multiplexed into one request</td>
+<td style="text-align: left;">&gt; 50 for high throughput</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Red Flags to Avoid</h3>
+<ul>
+<li>❌ <em>"A batch aggregates messages across all topics and partitions into one buffer."</em> (Batches are partitioned strictly per <code>TopicPartition</code>).</li>
+<li>❌ <em>"Setting <code>linger.ms = 0</code> means batching never occurs."</em> (Batches still form if network queues are occupied with in-flight requests).</li>
+<li>❌ <em>"The broker decompresses every batch to inspect messages before writing to disk."</em> (Brokers write compressed batches directly to disk segment files without decompression).</li>
+<li>❌ <em>"A 32 MB buffer means the producer can send a 32 MB message."</em> (Individual messages are bounded by <code>max.request.size</code>, defaulting to 1 MB).</li>
+</ul>
+<h3>Related Questions</h3>
+<ul>
+<li>How is Data Distributed Across Partitions — Sticky partitioner mechanics</li>
+<li>What is Producer Acknowledgment and What Modes Exist (acks=0, 1, all) — Producer ACKs and Purgatory</li>
+<li>How Does Message Compression Work — Compression algorithms and performance</li>
+<li>What is Idempotent Producer — Sequence numbers and deduplication</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="how-does-message-compression-work.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How Does Message Compression Work</span><span class="lv m">INT</span></a><a href="what-is-idempotent-producer.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Idempotent Producer</span><span class="lv s">ADV</span></a><a href="how-to-handle-errors-when-reading-messages.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How to Handle Errors When Reading Messages</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Microservices &amp; messaging</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Beginner</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Application events · Techno</title>
+<meta name="description" content="Application events — Intermediate Spring &amp; Spring Boot interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="application-events" data-track="spring">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-leaf"/></svg><a href="../topics.html#spring">Spring &amp; Spring Boot</a><svg class="i sm"><use href="#i-chev"/></svg><span>Spring Core: IoC, beans and annotations</span></div>
+<h1>Application events</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Spring Core: IoC, beans and annotations</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> One bean publishes an event, and other beans listen. The publisher does not know who listens, so the beans stay loosely coupled.</p>
+<p><strong>Story:</strong> A school bell rings.
+Teachers start the class. The canteen closes. The guard opens the gate.
+The bell does not know who is listening. A new club can start listening to the bell without changing the bell.</p>
+<p><strong>How it works:</strong>
+1. <strong>Publish:</strong> <code>applicationEventPublisher.publishEvent(new OrderPlaced(id))</code>. Any object can be an event. A record is perfect.
+2. <strong>Listen:</strong> put <code>@EventListener</code> on a method of a bean. The parameter type decides which events it gets.
+3. <strong>By default, listeners are synchronous.</strong> They run on the same thread, inside the same transaction. If a listener throws, the publisher gets the exception.
+4. <strong><code>@Async</code></strong> (with <code>@EnableAsync</code>) runs the listener on another thread. The publisher does not wait. Exceptions do not reach the publisher.
+5. <strong><code>@TransactionalEventListener</code></strong> runs the listener at a point of the publisher's transaction:
+   - <code>AFTER_COMMIT</code> (default): only if the data was really saved. Good for emails and messages.
+   - <code>AFTER_ROLLBACK</code>, <code>AFTER_COMPLETION</code> (after commit or rollback), <code>BEFORE_COMMIT</code>.
+   - If no transaction is running, the listener is skipped. Set <code>fallbackExecution = true</code> to run it anyway.
+6. In <code>AFTER_COMMIT</code>, the old transaction is finished. To write to the database in the listener, use <code>@Transactional(propagation = REQUIRES_NEW)</code>. Since Spring 6.1, only <code>REQUIRES_NEW</code> or <code>NOT_SUPPORTED</code> are allowed there.
+7. <code>@Order</code> sets the order of listeners. <code>condition = "#event.amount &gt; 1000"</code> filters events with SpEL.
+8. Spring Boot publishes its own events, like <code>ApplicationStartedEvent</code> and <code>ApplicationReadyEvent</code>. Spring itself publishes <code>ContextRefreshedEvent</code> and <code>ContextClosedEvent</code>.
+9. Events live only in memory. If the app crashes after the commit but before the listener runs, the event is lost. For events you must not lose, use the Transactional outbox pattern or Spring Modulith's event registry.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Service as OrderService
+    participant Pub as EventPublisher
+    participant DB as Database
+    participant Mail as EmailListener
+    Service-&gt;&gt;DB: save order (transaction open)
+    Service-&gt;&gt;Pub: publishEvent(OrderPlaced)
+    Pub--&gt;&gt;Pub: hold event until commit
+    Service-&gt;&gt;DB: commit
+    Pub-&gt;&gt;Mail: onPlaced(OrderPlaced) on another thread
+    Mail--&gt;&gt;Mail: send email
+</pre></figure>
+<p><strong>Example:</strong></p>
+<pre><code class="language-java">public record OrderPlaced(long orderId, String email) {}
+
+@Service
+class OrderService {
+    private final OrderRepository repo;
+    private final ApplicationEventPublisher events;
+    OrderService(OrderRepository repo, ApplicationEventPublisher events) {
+        this.repo = repo;
+        this.events = events;
+    }
+
+    @Transactional
+    public void place(Order order) {
+        repo.save(order);
+        events.publishEvent(new OrderPlaced(order.getId(), order.getEmail()));
+    }
+}
+
+@Component
+class OrderEmailListener {
+    @Async                                             // needs @EnableAsync
+    @TransactionalEventListener                        // AFTER_COMMIT by default
+    void onPlaced(OrderPlaced e) { /* send email only if the order was really saved */ }
+
+    @EventListener(ApplicationReadyEvent.class)
+    void ready() { /* the app is fully started */ }
+}
+</code></pre>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>@TransactionalEventListener</code> for emails and messages</td>
+<td>Sending an email inside the transaction, then the transaction rolls back</td>
+</tr>
+<tr>
+<td>Events to decouple modules inside one app</td>
+<td>Events as a hidden way to call a method you could call directly</td>
+</tr>
+<tr>
+<td>Outbox for events that must not be lost</td>
+<td>Trusting in-memory events for payments</td>
+</tr>
+<tr>
+<td><code>@Async</code> for slow listeners</td>
+<td>A slow synchronous listener that slows every request</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"I publish an event with <code>ApplicationEventPublisher</code> and handle it with <code>@EventListener</code>. By default it is synchronous and in the same transaction. For side effects like emails I use <code>@TransactionalEventListener</code>, which runs after commit by default, often with <code>@Async</code>. These events are in memory only, so for must-not-lose events I use the outbox pattern."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Does <code>@EventListener</code> run in a new thread?</strong> No. Same thread, unless you add <code>@Async</code>.
+- <strong>What if the listener throws?</strong> A synchronous listener's exception goes back to the publisher and can roll back its transaction. An async one does not.
+- <strong>Spring events vs Kafka?</strong> Spring events stay inside one JVM. Kafka goes between services and keeps messages on disk. See Kafka.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="spring-annotations-cheat-sheet.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Spring annotations cheat sheet</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Spring &amp; Spring Boot</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

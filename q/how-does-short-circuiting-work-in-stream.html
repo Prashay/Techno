@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How does short-circuiting work in Stream · Techno</title>
+<meta name="description" content="How does short-circuiting work in Stream — Intermediate Core Java interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-does-short-circuiting-work-in-stream" data-track="core-java">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cup"/></svg><a href="../topics.html#core-java">Core Java</a><svg class="i sm"><use href="#i-chev"/></svg><span>Stream API</span></div>
+<h1>How does short-circuiting work in Stream</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Stream API</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>30-Second Summary</h3>
+<p><strong>Short-Circuiting</strong> in the Java Stream API is an optimization mechanism that <strong>halts element processing prematurely</strong> as soon as the definitive result of the computation is determined, without traversing remaining elements.</p>
+<p>It is the functional equivalent of the <code>break</code> statement in traditional loops or short-circuit boolean evaluation (<code>false &amp;&amp; doSomething()</code>):
+- <strong>Intermediate Short-Circuiting Operations:</strong> <code>limit(long maxSize)</code>, <code>takeWhile(Predicate)</code> (Java 9+). These operations truncate potentially infinite or very large streams into finite subsets.
+- <strong>Terminal Short-Circuiting Operations:</strong> <code>findFirst()</code>, <code>findAny()</code>, <code>anyMatch(Predicate)</code>, <code>allMatch(Predicate)</code>, <code>noneMatch(Predicate)</code>. These return immediately once an element fulfills or disproves the condition, skipping the remainder of the dataset.</p>
+<hr />
+<h3>Java 21 Code Examples</h3>
+<pre><code class="language-java">import java.util.List;
+
+public class ShortCircuitingDemo {
+
+    public static void main(String[] args) {
+        List&lt;String&gt; names = List.of(&quot;Ivan&quot;, &quot;Peter&quot;, &quot;Anna&quot;, &quot;Sergey&quot;, &quot;Daria&quot;);
+
+        // 1. anyMatch: aborts traversal immediately upon evaluating &quot;Anna&quot;
+        boolean hasAnna = names.stream()
+            .peek(name -&gt; System.out.println(&quot;Checking: &quot; + name))
+            .anyMatch(&quot;Anna&quot;::equals);
+
+        System.out.println(&quot;Anna found: &quot; + hasAnna);
+
+        // 2. limit: takes only the first 2 elements and closes
+        List&lt;String&gt; firstTwo = names.stream()
+            .limit(2)
+            .toList();
+        System.out.println(&quot;First two: &quot; + firstTwo); // [Ivan, Peter]
+    }
+}
+</code></pre>
+<p><strong>Console Output:</strong></p>
+<pre><code class="language-text">Checking: Ivan
+Checking: Peter
+Checking: Anna
+Anna found: true
+First two: [Ivan, Peter]
+</code></pre>
+<p>Elements <code>"Sergey"</code> and <code>"Daria"</code> are never read or processed.</p>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Taxonomy of Short-Circuiting Operations</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Operation</th>
+<th style="text-align: left;">Category</th>
+<th style="text-align: left;">Short-Circuit Termination Condition</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>limit(n)</code></strong></td>
+<td style="text-align: left;">Intermediate</td>
+<td style="text-align: left;">Exactly $n$ items have been passed downstream</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>takeWhile(predicate)</code></strong> (Java 9+)</td>
+<td style="text-align: left;">Intermediate</td>
+<td style="text-align: left;">First element evaluates to <code>false</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>findFirst()</code> / <code>findAny()</code></strong></td>
+<td style="text-align: left;">Terminal</td>
+<td style="text-align: left;">First / any matching element is discovered</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>anyMatch(predicate)</code></strong></td>
+<td style="text-align: left;">Terminal</td>
+<td style="text-align: left;">First element evaluates to <code>true</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>allMatch(predicate)</code></strong></td>
+<td style="text-align: left;">Terminal</td>
+<td style="text-align: left;">First element evaluates to <code>false</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>noneMatch(predicate)</code></strong></td>
+<td style="text-align: left;">Terminal</td>
+<td style="text-align: left;">First element evaluates to <code>true</code></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>The Internal Protocol: <code>Sink.cancellationRequested()</code></h3>
+<p>In OpenJDK, short-circuit signaling across pipeline stages is mediated through the <strong><code>Sink</code></strong> interface:</p>
+<pre><code class="language-java">// OpenJDK Sink.java interface fragment:
+public interface Sink&lt;T&gt; extends Consumer&lt;T&gt; {
+    default void begin(long size) {}
+    default void end() {}
+
+    // Polled by upstream stages to check for early abort:
+    default boolean cancellationRequested() {
+        return false;
+    }
+}
+</code></pre>
+<h4>Signal Propagation Flow:</h4>
+<ol>
+<li>When a terminal operation (e.g., <code>anyMatch</code>) encounters a matching item, it sets an internal boolean <code>stop = true</code>. Its <code>cancellationRequested()</code> method now returns <code>true</code>.</li>
+<li>Intermediate stages (<code>filter</code>, <code>map</code>) wrap downstream sinks and propagate the cancellation query upstream:
+   <code>java
+   @Override
+   public boolean cancellationRequested() {
+       return downstream.cancellationRequested();
+   }</code></li>
+<li>The source <code>Spliterator</code> checks <code>sink.cancellationRequested()</code>. When <code>true</code>, <code>spliterator.tryAdvance()</code> aborts pulling elements, terminating the pipeline immediately.</li>
+</ol>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Parallel Stream Mechanics: <code>FindTask</code> and Subtree Cancellation</h3>
+<p>In parallel execution (<code>parallelStream()</code>), short-circuiting behaves very differently between <code>findAny()</code> and <code>findFirst()</code>:</p>
+<pre><code>ForkJoinPool Parallel Processing:
+Worker 1 [Slice 0..25]:   Searching...
+Worker 2 [Slice 26..50]:  Found Match! ──► findAny(): Cancels Workers 1, 3, 4 immediately!
+Worker 3 [Slice 51..75]:  Searching...     findFirst(): MUST WAIT for Worker 1 (earlier slice)!
+Worker 4 [Slice 76..100]: Searching...
+</code></pre>
+<ol>
+<li><strong><code>findAny()</code> (High-Throughput Parallelism):</strong>
+   - Implemented via <code>FindTask</code>.
+   - As soon as <em>any</em> worker thread finds a match, it invokes <code>task.cancelLaterNodes()</code>, atomically cancelling remaining branches in the <code>CountedCompleter</code> tree and returning immediately.</li>
+<li><strong><code>findFirst()</code> (Encounter Order Constraint):</strong>
+   - Must strictly preserve the source collection's <strong>encounter order</strong>.
+   - If Worker 2 finds a match, it cannot return until Worker 1 (processing the earlier slice) completes and confirms that no earlier match exists. Consequently, <code>findFirst()</code> in parallel streams is significantly slower than <code>findAny()</code>.</li>
+</ol>
+<hr />
+<h3>Infinite Streams and the Infinite Spin Trap</h3>
+<p>Short-circuiting makes it safe to evaluate unbounded infinite streams:</p>
+<pre><code class="language-java">import java.util.List;
+import java.util.stream.Stream;
+
+public class InfiniteStreamSafetyDemo {
+
+    public static void main(String[] args) {
+        // Safe: limit() truncates the infinite generator
+        List&lt;Integer&gt; primes = Stream.iterate(2, n -&gt; n + 1)
+            .filter(InfiniteStreamSafetyDemo::isPrime)
+            .limit(5)
+            .toList();
+
+        System.out.println(&quot;First 5 primes: &quot; + primes);
+    }
+
+    private static boolean isPrime(int n) {
+        for (int i = 2; i * i &lt;= n; i++) {
+            if (n % i == 0) return false;
+        }
+        return true;
+    }
+}
+</code></pre>
+<blockquote>
+<p>[!CAUTION]
+<strong>The Infinite Spin Trap:</strong> If a terminal short-circuiting operation is applied to an infinite stream with a predicate that <em>never matches</em> (e.g., <code>Stream.iterate(1, n -&gt; n + 1).filter(n -&gt; n &lt; 0).findFirst()</code>), the stream enters an <strong>infinite loop</strong>, consuming 100% CPU on that core as it searches infinitely for a match that does not exist.</p>
+</blockquote>
+<hr />
+<h3>Java 9+: <code>takeWhile()</code> vs. <code>filter().limit()</code></h3>
+<p>Introduced in Java 9, <code>takeWhile(Predicate)</code> fundamentally optimizes prefix scans:
+- <code>filter(p).limit(n)</code> continues evaluating elements until $n$ matches are accumulated or the stream ends.
+- <code>takeWhile(p)</code> short-circuits on the <strong>very first element that fails the predicate</strong>.
+- On pre-sorted collections, <code>takeWhile()</code> evaluates in <strong>$O(K)$ time</strong> (where $K$ is the matching prefix length), whereas <code>filter()</code> evaluates in <strong>$O(N)$ time</strong> across the entire dataset.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. How does <code>Sink.cancellationRequested()</code> communicate with the underlying <code>Spliterator</code> during data traversal?</h3>
+<p><strong>Answer:</strong>
+When a terminal operation completes its evaluation (e.g., <code>anyMatch</code> finds <code>true</code>), its <code>Sink.cancellationRequested()</code> method returns <code>true</code>.</p>
+<p>During pipeline execution in <code>AbstractPipeline.copyInto()</code>, the loop repeatedly calls <code>spliterator.tryAdvance(wrappedSink)</code>. Before or after each advance step, the runtime checks <code>wrappedSink.cancellationRequested()</code>. If <code>true</code>, <code>tryAdvance()</code> terminates early and returns <code>false</code>, preventing the spliterator from pulling additional elements from the underlying data source.</p>
+<hr />
+<h3>2. Why does <code>findAny()</code> dramatically outperform <code>findFirst()</code> in a <code>parallelStream()</code>?</h3>
+<p><strong>Answer:</strong>
+<code>findFirst()</code> is contractually constrained to preserve the source collection's <strong>encounter order</strong>. If worker thread 3 (processing elements 50–75) finds a matching element, it cannot commit that result until worker threads 1 and 2 (processing elements 0–49) finish and confirm that no matching elements exist earlier in the stream.</p>
+<p>In contrast, <code>findAny()</code> has no ordering constraints. Whichever thread finds a matching element first immediately calls <code>cancelLaterNodes()</code>, aborts sibling tasks, and returns that element, achieving maximum concurrency without inter-thread waiting.</p>
+<hr />
+<h3>3. What is the behavioral difference between <code>allMatch()</code> on an infinite stream when all elements match versus when at least one mismatches?</h3>
+<p><strong>Answer:</strong>
+- <strong>At least one mismatch:</strong> As soon as an element fails the predicate (<code>test(x) == false</code>), <code>allMatch()</code> short-circuits immediately and returns <code>false</code>.
+- <strong>All elements match:</strong> The stream enters an <strong>infinite loop</strong> consuming 100% CPU. In formal mathematical logic, proving the universal quantifier $\forall x \in S : P(x)$ over an infinite set $S$ requires evaluating every element; without a counterexample, <code>allMatch()</code> can never terminate.</p>
+<hr />
+<h3>4. What do <code>allMatch()</code>, <code>noneMatch()</code>, and <code>anyMatch()</code> return when evaluated on an empty stream?</h3>
+<p><strong>Answer:</strong>
+- <strong><code>allMatch(predicate)</code> returns <code>true</code></strong>: In mathematical logic, this represents <strong>vacuous truth</strong>—there are no elements in the set that contradict the predicate.
+- <strong><code>noneMatch(predicate)</code> returns <code>true</code></strong>: There are zero elements that satisfy the predicate.
+- <strong><code>anyMatch(predicate)</code> returns <code>false</code></strong>: There is no element present to satisfy the existential condition.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Early Exit Behavior Matrix</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Operation</th>
+<th style="text-align: left;">Early Return Condition (Fast Path)</th>
+<th style="text-align: left;">Worst-Case Complexity</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>anyMatch(p)</code></strong></td>
+<td style="text-align: left;">First element where <code>p.test(x) == true</code></td>
+<td style="text-align: left;">$O(N)$ (if no match)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>allMatch(p)</code></strong></td>
+<td style="text-align: left;">First element where <code>p.test(x) == false</code></td>
+<td style="text-align: left;">$O(N)$ (if all match) / Infinite on unbounded</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>noneMatch(p)</code></strong></td>
+<td style="text-align: left;">First element where <code>p.test(x) == true</code></td>
+<td style="text-align: left;">$O(N)$ (if all false)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>findFirst()</code></strong></td>
+<td style="text-align: left;">First matching element in encounter order</td>
+<td style="text-align: left;">$O(N)$ (must preserve order in parallel)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>findAny()</code></strong></td>
+<td style="text-align: left;">First matching element found by <em>any</em> thread</td>
+<td style="text-align: left;">$O(N)$ ($O(1)$ fast parallel abort)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>takeWhile(p)</code></strong></td>
+<td style="text-align: left;">First element where <code>p.test(x) == false</code></td>
+<td style="text-align: left;"><strong>$O(K)$</strong> on sorted datasets</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>Key Takeaways</h3>
+<ul>
+<li><strong>Premature Termination:</strong> Halts stream evaluation immediately when the outcome is guaranteed.</li>
+<li><strong>Cancellation Flag:</strong> Downstream sinks notify upstream stages via <code>Sink.cancellationRequested()</code>.</li>
+<li><strong>Parallel Optimization:</strong> Prefer <code>findAny()</code> over <code>findFirst()</code> in <code>parallelStream()</code> to avoid waiting for left-branch tasks.</li>
+<li><strong>Vacuous Truth:</strong> <code>allMatch()</code> on an empty stream always returns <code>true</code>.</li>
+</ul>
+<hr />
+<h3>Red Flags &amp; Anti-Patterns to Avoid</h3>
+<ul>
+<li>❌ <strong>Calling <code>filter(unmatchedPredicate).findFirst()</code> on infinite streams:</strong> Enters an infinite CPU spin loop.</li>
+<li>❌ <strong>Using <code>findFirst()</code> in <code>parallelStream()</code> when order is irrelevant:</strong> Causes unnecessary thread synchronization.</li>
+<li>❌ <strong>Using <code>filter()</code> instead of <code>takeWhile()</code> on sorted collections:</strong> Scans the entire collection ($O(N)$) instead of stopping at the boundary ($O(K)$).</li>
+<li>❌ <strong>Assuming <code>allMatch()</code> returns <code>false</code> on empty streams:</strong> It returns <code>true</code> by definition of vacuous truth.</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>What is lazy evaluation in Stream</li>
+<li>What do findFirst() and findAny() operations do</li>
+<li>What are anyMatch(), allMatch(), noneMatch() operations</li>
+<li>What do distinct(), sorted(), limit(), skip() operations do</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-are-anymatch-allmatch-nonematch-operations.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What are anyMatch(), allMatch(), noneMatch() operations</span><span class="lv j">BEG</span></a><a href="what-do-findfirst-and-findany-operations-do.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What do findFirst() and findAny() operations do</span><span class="lv j">BEG</span></a><a href="how-to-collect-stream-into-map.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How to collect Stream into Map</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Core Java</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

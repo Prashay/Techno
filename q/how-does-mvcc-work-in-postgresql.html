@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How does MVCC work in PostgreSQL · Techno</title>
+<meta name="description" content="How does MVCC work in PostgreSQL — Advanced Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-does-mvcc-work-in-postgresql" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Databases SQL PostgreSQL</span></div>
+<h1>How does MVCC work in PostgreSQL</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Databases SQL PostgreSQL</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p><strong>MVCC (Multi-Version Concurrency Control)</strong> is PostgreSQL's architectural engine for handling concurrent data access. It allows multiple transactions to read and modify the same data simultaneously without locking each other out.</p>
+<p>The golden rule of MVCC is: <strong>Readers never block writers, and writers never block readers</strong>.</p>
+<figure class="mmd"><pre class="mermaid">graph TD
+    subgraph Initial State
+        V1[&quot;Tuple Version 1 (Alice) | Active&quot;]
+    end
+    subgraph Write Transaction UPDATE
+        V1 --&gt;|Marked as Obsolete| V1_dead[&quot;Version 1 (Dead Tuple)&quot;]
+        V1 --&gt;|Physically Inserted Nearby| V2[&quot;Version 2 (Bob) | New Tuple&quot;]
+    end
+    subgraph Concurrent Reader Transactions
+        T_old[&quot;Older Transaction Reads&quot;] --&gt; V1_dead
+        T_new[&quot;Newer Transaction Reads&quot;] --&gt; V2
+    end
+</pre></figure>
+<h3>Simple Real-World Analogy</h3>
+<p>Imagine a notary office handling contracts:
+Instead of taking the single master paper contract and erasing clauses with a pencil (which would force all clients in the waiting room to freeze and wait), the notary makes a <strong>photocopy</strong> with the requested amendments and stamps the new effective timestamp. Existing clients who arrived earlier continue reviewing their certified copy of the original draft, completely undisturbed, while new clients review the updated draft once officially executed.</p>
+<h3>PostgreSQL vs. MySQL (InnoDB) and Oracle Architecture</h3>
+<ul>
+<li><strong>Oracle / MySQL (InnoDB):</strong> Store only the single latest version of the row in the table data pages. Previous row versions are written to separate rollback segments (<strong>Undo Log</strong>). If a reader requires an earlier version, the engine reconstructs it on-the-fly by applying undo deltas.</li>
+<li><strong>PostgreSQL:</strong> Stores <strong>all tuple versions (both live and dead) directly in the table data pages (Heap)</strong>. This makes writes faster and simplifies engine recovery, but introduces row version accumulation (<strong>Table Bloat</strong>) and requires periodic background cleaning (<strong><code>VACUUM</code></strong>).</li>
+</ul>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>System Tuple Attributes: <code>xmin</code>, <code>xmax</code>, and <code>ctid</code></h3>
+<p>Every physical row (tuple) in a PostgreSQL table contains a 23-byte header (<code>HeapTupleHeaderData</code>) storing visibility metadata:</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>System Column</th>
+<th>Type</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>xmin</code></strong></td>
+<td>32-bit XID</td>
+<td>The Transaction ID that <strong>inserted / created</strong> this tuple version</td>
+</tr>
+<tr>
+<td><strong><code>xmax</code></strong></td>
+<td>32-bit XID</td>
+<td>The Transaction ID that <strong>deleted or updated</strong> this tuple version (<code>0</code> if currently alive)</td>
+</tr>
+<tr>
+<td><strong><code>t_ctid</code></strong></td>
+<td><code>(page, offset)</code></td>
+<td>Physical disk pointer to the current tuple, or points to the newer version in an update chain</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-sql">-- Inspect hidden MVCC system columns directly in SQL:
+SELECT xmin, xmax, ctid, id, name FROM users WHERE id = 1;
+-- Output:
+-- xmin: 10523 | xmax: 0 | ctid: (0, 1) | id: 1 | name: 'Alice'
+</code></pre>
+<h3>The Anatomy of an <code>UPDATE</code>: <code>DELETE</code> + <code>INSERT</code></h3>
+<p>In PostgreSQL, an <code>UPDATE</code> <strong>never modifies bytes in-place</strong>:
+1. <strong>Old Tuple:</strong> The engine writes the active transaction's XID into <code>xmax</code> (logically deleting it).
+2. <strong>New Tuple:</strong> A brand-new physical row is inserted on the heap page with <code>xmin</code> equal to the current XID and <code>xmax = 0</code>.
+3. The old tuple's <code>ctid</code> pointer is updated to point directly to the physical address of the new tuple.</p>
+<pre><code>+--------------------------------------------------------------------------+
+| Heap Page (8 KB)                                                         |
+|                                                                          |
+| [Tuple 1] xmin: 100, xmax: 105, ctid: (0, 2), data: &quot;Alice&quot; (DEAD)       |
+|              │                                                           |
+|              ▼ (ctid points to the next tuple in the chain)              |
+| [Tuple 2] xmin: 105, xmax: 0,   ctid: (0, 2), data: &quot;Bob&quot;   (LIVE)       |
++--------------------------------------------------------------------------+
+</code></pre>
+<h3>Snapshots &amp; Tuple Visibility Rules</h3>
+<p>At statement execution (in <code>READ COMMITTED</code>) or transaction inception (in <code>REPEATABLE READ</code>), PostgreSQL captures an in-memory <strong>Snapshot</strong>:</p>
+<p>$$\text{Snapshot} = \text{xmin} : \text{xmax} : [\text{xip_list}]$$</p>
+<ul>
+<li><strong><code>snapshot.xmin</code>:</strong> The lowest XID of transactions still in progress. All transactions with $\text{XID} &lt; \text{snapshot.xmin}$ are guaranteed committed and their tuples are visible.</li>
+<li><strong><code>snapshot.xmax</code>:</strong> The first unassigned XID at the time of the snapshot. All transactions with $\text{XID} \ge \text{snapshot.xmax}$ started in the future and their tuples are <strong>invisible</strong>.</li>
+<li><strong><code>xip_list</code>:</strong> The active transaction array (XIDs in progress when the snapshot was taken). Any tuple created by these transactions is <strong>invisible</strong>.</li>
+</ul>
+<h3>The Spring Boot / Java Antipattern: Pinning the Visibility Horizon</h3>
+<p>A frequent production failure in backend Java development is executing external network calls inside <code>@Transactional</code>:</p>
+<pre><code class="language-java">// ❌ CRITICAL PRODUCTION ANTIPATTERN:
+@Service
+public class OrderService {
+
+    @Transactional
+    public void processPayment(Long orderId) {
+        Order order = orderRepository.findById(orderId).orElseThrow();
+        order.setStatus(OrderStatus.PROCESSING);
+        orderRepository.save(order); // UPDATE -&gt; xmin assigned
+
+        // ⚠️ SLOW EXTERNAL HTTP CALL (e.g. 10–30 seconds):
+        paymentGatewayClient.chargeCreditCard(order.getAmount());
+
+        order.setStatus(OrderStatus.PAID);
+        orderRepository.save(order);
+    }
+}
+</code></pre>
+<p><strong>Production Consequences for PostgreSQL:</strong>
+1. The Java database connection holds an open transaction for 30 seconds.
+2. In PostgreSQL, this transaction's XID becomes the <strong><code>oldest active xmin</code></strong> across the entire database cluster.
+3. <strong><code>VACUUM</code> is completely paralyzed:</strong> PostgreSQL cannot remove <em>any</em> dead tuples generated anywhere in the database if their <code>xmax</code> is newer than this transaction's <code>xmin</code>.
+4. High-throughput write tables accumulate millions of un-vacuumable dead tuples, causing severe <strong>table bloat</strong>, shared buffer pollution, and HikariCP connection starvation.</p>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Hint Bits: Eliminating the CLOG (<code>pg_xact</code>) Bottleneck</h3>
+<p>When a transaction evaluates a tuple, it must know whether <code>xmin</code> committed or aborted.<br />
+Commit statuses are stored in the commit log array: <strong>CLOG (<code>pg_xact</code>)</strong>. Checking <code>pg_xact</code> on disk or shared memory for millions of rows would cause severe CPU bus contention and I/O bottlenecks.</p>
+<p>To eliminate this overhead, PostgreSQL uses <strong>Hint Bits</strong> stored in the tuple's <code>t_infomask</code> header:
+- <code>HEAP_XMIN_COMMITTED</code> / <code>HEAP_XMIN_INVALID</code> (Aborted)
+- <code>HEAP_XMAX_COMMITTED</code> / <code>HEAP_XMAX_INVALID</code></p>
+<pre><code>Lazy Hinting Protocol:
+1. The very first reader of a tuple queries pg_xact (CLOG) to verify transaction status.
+2. The reader sets the HEAP_XMIN_COMMITTED bit directly into the tuple header in shared memory.
+3. All subsequent readers inspect the tuple header bitmask directly, completely bypassing CLOG!
+</code></pre>
+<blockquote>
+<p>[!NOTE]
+Setting Hint Bits modifies the 8 KB page in memory, turning it into a <strong>dirty buffer</strong>. Because of Hint Bits, a pure read-only <strong><code>SELECT</code> query can trigger physical disk writes</strong> when the Checkpointer flushes dirty buffers to storage!</p>
+</blockquote>
+<h3>HOT (Heap-Only Tuples) Optimization</h3>
+<p>Under standard MVCC, an <code>UPDATE</code> creates a new tuple and must insert a new index pointer into <strong>every index</strong> on the table, even if indexed columns were not modified. This causes massive write amplification.</p>
+<p><strong>HOT updates bypass index maintenance entirely</strong> when two conditions are met:
+1. <strong>No indexed columns are modified</strong> by the <code>UPDATE</code>.
+2. <strong>Sufficient free space exists on the exact same 8 KB heap page</strong> to accommodate the new tuple version.</p>
+<p>Instead of writing to B-tree indexes, the old tuple is chained to the new tuple via <code>ctid</code> on the same page. Existing indexes continue pointing to the root tuple. During index scans, PostgreSQL traverses the root tuple and follows the internal HOT chain in memory.</p>
+<pre><code class="language-sql">-- Preserve 25% free space on pages to maximize HOT updates:
+ALTER TABLE orders SET (fillfactor = 75);
+</code></pre>
+<h3>The Transaction ID (XID) Wraparound Catastrophe</h3>
+<p>PostgreSQL uses a 32-bit unsigned integer for Transaction IDs ($2^{32} \approx 4.29 \text{ billion}$ values).<br />
+To evaluate transaction precedence, PostgreSQL uses circular modulo-$2^{32}$ arithmetic: the past 2 billion transactions are considered in the past, and the subsequent 2 billion transactions are considered in the future.</p>
+<p><strong>The Wraparound Threat:</strong>
+If a database runs past 2 billion transactions without maintenance, circular arithmetic inverts: ancient historical rows suddenly appear to be in the "future" and become <strong>completely invisible</strong>, resulting in catastrophic data loss.</p>
+<p><strong>Defense via Freezing:</strong>
+<code>VACUUM</code> scans aged pages and converts old <code>xmin</code> values to a special sentinel identifier: <strong><code>FrozenTransactionId</code> (2)</strong>, setting the <code>HEAP_XMIN_FROZEN</code> flag. Frozen rows are hardcoded as committed in the infinitely distant past, visible to all transactions forever.</p>
+<pre><code class="language-sql">-- Monitor database distance to catastrophic wraparound:
+SELECT datname, age(datfrozenxid), 
+       ROUND(100.0 * age(datfrozenxid) / 2147483648, 2) AS percent_towards_wraparound
+FROM pg_database
+ORDER BY age(datfrozenxid) DESC;
+-- Critical Alert: If age exceeds 1.5 billion (75%), emergency vacuum is urgently needed.
+-- At 2.0 billion transactions, PostgreSQL forcefully shuts down into emergency single-user recovery mode!
+</code></pre>
+<h3>The Visibility Map (<code>_vm</code>)</h3>
+<p>Each table maintains a secondary bit-mapped fork called the <strong>Visibility Map (<code>_vm</code>)</strong>:
+- <strong>All-Visible Bit:</strong> Indicates that all tuples on the heap page are visible to all current and future transactions (contains zero dead tuples).
+  - Enables <strong>Index Only Scans</strong>: The engine reads rows directly from the B-tree index without touching heap pages to verify MVCC visibility (<code>Heap Fetches: 0</code>).
+- <strong>All-Frozen Bit:</strong> Indicates that all tuples on the page have been frozen by <code>VACUUM FREEZE</code>, allowing future freeze passes to skip the page entirely.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why does a pure read-only <code>SELECT</code> query in PostgreSQL sometimes cause physical disk writes?</h3>
+<p><strong>Answer:</strong><br />
+Due to the <strong>Hint Bits</strong> mechanism. When tuples are newly created or updated, their commit status is recorded only in CLOG (<code>pg_xact</code>), while the tuple header bits (<code>HEAP_XMIN_COMMITTED</code>) remain uninitialized.<br />
+The first <code>SELECT</code> query that reads these rows must consult <code>pg_xact</code> to determine visibility. Upon confirming the transaction committed, the reader writes the commit flag directly into the tuple's header on the 8 KB page in <code>shared_buffers</code>. This modifies the in-memory page, turning it into a <strong>dirty buffer</strong>. Later, background checkpointer or bgwriter processes write this dirty page to disk.</p>
+<h3>2. What happens if a production PostgreSQL instance approaches 2 billion transactions without running autovacuum?</h3>
+<p><strong>Answer:</strong><br />
+The database approaches <strong>Transaction ID Wraparound</strong>.<br />
+1. When <code>age(datfrozenxid)</code> reaches <code>autovacuum_freeze_max_age</code> (default 200M transactions), PostgreSQL triggers aggressive, anti-wraparound autovacuum workers that cannot be cancelled.
+2. If autovacuum fails to keep up and age reaches 2 billion transactions (3 million transactions before wraparound), PostgreSQL halts normal operations and emits critical errors:
+   <code>FATAL: database is not accepting commands to avoid wraparound data loss in database "mydb"</code>
+3. The cluster forcefully shuts down and refuses client connections, requiring manual recovery via single-user mode <code>vacuumdb --freeze</code> to salvage data visibility.</p>
+<h3>3. How can an unoptimized <code>@Transactional</code> method in Spring Boot containing a 10-second external HTTP call degrade query performance across unrelated tables?</h3>
+<p><strong>Answer:</strong><br />
+A Spring transaction holding a database connection holds an open PostgreSQL snapshot with an active <code>xmin</code>. This <code>xmin</code> becomes the <strong>global visibility horizon (<code>oldestActiveXid</code>)</strong>.<br />
+PostgreSQL's <code>VACUUM</code> process cannot clean up <em>any</em> dead tuples whose <code>xmax</code> is greater than or equal to this oldest active <code>xmin</code>. As a result, every other write-heavy table in the database accumulates millions of dead tuples that cannot be vacuumed. Tables experience severe <strong>Table Bloat</strong>, sequential scans take longer, indexes grow larger, and memory buffer hit ratios plummet across completely unrelated business domains.</p>
+<h3>4. How does an <code>Index Only Scan</code> guarantee MVCC correctness without checking <code>xmin</code> and <code>xmax</code> in the table heap?</h3>
+<p><strong>Answer:</strong><br />
+PostgreSQL B-tree index entries do not store <code>xmin</code> or <code>xmax</code> visibility headers.<br />
+To avoid fetching the heap tuple for every index entry, the engine consults the <strong>Visibility Map (<code>_vm</code>)</strong>. The Visibility Map maintains one bit per 8 KB heap page indicating whether the page is <strong>all-visible</strong> (meaning all tuples on the page are older than any running transaction and there are zero dead tuples). If the bit is set, the tuple found in the index is guaranteed visible, resulting in <code>Heap Fetches: 0</code>. If the bit is not set, the engine must visit the heap page to inspect tuple header flags.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Core Concepts (First 30 Seconds)</h3>
+<ul>
+<li><strong>Principle:</strong> Multi-Version Concurrency Control: Readers never block writers, and writers never block readers.</li>
+<li><strong>Heap Storage:</strong> Unlike MySQL/Oracle which use an Undo Log, PostgreSQL stores all row versions (live and dead) directly in the table heap.</li>
+<li><strong>System Attributes:</strong> Every tuple has <code>xmin</code> (creating XID), <code>xmax</code> (deleting/updating XID), and <code>ctid</code> (physical disk pointer).</li>
+<li><strong><code>UPDATE</code> Operation:</strong> Physically executed as <code>DELETE</code> of the old tuple + <code>INSERT</code> of the new tuple.</li>
+<li><strong>Dead Tuples &amp; Bloat:</strong> Obsolete row versions must be cleared by <code>VACUUM</code>; long-running transactions freeze the cleanup horizon.</li>
+<li><strong>HOT Updates:</strong> Heap-Only Tuples allow updates on the same 8 KB page without modifying indexes if non-indexed columns are updated.</li>
+</ul>
+<h3>Key Architectural Gotchas</h3>
+<ul>
+<li><strong>Hint Bits:</strong> Read queries set commit flags on tuple headers, dirtying shared buffer pages and causing disk writes.</li>
+<li><strong>XID Wraparound:</strong> 32-bit transaction IDs wrap around every 2.1 billion transactions; <code>VACUUM FREEZE</code> sets <code>FrozenTransactionId = 2</code> to prevent data invisibility.</li>
+<li><strong>Visibility Map:</strong> Bitmask tracking <code>all-visible</code> and <code>all-frozen</code> pages; essential for <code>Index Only Scans</code>.</li>
+<li><strong>Spring Boot Anti-Pattern:</strong> Never run external HTTP or long compute tasks inside <code>@Transactional</code>.</li>
+</ul>
+<h3>Red Flags (What NOT to Say)</h3>
+<ul>
+<li>❌ <em>"PostgreSQL rolls back transactions by reading the Undo Log."</em> (PostgreSQL has no Undo Log; it stores versions in the heap and marks commit status in <code>pg_xact</code>).</li>
+<li>❌ <em>"VACUUM immediately shrinks the physical file on disk and returns space to the OS."</em> (Standard <code>VACUUM</code> only marks space as reusable within the page; use <code>VACUUM FULL</code> or <code>pg_repack</code> to reclaim disk space).</li>
+<li>❌ <em>"Turning off autovacuum is a safe way to speed up bulk inserts in production."</em> (It leads to catastrophic downtime via XID wraparound).</li>
+<li>❌ <em>"A SELECT query never dirties memory buffers."</em> (Setting Hint Bits on un-hinted tuples dirties buffers).</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>What is VACUUM in PostgreSQL — Dead tuple cleanup, freezing mechanics, and bloat elimination</li>
+<li>Why is ANALYZE needed — Query planner statistics and data distributions</li>
+<li>What are the disadvantages of indexes — Index write amplification and HOT update breakdown</li>
+<li>What is Explain plan — Heap fetches, visibility maps, and shared buffer hits</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-vacuum-in-postgresql.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is VACUUM in PostgreSQL</span><span class="lv s">ADV</span></a><a href="why-is-analyze-needed.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Why is ANALYZE needed</span><span class="lv s">ADV</span></a><a href="how-does-b-tree-index-work.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How does B-tree index work</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

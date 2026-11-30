@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How to test microservices · Techno</title>
+<meta name="description" content="How to test microservices — Intermediate Microservices &amp; messaging interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-to-test-microservices" data-track="microservices">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-boxes"/></svg><a href="../topics.html#microservices">Microservices &amp; messaging</a><svg class="i sm"><use href="#i-chev"/></svg><span>Microservices</span></div>
+<h1>How to test microservices</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Microservices</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p>Testing microservices is fundamentally more complex than testing a monolith: an application is partitioned across dozens of independent container processes communicating over an inherently unreliable network with distributed databases and message queues.</p>
+<pre><code>Microservices Test Pyramid:
+                 / \
+                /E2E\             ── ~5% (Slow, high fragility, full staging cluster)
+               /-----\
+              /Contract\          ── ~15% (Pact / Spring Cloud Contract)
+             /-----------\
+            / Integration \       ── ~30% (Testcontainers: Real PostgreSQL, Kafka, WireMock)
+           /---------------\
+          /      Unit       \     ── ~50% (Fast, isolated business logic, JUnit 5 + Mockito)
+         /-------------------\
+</code></pre>
+<h3>Core Testing Layers:</h3>
+<ol>
+<li><strong>Unit Tests:</strong> Verify isolated Java classes and domain logic without starting Spring context or opening network sockets (execution time: $&lt; 50\text{ ms}$).</li>
+<li><strong>Integration Tests:</strong> Verify that a microservice communicates correctly with its external infrastructure adapters (database, Kafka topics, Redis cache) using isolated Docker containers (<strong>Testcontainers</strong>).</li>
+<li><strong>Contract Tests:</strong> Validate API schema and semantic compatibility between Consumer and Provider services without deploying the entire ecosystem.</li>
+<li><strong>End-to-End (E2E) Tests:</strong> Validate end-to-end critical business workflows across a deployed staging environment.</li>
+</ol>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>1. Modern Integration Testing with Testcontainers &amp; Spring Boot 3</h3>
+<p>Using an in-memory database (like H2) hides critical production bugs. The industry standard is spinning up <strong>real production-equivalent Docker dependencies</strong> via <strong>Testcontainers</strong>:</p>
+<pre><code class="language-java">@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@Testcontainers
+class OrderServiceIntegrationTest {
+
+    // Spins up a real PostgreSQL 16 container in Docker
+    @Container
+    @ServiceConnection // Spring Boot 3.1+ automatically wires datasource properties
+    static PostgreSQLContainer&lt;?&gt; postgres = new PostgreSQLContainer&lt;&gt;(&quot;postgres:16-alpine&quot;);
+
+    // Spins up a real Apache Kafka container in Docker
+    @Container
+    @ServiceConnection
+    static KafkaContainer kafka = new KafkaContainer(DockerImageName.parse(&quot;confluentinc/cp-kafka:7.6.0&quot;));
+
+    @Autowired
+    private OrderService orderService;
+
+    @Autowired
+    private OrderRepository orderRepository;
+
+    @Test
+    void shouldCreateOrderAndPersistToPostgres() {
+        OrderRequest request = new OrderRequest(&quot;user-101&quot;, new BigDecimal(&quot;99.50&quot;));
+
+        OrderResponse response = orderService.createOrder(request);
+
+        assertNotNull(response.orderId());
+        assertEquals(&quot;CREATED&quot;, response.status());
+        assertTrue(orderRepository.findById(response.orderId()).isPresent());
+    }
+}
+</code></pre>
+<h3>2. Stubbing Outbound HTTP APIs with WireMock</h3>
+<p>When testing how a microservice communicates with external third-party HTTP endpoints (e.g., Stripe or Twilio), calling real external servers during builds is forbidden. Use <strong>WireMock</strong>:</p>
+<pre><code class="language-java">@AutoConfigureWireMock(port = 0) // Starts WireMock on an available dynamic port
+class PaymentClientIntegrationTest {
+
+    @Autowired
+    private PaymentGatewayClient paymentClient;
+
+    @Test
+    void shouldHandleBankTimeoutWithCircuitBreaker() {
+        // Stub external bank endpoint to delay response by 3 seconds
+        stubFor(post(urlEqualTo(&quot;/api/v1/charge&quot;))
+            .willReturn(aResponse()
+                .withStatus(200)
+                .withFixedDelay(3000)));
+
+        // Validates that caller's Resilience4j Circuit Breaker catches the timeout
+        assertThrows(CallNotPermittedException.class, () -&gt; {
+            paymentClient.charge(new ChargeRequest(new BigDecimal(&quot;100.00&quot;)));
+        });
+    }
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>1. Consumer-Driven Contract (CDC) Testing: Pact &amp; Pact Broker</h3>
+<p>In large ecosystems with 50+ microservices, a common failure mode occurs when a developer on the <code>Payment Service</code> team renames JSON field <code>userId</code> to <code>user_id</code>. When deployed, five downstream consumer services crash in production.
+E2E staging environments catch this too late. The enterprise solution is <strong>Consumer-Driven Contract Testing (CDC)</strong>:</p>
+<pre><code>1. Consumer Service (Order Service) ──► Writes expectation test (Pact)
+                                                │
+                                                ▼ (Generates pact.json contract)
+2. Pact Broker (Central Artifact Repo) ◄── Published during Consumer CI
+        │
+        ▼ (Provider CI pulls contract)
+3. Provider Service (Payment Service) ──► Replays pact contract against its local Controller
+                                          (If field is missing -&gt; Provider CI FAILS INSTANTLY ❌)
+</code></pre>
+<p><strong>Architectural Benefit:</strong> The Provider team discovers breaking API changes inside their own Pull Request build in seconds, completely in isolation, without spinning up live consumer instances.</p>
+<h3>2. Eliminating Flaky Tests in Asynchronous Systems (Awaitility)</h3>
+<p>In event-driven architectures (Kafka/RabbitMQ), using <code>Thread.sleep(2000)</code> causes <strong>Flaky Tests</strong>: the test passes on a fast developer machine but randomly times out on a congested GitHub Actions runner.</p>
+<h4>The Solution: Awaitility (Deterministic Polling with Predicates):</h4>
+<pre><code class="language-java">@Test
+void shouldProcessKafkaMessageAsynchronously() {
+    kafkaTemplate.send(&quot;order-events&quot;, new OrderCreatedEvent(42L));
+
+    // Awaitility polls the database periodically with backoff until the predicate succeeds
+    await().atMost(5, TimeUnit.SECONDS)
+           .pollInterval(100, TimeUnit.MILLISECONDS)
+           .untilAsserted(() -&gt; {
+               Optional&lt;Order&gt; order = orderRepository.findById(42L);
+               assertTrue(order.isPresent());
+               assertEquals(&quot;PROCESSED&quot;, order.get().getStatus());
+           });
+}
+</code></pre>
+<h3>3. The "Ice Cream Cone" E2E Anti-Pattern</h3>
+<p>When engineering organizations fail to invest in Testcontainers and Contract Testing, they fall into the <strong>Inverted Test Pyramid (Ice Cream Cone)</strong>:
+- Writing 500 massive, brittle Selenium/Playwright E2E tests requiring 40 microservices to run simultaneously in a shared Staging environment.
+- <strong>Consequences:</strong>
+  1. Test runs take 3–5 hours.
+  2. A transient network hiccup in a third-party service turns all 500 tests red.
+  3. Developers lose trust in CI and begin merging code with <code>-DskipTests</code>.
+- <strong>Senior Remediation:</strong> Reduce E2E tests to 5–10 critical smoke journeys ("User logs in, adds item to cart, and checks out"). Shift 90% of verification down to Unit, Testcontainers, and Pact contract tests.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why is using an In-Memory database like H2 for Spring Data JPA integration tests considered dangerous?</h3>
+<p><strong>Answer:</strong>
+H2 emulates generic SQL syntax, but differs substantially from production database engines (like PostgreSQL or MySQL):
+1. <strong>Missing Native Data Types:</strong> H2 lacks native support for PostgreSQL-specific types like <code>JSONB</code>, network address types (<code>INET</code>), date ranges, and native <code>UUID[]</code> arrays.
+2. <strong>Proprietary SQL Dialects:</strong> Complex PostgreSQL queries utilizing operators like <code>-&gt;&gt;</code>, <code>ILIKE</code>, window functions, and <code>ON CONFLICT DO UPDATE</code> fail in H2 with syntax errors.
+3. <strong>Locking and Transaction Isolation:</strong> H2 does not replicate row-level locking semantics (<code>SELECT ... FOR UPDATE SKIP LOCKED</code>), deadlock detection, or true <code>REPEATABLE READ</code> isolation anomalies.
+<em>Production Standard:</em> Use <strong>Testcontainers</strong> with the exact PostgreSQL Docker image matching production.</p>
+<h3>2. How can you execute 50+ Testcontainers integration tests in 30 seconds instead of 5 minutes?</h3>
+<p><strong>Answer:</strong>
+By default, placing <code>@Container</code> on each test class causes Testcontainers to start and terminate Docker containers per class, adding 10–20 seconds of container boot overhead per test file.
+<em>Optimization:</em> <strong>The Singleton Containers Pattern</strong>:
+1. Define a shared base abstract class <code>AbstractIntegrationTest</code> where containers are declared as static variables without <code>@Container</code> and started manually in a static initializer block:
+   ```java
+   public abstract class AbstractIntegrationTest {
+       static final PostgreSQLContainer&lt;?&gt; POSTGRES = new PostgreSQLContainer&lt;&gt;("postgres:16-alpine");
+       static final KafkaContainer KAFKA = new KafkaContainer(DockerImageName.parse("confluentinc/cp-kafka:7.6.0"));</p>
+<pre><code>   static {
+       POSTGRES.start();
+       KAFKA.start();
+   }
+</code></pre>
+<p>}
+   <code>``
+2. All integration test classes extend</code>AbstractIntegrationTest<code>. Containers spin up **exactly once for the entire test suite run**, slashing CI build times by over 80%. Database cleanup between tests is managed via</code>@Sql` truncate scripts or DatabaseRider.</p>
+<h3>3. How do you verify backward compatibility of Apache Kafka message schemas in automated tests?</h3>
+<p><strong>Answer:</strong>
+Using <strong>Confluent Schema Registry Testcontainers</strong> coupled with the Confluent Maven/Gradle plugin:
+1. The CI pipeline invokes <code>schema-registry:test-compatibility</code>.
+2. The plugin registers the proposed Avro or Protobuf schema change against the Schema Registry and validates it according to configured compatibility rules (<strong><code>BACKWARD</code></strong>, <strong><code>FULL</code></strong>).
+3. The build fails immediately if an engineer renames an existing field, deletes a required field without a default value, or alters a data type incompatibly.</p>
+<h3>4. Why should you inject a <code>java.time.Clock</code> bean instead of using <code>Thread.sleep()</code> when testing TTL and expiration logic?</h3>
+<p><strong>Answer:</strong>
+Using <code>Thread.sleep(5000)</code> to verify token expiration or cache TTL slows down test execution and makes builds non-deterministic.
+<em>The Architectural Fix:</em> Inject Java’s <code>java.time.Clock</code> into domain services as a Spring bean:
+In production, the application uses <code>Clock.systemUTC()</code>. In unit and integration tests, inject a <code>TestClock</code> (or <code>Clock.offset()</code>):</p>
+<pre><code class="language-java">// Advance application time by 1 hour instantly within the same thread:
+TestClock.forward(Duration.ofHours(1));
+assertTrue(sessionService.isExpired(sessionId));
+</code></pre>
+<p>This enables instantaneous, deterministic testing of time-based business rules with zero real-time waiting.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Must Know:</h3>
+<ul>
+<li><strong>Test Pyramid:</strong> 50% Unit Tests (fast), 30% Integration Tests (Testcontainers), 15% Contract Tests (Pact), 5% E2E Smoke Tests.</li>
+<li><strong>Testcontainers:</strong> The enterprise standard for testing real PostgreSQL, Kafka, and Redis instances inside Docker.</li>
+<li><strong>Spring Boot 3.1+:</strong> Use <code>@ServiceConnection</code> for zero-boilerplate Testcontainer property injection.</li>
+<li><strong>Singleton Containers Pattern:</strong> Start static containers once in an abstract base class to avoid restarting Docker per test.</li>
+<li><strong>Consumer-Driven Contract Testing:</strong> <strong>Pact</strong> verifies API schema compatibility between Consumer and Provider in CI before deployment.</li>
+<li><strong>WireMock:</strong> Simulates third-party external HTTP REST APIs and failure modes (timeouts, 500 errors).</li>
+<li><strong>Awaitility:</strong> Use instead of <code>Thread.sleep()</code> to eliminate flaky tests in asynchronous Kafka event pipelines.</li>
+</ul>
+<h3>Common Follow-up Questions:</h3>
+<ul>
+<li><em>"What is the difference between <code>@MockBean</code> and WireMock?"</em> → <code>@MockBean</code> replaces a Java Spring bean inside the JVM using Mockito reflection; WireMock launches a local mock HTTP server that tests the entire networking stack (HTTP status codes, headers, JSON serialization, socket timeouts).</li>
+<li><em>"What is the Pact <code>can-i-deploy</code> tool?"</em> → A CLI tool used in CI/CD that queries the Pact Broker to verify that all consumer-provider contracts are compatible before promoting a microservice artifact to production.</li>
+</ul>
+<h3>Red Flags (DO NOT Say):</h3>
+<ul>
+<li>❌ <em>"We use in-memory H2 database for all our integration tests."</em> (H2 dialect differences mask production SQL bugs).</li>
+<li>❌ <em>"We test microservices by running 500 end-to-end Selenium tests on a shared staging environment."</em> (The classic Ice Cream Cone anti-pattern that leads to massive release bottlenecks).</li>
+<li>❌ <em>"We put <code>Thread.sleep(5000)</code> in our tests to wait for Kafka messages to arrive."</em> (Causes flaky tests and inflates CI build duration).</li>
+</ul>
+<h3>Related Topics:</h3>
+<ul>
+<li>What tools are used for microservices orchestration — Orchestration and deployment</li>
+<li>How to organize communication between microservices — API contract agreements</li>
+<li>What is distributed tracing — Cross-service observability</li>
+<li>How to ensure fault tolerance of microservices — Testing resilience patterns</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-tools-are-used-for-microservices-orchestration.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What tools are used for microservices orchestration</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Microservices &amp; messaging</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

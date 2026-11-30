@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is Lost Update · Techno</title>
+<meta name="description" content="What is Lost Update — Beginner Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-lost-update" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Transactions</span></div>
+<h1>What is Lost Update</h1>
+<div class="qmeta"><span class="lv j">BEGINNER</span><span class="tag">Transactions</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p>A <strong>Lost Update</strong> is a severe database concurrency anomaly where two concurrent transactions read the same record state, compute modifications independently in application memory, and write their results back sequentially. The second transaction's write <strong>silently overwrites and obliterates</strong> the changes committed by the first transaction, with no database error or warning raised.</p>
+<h3>Execution Timeline: The Overwritten Balance</h3>
+<pre><code class="language-text">Initial State: account_1.balance = $1,000
+
+Transaction 1 (Deposit Salary +$500)             Transaction 2 (Subscription Charge -$200)
+------------------------------------             ----------------------------------------
+1. SELECT balance FROM accounts WHERE id = 1;
+   -- Reads: $1,000
+                                                 2. SELECT balance FROM accounts WHERE id = 1;
+                                                    -- Reads: $1,000!
+3. Computes in RAM: 1,000 + 500 = $1,500
+4. UPDATE accounts SET balance = 1500
+   WHERE id = 1;
+5. COMMIT; -- Database balance is now $1,500
+                                                 6. Computes in RAM: 1,000 - 200 = $800
+                                                 7. UPDATE accounts SET balance = 800
+                                                    WHERE id = 1;
+                                                 8. COMMIT; -- Database balance is now $800!
+
+FINAL DATABASE STATE: $800! (Transaction 1's $500 deposit is permanently lost!)
+</code></pre>
+<h3>Vulnerable Spring Service Code</h3>
+<pre><code class="language-java">import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import java.math.BigDecimal;
+
+@Service
+public class AccountService {
+
+    private final AccountRepository accountRepository;
+
+    public AccountService(AccountRepository accountRepository) {
+        this.accountRepository = accountRepository;
+    }
+
+    // 💥 HAZARDOUS CODE: @Transactional DOES NOT protect against Lost Updates under Read Committed!
+    @Transactional
+    public void depositUnsafe(Long accountId, BigDecimal amount) {
+        Account account = accountRepository.findById(accountId).orElseThrow();
+        account.setBalance(account.getBalance().add(amount)); // Read-Modify-Write in JVM heap
+        accountRepository.save(account); // Overwrites concurrent updates!
+    }
+}
+</code></pre>
+<blockquote>
+<p><strong>Analogy:</strong> Two accountants download the same spreadsheet containing warehouse inventory (100 laptops). Accountant A adds 50 laptops to the sheet and saves it to the network share at 10:00 AM (150 laptops). Accountant B subtracts 10 laptops from his locally opened sheet and saves it at 10:01 AM (90 laptops). Accountant B's file completely overwrites Accountant A's work—the incoming shipment of 50 laptops has vanished from records.</p>
+</blockquote>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>The Root Cause: The Read-Modify-Write Anti-Pattern</h3>
+<p>A Lost Update does not stem from database engine corruption; it arises from a temporal gap between steps in application code:
+1. <strong>Read:</strong> The application queries a database record into local JVM heap memory (<code>findById()</code>).
+2. <strong>Modify:</strong> Business logic updates entity fields in RAM (where threads can be paused by GC pauses, CPU scheduling, or I/O calls).
+3. <strong>Write:</strong> The application sends an <code>UPDATE</code> statement back to the database.</p>
+<p>Under standard <strong>Read Committed</strong> isolation, the database guarantees statement-level isolation, but does <strong>not</strong> link the initial <code>SELECT</code> with a subsequent <code>UPDATE</code> separated by milliseconds of application processing.</p>
+<h3>Four Production Defenses Against Lost Updates</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Strategy</th>
+<th style="text-align: left;">Mechanism</th>
+<th style="text-align: left;">Concurrency Impact</th>
+<th style="text-align: left;">Best Used For</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>1. Atomic In-Place SQL</strong></td>
+<td style="text-align: left;"><code>UPDATE ... SET balance = balance + :amt</code></td>
+<td style="text-align: left;">Lock-free in app; instant $X$-lock in DB</td>
+<td style="text-align: left;">Counters, simple balance adjustments</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>2. Optimistic Locking</strong></td>
+<td style="text-align: left;">JPA <code>@Version</code> column (<code>WHERE version = ?</code>)</td>
+<td style="text-align: left;">Non-blocking; fails on commit conflict</td>
+<td style="text-align: left;">Low-to-moderate contention, web forms</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>3. Pessimistic Locking</strong></td>
+<td style="text-align: left;"><code>SELECT ... FOR UPDATE</code> (<code>PESSIMISTIC_WRITE</code>)</td>
+<td style="text-align: left;">Queues threads; acquires row $X$-lock</td>
+<td style="text-align: left;">High-contention hot-spots, invariant checks</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>4. Event Sourcing</strong></td>
+<td style="text-align: left;">Append-only ledger (<code>INSERT</code> instead of <code>UPDATE</code>)</td>
+<td style="text-align: left;">Non-blocking writes; zero row updates</td>
+<td style="text-align: left;">Banking ledgers, crypto ledgers, audit logs</td>
+</tr>
+</tbody>
+</table></div>
+<h4>1. Atomic In-Place SQL (Highest Performance)</h4>
+<p>Eliminates intermediate JVM memory buffering entirely:</p>
+<pre><code class="language-java">@Modifying
+@Query(&quot;UPDATE Account a SET a.balance = a.balance + :amount WHERE a.id = :id&quot;)
+int atomicDeposit(@Param(&quot;id&quot;) Long id, @Param(&quot;amount&quot;) BigDecimal amount);
+</code></pre>
+<p>The database acquires an exclusive row lock (<code>X-Lock</code>) and computes the new value directly within the storage engine core.</p>
+<h4>2. Optimistic Locking (<code>@Version</code>)</h4>
+<p>Maintains an integer or timestamp version column in the database table:</p>
+<pre><code class="language-java">@Entity
+public class Account {
+    @Id
+    private Long id;
+    private BigDecimal balance;
+
+    @Version // Managed automatically by Hibernate
+    private Long version;
+}
+</code></pre>
+<p>When persisting changes, Hibernate executes:</p>
+<pre><code class="language-sql">UPDATE accounts SET balance = 1500, version = 2 WHERE id = 1 AND version = 1;
+</code></pre>
+<p>If a concurrent transaction committed first, the row count updated is <code>0</code>, causing Hibernate to throw an <code>OptimisticLockException</code>.</p>
+<h4>3. Pessimistic Locking (<code>SELECT FOR UPDATE</code>)</h4>
+<p>Acquires an exclusive lock at the read stage until transaction termination:</p>
+<pre><code class="language-java">public interface AccountRepository extends JpaRepository&lt;Account, Long&gt; {
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query(&quot;SELECT a FROM Account a WHERE a.id = :id&quot;)
+    Optional&lt;Account&gt; findByIdForUpdate(@Param(&quot;id&quot;) Long id);
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>PostgreSQL Behavior: Read Committed vs. Repeatable Read</h3>
+<p>In database concurrency theory, Berenson et al. (1995) formalized the Lost Update phenomenon as $P_4$:</p>
+<p>$$r_1[x] \dots w_2[x] \dots c_2 \dots w_1[x] \dots c_1$$</p>
+<p>PostgreSQL exhibits fundamentally different behavior depending on the isolation level:
+- <strong>On Read Committed:</strong> Permits Lost Updates during application Read-Modify-Write cycles. While PostgreSQL uses <code>EvalPlanQual</code> (EPQ) re-evaluations for concurrent updates within the database, application-calculated updates overwrite previously committed values without error.
+- <strong>On Repeatable Read:</strong> <strong>Automatically prevents Lost Updates!</strong> If Transaction $T_2$ attempts to <code>UPDATE</code> a row that was updated and committed by Transaction $T_1$ after $T_2$'s snapshot started, PostgreSQL immediately aborts $T_2$:
+  <code>ERROR: could not serialize access due to concurrent update (SQLSTATE 40001)</code>.</p>
+<h3>Architecture Pattern: Event Sourcing &amp; Append-Only Ledgers</h3>
+<p>In high-throughput fintech platforms and exchange matching engines, core account balances are never modified using <code>UPDATE</code>:
+- The account balance is not an editable column; it is an aggregation projection (Read Model).
+- Every debit or credit is written as an <strong>immutable transaction log entry</strong> via <code>INSERT</code>:
+  <code>sql
+  INSERT INTO account_ledger (account_id, amount, type, created_at)
+  VALUES (1, +500.00, 'DEPOSIT', clock_timestamp());</code>
+- The current balance equals $\sum(\text{ledger amounts})$.
+- <strong>Result:</strong> Lost Updates become physically impossible because no <code>UPDATE</code> statements exist in the system write path.</p>
+<h3>Optimistic vs. Pessimistic Locking Trade-Offs</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Characteristic</th>
+<th style="text-align: left;">Optimistic (<code>@Version</code>)</th>
+<th style="text-align: left;">Pessimistic (<code>PESSIMISTIC_WRITE</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Locking Mechanism</strong></td>
+<td style="text-align: left;">Lock-free; verified via SQL <code>WHERE</code> clause</td>
+<td style="text-align: left;">Physical row-level exclusive lock ($X$-lock)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>High Contention Behavior</strong></td>
+<td style="text-align: left;"><strong>Severe Retry Storms (Thundering Herd)</strong></td>
+<td style="text-align: left;"><strong>Cleanly queues incoming threads</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Database Deadlock Risk</strong></td>
+<td style="text-align: left;">None</td>
+<td style="text-align: left;">Possible if resource acquisition order varies</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Overhead on Idle Data</strong></td>
+<td style="text-align: left;">Negligible (single version column check)</td>
+<td style="text-align: left;">Connection holding time and lock manager RAM</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Ideal Scenario</strong></td>
+<td style="text-align: left;">Web dashboards, shopping carts, CMS</td>
+<td style="text-align: left;">Flash sales, seat booking, banking balances</td>
+</tr>
+</tbody>
+</table></div>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why does Spring's <code>@Transactional</code> annotation by default fail to prevent Lost Updates?</h3>
+<p><strong>Answer:</strong>
+Spring's <code>@Transactional</code> merely establishes transaction boundaries (<code>connection.setAutoCommit(false)</code> and <code>connection.commit()</code>).
+By default, the transaction executes under the database engine's default isolation level (<strong>Read Committed</strong> in PostgreSQL and Oracle).
+Under Read Committed:
+1. <code>findById()</code> loads an entity snapshot at instant $T_1$.
+2. The JVM modifies attributes in heap memory.
+3. <code>save()</code> sends an <code>UPDATE accounts SET balance = :val WHERE id = :id</code>.</p>
+<p>Because the <code>UPDATE</code> contains no condition checking that the record has remained unchanged since $T_1$, the database happily commits the new value, overwriting any concurrent commits that occurred during step 2. <code>@Transactional</code> ensures atomicity, not entity-level concurrency control.</p>
+<hr />
+<h3>2. What is the difference between <code>LockModeType.PESSIMISTIC_READ</code> and <code>LockModeType.PESSIMISTIC_WRITE</code>? Which one reliably prevents Lost Updates?</h3>
+<p><strong>Answer:</strong>
+- <code>PESSIMISTIC_READ</code> maps to <code>SELECT ... FOR SHARE</code> (or <code>LOCK IN SHARE MODE</code>). It acquires a shared read lock (<strong>S-Lock</strong>). Multiple transactions can read simultaneously, but other transactions are blocked from updating the row.
+  - <em>Deadlock Danger:</em> If Transaction A and Transaction B both acquire <code>PESSIMISTIC_READ</code> on the same account and then both attempt an <code>UPDATE</code>, both transactions attempt to upgrade their shared S-Lock to an exclusive X-Lock. Because each waits for the other to release its S-Lock, an <strong>instant deadlock occurs</strong>.
+- <code>PESSIMISTIC_WRITE</code> maps to <code>SELECT ... FOR UPDATE</code>. It immediately acquires an exclusive lock (<strong>X-Lock</strong>).
+  - Only <strong><code>PESSIMISTIC_WRITE</code> reliably prevents Lost Updates</strong> without deadlocks, as it forces concurrent transactions to serialize at the initial read step.</p>
+<hr />
+<h3>3. What happens if an entity mapped with <code>@Version</code> is updated via a native Spring Data JPA <code>@Modifying @Query</code>?</h3>
+<p><strong>Answer:</strong>
+<strong>The optimistic locking mechanism is completely bypassed and disabled!</strong>
+JPA optimistic locking (<code>@Version</code>) is enforced strictly by Hibernate's persistence engine during entity state flushes (<code>merge()</code>, <code>persist()</code>, or automated dirty checking).
+When an update is executed through <code>@Modifying @Query("UPDATE Account a SET a.balance = :b WHERE a.id = :id")</code>:
+1. Hibernate bypasses the persistence context and dispatches the raw SQL directly to JDBC.
+2. The database receives a raw statement without the <code>AND version = :version</code> predicate.
+3. The <code>version</code> column is not incremented.
+4. No <code>OptimisticLockException</code> can ever be triggered, exposing the system to silent Lost Updates.</p>
+<hr />
+<h3>4. Under what conditions does Optimistic Locking perform significantly worse than Pessimistic Locking?</h3>
+<p><strong>Answer:</strong>
+Under <strong>High Write Contention on Hot-Spots</strong> (e.g., flash sales with 100 concurrent requests attempting to purchase the last available seat, or updating a viral post counter):
+- With <strong>Optimistic Locking</strong>, exactly 1 request succeeds in incrementing the version, while the remaining 99 requests fail with <code>OptimisticLockException</code>. If a retry mechanism (e.g., <code>@Retryable</code>) is in place, those 99 threads continuously re-read, re-calculate, and re-attempt writes. This triggers a <strong>Retry Storm (Thundering Herd)</strong>, saturating database connections and CPU.
+- With <strong>Pessimistic Locking</strong>, the 100 threads form a lightweight FIFO queue on the row lock inside the database engine. Each thread acquires the lock, performs the update in a fraction of a millisecond, and commits. All requests succeed sequentially without repetitive rollback/retry cycles.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><ul>
+<li><strong>Core Definition:</strong> Two transactions read the same data, modify it in application memory, and save back sequentially; the last writer overwrites the earlier changes without error.</li>
+<li><strong>The Culprit:</strong> The <strong>Read-Modify-Write</strong> pattern executed under <code>Read Committed</code> without row locking or entity versioning.</li>
+<li><strong>Why <code>@Transactional</code> Doesn't Save You:</strong> Standard <code>@Transactional</code> enforces transaction boundaries, but does not prevent concurrent threads from overwriting entity state.</li>
+<li><strong>4 Defense Strategies:</strong>
+  1. <strong>Atomic In-Place SQL:</strong> <code>UPDATE ... SET col = col + ?</code> (fastest, $O(1)$ database execution).
+  2. <strong>Optimistic Locking:</strong> JPA <code>@Version</code> (best for low/moderate contention; zero lock overhead).
+  3. <strong>Pessimistic Locking:</strong> <code>SELECT ... FOR UPDATE</code> via <code>PESSIMISTIC_WRITE</code> (best for high-contention hot-spots).
+  4. <strong>Event Sourcing:</strong> Append-only transaction ledger (<code>INSERT</code> instead of <code>UPDATE</code>).</li>
+<li><strong>PostgreSQL Detail:</strong> PostgreSQL <code>Repeatable Read</code> automatically aborts concurrent conflicting updates with <code>SQLSTATE 40001</code>.</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>What Transaction Isolation Levels Exist</li>
+<li>What is Read Committed</li>
+<li>What is Repeatable Read</li>
+<li>What is Non-Repeatable Read</li>
+<li>What is the Transactional Annotation</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-the-default-isolation-level-in-postgresql.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is the Default Isolation Level in PostgreSQL</span><span class="lv s">ADV</span></a><a href="what-is-the-default-isolation-level-in-mysql.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is the Default Isolation Level in MySQL</span><span class="lv s">ADV</span></a><a href="what-is-transaction-propagation-in-spring.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Transaction Propagation in Spring</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Beginner</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What Happens When You Add a New Consumer to the Group · Techno</title>
+<meta name="description" content="What Happens When You Add a New Consumer to the Group — Intermediate Microservices &amp; messaging interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-happens-when-you-add-a-new-consumer-to-the-group" data-track="microservices">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-boxes"/></svg><a href="../topics.html#microservices">Microservices &amp; messaging</a><svg class="i sm"><use href="#i-chev"/></svg><span>Kafka</span></div>
+<h1>What Happens When You Add a New Consumer to the Group</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Kafka</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>30-Second Summary</h3>
+<p>When a new consumer instance connects to an active Consumer Group in Apache Kafka, the cluster initiates a <strong>rebalance</strong>:
+1. <strong>Registration:</strong> The new instance sends a registration request to the broker acting as the <strong>Group Coordinator</strong>.
+2. <strong>Rebalance Trigger:</strong> The coordinator notifies all existing group members that group membership has changed.
+3. <strong>Partition Revocation:</strong> A portion of partitions is revoked from existing consumers and assigned to the newcomer to ensure equal workload distribution.
+4. <strong>Resumption:</strong> The new consumer begins reading its newly assigned partitions starting from the latest committed offsets stored in the internal <strong><code>__consumer_offsets</code></strong> topic.</p>
+<hr />
+<h3>Real-World Analogy</h3>
+<p>Think of a <strong>team of postal couriers delivering packages across city districts</strong>:
+- A city consists of 6 delivery districts (6 partitions).
+- 2 couriers are currently working: Courier A covers Districts 1, 2, and 3; Courier B covers Districts 4, 5, and 6.
+- A 3rd courier (Courier C) arrives at the depot to help. The dispatcher calls a brief meeting:
+  - Courier A hands over District 3 to the new courier.
+  - Courier B hands over District 6 to the new courier.
+- Now each courier handles exactly 2 districts. The workload is evenly divided, delivery latency drops, and overall throughput increases.</p>
+<hr />
+<h3>Partition Redistribution Topology</h3>
+<pre><code>Before: 2 Consumers on 4 Partitions
+  Partition 0 ──┐
+  Partition 1 ──┴──► [ Consumer 1 ]
+  Partition 2 ──┐
+  Partition 3 ──┴──► [ Consumer 2 ]
+
+After Consumer 3 Joins: [ REBALANCE ]
+  Partition 0 ──┐
+  Partition 1 ──┴──► [ Consumer 1 ]
+  Partition 2 ──────► [ Consumer 2 ]
+  Partition 3 ──────► [ Consumer 3 ]  &lt;-- Newcomer claims Partition 3
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>The Step-by-Step Join Protocol</h3>
+<p>The join sequence coordinates membership changes safely across distributed nodes:</p>
+<pre><code>[ New Consumer C3 ]              [ Group Coordinator (Broker) ]          [ Existing Consumers C1 &amp; C2 ]
+        │                                      │                                      │
+        │ 1. JoinGroup (memberId=&quot;&quot;)           │                                      │
+        ├─────────────────────────────────────►│                                      │
+        │ 2. Error: MEMBER_ID_REQUIRED         │                                      │
+        │◄─────────────────────────────────────┤                                      │
+        │                                      │                                      │
+        │ 3. JoinGroup (with generated ID)     │                                      │
+        ├─────────────────────────────────────►│                                      │
+        │                                      │ 4. Coordinator waits for C1 &amp; C2     │
+        │                                      │    to invoke poll() &amp; JoinGroup      │
+        │                                      │◄─────────────────────────────────────┤
+        │                                      │    (within max.poll.interval.ms)     │
+        │ 5. Elects Leader (typically C1)      │                                      │
+        │ 6. Leader runs Assignor.assign()     │                                      │
+        │ 7. SyncGroup Request (sends plan)    │ 7. SyncGroup Request                 │
+        ├─────────────────────────────────────►│◄─────────────────────────────────────┤
+        │ 8. SyncGroup Response (P3 assigned)  │ 8. SyncGroup Response (P3 revoked)   │
+        │◄─────────────────────────────────────┼─────────────────────────────────────►│
+</code></pre>
+<hr />
+<h3>Safe State Commit via <code>ConsumerRebalanceListener</code></h3>
+<p>When the coordinator revokes a partition from an active consumer to transfer it to a newcomer, the losing consumer must execute clean-up logic inside <code>onPartitionsRevoked()</code>:</p>
+<pre><code class="language-java">consumer.subscribe(List.of(&quot;orders&quot;), new ConsumerRebalanceListener() {
+    @Override
+    public void onPartitionsRevoked(Collection&lt;TopicPartition&gt; partitions) {
+        log.info(&quot;Partitions being revoked: {}. Flusing state...&quot;, partitions);
+        // 1. Finish processing in-flight records
+        // 2. Synchronously commit offsets so newcomer does not read duplicate records!
+        consumer.commitSync();
+        // 3. Flush downstream transactional database buffers
+        flushDatabaseBuffers(partitions);
+    }
+
+    @Override
+    public void onPartitionsAssigned(Collection&lt;TopicPartition&gt; partitions) {
+        log.info(&quot;Newly assigned partitions: {}&quot;, partitions);
+        // Initialize local caches or seek offsets if necessary
+    }
+});
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Why <code>CooperativeStickyAssignor</code> Requires Two Rebalance Rounds</h3>
+<p>Under legacy <strong>Eager Rebalancing</strong>, all consumers surrendered 100% of their partitions in a single round, causing a disruptive group-wide Stop-the-World pause (5–30+ seconds).
+In <strong><code>CooperativeStickyAssignor</code> (KIP-429)</strong>, rebalancing is broken into <strong>two lightweight, non-blocking rounds</strong> so unimpacted partitions continue processing uninterrupted:</p>
+<pre><code>ROUND 1: Identify and Revoke Migrating Partitions
+  - C3 sends JoinGroup. C1 and C2 continue processing records uninterrupted!
+  - Group Leader evaluates current assignments: C1 owns {P0, P1}, C2 owns {P2, P3}.
+  - Leader determines: P3 must move to newcomer C3.
+  - Round 1 outcome: C1 retains {P0, P1}, C2 revokes {P3} (retains {P2}), C3 receives empty set {}.
+  - C2 triggers onPartitionsRevoked({P3}), commits offsets, and surrenders P3.
+  - C1 and C2 (on P2) never pause consumption for even a millisecond!
+
+ROUND 2: Assign Released Partition to Newcomer
+  - Coordinator confirms that P3 is officially unassigned.
+  - A brief second sync completes:
+  - C3 receives {P3}, C1 retains {P0, P1}, C2 retains {P2}.
+  - Total group rebalance finishes with zero global downtime!
+</code></pre>
+<hr />
+<h3>Zombie Fencing and Member Epochs</h3>
+<p>What happens if consumer <code>C2</code> pauses during a massive Garbage Collection pause, causing the coordinator to assume it is dead, revoke partition <code>P3</code>, and reassign <code>P3</code> to newcomer <code>C3</code>? When <code>C2</code> revives, both consumers could concurrently process <code>P3</code> (<strong>Split-Brain hazard</strong>).</p>
+<p><strong>The Architectural Protection — Generation ID / Member Epoch:</strong>
+1. Every time group membership changes, the coordinator increments the group <strong>Generation ID</strong> (or <strong>Member Epoch</strong> in KIP-848).
+2. Every consumer request (<code>OffsetCommitRequest</code>, <code>FetchRequest</code>) must carry its assigned epoch.
+3. When the stalled consumer <code>C2</code> wakes up and attempts to commit offsets, the broker checks its epoch, detects that it is obsolete, and rejects the commit with <code>CommitFailedException</code> or <code>FencedMemberEpochException</code>.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why does a new consumer send a <code>JoinGroup</code> request TWICE when first connecting to a Kafka cluster?</h3>
+<p><strong>Answer:</strong>
+- In early Kafka versions, clients generated their own <code>member.id</code> or the coordinator assigned one immediately upon rebalance initiation. This caused phantom rebalances whenever unstable clients sent transient requests.
+- Since <strong>KIP-394</strong>, Kafka enforces a strict two-phase handshake:
+  1. The new consumer sends its first <code>JoinGroupRequest</code> with an empty string <code>member.id = ""</code>.
+  2. The broker <strong>does not initiate a rebalance</strong>. Instead, it generates a unique persistent identifier (e.g., <code>client-id-uuid</code>), reserves it, and responds with an error code: <code>MEMBER_ID_REQUIRED</code>.
+  3. The consumer extracts the assigned <code>member.id</code> and immediately sends a second <code>JoinGroupRequest</code> carrying this verified ID.
+- The coordinator initiates the rebalance only upon receiving the second request, safeguarding the cluster against accidental rebalances triggered by rogue or dying network connections.</p>
+<hr />
+<h3>2. What happens if an active consumer is in the middle of a 15-second database transaction when a new consumer joins, assuming <code>max.poll.interval.ms = 30</code> seconds?</h3>
+<p><strong>Answer:</strong>
+- The broker cannot preemptively interrupt or cancel Java code executing inside a consumer's message handler. It simply sets a <code>RebalanceInProgress</code> flag in background heartbeat responses.
+- The Group Coordinator patiently waits for the active consumer to finish its 15-second transaction and invoke its next <code>consumer.poll()</code> call.
+- Once <code>poll()</code> is called, the Kafka client detects the rebalance flag, invokes <code>onPartitionsRevoked()</code>, flushes state, and submits its <code>JoinGroupRequest</code>.
+- Consequently, the rebalance start is delayed by 15 seconds. All other consumers in the group (including the newly connected instance) will wait in the <code>JoinGroup</code> barrier phase until this active consumer completes its work.</p>
+<hr />
+<h3>3. A new consumer joins, rebalance finishes, and it is assigned Partition 2. From which exact offset will it start consuming messages?</h3>
+<p><strong>Answer:</strong>
+- The consumer determines its starting offset through a deterministic hierarchy:
+  1. The consumer issues an <code>OffsetFetchRequest</code> to the coordinator for Partition 2.
+  2. The coordinator reads the latest committed offset for that specific group and partition from the <code>__consumer_offsets</code> system topic.
+  3. If a committed offset is found (e.g., offset <code>45100</code>), the new consumer begins reading strictly from <strong><code>45100</code></strong>.
+  4. If no committed offset exists (e.g., first-time consumption or offset expired via <code>offsets.retention.minutes</code>), the consumer consults its local <code>auto.offset.reset</code> property:
+     - <code>earliest</code>: reads from the oldest record available on disk (offset <code>0</code> or retention floor).
+     - <code>latest</code>: seeks to the end of the partition log, reading only newly published records.
+     - <code>none</code>: throws a fatal <code>NoOffsetForPartitionException</code>.</p>
+<hr />
+<h3>4. What happens if a new consumer joins an active group, but total consumer count now exceeds the topic's partition count (e.g., a 5th consumer on a 4-partition topic)?</h3>
+<p><strong>Answer:</strong>
+- The rebalance executes successfully without throwing exceptions.
+- The configured <code>PartitionAssignor</code> allocates the 4 existing partitions among 4 of the group members.
+- The 5th consumer receives an empty partition assignment: <code>assignedPartitions = []</code>.
+- It enters the <strong>Idle</strong> state:
+  - It continues sending periodic <code>HeartbeatRequest</code> RPCs every <code>heartbeat.interval.ms</code> to keep its session alive.
+  - Calls to <code>consumer.poll()</code> immediately return an empty record batch (<code>ConsumerRecords.empty()</code>).
+  - It performs no message processing and acts as an immediate <strong>Hot Standby</strong>, ready to inherit a partition if an active consumer crashes.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Core Concepts at a Glance</h3>
+<ul>
+<li><strong>Trigger Effect:</strong> Adding a consumer triggers a <strong>Rebalance</strong> to redistribute partitions.</li>
+<li><strong>Two-Phase Handshake (KIP-394):</strong> First <code>JoinGroup</code> receives a verified <code>member.id</code>; the second triggers rebalance.</li>
+<li><strong>Legacy Eager Protocol:</strong> Causes a Stop-the-World group pause (5–30+ seconds).</li>
+<li><strong>Cooperative Sticky (KIP-429):</strong> Executes in 2 incremental phases without stopping unaffected partitions.</li>
+<li><strong><code>ConsumerRebalanceListener</code>:</strong> Mandatory hook to invoke <code>commitSync()</code> inside <code>onPartitionsRevoked()</code>.</li>
+<li><strong>Starting Offset:</strong> Fetched from <code>__consumer_offsets</code>; falls back to <code>auto.offset.reset</code> if absent.</li>
+<li><strong>Zombie Protection:</strong> <code>Generation ID</code> / <code>Member Epoch</code> blocks obsolete consumer commits with <code>CommitFailedException</code>.</li>
+</ul>
+<hr />
+<h3>Rebalance Protocol Comparison on Scale-Up</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Metric</th>
+<th style="text-align: left;">Eager Protocol</th>
+<th style="text-align: left;">Cooperative Sticky Protocol</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Active Ingestion</strong></td>
+<td style="text-align: left;">Halts across 100% of consumer instances</td>
+<td style="text-align: left;">Continues on all unimpacted partitions</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Rebalance Rounds</strong></td>
+<td style="text-align: left;">1 monolithic round with global freeze</td>
+<td style="text-align: left;">2 lightweight non-blocking rounds</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Latency Impact</strong></td>
+<td style="text-align: left;">Severe lag spike across entire topic</td>
+<td style="text-align: left;">Imperceptible latency bump on migrated partition only</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>Red Flags to Avoid</h3>
+<ul>
+<li>❌ <em>"A new consumer immediately reads messages in parallel with the old consumer on the same partition."</em> (Partitions are mutually exclusive; reading starts only after the old owner commits and releases).</li>
+<li>❌ <em>"A new consumer always reads from offset 0."</em> (It resumes from the last committed offset in <code>__consumer_offsets</code>).</li>
+<li>❌ <em>"A rebalance forcefully cancels active Java worker threads mid-execution."</em> (The coordinator waits for the current <code>poll()</code> cycle to conclude within <code>max.poll.interval.ms</code>).</li>
+<li>❌ <em>"Adding a consumer beyond partition count throws a KafkaException."</em> (Extra consumers join normally and sit idle).</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>What is Rebalancing and When Does It Happen — Rebalancing lifecycle and triggers</li>
+<li>How Does Consumer Balancing Work in a Group — Assignment assignors</li>
+<li>What is Consumer Group — Group architecture</li>
+<li>Can You Have More Consumers Than Partitions — Idle standby instances</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-message-delivery-guarantees-does-kafka-provide.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What Message Delivery Guarantees Does Kafka Provide</span><span class="lv m">INT</span></a><a href="what-is-the-difference-between-at-most-once-at-least-once-and-exactly-once.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is the Difference Between At-Most-Once, At-Least-Once and Exactly-Once</span><span class="lv s">ADV</span></a><a href="how-to-configure-exactly-once-semantics.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How to Configure Exactly-Once Semantics</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Microservices &amp; messaging</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

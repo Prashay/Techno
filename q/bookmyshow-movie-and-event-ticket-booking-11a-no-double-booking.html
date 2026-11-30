@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BookMyShow (movie and event ticket booking): 11a. No double booking · Techno</title>
+<meta name="description" content="BookMyShow (movie and event ticket booking): 11a. No double booking — Advanced System design interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="bookmyshow-movie-and-event-ticket-booking-11a-no-double-booking" data-track="system-design">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-network"/></svg><a href="../topics.html#system-design">System design</a><svg class="i sm"><use href="#i-chev"/></svg><span>HLD case studies</span></div>
+<h1>BookMyShow (movie and event ticket booking): 11a. No double booking</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">HLD case studies</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p>Two users tap G7 at the same millisecond. Only one can win.</p>
+<p><strong>Wrong way:</strong> read the seat, see AVAILABLE, then write HELD. Both users read AVAILABLE. Both write HELD. Double booking.</p>
+<p><strong>Options:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Option</th>
+<th>How</th>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Row lock</td>
+<td><code>SELECT ... FOR UPDATE</code>, then update</td>
+<td>Simple</td>
+<td>Holds a DB lock. Never keep it while the user pays.</td>
+</tr>
+<tr>
+<td>Conditional update</td>
+<td><code>UPDATE ... WHERE status = 'AVAILABLE'</code></td>
+<td>One step, short lock</td>
+<td>Hot rows still queue up</td>
+</tr>
+<tr>
+<td>Optimistic lock</td>
+<td><code>version</code> column, retry on conflict</td>
+<td>No waiting</td>
+<td>Many retries when busy</td>
+</tr>
+<tr>
+<td>Redis lock per seat</td>
+<td><code>SET seat:show_88:G7 hold_5521 NX EX 600</code></td>
+<td>Very fast, built-in timer</td>
+<td>Redis can lose data. Needs the DB as the final guard.</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Our choice:</strong> a conditional update in one short transaction. Check and change happen in one atomic step.</p>
+<pre><code class="language-sql">UPDATE show_seats
+SET status = 'HELD', hold_id = :holdId, hold_expires_at = now() + interval '10 minutes'
+WHERE show_id = :showId
+  AND seat_id IN (:seatIds)
+  AND (status = 'AVAILABLE'
+       OR (status = 'HELD' AND hold_expires_at &lt; now()));  -- an expired hold counts as free
+</code></pre>
+<ul>
+<li>If rows updated = seats asked (2 = 2), commit. The user holds the seats.</li>
+<li>If fewer (1 of 2), roll back. Say "Some seats were just taken" and refresh the map.</li>
+<li>The lock lasts a few milliseconds, not 10 minutes. The hold is a <em>status</em>, not a DB lock.</li>
+<li>At confirm, we insert into <code>booking_seats</code>. The partial unique index is the last guard.</li>
+<li><strong>Hot show:</strong> we add the Redis <code>SET NX EX</code> lock in front. It rejects losers in memory. Only winners reach the DB.</li>
+<li><code>NX</code> means "set only if not already set". <code>EX 600</code> means "delete after 600 seconds".</li>
+<li>For many seats, use a small Lua script so all seats are taken or none.</li>
+</ul>
+<p>More: Optimistic vs pessimistic locking, Transactions and isolation levels.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="bookmyshow-movie-and-event-ticket-booking-11b-hold-timer-and-payment-timeout.html"><svg class="i"><use href="#i-msg-q"/></svg><span>BookMyShow (movie and event ticket booking): 11b. Hold timer and payment timeout</span><span class="lv s">ADV</span></a><a href="bookmyshow-movie-and-event-ticket-booking-11c-virtual-waiting-room-for-hot-shows.html"><svg class="i"><use href="#i-msg-q"/></svg><span>BookMyShow (movie and event ticket booking): 11c. Virtual waiting room for hot shows</span><span class="lv s">ADV</span></a><a href="bookmyshow-movie-and-event-ticket-booking-11d-seat-map-caching-and-partner-theat.html"><svg class="i"><use href="#i-msg-q"/></svg><span>BookMyShow (movie and event ticket booking): 11d. Seat map caching and partner theatres</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>System design</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

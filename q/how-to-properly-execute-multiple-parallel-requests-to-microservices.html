@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How to properly execute multiple parallel requests to microservices · Techno</title>
+<meta name="description" content="How to properly execute multiple parallel requests to microservices — Intermediate Concurrency interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-to-properly-execute-multiple-parallel-requests-to-microservices" data-track="concurrency">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-git"/></svg><a href="../topics.html#concurrency">Concurrency</a><svg class="i sm"><use href="#i-chev"/></svg><span>CompletableFuture and Asynchrony</span></div>
+<h1>How to properly execute multiple parallel requests to microservices</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">CompletableFuture and Asynchrony</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p>In distributed microservice architectures, API Gateways and Backend-For-Frontend (BFF) services frequently aggregate data from multiple independent downstream services (e.g., user profile, order history, and loyalty points).</p>
+<h3>The Sequential Anti-Pattern</h3>
+<p>Executing downstream HTTP requests sequentially adds latencies together:</p>
+<pre><code class="language-java">// Sequential execution: Total Latency = 200ms + 300ms + 150ms = 650ms
+User user = userService.getUser(userId);              // 200 ms
+List&lt;Order&gt; orders = orderService.getOrders(userId);   // 300 ms
+Bonus bonus = bonusService.getBonus(userId);          // 150 ms
+</code></pre>
+<h3>Concurrent Scatter-Gather with <code>CompletableFuture.allOf()</code></h3>
+<p>Running requests in parallel executes them concurrently. Total latency equals the duration of the <strong>slowest</strong> service ($\max(200, 300, 150) = 300\text{ ms}$):</p>
+<pre><code class="language-java">// Parallel Scatter-Gather: Total Latency = max(200, 300, 150) = 300 ms
+CompletableFuture&lt;User&gt; userFuture = CompletableFuture.supplyAsync(
+    () -&gt; userService.getUser(userId), customExecutor
+);
+CompletableFuture&lt;List&lt;Order&gt;&gt; ordersFuture = CompletableFuture.supplyAsync(
+    () -&gt; orderService.getOrders(userId), customExecutor
+);
+CompletableFuture&lt;Bonus&gt; bonusFuture = CompletableFuture.supplyAsync(
+    () -&gt; bonusService.getBonus(userId), customExecutor
+);
+
+// Await completion of all concurrent requests:
+CompletableFuture.allOf(userFuture, ordersFuture, bonusFuture).join();
+
+// Assemble final composite DTO (join() calls return instantly):
+UserProfileDto profile = new UserProfileDto(
+    userFuture.join(),
+    ordersFuture.join(),
+    bonusFuture.join()
+);
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Production Scatter-Gather Architecture Checklist</h3>
+<p>Reliable enterprise microservice fan-out requires four non-negotiable rules:
+1. <strong>Isolated Thread Pool (Bulkhead)</strong>: Never use <code>ForkJoinPool.commonPool()</code>. Slow downstream services will saturate common worker threads and starve the entire JVM.
+2. <strong>Strict Timeouts</strong>: Every network call must define an explicit timeout via <code>.orTimeout()</code> or HTTP client socket limits.
+3. <strong>Graceful Degradation (Fallbacks)</strong>: A failure in a non-critical downstream service (such as product recommendations or review scores) must not fail the primary response.
+4. <strong>Non-Blocking I/O</strong>: Wrapping blocking HTTP clients (like <code>RestTemplate</code>) inside <code>supplyAsync</code> still blocks OS worker threads during socket reads. Prefer <code>java.net.http.HttpClient.sendAsync()</code> or Spring <code>WebClient</code>.</p>
+<h3>Enterprise Scatter-Gather with Fallbacks and Timeouts</h3>
+<pre><code class="language-java">@Service
+public class AggregationService {
+
+    private final UserClient userClient;
+    private final OrderClient orderClient;
+    private final RecommendationClient recClient;
+    private final Executor microserviceExecutor;
+
+    public CompletableFuture&lt;DashboardDto&gt; getDashboardAsync(Long userId) {
+        // Critical dependency: fail fast if user service fails or times out
+        CompletableFuture&lt;User&gt; userFuture = userClient.getUserAsync(userId, microserviceExecutor)
+            .orTimeout(2, TimeUnit.SECONDS);
+
+        // Critical dependency with timeout
+        CompletableFuture&lt;List&lt;Order&gt;&gt; ordersFuture = orderClient.getOrdersAsync(userId, microserviceExecutor)
+            .orTimeout(3, TimeUnit.SECONDS);
+
+        // Non-critical dependency: fallback to empty list on error or timeout
+        CompletableFuture&lt;List&lt;Recommendation&gt;&gt; recsFuture = recClient.getRecommendationsAsync(userId, microserviceExecutor)
+            .orTimeout(1, TimeUnit.SECONDS)
+            .exceptionally(ex -&gt; {
+                log.warn(&quot;Recommendation service failed or timed out: {}&quot;, ex.getMessage());
+                return Collections.emptyList(); // Graceful degradation
+            });
+
+        // Combine all results
+        return CompletableFuture.allOf(userFuture, ordersFuture, recsFuture)
+            .thenApply(v -&gt; new DashboardDto(
+                userFuture.join(),
+                ordersFuture.join(),
+                recsFuture.join()
+            ));
+    }
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Distributed Tracing Context Propagation (MDC &amp; OpenTelemetry)</h3>
+<p>A major hazard in asynchronous microservice fan-out is <strong>losing distributed tracing context (<code>TraceId</code>, <code>SpanId</code>) and security credentials (<code>SecurityContext</code>)</strong>.</p>
+<p>Logging frameworks (Logback, SLF4J MDC) store context inside <code>ThreadLocal</code>. When a task is dispatched to an executor via <code>supplyAsync</code>, the worker thread executes the task with an <strong>empty MDC</strong>, fragmenting correlated log streams across services.</p>
+<h4>Solution: Context-Decorating Executor Wrapper</h4>
+<pre><code class="language-java">public class MdcDecoratingExecutor implements Executor {
+    private final Executor delegate;
+
+    public MdcDecoratingExecutor(Executor delegate) {
+        this.delegate = delegate;
+    }
+
+    @Override
+    public void execute(Runnable command) {
+        // 1. Capture caller thread context:
+        Map&lt;String, String&gt; contextMap = MDC.getCopyOfContextMap();
+
+        delegate.execute(() -&gt; {
+            // 2. Install context on pool worker thread:
+            Map&lt;String, String&gt; previous = MDC.getCopyOfContextMap();
+            if (contextMap != null) {
+                MDC.setContextMap(contextMap);
+            } else {
+                MDC.clear();
+            }
+            try {
+                command.run();
+            } finally {
+                // 3. Clean up thread state to prevent polluting subsequent tasks:
+                if (previous != null) {
+                    MDC.setContextMap(previous);
+                } else {
+                    MDC.clear();
+                }
+            }
+        });
+    }
+}
+</code></pre>
+<h3>Blocking I/O vs Multiplexed Non-Blocking NIO</h3>
+<pre><code>Blocking Client (RestTemplate inside supplyAsync):
+[ Worker Thread 1 ] ──► Sends TCP Packet ──► [PARKED / SLEEPING ON SOCKET 500ms] ──► Deserializes JSON
+* 200 concurrent requests require 200 OS threads!
+
+Non-Blocking NIO Client (java.net.http.HttpClient.sendAsync):
+[ Calling Thread ]  ──► Registers socket with epoll Selector ──► Thread immediately returned!
+                                                                      │ (Response arrives from network)
+                                                                      ▼
+epoll Selector wakes an event loop thread only to deserialize the received payload.
+</code></pre>
+<h3>Java 21 Structured Concurrency (<code>StructuredTaskScope</code>)</h3>
+<p>Java 21 introduces <strong>Structured Concurrency</strong>, simplifying multi-request scatter-gather without complex callback chains:</p>
+<pre><code class="language-java">public DashboardDto getDashboardStructured(Long userId) throws InterruptedException, ExecutionException {
+    try (var scope = new StructuredTaskScope.ShutdownOnFailure()) {
+        // Fork sub-tasks onto lightweight virtual threads:
+        Supplier&lt;User&gt; userSub = scope.fork(() -&gt; userClient.getUser(userId));
+        Supplier&lt;List&lt;Order&gt;&gt; ordersSub = scope.fork(() -&gt; orderClient.getOrders(userId));
+        Supplier&lt;Bonus&gt; bonusSub = scope.fork(() -&gt; bonusClient.getBonus(userId));
+
+        // Await all sub-tasks or cancel all upon the first error (Fail-Fast):
+        scope.join();
+        scope.throwIfFailed(ExecutionException::new);
+
+        return new DashboardDto(userSub.get(), ordersSub.get(), bonusSub.get());
+    }
+}
+</code></pre>
+<p><strong>Key Advantages of <code>StructuredTaskScope</code>:</strong>
+- If <code>userClient</code> fails, <code>ShutdownOnFailure</code> <strong>immediately cancels</strong> the remaining calls to <code>orderClient</code> and <code>bonusClient</code>, saving network bandwidth and downstream server load.
+- Sub-task lifecycles are bounded strictly by the <code>try-with-resources</code> block, preventing leaked orphan background tasks.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. What happens to tracing context (TraceId, SpanId, MDC) during parallel requests via <code>CompletableFuture</code>, and how do you prevent losing it?</h3>
+<p><strong>Answer:</strong>
+Because MDC is backed by <code>ThreadLocal</code>, context variables are bound strictly to the calling OS thread. When a sub-task is submitted to an <code>Executor</code> via <code>supplyAsync</code> or <code>thenApplyAsync</code>, it executes on a separate worker thread whose <code>ThreadLocal</code> is empty. Log entries lose their <code>traceId</code>, fragmenting distributed traces.</p>
+<p><strong>Remedies:</strong>
+1. Wrap the <code>Executor</code> in a decorator that captures <code>MDC.getCopyOfContextMap()</code> from the caller and installs it on the worker thread, clearing it inside a <code>finally</code> block.
+2. In Spring Boot, configure a <code>TaskDecorator</code> on <code>ThreadPoolTaskExecutor</code>.
+3. Use <strong>Micrometer Context Propagation</strong> (<code>ContextRegistry</code> and <code>ContextSnapshot</code>) to propagate Reactor, MDC, and Security context across thread boundaries.</p>
+<h3>2. If 1 of 5 parallel microservice requests fails with an HTTP 500 error, are the remaining 4 requests cancelled by <code>CompletableFuture.allOf()</code>?</h3>
+<p><strong>Answer:</strong>
+<strong>No, they are not cancelled.</strong>
+<code>CompletableFuture.allOf(f1, f2, f3, f4, f5)</code> awaits the physical completion of <strong>all five</strong> stages, regardless of whether they complete successfully or exceptionally.
+Even if Service 1 fails in 10 ms while Service 5 hangs for 10 seconds, <code>allOf()</code> waits the full 10 seconds before transitioning to an exceptional state. To achieve true Fail-Fast behavior (cancelling remaining requests immediately on first error), you must implement custom promise coordination or use Java 21 <code>StructuredTaskScope.ShutdownOnFailure()</code>.</p>
+<h3>3. What is the fundamental difference between <code>CompletableFuture.supplyAsync(() -&gt; restTemplate.getForObject(...))</code> and <code>httpClient.sendAsync(...)</code>?</h3>
+<p><strong>Answer:</strong>
+The difference lies in OS thread utilization:
+- <code>supplyAsync</code> with a blocking client (<code>RestTemplate</code>, Feign) pins a worker thread in an idle sleep state (<code>I/O Wait</code>) for the entire duration of network round-trips. Handling 500 concurrent slow calls requires 500 parked OS threads (~500 MB RAM).
+- <code>httpClient.sendAsync()</code> (Java 11 <code>HttpClient</code>) uses non-blocking I/O multiplexing via Java NIO <code>Selector</code> (Linux <code>epoll</code>). It dispatches the request and frees the thread immediately. While packets travel across the network, zero worker threads are parked. Threads are engaged only for milliseconds when bytes arrive to parse the payload.</p>
+<h3>4. How do you protect an aggregator service from cascading failure when one downstream microservice response time degrades from 200 ms to 10 seconds?</h3>
+<p><strong>Answer:</strong>
+A defense-in-depth approach is required:
+1. <strong>Strict Client Timeouts</strong>: Set aggressive connection and socket read timeouts (<code>connectTimeout</code>, <code>readTimeout</code>) on the HTTP client and enforce <code>.orTimeout(Duration)</code> on the <code>CompletableFuture</code> stage.
+2. <strong>Bulkhead Pattern</strong>: Isolate calls to each downstream service within its own dedicated thread pool or semaphore quota. A degraded service will exhaust only its allocated quota, leaving other services unaffected.
+3. <strong>Circuit Breaker (Resilience4j)</strong>: Track error and timeout rates. When thresholds are exceeded, the circuit opens, failing fast immediately with fallback responses without initiating real network calls, allowing the downstream service to recover.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Microservice Fan-Out Architecture Checklist</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Requirement</th>
+<th style="text-align: left;">Implementation Pattern</th>
+<th style="text-align: left;">Hazard Prevented</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Concurrency</strong></td>
+<td style="text-align: left;"><code>CompletableFuture.allOf()</code></td>
+<td style="text-align: left;">Cuts latency from sum of durations to maximum duration.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Thread Isolation (Bulkhead)</strong></td>
+<td style="text-align: left;">Custom dedicated <code>Executor</code></td>
+<td style="text-align: left;">Prevents slow services from starving common thread pools.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Timeout Limits</strong></td>
+<td style="text-align: left;"><code>.orTimeout(limit, unit)</code> + socket timeouts</td>
+<td style="text-align: left;">Prevents thread hangs during network packet loss.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Graceful Fallbacks</strong></td>
+<td style="text-align: left;"><code>.exceptionally(...)</code> for non-critical data</td>
+<td style="text-align: left;">Non-essential service failures do not crash the primary API.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Trace Context (MDC)</strong></td>
+<td style="text-align: left;">Context-decorating <code>Executor</code> wrapper</td>
+<td style="text-align: left;">Prevents missing <code>TraceId</code> in distributed logging.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Non-Blocking I/O</strong></td>
+<td style="text-align: left;"><code>java.net.http.HttpClient.sendAsync</code></td>
+<td style="text-align: left;">Eliminates hundreds of parked OS threads waiting on sockets.</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Common Interview Anti-Patterns</h3>
+<ul>
+<li>Using <code>ForkJoinPool.commonPool()</code> for network HTTP calls.</li>
+<li>Omitting timeouts from asynchronous microservice requests.</li>
+<li>Invoking blocking <code>.join()</code> on each request sequentially instead of using <code>allOf</code>.</li>
+<li>Disregarding MDC context loss across asynchronous threads.</li>
+</ul>
+<h3>Related Questions</h3>
+<ul>
+<li>What Does allOf() Method Do and When to Use It</li>
+<li>What thread pool is used by default for async methods</li>
+<li>Why is it important to avoid blocking operations in CompletableFuture</li>
+<li>How to implement timeout for CompletableFuture</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-does-supplyasync-method-do-and-when-to-use-it.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What does supplyAsync() method do and when to use it</span><span class="lv j">BEG</span></a><a href="how-to-cancel-completablefuture-execution.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How to cancel CompletableFuture execution</span><span class="lv m">INT</span></a><a href="what-happens-if-an-exception-occurs-in-completablefuture-chain.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What happens if an exception occurs in CompletableFuture chain</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Concurrency</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

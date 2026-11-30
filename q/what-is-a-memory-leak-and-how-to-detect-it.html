@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is a memory leak and how to detect it · Techno</title>
+<meta name="description" content="What is a memory leak and how to detect it — Advanced JVM, memory &amp; GC interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-a-memory-leak-and-how-to-detect-it" data-track="jvm">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cpu"/></svg><a href="../topics.html#jvm">JVM, memory &amp; GC</a><svg class="i sm"><use href="#i-chev"/></svg><span>Memory and Garbage Collection</span></div>
+<h1>What is a memory leak and how to detect it</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Memory and Garbage Collection</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p>In Java, a <strong>Memory Leak</strong> occurs when objects that are <strong>no longer needed by application business logic</strong> remain unintentionally anchored to a live <strong>GC Root</strong> via active strong references, preventing the Garbage Collector from freeing their memory.</p>
+<hr />
+<h3>Real-World Analogy</h3>
+<p>Think of a <strong>hotel room keycard system</strong>:
+- When a guest checks out, hotel policy requires their keycard to be deactivated and shredded.
+- If the front desk clerk forgets to deactivate the card, the reservation system marks the room as "Permanently Occupied".
+- Housekeeping (<strong>Garbage Collector</strong>) is strictly forbidden from cleaning or reassigning occupied rooms.
+- Over time, every room in the hotel is marked occupied by phantom reservations, preventing new guests from checking in (<strong><code>OutOfMemoryError</code></strong>).</p>
+<hr />
+<h3>Telemetry Signature: The Rising Sawtooth Pattern</h3>
+<p>Memory telemetry graphs (in Grafana, Datadog, or Prometheus) display a distinctive footprint when an application suffers from a memory leak:</p>
+<pre><code>Healthy JVM (Stable Floor):          Leaking JVM (Rising Baseline Floor):
+Heap MB                               Heap MB
+ |    /\     /\     /\     /\          |      /\       /\       /\       / \  [OOM Crash!]
+ |   /  \   /  \   /  \   /  \         |     /  \     /  \     /  \     /   \
+ |  /    \ /    \ /    \ /    \        |    /    \   /    \   /    \   /     \
+ |_/______V______V______V______\       |___/______\_/______\_/______\_/_______
+ +-----------------------------&gt; Time  +-------------------------------------&gt; Time
+   (Post-GC floor remains flat)           (Post-GC floor creeps steadily upward!)
+</code></pre>
+<ul>
+<li><strong>Healthy Footprint:</strong> After every Major or Full GC, heap occupancy drops back to a consistent baseline floor (the working set).</li>
+<li><strong>Leaking Footprint (Baseline Creep):</strong> After every GC cycle, the post-collection floor drifts steadily upward. The collector works harder and harder (<strong>GC Thrashing</strong>, consuming 95%+ of CPU time) while freeing almost no memory, eventually throwing <code>java.lang.OutOfMemoryError: Java heap space</code>.</li>
+</ul>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>The 5-Step Heap Delta Analysis Methodology</h3>
+<p>Never inspect a single, isolated heap dump in a vacuum. A single snapshot only shows current occupancy, not growth trends. Always employ <strong>Heap Delta Analysis</strong>:</p>
+<pre><code>1. Startup &amp; Warm-up ──&gt; 2. Baseline Dump T0 ──&gt; 3. Execute Load Test ──&gt; 4. Cooldown &amp; Target Dump T1
+                                                                                   │
+                                                                                   ▼
+                                                             5. Compare Snapshot Diff in Eclipse MAT
+</code></pre>
+<ol>
+<li><strong>Warm-up:</strong> Start the JVM and execute warm-up requests to ensure class loading, JIT compilations, and connection pools reach a steady state.</li>
+<li><strong>Baseline Snapshot ($T_0$):</strong> Trigger an initial heap dump: <code>jcmd &lt;PID&gt; GC.heap_dump /dumps/baseline_t0.hprof</code>.</li>
+<li><strong>Execute Workload:</strong> Subject the service to an isolated automated load test (e.g., executing 50,000 checkout workflows).</li>
+<li><strong>Cooldown &amp; Target Snapshot ($T_1$):</strong> Allow running threads to complete, wait for active transactions to settle, and capture the second dump: <code>jcmd &lt;PID&gt; GC.heap_dump /dumps/target_t1.hprof</code>.</li>
+<li><strong>Diff Comparison:</strong> Open both dumps in <strong>Eclipse MAT (Memory Analyzer Tool)</strong> and select <strong>Compare Snapshots</strong>:
+   - Objects whose instance counts increased linearly with transaction volume represent your memory leak!</li>
+</ol>
+<hr />
+<h3>Shallow Heap vs. Retained Heap</h3>
+<p>Understanding the distinction between Shallow Heap and Retained Heap is essential when navigating memory profilers:</p>
+<pre><code>┌────────────────────────────────────────────────────────┬────────────────────────────────────────────────────────┐
+│                       Shallow Heap                     │                      Retained Heap                     │
+├────────────────────────────────────────────────────────┼────────────────────────────────────────────────────────┤
+│ • Memory consumed directly by the object ITSELF.       │ • Total memory that would be freed if this             │
+│   (Object header + primitive fields + pointer slots)   │   specific object were collected by the GC.            │
+│ • Example: A `ConcurrentHashMap` instance shallow      │ • Example: That same `ConcurrentHashMap` holds         │
+│   size is typically only 64 bytes!                     │   3.5 GB of cached user sessions in its subtree!       │
+└────────────────────────────────────────────────────────┴────────────────────────────────────────────────────────┘
+</code></pre>
+<blockquote>
+<p>[!IMPORTANT]
+When hunting memory leaks in Eclipse MAT or JProfiler, <strong>always sort tables by Retained Heap</strong>, never Shallow Heap!</p>
+</blockquote>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Eclipse MAT Power Tools: Dominator Tree &amp; Path to GC Roots</h3>
+<h4>1. The Dominator Tree:</h4>
+<p>In graph theory, an object $X$ <strong>dominates</strong> object $Y$ if every reference path from any GC Root to $Y$ must traverse $X$.
+- The <strong>Dominator Tree</strong> reorganizes billions of tangled object references into a clean tree of ownership.
+- Sorting the Dominator Tree by <strong>Retained Heap</strong> instantly highlights the exact top-level object (e.g., a static cache or singleton) holding the majority of memory hostage.</p>
+<pre><code>Class Name                                         | Shallow | Retained | Percentage
+---------------------------------------------------+---------+----------+-----------
+com.example.OrderRegistry @ 0x7fa281c00            |      48 | 2.150 GB |    78.4%
+  └─ java.util.concurrent.ConcurrentHashMap        |      64 | 2.149 GB |    78.3%
+      └─ java.util.concurrent.ConcurrentHashMap$Node[] | 128 | 2.149 GB | 78.3%
+</code></pre>
+<h4>2. Path to GC Roots (Excluding Weak/Soft References):</h4>
+<p>Once the leaking object is located, right-click the node $\to$ select <strong>Path to GC Roots</strong> $\to$ <strong>Exclude all phantom/weak/soft references</strong>:</p>
+<blockquote>
+<p>[!CAUTION]
+<strong>Why Exclude Weak/Soft References?</strong>
+Weak references are reclaimed on the next GC, and Soft references are cleared before an OOM occurs. They can never cause a permanent heap leak. You must focus exclusively on <strong>Strong Reference chains</strong> to find the true root cause!</p>
+</blockquote>
+<p><strong>The 3 Most Common Root Culprits in Enterprise Java:</strong>
+1. <strong>Thread:</strong> <code>ThreadLocalMap</code> values pinned by long-lived worker threads in thread pools.
+2. <strong>System Class / Static Field:</strong> Static collections, caches, or singletons loaded by the application classloader.
+3. <strong>JNI Global Reference:</strong> Native C/C++ code that allocated a global reference to a Java object and forgot to invoke <code>DeleteGlobalRef()</code>.</p>
+<hr />
+<h3>Low-Overhead Production Profiling: JFR <code>OldObjectSample</code></h3>
+<p>Triggering an on-demand heap dump on a 64 GB+ production instance (<code>jcmd GC.heap_dump</code>) requires a <strong>Stop-The-World pause of 30 to 90 seconds</strong> while writing gigabytes of data to disk:
+- This causes load balancers to flag the pod as unhealthy and triggers Kubernetes <strong>Liveness Probe timeouts</strong>, terminating the container before the dump finishes!</p>
+<h4>✅ The Zero-Pause Production Alternative:</h4>
+<p>Use <strong>Java Flight Recorder (JFR)</strong> to sample long-lived objects continuously with <strong>$&lt; 1\%$ CPU overhead</strong>:</p>
+<pre><code class="language-bash">jcmd &lt;PID&gt; JFR.start name=LeakProfile settings=profile duration=1800s filename=/dumps/leak.jfr
+</code></pre>
+<ol>
+<li>Open <code>leak.jfr</code> in <strong>JDK Mission Control (JMC)</strong>.</li>
+<li>Navigate to the <strong>Memory $\to$ Old Object Sample</strong> page.</li>
+<li>JFR tracks surviving objects over time, displaying their <strong>exact allocation stack traces</strong> and reference paths back to GC Roots <strong>without ever pausing the JVM</strong>!</li>
+</ol>
+<hr />
+<h3>Querying the Heap: Object Query Language (OQL)</h3>
+<p>Eclipse MAT includes <strong>OQL</strong>, allowing developers to query heap dumps using SQL-like syntax:</p>
+<pre><code class="language-sql">-- 1. Find all HashMaps holding more than 10,000 elements:
+SELECT m 
+FROM java.util.HashMap m 
+WHERE m.size &gt; 10000
+
+-- 2. Find all ThreadLocal values containing domain contexts:
+SELECT t 
+FROM java.lang.ThreadLocal t 
+
+-- 3. Identify duplicate Strings wasting heap memory:
+SELECT toString(s) AS val, count(s) AS cnt, sum(s.@retainedHeapSize) AS totalWaste 
+FROM java.lang.String s 
+GROUP BY toString(s) 
+HAVING count(s) &gt; 100 
+ORDER BY totalWaste DESC
+</code></pre>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. What is the fundamental difference between Shallow Heap and Retained Heap, and can Retained Heap ever be smaller than Shallow Heap?</h3>
+<p><strong>Answer:</strong> <strong>Shallow Heap</strong> is the physical memory consumed directly by the object itself (its object header, primitive instance fields, and pointer handles), typically measuring 16 to 64 bytes. <strong>Retained Heap</strong> is the total volume of memory that would be reclaimed if that specific object were garbage collected; it equals the object's shallow size plus the memory of all other objects exclusively reachable through it. <strong>Retained Heap can NEVER be smaller than Shallow Heap</strong>, because by definition, collecting the object will at minimum free the object's own shallow memory footprint ($\text{Retained} \ge \text{Shallow}$).</p>
+<hr />
+<h3>2. Why is taking a live heap dump dangerous on a 128 GB production node, and how can you safely investigate leaks without pausing the JVM?</h3>
+<p><strong>Answer:</strong> Capturing a live heap dump via <code>jcmd &lt;pid&gt; GC.heap_dump</code> requires freezing all application mutator threads at a global Safepoint in a Stop-The-World pause. Writing 128 GB of data to disk over standard I/O channels takes between 30 and 120 seconds. During this window, active network connections time out, and container orchestrators (such as Kubernetes) fail their liveness probe health checks and issue a <code>SIGKILL</code> to restart the pod, corrupting the partial dump file. To safely investigate memory leaks on large heaps without STW pauses, engineers should:
+1. Route production traffic away from the replica (drain the pod) before capturing the dump.
+2. Use <strong>Java Flight Recorder (JFR)</strong> with the <code>jdk.OldObjectSample</code> event, which continuously tracks long-lived object allocations with $&lt;1\%$ CPU overhead and zero STW pause time.</p>
+<hr />
+<h3>3. Why must you always exclude soft, weak, and phantom references when tracing "Path to GC Roots" in Eclipse MAT?</h3>
+<p><strong>Answer:</strong> In Java, memory leaks that trigger fatal <code>OutOfMemoryError: Java heap space</code> crashes are caused strictly by <strong>Strong References</strong>. Weak references are cleared on the very next GC cycle, and Soft references are guaranteed to be forcefully purged by the JVM before an <code>OutOfMemoryError</code> is thrown. Phantom references cannot be dereferenced to retrieve an object. If you do not filter out soft and weak references in Eclipse MAT, the tool may display a false path to a GC Root (e.g., an object held in an image cache via <code>SoftReference</code>). Filtering them out isolates the true chain of strong references that legally binds the object to a permanent GC Root.</p>
+<hr />
+<h3>4. How does the Dominator Tree in Eclipse MAT help pinpoint memory leaks that are obscured by complex cyclic graphs?</h3>
+<p><strong>Answer:</strong> In enterprise applications, object graphs are filled with complex, cyclic, multi-directional relationships (e.g., graph nodes referencing each other or collections referencing shared components). In raw reference views, it is nearly impossible to tell which object is responsible for retaining the memory. The <strong>Dominator Tree</strong> simplifies this graph by computing dominance relationships: node $X$ dominates node $Y$ if and only if every reference path from every GC Root to $Y$ must pass through $X$. This transforms complex cyclic webs into a strict parent-child ownership tree. In the Dominator Tree, the root culprit of the leak appears as the top ancestor with an immense <strong>Retained Heap</strong>, immediately exposing the parent object that must be nullified or cleared to free the entire structure.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Elevator Pitch</h3>
+<blockquote>
+<p>"A <strong>Java Memory Leak</strong> occurs when obsolete objects remain reachable from <strong>GC Roots</strong> via strong reference paths, visible on telemetry as a <strong>rising post-GC baseline floor (Sawtooth Creep)</strong>. To detect leaks, perform <strong>Heap Delta Analysis</strong> by comparing a baseline snapshot $T_0$ against a post-load snapshot $T_1$ in <strong>Eclipse MAT</strong>. Inside MAT, evaluate the <strong>Dominator Tree</strong> sorted by <strong>Retained Heap</strong> (the total memory freed if an object is collected) and inspect <strong>Path to GC Roots</strong>, always excluding soft and weak references. For massive production heaps ($&gt;32\text{ GB}$) where taking a heap dump triggers dangerous 30-second STW pauses, use <strong>Java Flight Recorder (JFR) <code>OldObjectSample</code></strong> for zero-pause leak profiling."</p>
+</blockquote>
+<hr />
+<h3>Key Architectural Takeaways</h3>
+<ul>
+<li><strong>The Visual Tell:</strong> Rising baseline floor on memory graphs after Full GCs (Sawtooth Creep).</li>
+<li><strong>Delta Methodology:</strong> Always compare two snapshots ($T_0$ baseline vs $T_1$ post-load) to isolate growing instance deltas.</li>
+<li><strong>Shallow vs. Retained:</strong> Shallow is the object's own 32-byte header; Retained is the entire gigabyte subtree freed if the object dies.</li>
+<li><strong>Exclude Weak/Soft:</strong> Only Strong References cause uncollectible memory leaks; always filter out weak/soft paths.</li>
+<li><strong>Dominator Tree:</strong> Converts cyclic object webs into an ownership tree where top dominators reveal the leak source.</li>
+<li><strong>JFR <code>OldObjectSample</code>:</strong> Production-safe, zero-pause memory leak profiling with $&lt;1\%$ CPU overhead.</li>
+</ul>
+<hr />
+<h3>Red Flags &amp; Anti-Patterns</h3>
+<ul>
+<li>🚩 <strong>Sorting memory profiling tables by Shallow Heap:</strong> Completely conceals large maps and collections retaining gigabytes of payload.</li>
+<li>🚩 <strong>Triggering uncoordinated heap dumps on high-traffic production nodes:</strong> Causes Kubernetes liveness probe failures and pod kills.</li>
+<li>🚩 <strong>Assuming automatic GC prevents memory leaks:</strong> GC only collects unreachable objects; logical leaks are completely invisible to GC collectors.</li>
+<li>🚩 <strong>Retaining soft/weak references when investigating GC root paths:</strong> Wastes hours chasing false-positive caching paths.</li>
+<li>🚩 <strong>Executing <code>System.gc()</code> on production servers before taking dumps:</strong> Triggers unnecessary, synchronous Stop-The-World Full GCs under live user traffic.</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>What is a memory leak in Java — Theoretical foundations and leak taxonomy</li>
+<li>How can a memory leak occur in Java — Concrete leak code patterns and anti-patterns</li>
+<li>What tools help analyze memory — Profiling toolchain (MAT, JProfiler, VisualVM, JMC)</li>
+<li>What is a heap dump — HPROF memory snapshot capture and structure</li>
+<li>What are GC roots — Origins of live reference chains</li>
+<li>What types of OutOfMemoryError exist — Differentiating memory error manifestations</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-tools-help-analyze-memory.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What tools help analyze memory</span><span class="lv m">INT</span></a><a href="what-is-a-heap-dump.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is a heap dump</span><span class="lv m">INT</span></a><a href="how-to-get-a-heap-dump.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How to get a heap dump</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>JVM, memory &amp; GC</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

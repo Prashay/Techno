@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Classic ML is still useful · Techno</title>
+<meta name="description" content="Classic ML is still useful — Intermediate AI &amp; LLMs interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="classic-ml-is-still-useful" data-track="ai">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-spark"/></svg><a href="../topics.html#ai">AI &amp; LLMs</a><svg class="i sm"><use href="#i-chev"/></svg><span>AI inference, fine-tuning and running models locally</span></div>
+<h1>Classic ML is still useful</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">AI inference, fine-tuning and running models locally</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> For narrow tasks with labelled data, a small classifier is often cheaper, faster and as accurate as an LLM.</p>
+<p><strong>Story:</strong> Sorting letters at a post office.
+- You do not ask a professor to read every envelope. A trained sorting machine reads the PIN code in milliseconds.
+- You call the professor only for the strange letters the machine cannot read.</p>
+<p><strong>How it works:</strong>
+1. <strong>Embeddings + logistic regression:</strong> turn each text into an embedding (a list of numbers that stands for its meaning) with a small model. Then train a simple classifier on top. Great for routing tickets, intent detection, spam.
+2. <strong>Gradient boosting</strong> (XGBoost, LightGBM, CatBoost): many small decision trees, each fixing the errors of the last. The best choice for <strong>table data</strong> (rows and columns): fraud, churn, pricing, credit scores.
+3. <strong>Hybrid:</strong> the cheap classifier handles confident cases. Low-confidence cases go to an LLM or a human.</p>
+<p><strong>Example: ticket routing with embeddings + logistic regression (runs on CPU, downloads a small model).</strong></p>
+<pre><code class="language-python">from sentence_transformers import SentenceTransformer
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import classification_report
+from sklearn.model_selection import train_test_split
+
+def load_tickets() -&gt; tuple[list[str], list[str]]:
+    return [&quot;Refund not received&quot;, &quot;App crashes on login&quot;] * 50, [&quot;billing&quot;, &quot;tech&quot;] * 50  # demo data
+
+texts, labels = load_tickets()   # in real life: 5,000 old tickets with their team
+encoder = SentenceTransformer(&quot;sentence-transformers/all-MiniLM-L6-v2&quot;)  # small, fast on CPU
+X = encoder.encode(texts, batch_size=64)                                  # text -&gt; 384 numbers
+
+X_tr, X_te, y_tr, y_te = train_test_split(X, labels, test_size=0.2, stratify=labels, random_state=42)
+clf = LogisticRegression(max_iter=1000).fit(X_tr, y_tr)
+print(classification_report(y_te, clf.predict(X_te)))
+
+proba = clf.predict_proba(X_te).max(axis=1)   # confidence per ticket
+send_to_llm = proba &lt; 0.7                     # only unsure tickets go to the expensive model
+</code></pre>
+<p><strong>Example: cost comparison (rough).</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th></th>
+<th>Classifier</th>
+<th>LLM per request</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Speed</td>
+<td>1–10 ms on CPU</td>
+<td>0.5–5 seconds</td>
+</tr>
+<tr>
+<td>Cost for 1 million tickets</td>
+<td>A few CPU-minutes</td>
+<td>Thousands of input tokens per ticket × 1 million</td>
+</tr>
+<tr>
+<td>Accuracy on a narrow task with 5,000 labels</td>
+<td>Often equal or better</td>
+<td>Good, but can drift with prompt changes</td>
+</tr>
+<tr>
+<td>Explains itself</td>
+<td>Feature weights, simple</td>
+<td>Free-text reason, not always true</td>
+</tr>
+<tr>
+<td>Needs labelled data</td>
+<td>Yes</td>
+<td>No (zero-shot)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>When to use classic ML:</strong>
+- Narrow, stable task with labelled history (routing, spam, sentiment, fraud).
+- Table data (numbers and categories). LLMs are weak here; gradient boosting is strong.
+- High volume or strict latency (under 50 ms).</p>
+<p><strong>When an LLM is better:</strong>
+- No labelled data yet. Start with an LLM, collect its answers, have humans fix them, then train a small classifier (this is called <em>distillation</em>).
+- Open-ended text: writing, summarising, answering.
+- The categories change often.</p>
+<p><strong>Good and bad:</strong>
+| Good | Bad |
+|---|---|
+| Very cheap and fast | Needs labelled data |
+| Easy to test and explain | Fixed classes; new class = retrain |
+| Runs on CPU, no GPU | Cannot write or reason in free text |</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"LLMs are not always the answer. For a narrow task like routing tickets, I embed the text with a small sentence-transformer and train logistic regression. It runs in milliseconds on CPU, costs almost nothing and is often as accurate. For table data I use gradient boosting. I send only low-confidence cases to an LLM or a human."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>How do you get labels without people?</strong> Let an LLM label a sample, have humans check part of it, then train the small model on the checked labels.
+- <strong>What is the difference between embeddings + classifier and fine-tuning an LLM?</strong> The first freezes a small encoder and trains a tiny model on top. It is cheaper, faster and good enough for most classification.
+- <strong>When would you still fine-tune a small LLM?</strong> When the output is text, not a label, for example extracting many fields or rewriting in a fixed style.</p>
+<hr /></div></div>
+
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>AI &amp; LLMs</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

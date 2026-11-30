@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How to Properly Use @OneToMany and @ManyToOne · Techno</title>
+<meta name="description" content="How to Properly Use @OneToMany and @ManyToOne — Intermediate Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-to-properly-use-onetomany-and-manytoone" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Hibernate JPA</span></div>
+<h1>How to Properly Use @OneToMany and @ManyToOne</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Hibernate JPA</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>Owning Side vs. Inverse Side</h3>
+<p>In relational databases, a Foreign Key (FK) is physically stored <strong>in the table on the "many" side</strong> (<code>order_items.order_id</code> references <code>orders.id</code>).</p>
+<p>JPA strictly mirrors this relational constraint in its entity mappings:
+- <strong><code>@ManyToOne</code> — Owning Side:</strong> Declared on the child entity. It directly manages the physical foreign key column via <code>@JoinColumn</code>.
+- <strong><code>@OneToMany</code> — Inverse Side:</strong> Declared on the parent entity. It references the association on the owning side via the <strong><code>mappedBy</code></strong> attribute and has no direct control over the foreign key column.</p>
+<pre><code class="language-java">// 1. Owning Side (Child): Controls the physical FK 'order_id'
+@Entity
+@Table(name = &quot;order_items&quot;)
+public class OrderItem {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    private String name;
+
+    // CRITICAL: JPA defaults @ManyToOne to FetchType.EAGER! Always override to LAZY!
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = &quot;order_id&quot;, nullable = false)
+    private Order order;
+
+    // Standard constructors, getters, setters
+}
+
+// 2. Inverse Side (Parent): mappedBy references the 'order' field in OrderItem
+@Entity
+@Table(name = &quot;orders&quot;)
+public class Order {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @OneToMany(mappedBy = &quot;order&quot;, cascade = CascadeType.ALL, orphanRemoval = true)
+    private List&lt;OrderItem&gt; items = new ArrayList&lt;&gt;(); // Always initialize collection!
+}
+</code></pre>
+<hr />
+<h3>3 Core Rules for Junior Developers</h3>
+<ol>
+<li><strong>Explicit <code>FetchType.LAZY</code> on Both Sides:</strong> While <code>@OneToMany</code> defaults to <code>LAZY</code>, <code>@ManyToOne</code> defaults to <strong><code>EAGER</code></strong> in the JPA specification. Omitting <code>fetch = FetchType.LAZY</code> causes every query loading a child entity to immediately fire SQL queries for its parent.</li>
+<li><strong>Always Initialize Collections:</strong> The <code>@OneToMany</code> field should always be initialized to an empty collection (<code>new ArrayList&lt;&gt;()</code>) at declaration to eliminate <code>NullPointerException</code> risks when adding elements to new instances.</li>
+<li><strong><code>mappedBy</code> is Mandatory on <code>@OneToMany</code>:</strong> Omitting <code>mappedBy</code> causes Hibernate to treat the mapping as a unidirectional relationship, generating an unnecessary intermediate join table (<code>orders_order_items</code>).</li>
+</ol>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Mandatory Bidirectional Helper Methods</h3>
+<p>In JVM heap memory, a bidirectional association consists of two independent references: <code>order.getItems()</code> and <code>item.getOrder()</code>. Hibernate's dirty checking and persistence engine inspects <strong>only the owning side (<code>@ManyToOne</code>)</strong> when generating database DML statements.</p>
+<p>If an application updates only the parent collection:</p>
+<pre><code class="language-java">// ❌ CRITICAL BUG:
+Order order = new Order();
+OrderItem item = new OrderItem(&quot;Keyboard&quot;);
+
+order.getItems().add(item); 
+// item.getOrder() remains null! Hibernate writes NULL into the order_id column!
+</code></pre>
+<p>To guarantee synchronized state across both references in memory and ensure correct foreign key writes, the parent entity must encapsulate relationship management within defensive helper methods:</p>
+<pre><code class="language-java">@Entity
+public class Order {
+
+    @OneToMany(mappedBy = &quot;order&quot;, cascade = CascadeType.ALL, orphanRemoval = true)
+    private List&lt;OrderItem&gt; items = new ArrayList&lt;&gt;();
+
+    // Synchronization helper for addition:
+    public void addItem(OrderItem item) {
+        items.add(item);
+        item.setOrder(this);
+    }
+
+    // Synchronization helper for removal:
+    public void removeItem(OrderItem item) {
+        items.remove(item);
+        item.setOrder(null);
+    }
+}
+</code></pre>
+<pre><code class="language-java">// Usage in transactional service:
+Order order = new Order();
+order.addItem(new OrderItem(&quot;Keyboard&quot;)); // Both sides are synchronized!
+entityManager.persist(order);            // Generates correct foreign key value!
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>The Unidirectional <code>@OneToMany</code> Performance Disaster</h3>
+<p>Developers sometimes avoid defining <code>@ManyToOne</code> on the child entity in an attempt to keep child classes clean, creating a unidirectional <code>@OneToMany</code>:</p>
+<pre><code class="language-java">// Deceptive simplicity: only the parent references the child
+@Entity
+public class Order {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true)
+    @JoinColumn(name = &quot;order_id&quot;) // Without mappedBy!
+    private List&lt;OrderItem&gt; items = new ArrayList&lt;&gt;();
+}
+</code></pre>
+<h4>Hidden Execution Cost (Parasitic SQL UPDATEs):</h4>
+<p>Because <code>OrderItem</code> has no <code>order</code> property, Hibernate cannot supply the <code>order_id</code> foreign key during the initial child insertion. It executes a two-step sequence:
+1. <code>INSERT INTO orders ...</code> (saves parent).
+2. <code>INSERT INTO order_items (name) VALUES ('Keyboard');</code> (inserts child with <strong><code>order_id = NULL</code></strong>!).
+3. <code>UPDATE order_items SET order_id = ? WHERE id = ?;</code> (issues an <strong>extra SQL <code>UPDATE</code></strong> to populate the FK!).</p>
+<p>If an order has 100 items, Hibernate executes <strong>100 INSERTs + 100 redundant UPDATEs</strong>, doubling database round-trips and transaction log pressure.</p>
+<pre><code>       SQL EXECUTION COMPARISON ON CHILD PERSISTENCE
+
+  1. Unidirectional @OneToMany (@JoinColumn):
+     • SQL 1: INSERT INTO order_items (name) VALUES ('Item'); (FK is null!)
+     • SQL 2: UPDATE order_items SET order_id = 1 WHERE id = 10; ──[REDUNDANT UPDATE]
+
+  2. Bidirectional @ManyToOne + @OneToMany(mappedBy):
+     • SQL 1: INSERT INTO order_items (order_id, name) VALUES (1, 'Item');
+     (Foreign key populated immediately; zero redundant statements).
+</code></pre>
+<p><em>Senior Engineering Standard:</em> Unidirectional <code>@OneToMany</code> associations should be avoided. Use either a bidirectional association with <code>mappedBy</code> or a unidirectional <code>@ManyToOne</code> on the child.</p>
+<hr />
+<h3>High-Cardinality Collections (Domain-Driven Design Pattern)</h3>
+<p>Mapping collections that can grow to thousands or millions of elements creates severe architectural risks:</p>
+<pre><code class="language-java">@Entity
+public class Company {
+
+    @Id
+    private Long id;
+
+    // ❌ ARCHITECTURAL ANTI-PATTERN: A company can have 100,000 employees!
+    @OneToMany(mappedBy = &quot;company&quot;)
+    private List&lt;Employee&gt; employees = new ArrayList&lt;&gt;();
+}
+</code></pre>
+<h4>Production Risks:</h4>
+<ol>
+<li>Invoking <code>company.getEmployees().size()</code> or iterating over the collection forces Hibernate to materialize tens of thousands of entity objects into JVM memory, leading to garbage collection pauses and <code>OutOfMemoryError</code>.</li>
+<li>Standard collection getters cannot support database pagination (<code>LIMIT</code> / <code>OFFSET</code>).</li>
+</ol>
+<h4>Domain-Driven Design (DDD) Remedy:</h4>
+<p>Remove the <code>@OneToMany</code> collection from <code>Company</code> entirely. Retain a unidirectional <code>@ManyToOne</code> on the child entity:</p>
+<pre><code class="language-java">@Entity
+public class Employee {
+
+    @Id
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = &quot;company_id&quot;, nullable = false)
+    private Company company;
+}
+</code></pre>
+<p>Query employees using a Spring Data JPA repository with pagination:</p>
+<pre><code class="language-java">public interface EmployeeRepository extends JpaRepository&lt;Employee, Long&gt; {
+    Page&lt;Employee&gt; findByCompanyId(Long companyId, Pageable pageable);
+}
+</code></pre>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why does the JPA specification define <code>@ManyToOne</code> as <code>FetchType.EAGER</code> by default, and how does this trigger $N+1$ query issues?</h3>
+<p><strong>Answer:</strong>
+1. JPA spec designers assumed single-valued entity associations (<code>@ManyToOne</code>, <code>@OneToOne</code>) are lightweight compared to collections and defaulted them to <code>EAGER</code>.
+2. When executing a JPQL query such as <code>SELECT o FROM Order o</code>, Hibernate retrieves the list of orders.
+3. Because the <code>@ManyToOne User user</code> association is <code>EAGER</code>, Hibernate immediately issues $N$ secondary queries:
+   <code>sql
+   SELECT * FROM users WHERE id = ?;</code>
+4. This results in the classic <strong>$N+1$ query problem</strong> out of the box.
+5. <strong>Rule:</strong> Every <code>@ManyToOne</code> mapping in a production codebase must explicitly declare <code>fetch = FetchType.LAZY</code>.</p>
+<hr />
+<h3>2. What happens if you add a child to a collection (<code>order.getItems().add(item)</code>) but fail to set <code>item.setOrder(order)</code>, and persist the parent?</h3>
+<p><strong>Answer:</strong>
+1. Because the relationship on the parent entity specifies <code>mappedBy = "order"</code>, Hibernate checks <strong>only the state of the child entity <code>OrderItem</code></strong> when preparing DML statements.
+2. The <code>order</code> property in <code>item</code> is <code>null</code>.
+3. Hibernate executes:
+   <code>sql
+   INSERT INTO order_items (name, order_id) VALUES ('Item', NULL);</code>
+4. If the database schema defines the <code>order_id</code> column as <code>NOT NULL</code>, the database rejects the statement and throws a <code>DataIntegrityViolationException</code>.</p>
+<hr />
+<h3>3. Why does using <code>java.util.Set</code> instead of <code>java.util.List</code> for <code>@OneToMany</code> associations prevent Cartesian product issues, and what equals/hashCode caution is required?</h3>
+<p><strong>Answer:</strong>
+1. When loading two separate <code>List</code> collections concurrently via <code>JOIN FETCH</code>, Hibernate throws <code>MultipleBagFetchException</code> to avoid building an exponential in-memory Cartesian product. Using <code>Set</code> avoids this constraint because sets mathematically disallow duplicate element references.
+2. However, elements in a <code>Set</code> are deduplicated using <code>equals()</code> and <code>hashCode()</code>.
+3. If entities have not yet been assigned a primary key (<code>id == null</code>), an incorrect <code>equals</code> implementation based on mutable identifiers or <code>Object.hashCode()</code> can cause the <code>HashSet</code> to consider distinct transient entities as identical, dropping elements during collection insertion.
+4. <strong>Best Practice:</strong> Base entity <code>equals()</code> and <code>hashCode()</code> on a stable business key (natural ID) or use a consistent UUID assigned at instantiation.</p>
+<hr />
+<h3>4. Can you specify both <code>@JoinColumn</code> and <code>mappedBy</code> on the same <code>@OneToMany</code> annotation?</h3>
+<p><strong>Answer:</strong>
+1. <strong>No, they are mutually exclusive.</strong>
+2. <code>mappedBy</code> indicates: <em>"This is the inverse side; the foreign key is managed by the field on the target entity."</em>
+3. <code>@JoinColumn</code> indicates: <em>"This entity owns the foreign key; here is the column name to manage."</em>
+4. Specifying both simultaneously causes Hibernate to throw a configuration error during metamodel bootstrapping:
+   <code>org.hibernate.AnnotationException: Association has both mappedBy and @JoinColumn</code>.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Elevator Pitch</h3>
+<blockquote>
+<p>"In <code>@ManyToOne</code> and <code>@OneToMany</code> relationships, the <code>@ManyToOne</code> side is always the owning side that manages the physical foreign key column via <code>@JoinColumn</code>. The <code>@OneToMany</code> side is the inverse side and must specify <code>mappedBy</code>. Two critical best practices: First, always override <code>@ManyToOne</code> to <code>FetchType.LAZY</code> (it defaults to <code>EAGER</code>, causing N+1 query storms). Second, always implement synchronization helper methods (<code>addItem</code>/<code>removeItem</code>) on the parent entity to ensure in-memory consistency. Avoid unidirectional <code>@OneToMany</code> mappings without <code>mappedBy</code> due to redundant SQL <code>UPDATE</code>s, and for high-cardinality associations, remove the <code>@OneToMany</code> collection completely in favor of paginated child queries."</p>
+</blockquote>
+<hr />
+<h3>Key Production Metrics &amp; Indicators</h3>
+<ul>
+<li><strong>High Count of SQL SELECT Statements</strong>: Indicates missing <code>fetch = FetchType.LAZY</code> on <code>@ManyToOne</code> associations.</li>
+<li><strong>Immediate SQL UPDATEs following INSERTs</strong>: Pinpoints inefficient unidirectional <code>@OneToMany</code> mappings.</li>
+<li><strong>High JVM Heap Allocation during Collection Traversal</strong>: Indicates high-cardinality collections being loaded into memory instead of paginated.</li>
+</ul>
+<hr />
+<h3>Red Flags (What NOT to Say)</h3>
+<ul>
+<li>❌ <em>"The <code>@OneToMany</code> side owns the foreign key by default."</em> — The <code>@ManyToOne</code> side is always the owning side.</li>
+<li>❌ <em>"<code>@ManyToOne</code> defaults to lazy loading just like <code>@OneToMany</code>."</em> — False. <code>@ManyToOne</code> defaults to <code>FetchType.EAGER</code> in the JPA specification.</li>
+<li>❌ <em>"Calling <code>order.getItems().add(item)</code> is sufficient to persist the association."</em> — Without setting <code>item.setOrder(order)</code>, the foreign key column is written as <code>NULL</code>.</li>
+<li>❌ <em>"It is best practice to keep collections of tens of thousands of items directly on the parent entity."</em> — Guarantees memory exhaustion (<code>OutOfMemoryError</code>); paginated queries must be used instead.</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>What Are the Peculiarities of Bidirectional Relationships — Owning side and hashCode pitfalls</li>
+<li>What is Orphan Removal — Lifecycle and orphan cleanup</li>
+<li>What is the Difference Between Lazy and Eager Loading — Fetching strategies</li>
+<li>What is the N+1 Problem and How to Solve It — Solving query storms</li>
+<li>How Do Cascade Operations Work — Cascading mechanics</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-are-the-peculiarities-of-bidirectional-relationships.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What Are the Peculiarities of Bidirectional Relationships</span><span class="lv m">INT</span></a><a href="how-to-avoid-infinite-recursion-when-serializing-entities.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How to Avoid Infinite Recursion When Serializing Entities</span><span class="lv m">INT</span></a><a href="what-is-jpql-and-how-does-it-differ-from-sql.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is JPQL and How Does It Differ from SQL</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

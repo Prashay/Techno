@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Raft in simple words · Techno</title>
+<meta name="description" content="Raft in simple words — Advanced System design interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="raft-in-simple-words" data-track="system-design">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-network"/></svg><a href="../topics.html#system-design">System design</a><svg class="i sm"><use href="#i-chev"/></svg><span>Distributed systems fundamentals</span></div>
+<h1>Raft in simple words</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Distributed systems fundamentals</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Raft elects one leader per term; the leader copies log entries to followers, and an entry is committed once a majority has stored it.</p>
+<p><strong>Story:</strong> A class elects a monitor. The monitor writes every rule on the board, and students copy it into notebooks.
+A rule is final when more than half the class has copied it.
+If the monitor is absent, after a short random wait someone stands up and asks for votes. The new monitor gets a new "term" number.</p>
+<p><strong>How it works:</strong> Raft was published by Diego Ongaro and John Ousterhout in 2014, to be easier to understand than Paxos.</p>
+<p><strong>1. Roles and terms</strong>
+- Every node is a <strong>follower</strong>, <strong>candidate</strong> or <strong>leader</strong>.
+- Time is split into <strong>terms</strong> (1, 2, 3...). Each term has at most one leader.
+- A term is a logical clock. A node that sees a higher term steps down to follower at once.</p>
+<p><strong>2. Leader election</strong>
+- The leader sends <strong>heartbeats</strong> (empty <code>AppendEntries</code> messages) often.
+- If a follower hears nothing for its <strong>election timeout</strong>, it becomes a candidate. The paper suggests a random timeout, for example 150–300 ms, so nodes rarely start at the same time.
+- The candidate bumps the term, votes for itself and sends <code>RequestVote</code> to all.
+- Each node gives <strong>one vote per term</strong>, first come first served.
+- A node refuses its vote if the candidate's log is less up to date than its own.
+- Majority of votes → leader. Split vote → new random timeout and a new term.</p>
+<p><strong>3. Log replication</strong>
+- Clients send commands to the leader only.
+- The leader appends the entry to its log with the current term and index.
+- It sends <code>AppendEntries</code> with the new entry plus the index and term of the entry before it.
+- A follower accepts only if its log matches at that previous index. If not, the leader steps back and resends older entries until the logs match.
+- When a majority stores the entry, the leader moves the <strong>commit index</strong> forward and applies it.
+- Followers learn the commit index from the next <code>AppendEntries</code> and apply it too.</p>
+<p><strong>4. Safety rules (why data is never lost)</strong>
+- <strong>Election restriction:</strong> only a node with an up-to-date log can win. So a new leader has every committed entry.
+- <strong>Log matching:</strong> if two logs have the same index and term at a position, all earlier entries are the same too.
+- <strong>Leader completeness:</strong> a committed entry is in every future leader's log.
+- <strong>Current-term rule:</strong> a leader only commits entries from its own term by counting copies. Older entries become committed along with them.
+- <strong>State machine safety:</strong> no two nodes ever apply different commands at the same index.</p>
+<p><strong>Diagram (node states):</strong></p>
+<figure class="mmd"><pre class="mermaid">stateDiagram-v2
+    [*] --&gt; Follower
+    Follower --&gt; Candidate: election timeout, no heartbeat
+    Candidate --&gt; Candidate: split vote, new term
+    Candidate --&gt; Leader: votes from majority
+    Candidate --&gt; Follower: sees leader or higher term
+    Leader --&gt; Follower: sees higher term
+</pre></figure>
+<p><strong>Diagram (election):</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant N1 as Node1
+    participant N2 as Node2
+    participant N3 as Node3
+    Note over N1: no heartbeat for 220 ms
+    N1-&gt;&gt;N1: term 5, vote for myself
+    N1-&gt;&gt;N2: RequestVote term 5, last log 7
+    N1-&gt;&gt;N3: RequestVote term 5, last log 7
+    N2--&gt;&gt;N1: yes (my log is not newer)
+    Note over N1: 2 of 3 votes, I am leader of term 5
+    N1-&gt;&gt;N2: heartbeat term 5
+    N1-&gt;&gt;N3: heartbeat term 5
+</pre></figure>
+<p><strong>Diagram (write and commit):</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant C as Client
+    participant L as Leader
+    participant F1 as Follower1
+    participant F2 as Follower2
+    C-&gt;&gt;L: SET x = 5
+    L-&gt;&gt;L: append at index 8, term 5
+    L-&gt;&gt;F1: AppendEntries index 8 (prev 7, term 5)
+    L-&gt;&gt;F2: AppendEntries index 8 (prev 7, term 5)
+    F1--&gt;&gt;L: ok
+    Note over L: 2 of 3 have it, commitIndex = 8
+    L-&gt;&gt;L: apply SET x = 5
+    L--&gt;&gt;C: success
+    L-&gt;&gt;F2: next heartbeat, commitIndex 8
+</pre></figure>
+<p><strong>Example (numbers):</strong> 5 nodes. The leader needs 3 copies (itself + 2) to commit. 2 nodes can be down and the cluster still writes. If 3 are down, it stops writing but never returns wrong data.</p>
+<p><strong>Extras worth knowing:</strong>
+- <strong>Snapshots:</strong> the log is compacted into a snapshot so it does not grow forever.
+- <strong>Membership changes:</strong> add or remove one node at a time (or "joint consensus") so two majorities never exist.
+- <strong>PreVote:</strong> a node first asks "would you vote for me?" before bumping the term. It stops a cut-off node from disturbing the cluster when it returns. etcd supports it.
+- <strong>Linearizable reads:</strong> the leader must confirm it is still leader (a heartbeat round or a lease) before answering a read. Otherwise an old leader might serve stale data.</p>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Easy to reason about: one leader, one log</td>
+<td>All writes go through one leader (limit on write speed)</td>
+</tr>
+<tr>
+<td>Safe under crashes and message loss</td>
+<td>Needs a majority; a 2-node cluster cannot survive any failure</td>
+</tr>
+<tr>
+<td>Odd cluster sizes: 3 or 5</td>
+<td>7+ nodes: slower commits, little gain</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>Raft has one leader per term. Followers that miss heartbeats start an election after a random timeout. A node votes once per term, and only for a candidate whose log is at least as up to date.
+The leader appends commands and replicates them; an entry is committed when a majority stores it.
+Because a new leader needs a majority vote and an up-to-date log, it always has every committed entry, so committed data is never lost.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>What if the old leader comes back?</strong> It sees a higher term in any reply and steps down. Its uncommitted entries are overwritten by the new leader's log.
+- <strong>Can a follower serve reads?</strong> Only stale reads, unless it asks the leader for the commit index first (etcd does this, "ReadIndex").</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="paxos-in-one-paragraph.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Paxos in one paragraph</span><span class="lv s">ADV</span></a><a href="where-consensus-is-used-etcd-zookeeper-kraft-consul.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Where consensus is used: etcd, ZooKeeper, KRaft, Consul</span><span class="lv s">ADV</span></a><a href="split-brain-and-quorum-math.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Split brain and quorum math</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>System design</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

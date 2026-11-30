@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Worker threads, child processes and cluster · Techno</title>
+<meta name="description" content="Worker threads, child processes and cluster — Intermediate Frontend interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="worker-threads-child-processes-and-cluster" data-track="frontend">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layout"/></svg><a href="../topics.html#frontend">Frontend</a><svg class="i sm"><use href="#i-chev"/></svg><span>Node.js for backend engineers</span></div>
+<h1>Worker threads, child processes and cluster</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Node.js for backend engineers</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Worker threads run JS in parallel in one process, child processes run other programs, and cluster runs server copies on one port.</p>
+<p><strong>Story:</strong> The restaurant is busy.
+- <strong>Worker thread:</strong> hire a helper cook in the <strong>same kitchen</strong>. They share the building but each has their own table. They talk by passing notes.
+- <strong>Child process:</strong> call an <strong>outside caterer</strong>. Fully separate kitchen. Talking is slower, but if their kitchen burns, yours is safe.
+- <strong>Cluster:</strong> open <strong>4 identical counters</strong> in the same restaurant, each with its own waiter. The door manager sends each customer to a counter.</p>
+<p><strong>How it works:</strong>
+- <strong>Worker threads</strong> (<code>node:worker_threads</code>): each worker has its own V8 instance, event loop and memory heap. They talk with <code>postMessage</code> (data is copied). <code>SharedArrayBuffer</code> can share raw memory.
+- <strong>Child processes</strong> (<code>node:child_process</code>): <code>spawn</code>, <code>execFile</code>, <code>fork</code>. A new OS process. Can be any program (ffmpeg, Python, another Node script).
+- <strong>Cluster</strong> (<code>node:cluster</code>): the primary process forks N worker processes. They share the listening port. The primary spreads connections between them.</p>
+<p><strong>Diagram: which one should I use?</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart TD
+    Q[&quot;What is the problem?&quot;] --&gt; CPU[&quot;CPU-heavy JS (hashing, parsing, image work)&quot;]
+    Q --&gt; EXT[&quot;Need another program (ffmpeg, Python, shell tool)&quot;]
+    Q --&gt; CORES[&quot;Use all CPU cores for HTTP traffic&quot;]
+    CPU --&gt; WT[&quot;Worker threads (use a pool, like Piscina)&quot;]
+    EXT --&gt; CP[&quot;Child process: spawn or execFile&quot;]
+    CORES --&gt; K8S[&quot;On Kubernetes: more pod replicas&quot;]
+    CORES --&gt; CL[&quot;On one VM: cluster or PM2&quot;]
+</pre></figure>
+<p><strong>Comparison:</strong>
+| | Worker threads | Child process | Cluster |
+|---|---|---|---|
+| What it is | Thread in the same process | Separate OS process | N copies of your server process |
+| Memory | Own heap, same process | Fully separate | Fully separate |
+| Talk by | <code>postMessage</code>, <code>SharedArrayBuffer</code> | stdin/stdout, IPC channel | IPC; usually no talking |
+| Start cost | Some ms and a few MB | Higher | Higher |
+| Crash impact | Can crash the process if not handled | Isolated | One worker dies, others serve |
+| Best for | CPU work in JS | Running other programs | Using all cores on one machine |
+| Java comparison | <code>ExecutorService</code> for CPU tasks | <code>ProcessBuilder</code> | Running more JVMs |</p>
+<p><strong>Example: worker thread (run with Node 24).</strong></p>
+<pre><code class="language-javascript">const { Worker, isMainThread, parentPort, workerData } = require('node:worker_threads');
+
+function fib(n) { return n &lt; 2 ? n : fib(n - 1) + fib(n - 2); } // CPU-heavy on purpose
+
+if (isMainThread) {
+  const runInWorker = (n) =&gt; new Promise((resolve, reject) =&gt; {
+    const w = new Worker(__filename, { workerData: n });  // same file, worker branch
+    w.once('message', resolve);
+    w.once('error', reject);
+  });
+
+  const tick = setInterval(() =&gt; console.log('main loop is still free'), 200);
+  runInWorker(40).then((result) =&gt; {
+    console.log('fib(40) =', result);
+    clearInterval(tick);
+  });
+} else {
+  parentPort.postMessage(fib(workerData));          // runs on another thread
+}
+</code></pre>
+<p>Real output: <code>main loop is still free</code> (twice), then <code>fib(40) = 102334155</code>. The timer kept firing while the worker computed.</p>
+<p>In real apps, do not create a new worker per request. Starting one costs time and memory. Use a pool (for example the <em>Piscina</em> library), sized to the number of cores.</p>
+<p><strong>Example: child process (run with Node 24).</strong></p>
+<pre><code class="language-javascript">const { execFile } = require('node:child_process');
+
+// Separate OS process. execFile does not use a shell, so user input cannot inject commands.
+execFile('node', ['--version'], { timeout: 5000 }, (err, stdout) =&gt; {
+  if (err) throw err;
+  console.log('child says:', stdout.trim());   // child says: v24.14.0
+});
+</code></pre>
+<p><strong>Example: cluster (run with Node 24).</strong></p>
+<pre><code class="language-javascript">const cluster = require('node:cluster');
+const http = require('node:http');
+const os = require('node:os');
+
+if (cluster.isPrimary) {
+  const n = Math.min(2, os.availableParallelism()); // usually one per core
+  for (let i = 0; i &lt; n; i++) cluster.fork();
+  cluster.on('exit', (w) =&gt; { console.log(`worker ${w.process.pid} died, starting a new one`); cluster.fork(); });
+} else {
+  http.createServer((req, res) =&gt; res.end(`hello from ${process.pid}\n`))
+    .listen(3100);                                 // all workers share port 3100
+}
+</code></pre>
+<p>Four <code>curl</code> calls to port 3100 answered from two different PIDs, taking turns (round-robin is the default on all platforms except Windows).</p>
+<p><strong>Good and bad:</strong>
+| Good | Bad |
+|---|---|
+| Worker threads keep the event loop free for CPU work | Workers do not help with I/O; Node is already async there |
+| Child processes isolate risky or non-JS tools | <code>exec</code> with a shell plus user input = command injection |
+| Cluster uses all cores with no code change | In containers, one process per pod is simpler; cluster hides crashes from Kubernetes |</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"I use worker threads for CPU-heavy JavaScript, through a pool, so the event loop stays free. I use child processes to run other programs like ffmpeg, with execFile and no shell. Cluster or PM2 runs one Node process per core on a VM. On Kubernetes I usually skip cluster and just run more small pods, because Kubernetes already restarts and balances them."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Process vs thread?</strong> A process has its own memory. A crash stays inside it. Threads live inside one process and can share memory, so they are cheaper but less isolated.
+- <strong>Do worker threads share variables?</strong> No. Each has its own heap. You pass messages (copied) or share a <code>SharedArrayBuffer</code> with <code>Atomics</code>.
+- <strong>Can a worker thread speed up a slow database query?</strong> No. The query time is in the database. Workers help only with CPU work inside Node.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="streams-and-backpressure.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Streams and backpressure</span><span class="lv s">ADV</span></a><a href="eventemitter-in-depth.html"><svg class="i"><use href="#i-msg-q"/></svg><span>EventEmitter in depth</span><span class="lv m">INT</span></a><a href="buffers-and-binary-data.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Buffers and binary data</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Frontend</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

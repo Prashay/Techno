@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reading EXPLAIN and EXPLAIN ANALYZE · Techno</title>
+<meta name="description" content="Reading EXPLAIN and EXPLAIN ANALYZE — Intermediate Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="reading-explain-and-explain-analyze" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>SQL and relational databases</span></div>
+<h1>Reading EXPLAIN and EXPLAIN ANALYZE</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">SQL and relational databases</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> <code>EXPLAIN</code> shows the plan the database will use. <code>EXPLAIN ANALYZE</code> runs the query and shows the real time and row counts for each step.</p>
+<p><strong>Story:</strong> Before a road trip, the map app shows "45 minutes" (EXPLAIN: the guess). After the trip, your dashcam shows "1 hour 20 minutes, stuck at the toll gate" (EXPLAIN ANALYZE: what really happened). You fix the slow part, not the whole trip.</p>
+<p><strong>How it works:</strong>
+1. A plan is a tree. Read it from the <strong>most indented line up</strong>. Inner nodes run first and feed their parent.
+2. <code>cost=0.43..8.46</code>: the planner's guess in made-up units. First number = cost before the first row. Second = total cost.
+3. <code>rows=</code>: estimated rows. With <code>ANALYZE</code> you also get <code>actual ... rows=</code>.
+4. <code>loops=</code>: how many times this node ran. Real total = time x loops.
+5. <code>Buffers: shared hit=... read=...</code>: pages from RAM (hit) vs from disk (read). PostgreSQL 18 shows this by default with <code>ANALYZE</code>.
+6. <strong>Warning:</strong> <code>EXPLAIN ANALYZE</code> really runs the query. For <code>UPDATE</code> or <code>DELETE</code>, wrap it in <code>BEGIN; ... ROLLBACK;</code>.</p>
+<p><strong>Scan types:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Node</th>
+<th>What it does</th>
+<th>When it is good</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Seq Scan</strong></td>
+<td>Reads every page of the table</td>
+<td>Small tables, or most rows needed</td>
+</tr>
+<tr>
+<td><strong>Index Scan</strong></td>
+<td>Walks the index, then fetches each row from the table</td>
+<td>Few rows</td>
+</tr>
+<tr>
+<td><strong>Index Only Scan</strong></td>
+<td>Answers from the index alone</td>
+<td>Covering index, table vacuumed</td>
+</tr>
+<tr>
+<td><strong>Bitmap Index + Bitmap Heap Scan</strong></td>
+<td>Collects matching row locations first, then reads pages in order</td>
+<td>Medium number of rows, or <code>OR</code> of two indexes</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Join types:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Join node</th>
+<th>How it works</th>
+<th>Good when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Nested Loop</strong></td>
+<td>For each outer row, look up matching inner rows</td>
+<td>Outer side is small and inner side has an index</td>
+</tr>
+<tr>
+<td><strong>Hash Join</strong></td>
+<td>Build a hash table from the smaller side, then probe it with the bigger side</td>
+<td>Large inputs, equality join (<code>=</code>)</td>
+</tr>
+<tr>
+<td><strong>Merge Join</strong></td>
+<td>Both sides sorted on the join key, then walk them together</td>
+<td>Both inputs already sorted (for example by an index)</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>MySQL 8.0.18+ has hash join. MySQL does not have merge join.</li>
+</ul>
+<p><strong>Example: a slow query and its plan (PostgreSQL 18 style):</strong></p>
+<pre><code class="language-sql">EXPLAIN ANALYZE
+SELECT o.id, o.total, c.name
+FROM orders o
+JOIN customers c ON c.id = o.customer_id
+WHERE o.status = 'PAID'
+  AND o.created_at &gt;= now() - interval '1 day';
+</code></pre>
+<pre><code class="language-text">Hash Join  (cost=1250.40..48210.77 rows=2150 width=48) (actual time=12.41..186.90 rows=31874.00 loops=1)
+  Hash Cond: (o.customer_id = c.id)
+  Buffers: shared hit=1520 read=20410
+  -&gt;  Seq Scan on orders o  (cost=0.00..46870.00 rows=2150 width=24) (actual time=0.02..160.34 rows=31874.00 loops=1)
+        Filter: ((status = 'PAID'::text) AND (created_at &gt;= (now() - '1 day'::interval)))
+        Rows Removed by Filter: 1968126
+        Buffers: shared hit=480 read=20390
+  -&gt;  Hash  (cost=750.00..750.00 rows=40000 width=32) (actual time=12.10..12.10 rows=40000.00 loops=1)
+        Buckets: 65536  Batches: 1  Memory Usage: 2810kB
+        -&gt;  Seq Scan on customers c  (cost=0.00..750.00 rows=40000 width=32) (actual time=0.01..5.22 rows=40000.00 loops=1)
+Planning Time: 0.41 ms
+Execution Time: 188.64 ms
+</code></pre>
+<p><strong>How to read it:</strong>
+1. The deepest lines are the two <strong>Seq Scans</strong>. Start there.
+2. <code>Seq Scan on orders</code>: it read 2 million rows and threw away 1,968,126 (<code>Rows Removed by Filter</code>). That is the waste.
+3. <code>read=20390</code>: about 20,000 pages (160 MB) came from disk.
+4. Estimated <code>rows=2150</code>, actual <code>31874</code>. The guess is 15x off. Stale statistics, or the two filters are related and the planner multiplied their chances.
+5. The <strong>Hash Join</strong> is fine. The scan under it is the problem.</p>
+<p><strong>The fix and the new plan:</strong></p>
+<pre><code class="language-sql">CREATE INDEX CONCURRENTLY idx_orders_status_created ON orders (status, created_at);
+ANALYZE orders;
+</code></pre>
+<pre><code class="language-text">Hash Join  (cost=1385.90..9876.10 rows=30120 width=48) (actual time=14.02..31.77 rows=31874.00 loops=1)
+  Hash Cond: (o.customer_id = c.id)
+  -&gt;  Index Scan using idx_orders_status_created on orders o  (cost=0.43..8090.50 rows=30120 width=24) (actual time=0.03..9.81 rows=31874.00 loops=1)
+        Index Cond: ((status = 'PAID'::text) AND (created_at &gt;= (now() - '1 day'::interval)))
+        Index Searches: 1
+  -&gt;  Hash  (cost=750.00..750.00 rows=40000 width=32) (actual time=12.80..12.80 rows=40000.00 loops=1)
+        -&gt;  Seq Scan on customers c  (cost=0.00..750.00 rows=40000 width=32) (actual time=0.01..5.40 rows=40000.00 loops=1)
+Execution Time: 33.10 ms
+</code></pre>
+<ul>
+<li><code>Filter</code> became <code>Index Cond</code>: the index does the filtering now.</li>
+<li>Estimate (30,120) is close to actual (31,874). Good statistics.</li>
+<li>188 ms became 33 ms. Older PostgreSQL versions print <code>rows=31874</code> without <code>.00</code> and have no <code>Index Searches</code> line.</li>
+<li>Both plans are trimmed to fit. Real PostgreSQL 18 output also prints a <code>Buffers:</code> line under most nodes, plus <code>Planning Time</code>.</li>
+</ul>
+<p><strong>Diagram (the plan as a tree):</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart TD
+    HJ[&quot;Hash Join on customer_id&quot;] --&gt; IS[&quot;Index Scan on orders (status, created_at)&quot;]
+    HJ --&gt; H[&quot;Hash (built from customers)&quot;]
+    H --&gt; SS[&quot;Seq Scan on customers&quot;]
+</pre></figure>
+<p><strong>MySQL note:</strong> <code>EXPLAIN</code> shows a table with columns <code>type</code> (<code>ALL</code> = full scan, <code>ref</code>/<code>range</code> = index), <code>key</code> (index used), <code>rows</code> and <code>Extra</code> (<code>Using index</code>, <code>Using filesort</code>, <code>Using temporary</code>). MySQL 8.0.18+ has <code>EXPLAIN ANALYZE</code> too.</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>I run EXPLAIN (ANALYZE, BUFFERS) and read the plan from the deepest node up. I look for seq scans on big tables, a large "Rows Removed by Filter", and a big gap between estimated and actual rows.
+Then I fix the cause: an index, fresh statistics, or a rewrite. I run it again to prove the change helped.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Why is a nested loop sometimes very slow?</strong> The planner guessed the outer side has 10 rows but it had 100,000. Then the inner lookup runs 100,000 times. The fix is usually better statistics.
+- <strong>What does "Sort Method: external merge Disk" mean?</strong> The sort did not fit in <code>work_mem</code> and spilled to disk. Add an index that gives sorted order, or raise <code>work_mem</code> for that query.
+- <strong>Where do I find slow queries in production?</strong> The <code>pg_stat_statements</code> extension (total and mean time per query), and <code>log_min_duration_statement</code> for the slow query log. MySQL has the slow query log and <code>performance_schema</code>.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="slow-query-checklist.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Slow query checklist</span><span class="lv m">INT</span></a><a href="normalization-1nf-2nf-3nf-and-when-to-denormalize.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Normalization: 1NF, 2NF, 3NF and when to denormalize</span><span class="lv m">INT</span></a><a href="keys-and-constraints.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Keys and constraints</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

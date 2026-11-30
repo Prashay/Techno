@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Databases from Node · Techno</title>
+<meta name="description" content="Databases from Node — Intermediate Frontend interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="databases-from-node" data-track="frontend">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layout"/></svg><a href="../topics.html#frontend">Frontend</a><svg class="i sm"><use href="#i-chev"/></svg><span>Node.js for backend engineers</span></div>
+<h1>Databases from Node</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Node.js for backend engineers</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> One small pool per process, transactions on one client, the right ORM for the job, no N+1, and versioned migrations.</p>
+<p><strong>Story:</strong> A bank with 10 counters (connections). Customers (requests) queue for a free counter. Opening a new counter for every customer takes minutes (a new TCP + TLS + auth handshake). So the bank keeps 10 counters open all day. If a customer sits at a counter and chats for an hour (a long transaction), the queue grows for everyone.</p>
+<p><strong>How it works:</strong>
+1. <strong>Pool:</strong> <code>new pg.Pool({ max: 10 })</code> opens connections lazily and reuses them. <code>pool.query()</code> borrows a connection, runs the query and returns it.
+2. <strong>Pool size in Node is small.</strong> One process sends queries without blocking, so 5-20 connections per process is common. Total = pods × pool size. Keep it under the DB limit, or put PgBouncer in front. See <a href="#scaling-nodejs">Scaling Node.js</a> and the HikariCP math in spring-ecosystem.md.
+3. <strong>Set timeouts:</strong> <code>connectionTimeoutMillis</code> (wait for a free connection), <code>idleTimeoutMillis</code>, and a <code>statement_timeout</code> in Postgres. Without them, a slow DB makes requests wait forever.
+4. <strong>Always parameterize:</strong> <code>pool.query('SELECT * FROM orders WHERE id = $1', [id])</code>. Never build SQL with string concatenation (SQL injection).
+5. <strong>Transactions need one client.</strong> <code>BEGIN</code>, queries and <code>COMMIT</code> must go through the <strong>same</strong> connection. With <code>pool.query()</code> each call may get a different connection.
+6. <strong>No <code>@Transactional</code> magic.</strong> You pass a transaction object (<code>tx</code>) into your functions, or use <code>AsyncLocalStorage</code> to carry it.
+7. <strong>N+1:</strong> load 50 orders, then 1 query per order for its items = 51 queries. Fix with a join, <code>WHERE order_id = ANY($1)</code>, or the ORM's include/relations loading. Same problem as in JPA.
+8. <strong>Migrations:</strong> versioned files, run once per deploy, before the new code takes traffic. Tools: Prisma Migrate, Drizzle Kit, TypeORM migrations, Knex migrations, or Flyway/Liquibase if the company already uses them.</p>
+<p><strong>Diagram: pool and transaction.</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    R1[&quot;Request A&quot;] --&gt; P[&quot;pg.Pool (max 10)&quot;]
+    R2[&quot;Request B&quot;] --&gt; P
+    R3[&quot;Request C: transfer money&quot;] --&gt;|&quot;pool.connect()&quot;| CL[&quot;One dedicated client&quot;]
+    P --&gt;|&quot;borrow, query, return&quot;| DB[&quot;PostgreSQL&quot;]
+    CL --&gt;|&quot;BEGIN, UPDATE, UPDATE, COMMIT&quot;| DB
+    CL --&gt;|&quot;release() in finally&quot;| P
+</pre></figure>
+<p><strong>Example: a transaction with <code>pg</code> (raw driver).</strong></p>
+<pre><code class="language-javascript">import pg from 'pg';
+const pool = new pg.Pool({ connectionString: config.DATABASE_URL, max: 10, connectionTimeoutMillis: 2000 });
+
+export async function transfer(fromId, toId, amount) {
+  const client = await pool.connect();                // one connection for the whole transaction
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query(
+      'UPDATE accounts SET balance = balance - $1 WHERE id = $2 AND balance &gt;= $1 RETURNING id',
+      [amount, fromId]);                              // parameters: no SQL injection
+    if (rows.length === 0) throw new Error('insufficient funds');
+    await client.query('UPDATE accounts SET balance = balance + $1 WHERE id = $2', [amount, toId]);
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();                                 // forget this and the pool slowly runs dry
+  }
+}
+</code></pre>
+<p><strong>ORMs and query builders (versions as of November 2026):</strong>
+| Tool | Style | Good | Watch out |
+|---|---|---|---|
+| raw <code>pg</code> (8.x) | Plain SQL | Full control, fastest, nothing hidden | You write mapping and migrations yourself |
+| Knex (3.x) | Query builder | Mature, many DBs, simple migrations | Weak TypeScript types |
+| Drizzle (0.45 stable, 1.0 in RC) | SQL-like TypeScript builder | Types from your schema, thin, SQL you can predict | Younger; API still moving towards 1.0 |
+| Prisma (7.x) | Schema file + generated client | Great DX, types, Prisma Migrate | Its own query layer; complex SQL needs <code>$queryRaw</code>; v7 needs a driver adapter |
+| TypeORM (1.x) | Entities + decorators, like JPA | Familiar to Java devs, works with NestJS | Many old issues; lazy relations and decorators add magic |
+| MikroORM | Unit of work + identity map | Closest to Hibernate ideas | Smaller community |</p>
+<p>Prisma 7 (November 2025) moved from a Rust query engine to a TypeScript client that talks to the DB through a driver adapter (for example <code>@prisma/adapter-pg</code>). TypeORM reached 1.0 in May 2026.</p>
+<p><strong>Example: N+1 and the fix (Prisma style).</strong></p>
+<pre><code class="language-javascript">// N+1: 1 query for orders, then 1 per order
+const orders = await prisma.order.findMany({ take: 50 });
+for (const o of orders) o.items = await prisma.item.findMany({ where: { orderId: o.id } });
+
+// Fix: let the ORM load the relation in one or two queries
+const withItems = await prisma.order.findMany({ take: 50, include: { items: true } });
+</code></pre>
+<p><strong>Good and bad:</strong>
+| Good | Bad |
+|---|---|
+| A small pool per process is enough; Node does not block on queries | Pods × pool size can exceed the DB's <code>max_connections</code> |
+| Typed builders (Drizzle, Prisma, Kysely) catch column typos at compile time | ORMs hide N+1 and slow SQL; log queries in development |
+| Explicit transactions are easy to read | No <code>@Transactional</code>: easy to forget the same client, or <code>release()</code> |</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"In Node I use one connection pool per process, small, like 10, because one process does not block on queries. I watch the total: pods times pool size must stay under the database limit, or I add PgBouncer. Transactions must use one client from the pool, with BEGIN, COMMIT or ROLLBACK, and release in finally. For tools: raw pg or Drizzle when I want SQL control, Prisma for developer speed, TypeORM when a NestJS team wants JPA-style entities. I watch for N+1 by logging queries, and I change the schema only with versioned migrations."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>How do you share a transaction across functions?</strong> Pass <code>tx</code> as an argument (Prisma <code>$transaction(async (tx) =&gt; ...)</code>, Drizzle <code>db.transaction(async (tx) =&gt; ...)</code>), or keep it in <code>AsyncLocalStorage</code>.
+- <strong>How do you do zero-downtime migrations?</strong> Expand and contract: add the new column, deploy code that writes both, backfill, switch reads, then drop the old column later. Never rename in one step.
+- <strong>ORM or raw SQL?</strong> ORM for simple CRUD and team speed; raw SQL (or a builder) for reports, bulk updates and tuned queries. Many teams use both.
+- <strong>MongoDB from Node?</strong> The official <code>mongodb</code> driver or Mongoose (schemas on top). See mongodb.md.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="caching-and-redis-from-node.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Caching and Redis from Node</span><span class="lv m">INT</span></a><a href="files-and-uploads.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Files and uploads</span><span class="lv m">INT</span></a><a href="background-jobs-and-queues.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Background jobs and queues</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Frontend</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

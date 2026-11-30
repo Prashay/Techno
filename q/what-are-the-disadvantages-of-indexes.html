@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What are the disadvantages of indexes · Techno</title>
+<meta name="description" content="What are the disadvantages of indexes — Intermediate Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-are-the-disadvantages-of-indexes" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Databases SQL PostgreSQL</span></div>
+<h1>What are the disadvantages of indexes</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Databases SQL PostgreSQL</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p><strong>Indexes are not free:</strong> they accelerate read operations (<code>SELECT</code>) at the expense of slowing down data modifications (<code>INSERT</code>, <code>UPDATE</code>, <code>DELETE</code>) and consuming substantial disk storage and RAM.</p>
+<h3>Simple Analogy</h3>
+<p>Imagine an encyclopedia with multiple specialized back-of-the-book indexes: an alphabetical index by topic, an index by geographic location, an index by chronological date, and an index by author. Whenever an editor updates or adds a single article, they cannot simply write the text; they must also locate, update, and cross-reference entries across <strong>every single index</strong>. The more indexes maintained, the slower and more burdensome every edit becomes.</p>
+<h3>The 3 Core Disadvantages</h3>
+<ol>
+<li><strong>Write Performance Penalty:</strong> Every <code>INSERT</code>, <code>UPDATE</code>, and <code>DELETE</code> must synchronize changes across every index on the table.</li>
+<li><strong>Disk Storage Consumption:</strong> In production databases, it is common for the total size of indexes to exceed the size of the raw table data by 2x–5x.</li>
+<li><strong>Maintenance and Bloat Overhead:</strong> Over time, B-tree indexes suffer from page fragmentation and bloat, requiring periodic online maintenance (<code>REINDEX CONCURRENTLY</code>).</li>
+</ol>
+<pre><code class="language-sql">-- On a table with 6 indexes:
+-- Executing 1 simple INSERT statement:
+INSERT INTO orders (customer_id, status, total_amount, created_at) 
+VALUES (101, 'PENDING', 250.00, NOW());
+
+-- What the database engine must physically write:
+-- 1. Write the new row tuple into the table heap page
+-- 2. Insert into Index #1 (Primary Key: order_id)
+-- 3. Insert into Index #2 (customer_id)
+-- 4. Insert into Index #3 (status)
+-- 5. Insert into Index #4 (created_at)
+-- 6. Insert into Index #5 (composite: customer_id, created_at)
+-- 7. Insert into Index #6 (total_amount)
+-- Result: 7 distinct disk block operations and 7 WAL records instead of 1!
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>1. Write Amplification &amp; WAL Generation</h3>
+<p>Every secondary index multiplies the physical disk I/O and Write-Ahead Log (WAL) records generated by data modifications:</p>
+<p>$$\text{1 Row Modification} \longrightarrow \text{Heap Block Write} + \sum_{i=1}^{N} \text{Index Tree Traversal Writes} + \text{WAL Logging}$$</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: center;">Number of Secondary Indexes</th>
+<th style="text-align: center;">Typical INSERT Latency</th>
+<th style="text-align: center;">WAL Volume Multiplier</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><strong>1–2</strong></td>
+<td style="text-align: center;">~0.5–1.0 ms</td>
+<td style="text-align: center;">1.0x (Baseline)</td>
+</tr>
+<tr>
+<td style="text-align: center;"><strong>5–7</strong></td>
+<td style="text-align: center;">~3.0–8.0 ms</td>
+<td style="text-align: center;">3.0x–5.0x</td>
+</tr>
+<tr>
+<td style="text-align: center;"><strong>10–15+</strong></td>
+<td style="text-align: center;">~15.0–40.0+ ms</td>
+<td style="text-align: center;">8.0x–12.0x</td>
+</tr>
+</tbody>
+</table></div>
+<h3>2. Destruction of HOT (Heap-Only Tuple) Optimization</h3>
+<p>In PostgreSQL MVCC, an <code>UPDATE</code> physically writes a brand new version of the row into the table heap.<br />
+<strong>HOT (Heap-Only Tuple)</strong> is a critical optimization that allows PostgreSQL to link the old and new row versions directly inside the same 8 KB heap page without modifying index pointers.</p>
+<pre><code class="language-sql">-- Assume an index exists on 'status'
+CREATE INDEX idx_orders_status ON orders(status);
+
+-- ❌ Updating an indexed column DESTROYS HOT optimization!
+UPDATE orders SET status = 'COMPLETED' WHERE order_id = 42;
+
+-- ✅ Updating an unindexed column preserves HOT optimization:
+UPDATE orders SET notes = 'Deliver after 5 PM' WHERE order_id = 42;
+</code></pre>
+<h4>What Happens When HOT is Broken?</h4>
+<p>If an <code>UPDATE</code> modifies <strong>even one column that is indexed</strong>, HOT optimization is disabled. Because PostgreSQL indexes point to physical heap row addresses (TIDs), the new row version receives a new TID, <strong>forcing every single index on the table to receive a new index pointer</strong>, even if those other indexes do not reference the modified column!</p>
+<h3>3. RAM Cache Competition (<code>shared_buffers</code>)</h3>
+<p>Database servers allocate memory to buffer pools (<code>shared_buffers</code> in PostgreSQL, <code>innodb_buffer_pool_size</code> in MySQL) to keep hot data in RAM.
+- If raw table data occupies 20 GB, but 12 indexes add another 50 GB, the working set totals 70 GB.
+- On a server with 32 GB of RAM, indexes aggressively evict hot table heap pages from cache.
+- The storage subsystem falls into continuous, erratic <strong>random disk I/O seeks</strong>, degrading overall system throughput.</p>
+<h3>4. Increased Query Planning Latency</h3>
+<p>PostgreSQL uses a cost-based query optimizer. Before executing any query, the planner generates execution paths for every viable index candidate and calculates prospective disk/CPU costs. Having dozens of indexes on a table noticeably increases query compilation and planning time (<code>Planning Time</code> in <code>EXPLAIN</code>).</p>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Write Amplification &amp; Streaming Replication Lag</h3>
+<p>In high-throughput architectures utilizing PostgreSQL streaming replication, excessive indexing is the leading cause of <strong>Physical Replication Lag</strong>:
+1. Every index insertion, deletion, and B-tree page split generates detailed physical WAL records.
+2. Read replicas (standby nodes) process WAL streams sequentially using a <strong>single recovery apply thread</strong>.
+3. When batch updates or high-concurrency writes hit an over-indexed table, the primary floods the replication stream with gigabytes of index WAL records per minute.
+4. The standby's single apply worker becomes CPU- and I/O-bound, falling minutes or hours behind the primary and breaking read-after-write consistency.</p>
+<h3>Measuring HOT Update Efficiency in Production</h3>
+<pre><code class="language-sql">SELECT 
+    schemaname,
+    relname AS table_name,
+    n_tup_hot_update AS hot_updates,
+    n_tup_upd AS total_updates,
+    ROUND(100.0 * n_tup_hot_update / NULLIF(n_tup_upd, 0), 2) AS hot_update_ratio_pct
+FROM pg_stat_user_tables
+WHERE n_tup_upd &gt; 1000
+ORDER BY hot_update_ratio_pct ASC;
+
+-- Operational Benchmarks:
+-- &gt; 80%: Excellent. The table is well-tuned with appropriate fillfactor and minimal indexes.
+-- &lt; 25%: Critical. High write amplification; indexed columns are frequently updated.
+</code></pre>
+<h3>Table &amp; Index Fillfactor Tuning</h3>
+<p>By default, PostgreSQL tables have a <code>fillfactor</code> of 100 (pages are filled to 100% capacity during inserts). When an <code>UPDATE</code> occurs, the page has zero free space, forcing the new row version to another page and immediately breaking HOT optimization.</p>
+<pre><code class="language-sql">-- 1. Reserve 20% free space per heap page to enable in-page HOT updates
+ALTER TABLE orders SET (fillfactor = 80);
+
+-- 2. Reserve 20% free space in B-tree leaf pages to absorb random inserts without splits
+CREATE INDEX idx_orders_status ON orders(status) WITH (fillfactor = 80);
+
+-- 3. Repack table to apply new fillfactor without table downtime (via pg_repack)
+-- Shell: pg_repack -t orders -d production_db
+</code></pre>
+<h3>Automated Audit for Unused and Redundant Indexes</h3>
+<pre><code class="language-sql">-- Identify indexes that have zero scans and are safe to drop
+SELECT 
+    s.schemaname,
+    s.relname AS table_name,
+    s.indexrelname AS index_name,
+    pg_size_pretty(pg_relation_size(s.indexrelid)) AS wasted_size,
+    s.idx_scan AS scan_count
+FROM pg_stat_user_indexes s
+JOIN pg_index i ON i.indexrelid = s.indexrelid
+WHERE s.idx_scan = 0
+  AND NOT i.indisunique     -- Protect unique constraints
+  AND NOT i.indisprimary    -- Protect primary keys
+ORDER BY pg_relation_size(s.indexrelid) DESC;
+</code></pre>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. If an <code>UPDATE</code> statement modifies only 1 column, but that column has an index, how many indexes on that table get updated?</h3>
+<p><strong>Answer:</strong><br />
+<strong>ALL of them!</strong><br />
+In PostgreSQL, index entries store the physical address (TID) of the heap row, rather than a logical primary key (as InnoDB does in MySQL).<br />
+When an <code>UPDATE</code> touches an indexed column, HOT optimization is completely disabled. The new row version must be written with a new physical TID. Because the row has moved to a new physical address, <strong>every single index on the table must insert a new pointer referencing the new TID</strong>, regardless of whether those other indexes reference the modified column or not. This is why adding an index on a frequently updated column causes catastrophic write degradation across the entire table.</p>
+<h3>2. Can having too many indexes actually slow down <code>SELECT</code> queries?</h3>
+<p><strong>Answer:</strong><br />
+Yes, through two distinct mechanisms:
+1. <strong>Buffer Cache Eviction:</strong> Secondary indexes consume space in <code>shared_buffers</code> and the operating system page cache. When large bloated indexes displace table heap pages from memory, queries that would have executed via fast memory hits are forced to perform high-latency random disk reads.
+2. <strong>Query Planning Overhead:</strong> PostgreSQL's cost-based optimizer must evaluate combinations of potential index paths. On tables with 15–20+ indexes, query compilation and planning time (<code>Planning Time</code> in <code>EXPLAIN</code>) can exceed actual execution time, especially for fast OLTP point lookups.</p>
+<h3>3. What is the fundamental difference between table <code>fillfactor</code> and index <code>fillfactor</code>?</h3>
+<p><strong>Answer:</strong><br />
+- <strong>Table <code>fillfactor</code> (default 100):</strong> Specifies the percentage of an 8 KB heap page to fill during <code>INSERT</code>. Lowering table <code>fillfactor</code> (e.g., to 75–85) reserves free space on the heap page specifically to allow future <code>UPDATE</code> operations to place the new row version on the same page, enabling <strong>HOT optimization</strong>.
+- <strong>Index <code>fillfactor</code> (default 90 for B-Tree):</strong> Specifies the percentage of an 8 KB index leaf page to fill during initial creation or <code>REINDEX</code>. Lowering index <code>fillfactor</code> reserves space on index leaf pages to absorb random out-of-order <code>INSERT</code>s without triggering immediate, costly <strong>B-tree page splits</strong>.</p>
+<h3>4. Why does standard <code>VACUUM</code> fail to resolve physical index bloat on disk?</h3>
+<p><strong>Answer:</strong><br />
+When rows are updated or deleted, standard <code>VACUUM</code> removes dead index pointers and marks those internal line pointer slots as reusable for future incoming keys within that same value range. However, <strong>standard <code>VACUUM</code> cannot merge underpopulated leaf pages back together, nor can it truncate disk space in the middle of a physical file</strong>. As a result, B-tree pages remain 30–50% empty, and the index file size on disk never shrinks.<br />
+To physically compress the index and return unused disk blocks to the operating system, you must run <code>REINDEX INDEX CONCURRENTLY &lt;index_name&gt;</code> or rebuild the relation via <code>pg_repack</code>.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Core Liabilities of Indexes</h3>
+<ul>
+<li><strong>Write Amplification:</strong> Every <code>INSERT</code>, <code>UPDATE</code>, and <code>DELETE</code> incurs extra I/O across every index and bloats the Write-Ahead Log (WAL).</li>
+<li><strong>HOT Breakdown:</strong> Updating an indexed column disables Heap-Only Tuple optimization, forcing <em>all</em> indexes on the table to write new pointers.</li>
+<li><strong>Cache Pollution:</strong> Bloated indexes compete with table data for <code>shared_buffers</code>, causing high disk read rates.</li>
+<li><strong>Replication Lag:</strong> Saturated WAL streams overwhelm the single apply worker on streaming replication read replicas.</li>
+</ul>
+<h3>Essential Mitigation Strategies</h3>
+<ul>
+<li><strong>Consolidation:</strong> Replace separate single-column indexes <code>(a)</code> and <code>(b)</code> with a single composite index <code>(a, b)</code> where applicable.</li>
+<li><strong>Partial Indexes:</strong> Use <code>WHERE</code> clauses (e.g., <code>WHERE status = 'PENDING'</code>) to index only the 5% active working set.</li>
+<li><strong>Fillfactor Tuning:</strong> Set table <code>fillfactor = 80</code> on update-heavy tables to keep HOT ratios &gt; 80%.</li>
+<li><strong>Lifecycle Audits:</strong> Regularly inspect <code>pg_stat_user_indexes</code> and drop zero-scan indexes using <code>DROP INDEX CONCURRENTLY</code>.</li>
+</ul>
+<h3>Red Flags (What NOT to Say)</h3>
+<ul>
+<li>❌ <em>"Storage is cheap, so having 15 indexes on a table has no real downside."</em> (Storage is cheap, but RAM cache, random I/O, and replication bandwidth are critical bottlenecks).</li>
+<li>❌ <em>"Postgres updates only the modified column's index during an UPDATE."</em> (If HOT is disabled, every single index on the table must be updated with the new TID).</li>
+<li>❌ <em>"Running VACUUM reclaims unused index disk space back to the operating system."</em> (Only <code>REINDEX CONCURRENTLY</code> or <code>VACUUM FULL</code> compacts physical index files).</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>What are indexes and why are they needed — Index fundamentals and trade-offs</li>
+<li>How does B-tree index work — Page splits, deduplication, and fragmentation</li>
+<li>When should you create an index — Strategic criteria and workload telemetry</li>
+<li>How does MVCC work in PostgreSQL — Multi-version concurrency control and tuple versions</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-index-cardinality.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is index cardinality</span><span class="lv s">ADV</span></a><a href="what-join-types-exist.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What JOIN types exist</span><span class="lv s">ADV</span></a><a href="difference-between-inner-join-and-left-join.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Difference between INNER JOIN and LEFT JOIN</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

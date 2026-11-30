@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Training a tiny model from scratch (to understand it) · Techno</title>
+<meta name="description" content="Training a tiny model from scratch (to understand it) — Intermediate AI &amp; LLMs interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="training-a-tiny-model-from-scratch-to-understand-it" data-track="ai">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-spark"/></svg><a href="../topics.html#ai">AI &amp; LLMs</a><svg class="i sm"><use href="#i-chev"/></svg><span>AI inference, fine-tuning and running models locally</span></div>
+<h1>Training a tiny model from scratch (to understand it)</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">AI inference, fine-tuning and running models locally</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Training a tiny GPT on one book teaches you how language models learn next-token prediction, but it will never be a useful chatbot.</p>
+<p><strong>Story:</strong> Building a toy car engine at home.
+- You learn how pistons, fuel and sparks work.
+- You will not drive it on the highway.
+- Real engines (real LLMs) need factories (thousands of GPUs, trillions of tokens).</p>
+<p><strong>How it works:</strong>
+1. Read a text file (for example one public-domain book, about 1 million characters).
+2. <strong>Tokenize</strong> by character: each letter becomes a number (about 65–100 different characters).
+3. Build a small <strong>transformer</strong> (the model design used by all modern LLMs): embeddings + a few attention blocks + an output layer.
+4. Training loop: take random 128-character windows, ask the model to predict each next character, measure the error (loss), adjust the weights a little. Repeat thousands of times.
+5. <strong>Generate:</strong> start with a few characters, sample the next one, add it, repeat.</p>
+<p><strong>Example: tiny character GPT (PyTorch, runs on CPU or a small GPU, about 3 million parameters).</strong></p>
+<pre><code class="language-python">import torch, torch.nn as nn, torch.nn.functional as F
+
+text = open(&quot;book.txt&quot;, encoding=&quot;utf-8&quot;).read()
+chars = sorted(set(text)); stoi = {c: i for i, c in enumerate(chars)}
+data = torch.tensor([stoi[c] for c in text])
+V, T, D = len(chars), 128, 256                      # vocab size, context length, width
+
+class TinyGPT(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.tok, self.pos = nn.Embedding(V, D), nn.Embedding(T, D)
+        layer = nn.TransformerEncoderLayer(D, nhead=4, dim_feedforward=4 * D, batch_first=True)
+        self.blocks, self.head = nn.TransformerEncoder(layer, num_layers=4), nn.Linear(D, V)
+
+    def forward(self, x):
+        mask = nn.Transformer.generate_square_subsequent_mask(x.size(1))  # no peeking at the future
+        h = self.tok(x) + self.pos(torch.arange(x.size(1)))
+        return self.head(self.blocks(h, mask=mask, is_causal=True))
+
+model = TinyGPT(); opt = torch.optim.AdamW(model.parameters(), lr=3e-4)
+for step in range(5000):
+    ix = torch.randint(len(data) - T - 1, (32,))
+    x = torch.stack([data[i:i + T] for i in ix]); y = torch.stack([data[i + 1:i + T + 1] for i in ix])
+    loss = F.cross_entropy(model(x).view(-1, V), y.view(-1))   # predict the next character
+    opt.zero_grad(); loss.backward(); opt.step()
+    if step % 500 == 0:
+        print(step, round(loss.item(), 3))
+</code></pre>
+<p>For a cleaner, fuller version, read Andrej Karpathy's <strong>nanoGPT</strong> repo and his "Let's build GPT" video. His newer <strong>nanochat</strong> repo goes further: tokenizer, pretraining, chat fine-tuning and a web UI. Its small "speedrun" was described as about 4 hours on one 8×H100 node, roughly $100 of rented GPU time.</p>
+<p><strong>What you learn:</strong>
+- Loss going down = the model predicts the next character better.
+- Early output is random letters. Later it makes real words, then fake but book-like sentences.
+- Why context length, model width and data size matter.
+- Why big models cost so much: compute grows with parameters × tokens.</p>
+<p><strong>What it costs:</strong>
+- A ~3M parameter character model: minutes on a GPU, roughly under an hour on a laptop CPU.
+- A real useful chat model: billions of parameters, trillions of tokens, thousands of GPUs, millions of dollars, plus instruction tuning and safety work.</p>
+<p><strong>Why it will not be a useful chatbot:</strong>
+- It only saw one book. It knows no facts outside it.
+- It is not instruction-tuned, so it continues text; it does not answer questions.
+- It is far too small to reason.</p>
+<p><strong>Good and bad:</strong>
+| Good | Bad |
+|---|---|
+| Best way to really understand training | Output is fun but useless for business |
+| Runs on a laptop | Easy to think "I trained an LLM" means more than it does |
+| Shows loss, overfitting, sampling in practice | Real training adds tokenizers, scale and distributed systems |</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"To understand training I built a tiny character-level GPT on one book, like nanoGPT: embeddings, a few transformer blocks, and a loop that predicts the next character. It shows how loss falls and how text slowly becomes word-like. It also shows why real LLMs need trillions of tokens and thousands of GPUs. For business I would never train from scratch; I'd use an open model with RAG or LoRA."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>What is a transformer in one line?</strong> A model made of attention blocks, where every token looks at earlier tokens to decide what matters, then a small network processes it.
+- <strong>What is pretraining vs instruction tuning?</strong> Pretraining learns language by predicting the next token on huge text. Instruction tuning then teaches it to follow requests and chat.
+- <strong>Why character tokens here?</strong> Simplest to code. Real models use subword tokens (BPE), so a word is 1–3 tokens and sequences are shorter.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="classic-ml-is-still-useful.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Classic ML is still useful</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>AI &amp; LLMs</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

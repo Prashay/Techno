@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Caching with ETag and Cache-Control · Techno</title>
+<meta name="description" content="Caching with ETag and Cache-Control — Intermediate APIs &amp; web interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="caching-with-etag-and-cache-control" data-track="apis">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-plug"/></svg><a href="../topics.html#apis">APIs &amp; web</a><svg class="i sm"><use href="#i-chev"/></svg><span>REST APIs and web services</span></div>
+<h1>Caching with ETag and Cache-Control</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">REST APIs and web services</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> <code>Cache-Control</code> says how long a response can be reused. <code>ETag</code> is a fingerprint, so the client can ask "has it changed?" and get a tiny 304 if not.</p>
+<p><strong>Story:</strong> Your morning newspaper.
+<code>Cache-Control: max-age</code> is like "this paper is good for today". You do not ask again until tomorrow.
+<code>ETag</code> is the edition number. You call the shop: "I have edition 512, is there a newer one?" The shop says "No, same" (304) and sends nothing.</p>
+<p><strong>How it works:</strong>
+1. <strong><code>Cache-Control</code></strong> on the response:
+   - <code>max-age=60</code>: anyone may reuse it for 60 seconds.
+   - <code>private</code>: only the browser may cache it (user data). <code>public</code>: CDNs may cache too.
+   - <code>no-cache</code>: you may store it, but must check with the server first (ETag) every time.
+   - <code>no-store</code>: never store it (bank details, tokens).
+2. <strong><code>ETag</code></strong> is a hash or version of the body, for example <code>"v7"</code>.
+3. Next time the client sends <code>If-None-Match: "v7"</code>.
+4. Same version: server returns <strong>304 Not Modified</strong> with no body. The client uses its copy.
+5. <code>Last-Modified</code> + <code>If-Modified-Since</code> is the older, time-based version of the same idea.
+6. <code>Vary: Accept, Authorization</code> tells caches that different headers mean different responses.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Browser
+    participant API
+    Browser-&gt;&gt;API: GET /products/9
+    API--&gt;&gt;Browser: 200, ETag &quot;v7&quot;, Cache-Control max-age=60
+    Note over Browser: 60 seconds later
+    Browser-&gt;&gt;API: GET /products/9, If-None-Match &quot;v7&quot;
+    API--&gt;&gt;Browser: 304 Not Modified (no body)
+    Note over Browser: product price changes
+    Browser-&gt;&gt;API: GET /products/9, If-None-Match &quot;v7&quot;
+    API--&gt;&gt;Browser: 200, ETag &quot;v8&quot;, new body
+</pre></figure>
+<p><strong>Example (Spring):</strong></p>
+<pre><code class="language-java">@GetMapping(&quot;/products/{id}&quot;)
+ResponseEntity&lt;ProductDto&gt; get(@PathVariable long id) {
+    Product p = service.find(id);
+    return ResponseEntity.ok()
+        .cacheControl(CacheControl.maxAge(Duration.ofSeconds(60)).cachePrivate())
+        .eTag(String.valueOf(p.getVersion()))   // version column from JPA @Version
+        .body(ProductDto.from(p));
+}
+</code></pre>
+<p>Spring compares <code>If-None-Match</code> with the ETag and returns 304 for you. For a quick win, <code>ShallowEtagHeaderFilter</code> hashes every response. It saves network, not server work, because the body is still built.</p>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ETag from a version column (cheap)</td>
+<td>Hash a 5 MB body on every call</td>
+</tr>
+<tr>
+<td><code>private</code> for user data</td>
+<td><code>public</code> on <code>/me</code> (a CDN serves your profile to someone else)</td>
+</tr>
+<tr>
+<td><code>no-store</code> for secrets</td>
+<td>No cache headers at all, so every call hits the DB</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"I use Cache-Control to say how long a response is fresh and who may cache it, private or public. I add an ETag, usually from the entity version. The client sends If-None-Match and gets a 304 with no body when nothing changed. That saves bandwidth and, with a cheap version check, database work too. For user data I use private, and for secrets no-store."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Strong vs weak ETag?</strong> Strong (<code>"v7"</code>) means byte-for-byte same. Weak (<code>W/"v7"</code>) means "same meaning", for example gzip or not.
+- <strong>Can you cache POST?</strong> Practically no. Cache GET. For a CDN, see CDN.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="concurrency-with-if-match.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Concurrency with If-Match</span><span class="lv m">INT</span></a><a href="long-running-operations.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Long-running operations</span><span class="lv m">INT</span></a><a href="api-security.html"><svg class="i"><use href="#i-msg-q"/></svg><span>API security</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>APIs &amp; web</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is VACUUM in PostgreSQL · Techno</title>
+<meta name="description" content="What is VACUUM in PostgreSQL — Advanced Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-vacuum-in-postgresql" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Databases SQL PostgreSQL</span></div>
+<h1>What is VACUUM in PostgreSQL</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Databases SQL PostgreSQL</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p><strong><code>VACUUM</code></strong> is PostgreSQL's built-in garbage collection and storage maintenance engine. Because PostgreSQL's MVCC architecture handles data modifications out-of-place, rows updated or deleted are not physically overwritten; they remain inside 8 KB database pages as <strong>dead tuples</strong>.</p>
+<p><code>VACUUM</code> scans tables to locate dead tuples and mark their physical space as available for future <code>INSERT</code> and <code>UPDATE</code> operations.</p>
+<figure class="mmd"><pre class="mermaid">graph LR
+    subgraph Heap Page BEFORE VACUUM
+        T1[&quot;Live Tuple A&quot;]
+        T2[&quot;DEAD Tuple B (DELETE)&quot;]
+        T3[&quot;Live Tuple C&quot;]
+        T4[&quot;DEAD Tuple A_old (UPDATE)&quot;]
+    end
+    subgraph After Standard VACUUM
+        T1_new[&quot;Live Tuple A&quot;]
+        T2_free[&quot;FREE SLOT (Available for INSERT)&quot;]
+        T3_new[&quot;Live Tuple C&quot;]
+        T4_free[&quot;FREE SLOT (Available for INSERT)&quot;]
+    end
+</pre></figure>
+<h3>Simple Real-World Analogy</h3>
+<p>Imagine a hotel with electronic keycards:
+When a guest checks out (<code>DELETE</code>), the hotel does not demolish the room with a wrecking ball. Instead, the housekeeping staff (<strong><code>VACUUM</code></strong>) cleans the room, changes the linens, and marks the room as "available for occupancy" in the front desk software. The physical footprint of the hotel building does not shrink, but new incoming guests (<code>INSERT</code>) can immediately be checked into the vacant rooms.</p>
+<h3>Primary Functions of VACUUM</h3>
+<ol>
+<li><strong>Reclaims Space:</strong> Frees dead tuple slots inside 8 KB pages, preventing uncontrolled table file expansion (<strong>Table Bloat</strong>).</li>
+<li><strong>Freezes Aging Transaction IDs:</strong> Prevents database paralyzation caused by <strong>32-bit XID Wraparound</strong>.</li>
+<li><strong>Updates the Visibility Map:</strong> Marks pages where all rows are committed and visible to all transactions, accelerating <strong>Index Only Scans</strong>.</li>
+</ol>
+<h3>Standard <code>VACUUM</code> vs. <code>VACUUM FULL</code></h3>
+<pre><code class="language-sql">-- 1. Standard VACUUM (Production Safe, Non-blocking):
+VACUUM users;
+-- Reclaims space internally within existing pages. Allows concurrent reads and writes.
+-- Does NOT return disk space to the OS (file size on disk remains unchanged).
+
+-- 2. VACUUM FULL (Blocking, Offline Compaction):
+VACUUM FULL users;
+-- Rewrites the entire table into a brand new, compact file on disk and returns free space to the OS.
+-- ⚠️ WARNING: Acquires an AccessExclusiveLock, completely blocking ALL reads and writes!
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>The Life Cycle of Dead Tuples</h3>
+<p>In PostgreSQL, deleted or updated rows cannot be cleaned immediately because concurrent read transactions may still be observing them through an active <strong>Snapshot</strong>.</p>
+<p>Only when <strong>all transactions</strong> older than the row's deletion moment (<code>xmax</code>) complete does <code>VACUUM</code> have permission to reclaim the dead tuple:</p>
+<pre><code>Internal VACUUM Execution Pipeline:
+1. Scanning Heap: Scans table pages, skipping all-visible pages via the Visibility Map.
+2. Vacuuming Indexes: Sweeps all table B-tree indexes to remove index pointers pointing to dead tuples.
+3. Vacuuming Heap: Marks dead tuple line pointers as LP_UNUSED inside heap pages.
+4. Truncating: (Optional) Truncates completely empty pages from the physical end of the file back to the OS.
+</code></pre>
+<h3>Autovacuum Trigger Formula &amp; Large Table Pitfalls</h3>
+<p>The background daemon <code>autovacuum</code> periodically wakes up (every <code>autovacuum_naptime</code>, default: 1 minute) and triggers cleanup on tables exceeding a calculated dead tuple threshold:</p>
+<p>$$\text{Trigger Threshold} = \text{autovacuum_vacuum_threshold} + (\text{autovacuum_vacuum_scale_factor} \times \text{reltuples})$$</p>
+<ul>
+<li><strong>Default Parameters:</strong> <code>threshold = 50</code> rows, <code>scale_factor = 0.2</code> (20% of total rows).</li>
+</ul>
+<p><strong>The Scale Factor Bottleneck on Large Tables:</strong>
+- Table with 1,000 rows: $50 + (0.2 \times 1,000) = \mathbf{250}$ dead rows triggers cleanup.
+- Table with 50,000,000 rows: $50 + (0.2 \times 50,000,000) = \mathbf{10,000,050}$ dead rows!<br />
+On a 50M-row table, autovacuum will not activate until <strong>10 million dead rows</strong> accumulate. By that time, the table will suffer tens of gigabytes of bloat.</p>
+<p><strong>Production Solution: Table-Level Tuning:</strong></p>
+<pre><code class="language-sql">ALTER TABLE orders SET (
+    autovacuum_vacuum_scale_factor = 0.02, -- Trigger at 2% dead tuples instead of 20%
+    autovacuum_vacuum_cost_limit = 1000,   -- Allocate higher I/O quota for faster sweeps
+    autovacuum_vacuum_cost_delay = 2       -- Minimize sleep delay
+);
+</code></pre>
+<h3>Application-Level Root Causes of Stalled Vacuuming in Java / Spring</h3>
+<p>Even an optimally configured autovacuum engine can be completely neutralized by backend application flaws:</p>
+<ol>
+<li><strong>Long-Running <code>@Transactional</code> Methods with External Calls:</strong>
+   If a Java method holds an open transaction while calling third-party HTTP gateways, it pins its <code>xmin</code>. <code>VACUUM</code> is strictly forbidden from removing <em>any</em> dead tuple created after this transaction started across the <strong>entire database</strong>.</li>
+<li><strong>Unchunked Batch Processing:</strong>
+   Inserting or updating 1,000,000 records in a single <code>@Transactional</code> method generates massive amounts of dead tuples that cannot be cleared until the final commit.
+   <em>Remedy:</em> Use Spring Batch or programmatic transaction templates with chunk sizes of 500–1,000 records.</li>
+<li><strong>Leaked Database Connections:</strong>
+   Connections leaked from HikariCP that remain in the <code>idle in transaction</code> state halt garbage collection cluster-wide.</li>
+</ol>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Cost-Based Vacuuming Internals</h3>
+<p>To prevent background maintenance from consuming entire disk bandwidth and causing user-facing latency spikes, PostgreSQL enforces <strong>Cost-Based Vacuum Throttling</strong>:</p>
+<p>Each low-level storage operation incurs a defined credit cost:
+- Buffer hit in <code>shared_buffers</code> (<code>vacuum_cost_page_hit</code>): <strong>1</strong>
+- Cache miss read from OS kernel buffer (<code>vacuum_cost_page_miss</code>): <strong>2</strong>
+- Dirty page write to disk (<code>vacuum_cost_page_dirty</code>): <strong>20</strong></p>
+<p>When accumulated costs reach <strong><code>autovacuum_vacuum_cost_limit</code></strong> (default: <code>200</code>), the worker process sleeps for <strong><code>autovacuum_vacuum_cost_delay</code></strong> (default: <code>2ms</code>).</p>
+<pre><code>Modern NVMe SSD Optimization:
+Default settings (cost_limit = 200, delay = 2ms) were engineered for slow mechanical HDDs.
+On modern NVMe SSDs, autovacuum spends 90% of its time sleeping while tables bloat.
+Production Best Practice: Increase autovacuum_vacuum_cost_limit to 2000-5000 and keep delay &lt;= 2ms.
+</code></pre>
+<h3>Zero-Downtime Table Compaction: <code>pg_repack</code></h3>
+<p>Because <code>VACUUM FULL</code> acquires a table-wide <code>AccessExclusiveLock</code> (blocking all queries), running it on live systems causes service outages. Production environments use the open-source <strong><code>pg_repack</code></strong> extension to reclaim disk space online:</p>
+<figure class="mmd"><pre class="mermaid">graph TD
+    A[&quot;Bloated Table T&quot;] --&gt;|1. Initial Full Copy| B[&quot;New Compact Table T_new&quot;]
+    A --&gt;|2. Trigger logs concurrent INSERT/UPDATE/DELETE| L[&quot;Delta Log Table&quot;]
+    L --&gt;|3. Continuously replays changes| B
+    B --&gt;|4. Instant swap of catalog files (Sub-second lock)| A_final[&quot;Compacted Table T&quot;]
+</pre></figure>
+<p><strong><code>pg_repack</code> Operational Workflow:</strong>
+1. Creates an empty shadow table structured identically to the target table.
+2. Attaches a trigger to the original table to record all concurrent write operations into a temporary log table.
+3. Copies existing rows into the shadow table and builds all indexes.
+4. Replays logged changes onto the shadow table.
+5. Acquires an <code>AccessExclusiveLock</code> for a fraction of a second to swap catalog file nodes, and drops the bloated table.</p>
+<h3>Anti-Wraparound Emergency Freezing</h3>
+<p>When the age of the oldest unfrozen transaction in a database (<code>age(datfrozenxid)</code>) exceeds <code>autovacuum_freeze_max_age</code> (default: <strong>200,000,000 transactions</strong>), PostgreSQL triggers an <strong>aggressive anti-wraparound autovacuum</strong>:
+- It cannot be canceled via <code>pg_cancel_backend()</code>.
+- It bypasses cost throttling to finish as quickly as possible.
+- If neglected until <code>age</code> approaches 2,000,000,000, PostgreSQL forcefully shuts down and enters emergency single-user read-only mode to prevent silent data corruption.</p>
+<h3>Parallel Index Vacuuming (PostgreSQL 13+)</h3>
+<p>Starting with PostgreSQL 13, <code>VACUUM</code> can clean multiple B-tree indexes simultaneously using parallel background workers:</p>
+<pre><code class="language-sql">VACUUM (PARALLEL 4, VERBOSE) large_table;
+-- Spawns up to 4 parallel workers to sweep distinct indexes simultaneously!
+</code></pre>
+<h3>Real-Time Vacuum Progress Monitoring</h3>
+<pre><code class="language-sql">-- 1. Track live VACUUM progress:
+SELECT 
+    p.pid,
+    c.relname AS table_name,
+    p.phase,
+    p.heap_blks_scanned,
+    p.heap_blks_vacuumed,
+    ROUND(100.0 * p.heap_blks_scanned / NULLIF(p.heap_blks_total, 0), 2) AS progress_pct
+FROM pg_stat_progress_vacuum p
+JOIN pg_class c ON c.oid = p.relid;
+
+-- 2. Detect long-running transactions blocking VACUUM:
+SELECT pid, usename, now() - xact_start AS duration, state, query
+FROM pg_stat_activity
+WHERE (state = 'idle in transaction' OR state = 'active')
+  AND xact_start &lt; now() - INTERVAL '15 minutes'
+ORDER BY xact_start ASC;
+</code></pre>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why didn't the physical disk file size decrease after running <code>VACUUM</code> on a table where 10 million rows were deleted?</h3>
+<p><strong>Answer:</strong><br />
+Standard <code>VACUUM</code> does not defragment or relocate live tuples within the table file; it simply updates the internal line pointers inside each 8 KB heap page to <code>LP_UNUSED</code> and records available space in the Free Space Map (<code>_fsm</code>). This space is reserved for future <code>INSERT</code> and <code>UPDATE</code> operations within the same table. The only time standard <code>VACUUM</code> releases space to the OS is when completely empty pages happen to be situated at the very physical end (tail) of the table file. To return all freed space to the operating system, you must run <code>VACUUM FULL</code> or online compaction via <code>pg_repack</code>.</p>
+<h3>2. How can a Java backend developer accidentally paralyze autovacuum across an entire PostgreSQL cluster?</h3>
+<p><strong>Answer:</strong><br />
+By allowing an application transaction to remain open for an extended period (e.g., executing a slow third-party REST API call inside a Spring <code>@Transactional</code> method, or leaking an uncommitted connection in the <code>idle in transaction</code> state).<br />
+The transaction's <code>xmin</code> becomes the global visibility horizon (<code>oldestActiveXid</code>). PostgreSQL's MVCC rules prohibit <code>VACUUM</code> from purging <em>any</em> dead tuple whose <code>xmax</code> is greater than or equal to this oldest active <code>xmin</code>. Consequently, dead tuples accumulate across every write-heavy table in the entire database, causing massive table bloat, buffer cache eviction, and storage exhaustion.</p>
+<h3>3. What is Cost-Based Vacuuming, and why does default autovacuum often fall behind on modern NVMe SSD storage?</h3>
+<p><strong>Answer:</strong><br />
+Cost-Based Vacuuming throttles I/O by calculating a cumulative cost score for page operations (<code>page_hit = 1</code>, <code>page_miss = 2</code>, <code>page_dirty = 20</code>). Once the accumulated cost reaches <code>autovacuum_vacuum_cost_limit</code>, the worker sleeps for <code>autovacuum_vacuum_cost_delay</code> (2 ms).<br />
+Default PostgreSQL configurations set <code>cost_limit = 200</code>, which was designed decades ago for slow spinning HDDs. On modern NVMe SSDs capable of hundreds of thousands of IOPS, the worker reaches the 200-cost limit in microseconds and spends virtually all its time sleeping, processing only ~10–20 MB/s while incoming write throughput generates hundreds of megabytes of dead tuples per minute.</p>
+<h3>4. How does <code>pg_repack</code> achieve zero-downtime table compaction, and why is it preferred over <code>VACUUM FULL</code>?</h3>
+<p><strong>Answer:</strong><br />
+<code>VACUUM FULL</code> acquires an <code>AccessExclusiveLock</code> on the target table for the entire duration of the rewrite, blocking all incoming <code>SELECT</code>, <code>INSERT</code>, <code>UPDATE</code>, and <code>DELETE</code> queries, which causes application downtime.<br />
+<code>pg_repack</code> works online:
+1. It creates a new shadow table and builds all indexes in the background.
+2. It sets an audit trigger on the original table to record all concurrent write activity into a temporary log table.
+3. It replays these changes into the shadow table until synchronized.
+4. Only at the final swap does it take an <code>AccessExclusiveLock</code> for a fraction of a second to swap table file references in the system catalog and drop the bloated relation, keeping the database fully available.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Core Concepts (First 30 Seconds)</h3>
+<ul>
+<li><strong>Primary Function:</strong> <code>VACUUM</code> purges dead tuple versions (<code>dead tuples</code>) left by <code>UPDATE</code> and <code>DELETE</code>, marking page slots as reusable for future <code>INSERT</code>s.</li>
+<li><strong>Disk Space Behavior:</strong> Standard <code>VACUUM</code> <strong>does not shrink</strong> the table file on disk; it reclaims space internally. Physical disk reclamation requires <code>pg_repack</code> or <code>VACUUM FULL</code>.</li>
+<li><strong>Locking:</strong> Standard <code>VACUUM</code> runs concurrently with reads and writes (<code>ShareUpdateExclusiveLock</code>). <code>VACUUM FULL</code> takes an exclusive lock (<code>AccessExclusiveLock</code>), freezing application traffic.</li>
+<li><strong>Autovacuum Trigger:</strong> Automatically runs when $\text{dead_tuples} &gt; \text{threshold} + (\text{scale_factor} \times \text{rows})$.</li>
+<li><strong>Operational Danger:</strong> Long open transactions freeze the cleanup horizon, causing table bloat and XID wraparound risk.</li>
+</ul>
+<h3>Advanced Architectural Knowledge</h3>
+<ul>
+<li><strong>Throttling Tuning:</strong> On NVMe SSDs, raise <code>autovacuum_vacuum_cost_limit</code> from 200 to <code>2000</code>–<code>5000</code> to prevent worker sleep starvation.</li>
+<li><strong>Table-Level Tuning:</strong> Lower <code>autovacuum_vacuum_scale_factor</code> to <code>0.01</code>–<code>0.05</code> on tables with millions of rows.</li>
+<li><strong>Visibility Map:</strong> VACUUM updates the VM to enable <code>Index Only Scans</code> and skip clean pages during subsequent runs.</li>
+<li><strong>Emergency Freezing:</strong> Anti-wraparound autovacuum cannot be canceled and ignores throttling when transaction age exceeds 200M XIDs.</li>
+</ul>
+<h3>Red Flags (What NOT to Say)</h3>
+<ul>
+<li>❌ <em>"Standard VACUUM frees disk space back to the operating system."</em> (It only frees slots inside 8 KB pages).</li>
+<li>❌ <em>"Running VACUUM FULL every night in a cron job is recommended for maintenance."</em> (Takes an exclusive lock, causing production outages).</li>
+<li>❌ <em>"Disabling autovacuum is a safe way to boost write throughput."</em> (Guarantees database shutdown via 32-bit XID Wraparound).</li>
+<li>❌ <em>"VACUUM deletes all historical row versions immediately."</em> (It can only delete tuples older than the oldest active transaction snapshot).</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>How does MVCC work in PostgreSQL — Dead tuple generation and snapshot visibility rules</li>
+<li>Why is ANALYZE needed — Cost optimizer statistics collection</li>
+<li>What are the disadvantages of indexes — Write amplification and index bloat</li>
+<li>What is Explain plan — Spotting heap fetches and table scan overhead</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="why-is-analyze-needed.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Why is ANALYZE needed</span><span class="lv s">ADV</span></a><a href="how-does-b-tree-index-work.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How does B-tree index work</span><span class="lv s">ADV</span></a><a href="what-is-explain-plan.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Explain plan</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

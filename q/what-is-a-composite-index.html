@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is a composite index · Techno</title>
+<meta name="description" content="What is a composite index — Intermediate Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-a-composite-index" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Databases SQL PostgreSQL</span></div>
+<h1>What is a composite index</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Databases SQL PostgreSQL</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p>A <strong>composite index</strong> (also referred to as a <strong>compound</strong>, <strong>multi-column</strong>, or <strong>concatenated index</strong>) is an index created across two or more columns of a single database table simultaneously.</p>
+<h3>Why Use Composite Indexes?</h3>
+<p>A single well-designed composite index can satisfy queries that filter or sort by multiple columns together, often replacing several single-column indexes. This saves disk storage, reduces RAM cache requirements, and dramatically minimizes write amplification during <code>INSERT</code>, <code>UPDATE</code>, and <code>DELETE</code> operations.</p>
+<h3>Simple Analogy</h3>
+<p>Think of a physical telephone directory sorted first by <code>Last Name</code>, and second by <code>First Name</code>:
+- You can locate <code>"Smith, John"</code> instantly because the directory is ordered by last name, then first name.
+- You can locate all <code>"Smith"</code> entries with a fast contiguous range scan.
+- But if you only know the first name <code>"John"</code>, the directory order is useless — you would have to scan the entire book from beginning to end.</p>
+<h3>The Leftmost Prefix Rule</h3>
+<p>The single most important principle of composite B-trees is the <strong>Leftmost Prefix Rule</strong>:</p>
+<blockquote>
+<p>A composite index on columns <code>(A, B, C)</code> can only be used by queries that filter on the leading columns in strict sequential order from left to right.</p>
+</blockquote>
+<pre><code class="language-sql">-- Create a composite index on (city, age)
+CREATE INDEX idx_users_city_age ON users(city, age);
+
+-- ✅ Uses index: leading column 'city' is provided
+SELECT * FROM users WHERE city = 'Chicago';
+
+-- ✅ Uses index: both leading columns 'city' and 'age' are provided
+SELECT * FROM users WHERE city = 'Chicago' AND age = 30;
+
+-- ❌ CANNOT effectively use index: leading column 'city' is missing
+SELECT * FROM users WHERE age = 30;
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>How It Works Internally: Lexicographical Ordering</h3>
+<p>In a composite B-tree, keys are stored in a strict <strong>hierarchical (lexicographical)</strong> sort order:
+1. All rows are sorted primarily by the <strong>1st column</strong>.
+2. For identical values of the 1st column, rows are sorted by the <strong>2nd column</strong>.
+3. For identical values of the 1st and 2nd columns, rows are sorted by the <strong>3rd column</strong>, and so on.</p>
+<pre><code>Composite B-Tree Leaf Page Layout:
+┌──────────────────┬──────────────────┬────────────────────────┐
+│ Column 1: city   │ Column 2: age    │ TID Pointer (Heap Row) │
+├──────────────────┼──────────────────┼────────────────────────┤
+│ 'Berlin'         │ 22               │ (Block 4, Offset 1)    │
+│ 'Berlin'         │ 28               │ (Block 4, Offset 2)    │
+│ 'Berlin'         │ 35               │ (Block 5, Offset 1)    │
+│ 'London'         │ 19               │ (Block 5, Offset 2)    │
+│ 'London'         │ 40               │ (Block 6, Offset 1)    │
+│ 'Madrid'         │ 31               │ (Block 6, Offset 2)    │
+└──────────────────┴──────────────────┴────────────────────────┘
+</code></pre>
+<p>Notice that the values of <code>age</code> are only sorted <em>within each individual city</em>. Globally, <code>age</code> values (<code>22, 28, 35, 19, 40, 31</code>) are scattered and unordered.</p>
+<h3>The Golden Rule of Column Ordering</h3>
+<p>When designing a composite index, structure column positions according to the universal access pattern:</p>
+<p>$$\text{Equality Columns } (=) \longrightarrow \text{Range Columns } (&lt;, &gt;, \text{BETWEEN}) \longrightarrow \text{Sort / Payload Columns } (\text{ORDER BY} / \text{INCLUDE})$$</p>
+<h4>1. Equality Columns Before Range Columns</h4>
+<pre><code class="language-sql">-- Target Query:
+SELECT * FROM users WHERE city = 'Berlin' AND age &gt;= 25;
+
+-- ✅ CORRECT: Equality column 'city' first, Range column 'age' second
+CREATE INDEX idx_users_city_age ON users(city, age);
+
+-- ❌ SUBOPTIMAL: Range column first
+CREATE INDEX idx_users_age_city ON users(age, city);
+</code></pre>
+<p><em>Why?</em> When the query engine navigates <code>idx_users_age_city</code>, the condition <code>age &gt;= 25</code> matches a broad range of leaf pages. Because <code>city</code> is nested under each different <code>age</code>, the value <code>'Berlin'</code> is scattered across multiple disjoint locations in the index, preventing contiguous B-tree seeking.</p>
+<h4>2. Filtering Combined with Sorting (<code>ORDER BY</code>)</h4>
+<pre><code class="language-sql">-- Target Query:
+SELECT order_id, total_amount 
+FROM orders 
+WHERE customer_id = 42 
+ORDER BY created_at DESC 
+LIMIT 10;
+
+-- ✅ Ideal Index: Filters customer_id and directly returns rows in pre-sorted order
+CREATE INDEX idx_orders_customer_date 
+ON orders(customer_id, created_at DESC);
+</code></pre>
+<h3>Composite Index vs. Multiple Single-Column Indexes</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Scenario</th>
+<th style="text-align: left;">Separate Single Indexes: <code>idx(A)</code> + <code>idx(B)</code></th>
+<th style="text-align: left;">Single Composite Index: <code>idx(A, B)</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>WHERE A = 1</code></td>
+<td style="text-align: left;">✅ Fast Index Scan on <code>idx(A)</code></td>
+<td style="text-align: left;">✅ Fast Index Scan on <code>idx(A, B)</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>WHERE B = 2</code></td>
+<td style="text-align: left;">✅ Fast Index Scan on <code>idx(B)</code></td>
+<td style="text-align: left;">❌ Cannot use <code>idx(A, B)</code> (Leftmost prefix violated)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>WHERE A = 1 AND B = 2</code></td>
+<td style="text-align: left;">⚠️ Bitmap Index Scan (reads two indexes, builds two bitmaps, performs bitwise AND, then reads heap)</td>
+<td style="text-align: left;">✅ <strong>Instant, single-pass direct Index Scan</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Write Overhead</strong></td>
+<td style="text-align: left;">🔴 2 index updates on every <code>INSERT</code>/<code>DELETE</code></td>
+<td style="text-align: left;">🟢 1 index update on every <code>INSERT</code>/<code>DELETE</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Storage Footprint</strong></td>
+<td style="text-align: left;">🔴 2 distinct B-trees (high page overhead)</td>
+<td style="text-align: left;">🟢 1 consolidated B-tree</td>
+</tr>
+</tbody>
+</table></div>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Architectural Trade-offs: Composite Index vs. Covering Index (<code>INCLUDE</code>)</h3>
+<p>Introduced in PostgreSQL 11, the <code>INCLUDE</code> clause allows storing non-key payload attributes directly in B-tree leaf pages without including them in navigation keys:</p>
+<pre><code class="language-sql">-- Scenario: High-frequency customer lookup projecting status and amount
+-- 1. Standard Composite Index:
+CREATE INDEX idx_orders_composite ON orders(customer_id, status, amount);
+
+-- 2. Covering Index with INCLUDE:
+CREATE INDEX idx_orders_covering ON orders(customer_id) INCLUDE (status, amount);
+</code></pre>
+<h4>Detailed Comparison:</h4>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Feature</th>
+<th style="text-align: left;">Composite Index <code>(a, b)</code></th>
+<th style="text-align: left;">Covering Index <code>(a) INCLUDE (b)</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>B-tree Depth</strong></td>
+<td style="text-align: left;">Deeper (wide keys on root/internal nodes reduce fan-out)</td>
+<td style="text-align: left;"><strong>Shallower</strong> (internal nodes contain only column <code>a</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Usable in <code>WHERE b = 42</code></strong></td>
+<td style="text-align: left;">✅ Yes, when <code>a</code> is also in <code>WHERE</code></td>
+<td style="text-align: left;">❌ No, <code>b</code> cannot be used to navigate the index tree</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Usable in <code>ORDER BY a, b</code></strong></td>
+<td style="text-align: left;">✅ Yes, pre-sorted by <code>(a, b)</code></td>
+<td style="text-align: left;">❌ No, <code>b</code> is unordered in the leaf pages</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Index-Only Scans</strong></td>
+<td style="text-align: left;">✅ Yes</td>
+<td style="text-align: left;">✅ Yes (payload <code>b</code> retrieved from leaf page)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Unique Constraints</strong></td>
+<td style="text-align: left;">Enforces uniqueness across <code>(a, b)</code></td>
+<td style="text-align: left;">Enforces uniqueness <strong>only on column <code>a</code></strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3>Emulating Index Skip Scan via Recursive CTE</h3>
+<p>Unlike Oracle or MySQL 8.0+, PostgreSQL currently lacks a native <strong>Index Skip Scan</strong>. If a composite index exists on <code>(status, user_id)</code> where <code>status</code> has very low cardinality (<code>'ACTIVE'</code>, <code>'INACTIVE'</code>, <code>'PENDING'</code>), querying solely by <code>WHERE user_id = 999</code> normally causes PostgreSQL to fall back to a full table <code>Seq Scan</code>.</p>
+<p>You can emulate an ultra-fast Skip Scan using a <strong>Recursive CTE</strong>:</p>
+<pre><code class="language-sql">-- Emulates native Skip Scan across a low-cardinality leading prefix column
+WITH RECURSIVE skip_scan AS (
+    -- Anchor member: Find the lowest status
+    (SELECT MIN(status) AS status FROM orders)
+    UNION ALL
+    -- Recursive member: Find the next distinct status
+    SELECT (
+        SELECT MIN(status) 
+        FROM orders 
+        WHERE status &gt; s.status
+    )
+    FROM skip_scan s 
+    WHERE s.status IS NOT NULL
+)
+SELECT o.*
+FROM skip_scan s
+JOIN LATERAL (
+    -- Performs a fast point-lookup for each distinct status
+    SELECT * 
+    FROM orders 
+    WHERE status = s.status AND user_id = 999
+) o ON true;
+-- Turns a 25-second sequential scan on a 50M-row table into a ~1.5 ms index seek!
+</code></pre>
+<h3>Multi-Column Sort Directionality (Mixed Sorting)</h3>
+<p>PostgreSQL B-trees are bidirectional: an index on <code>(a ASC, b ASC)</code> can seamlessly execute <code>ORDER BY a DESC, b DESC</code> by reading leaf pages backwards via <code>P_PREV</code>.<br />
+However, <strong>it CANNOT satisfy mixed sort directions without an expensive in-memory sort</strong>:</p>
+<pre><code class="language-sql">-- Query requiring mixed sorting:
+SELECT * FROM leaderboard ORDER BY score DESC, created_at ASC;
+
+-- ❌ CANNOT avoid in-memory Sort node with standard index:
+CREATE INDEX idx_bad ON leaderboard(score, created_at);
+
+-- ✅ Avoids sorting completely:
+CREATE INDEX idx_good ON leaderboard(score DESC, created_at ASC);
+</code></pre>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. In a query <code>WHERE a = 10 AND b &gt; 100 AND c = 'ACTIVE'</code>, how does a composite index on <code>(a, b, c)</code> utilize column <code>c</code>?</h3>
+<p><strong>Answer:</strong><br />
+Column <code>c</code> is <strong>NOT used for B-tree index navigation (range narrowing)</strong>.<br />
+- Column <code>a</code> and column <code>b</code> are evaluated as <strong><code>Index Cond</code></strong> (index seek predicates). They determine the start and stop boundaries of the B-tree leaf page traversal.<br />
+- Because <code>b</code> is an inequality range (<code>&gt; 100</code>), values of <code>c</code> are no longer contiguous across the search range.<br />
+- However, column <code>c</code> is evaluated on the index leaf page as an <strong><code>Index Filter</code></strong> predicate <em>before</em> accessing the table heap. While it cannot reduce the number of index pages read, it saves substantial heap I/O by discarding non-matching tuples before touching the table.</p>
+<h3>2. If you already have a composite index on <code>(a, b)</code>, is there any reason to keep an index on <code>(a)</code> alone? What about an index on <code>(b)</code> alone?</h3>
+<p><strong>Answer:</strong><br />
+- <strong>Index on <code>(a)</code> alone:</strong> Almost always completely redundant! The composite index <code>(a, b)</code> can satisfy all equality, range, and sorting queries on <code>a</code> via the Leftmost Prefix Rule. You should drop <code>idx(a)</code> to save write I/O, unless <code>(a, b)</code> is exceptionally wide and <code>(a)</code> is queried millions of times per second with strict in-memory cache constraints.<br />
+- <strong>Index on <code>(b)</code> alone:</strong> Must be kept! The composite index <code>(a, b)</code> cannot be used by queries that filter solely on <code>b</code> without <code>a</code>.</p>
+<h3>3. Can a composite index enforce a uniqueness constraint while including unindexed payload columns?</h3>
+<p><strong>Answer:</strong><br />
+Yes, using the <code>UNIQUE ... INCLUDE</code> syntax:</p>
+<pre><code class="language-sql">CREATE UNIQUE INDEX idx_users_email_include_profile 
+ON users(email) INCLUDE (display_name, avatar_url);
+</code></pre>
+<p>This guarantees that <code>email</code> remains globally unique, while allowing queries like <code>SELECT display_name, avatar_url FROM users WHERE email = ?</code> to execute as an <strong>Index Only Scan</strong>. Storing payload columns under <code>INCLUDE</code> prevents them from participating in the uniqueness constraint.</p>
+<h3>4. What is the impact of column order in <code>(a, b)</code> if both columns are always filtered using exact equality (<code>WHERE a = ? AND b = ?</code>)?</h3>
+<p><strong>Answer:</strong><br />
+If both columns are always queried together with equality (<code>=</code>), the query planner executes with identical performance regardless of whether the index is <code>(a, b)</code> or <code>(b, a)</code>.<br />
+However, the tie-breaker should be chosen based on <strong>secondary query patterns</strong>:
+1. <strong>Partial queries:</strong> Place the column that is more frequently queried alone as the leading column.
+2. <strong>Cardinality / Selectivity:</strong> If both are queried alone equally often, placing the column with higher cardinality first can marginally improve compression and deduplication in modern PostgreSQL B-trees.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Core Rules</h3>
+<ul>
+<li><strong>Leftmost Prefix Rule:</strong> A composite index <code>(A, B, C)</code> can serve queries on <code>A</code>, <code>(A, B)</code>, and <code>(A, B, C)</code>. It cannot directly serve queries on <code>B</code>, <code>C</code>, or <code>(B, C)</code>.</li>
+<li><strong>Optimal Column Order:</strong> <code>Equality (=) columns</code> first $\rightarrow$ <code>Range (&lt;, &gt;, BETWEEN) columns</code> second $\rightarrow$ <code>Sort (ORDER BY) columns</code> third $\rightarrow$ <code>Payload (INCLUDE) columns</code> last.</li>
+<li><strong>Redundancy Cleanup:</strong> If you have <code>CREATE INDEX (a, b)</code>, drop <code>CREATE INDEX (a)</code>.</li>
+<li><strong>Directionality:</strong> B-trees can scan backwards for identical direction (<code>DESC, DESC</code> matches <code>ASC, ASC</code>), but mixed direction (<code>ASC, DESC</code>) requires an explicit matching index definition.</li>
+</ul>
+<h3>Advanced Architectural Concepts</h3>
+<ul>
+<li><strong><code>INCLUDE</code> Clause:</strong> Keeps root and internal nodes narrow by storing non-search payload columns solely in leaf pages, boosting cache hit ratios for Index Only Scans.</li>
+<li><strong>Skip Scan Emulation:</strong> PostgreSQL lacks native B-tree Skip Scan; emulate it for low-cardinality prefixes via a Recursive CTE.</li>
+<li><strong>Max Recommended Columns:</strong> Keep composite indexes to 2–4 columns. Exceeding 5 columns causes leaf page bloat and harms buffer cache hit ratios.</li>
+</ul>
+<h3>Red Flags (What NOT to Say)</h3>
+<ul>
+<li>❌ <em>"The database optimizer can rearrange the composite index to match any WHERE clause."</em> (The optimizer cannot alter the physical layout of the B-tree).</li>
+<li>❌ <em>"It's better to create separate single-column indexes on every column and let PostgreSQL bitmap-join them."</em> (A composite index is significantly faster, executes in a single pass, and avoids bitmap creation overhead).</li>
+<li>❌ <em>"Range columns should go first because they eliminate the most rows."</em> (Range columns placed first break B-tree navigation for all subsequent columns).</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>What are indexes and why are they needed — Index fundamentals and scan types</li>
+<li>How does B-tree index work — Internal multi-way search tree mechanics</li>
+<li>What is index cardinality — Selectivity and B-tree column ordering</li>
+<li>What are the disadvantages of indexes — Write amplification trade-offs</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="when-should-you-create-an-index.html"><svg class="i"><use href="#i-msg-q"/></svg><span>When should you create an index</span><span class="lv m">INT</span></a><a href="what-are-the-disadvantages-of-indexes.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What are the disadvantages of indexes</span><span class="lv m">INT</span></a><a href="what-is-index-cardinality.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is index cardinality</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Queries, mutations and subscriptions · Techno</title>
+<meta name="description" content="Queries, mutations and subscriptions — Intermediate APIs &amp; web interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="queries-mutations-and-subscriptions" data-track="apis">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-plug"/></svg><a href="../topics.html#apis">APIs &amp; web</a><svg class="i sm"><use href="#i-chev"/></svg><span>GraphQL: what it is and why</span></div>
+<h1>Queries, mutations and subscriptions</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">GraphQL: what it is and why</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Queries read data, mutations change data (top-level fields run in order), and subscriptions push events over a long-lived connection.</p>
+<p><strong>Story:</strong> At a bank: asking your balance is a query. Depositing money is a mutation, and two deposits in one slip are done in order. An SMS alert for every transaction is a subscription.</p>
+<p><strong>How it works:</strong>
+1. <strong>Query</strong> with variables and fragments (reusable field sets):</p>
+<pre><code class="language-graphql">query OrderPage($id: ID!) {
+  order(id: $id) {
+    id
+    status
+    ...CustomerBits
+    items { sku qty }
+  }
+}
+fragment CustomerBits on Order { customer { name } }
+</code></pre>
+<ol start="2">
+<li><strong>Mutation:</strong> top-level fields run <strong>in order</strong>, so <code>debit</code> then <code>credit</code> is predictable. Return the changed object so the client cache can update.</li>
+</ol>
+<pre><code class="language-graphql">mutation { placeOrder(input: { items: [{ sku: &quot;TEA-1&quot;, qty: 2 }] }) {
+  ... on Order { id status }
+  ... on OutOfStock { sku available }
+} }
+</code></pre>
+<ol start="3">
+<li><strong>Subscription:</strong> usually over WebSocket with the <code>graphql-transport-ws</code> protocol (from the <code>graphql-ws</code> library). Spring for GraphQL also supports subscriptions over SSE. The server resolver returns a stream (<code>Flux</code> in Spring).</li>
+</ol>
+<p><strong>Diagram (a subscription):</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant App
+    participant Server
+    participant Kafka
+    App-&gt;&gt;Server: WebSocket connect, connection_init with token
+    Server--&gt;&gt;App: connection_ack
+    App-&gt;&gt;Server: subscribe orderStatus(orderId 42)
+    Kafka--&gt;&gt;Server: OrderShipped event for 42
+    Server--&gt;&gt;App: next data SHIPPED
+    Kafka--&gt;&gt;Server: OrderDelivered event for 42
+    Server--&gt;&gt;App: next data DELIVERED
+    App-&gt;&gt;Server: complete
+</pre></figure>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Named operations (<code>query OrderPage</code>) for logs and metrics</td>
+<td>Anonymous queries: no idea which screen is slow</td>
+</tr>
+<tr>
+<td>Variables, not string-built queries</td>
+<td>Values pasted into the query string (no caching, injection risk)</td>
+</tr>
+<tr>
+<td>Subscriptions for small, targeted events</td>
+<td>Subscriptions streaming whole objects every second</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"Queries read and their fields may resolve in parallel, mutations change data and their top-level fields run in order, and subscriptions push events, usually over WebSocket with the graphql-transport-ws protocol or over SSE.
+I always use named operations and variables, so I can monitor per operation and cache parsed documents."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Can a GET request carry a query?</strong> Yes, for queries (never mutations). It helps CDN caching with persisted queries.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="resolvers-n-1-and-dataloader.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Resolvers, N+1 and DataLoader</span><span class="lv s">ADV</span></a><a href="pagination-with-cursor-connections.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Pagination with cursor connections</span><span class="lv m">INT</span></a><a href="errors-and-partial-data.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Errors and partial data</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>APIs &amp; web</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

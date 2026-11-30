@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>In-Memory Token Bucket Rate Limiter HandlerInterceptor · Techno</title>
+<meta name="description" content="In-Memory Token Bucket Rate Limiter HandlerInterceptor — Advanced Spring &amp; Spring Boot interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="in-memory-token-bucket-rate-limiter-handlerinterceptor" data-track="spring">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-leaf"/></svg><a href="../topics.html#spring">Spring &amp; Spring Boot</a><svg class="i sm"><use href="#i-chev"/></svg><span>Spring Boot Real-World Coding &amp; Architecture Programs Production • 2026 Specs</span></div>
+<h1>In-Memory Token Bucket Rate Limiter HandlerInterceptor</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Spring Boot Real-World Coding &amp; Architecture Programs Production • 2026 Specs</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p>Guards REST APIs against DoS and abusive scraping using a concurrent token bucket algorithm.</p>
+<pre><code class="language-java">import jakarta.servlet.http.*;
+import org.springframework.stereotype.Component;
+import org.springframework.web.servlet.HandlerInterceptor;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
+@Component
+public class RateLimiterInterceptor implements HandlerInterceptor {
+    private static final int MAX_TOKENS = 50;
+    private static final long REFILL_INTERVAL_MS = 60000; // 1 minute
+    private final ConcurrentHashMap buckets = new ConcurrentHashMap&lt;&gt;();
+    @Override
+    public boolean preHandle(HttpServletRequest req, HttpServletResponse res, Object handler) throws Exception {
+        String clientIp = req.getRemoteAddr();
+        TokenBucket bucket = buckets.computeIfAbsent(clientIp, k -&gt; new TokenBucket(MAX_TOKENS, REFILL_INTERVAL_MS));
+        if (!bucket.tryConsume()) {
+            res.setStatus(429); // Too Many Requests
+            res.setHeader("Retry-After", "60");
+            res.getWriter().write("{\"error\":\"Rate limit exceeded. Try again in 60s.\"}");
+            return false;
+        }
+        return true;
+    }
+    static class TokenBucket {
+        private final int capacity;
+        private final long refillInterval;
+        private final AtomicInteger tokens;
+        private volatile long lastRefillTimestamp;
+        public TokenBucket(int cap, long interval) {
+            this.capacity = cap;
+            this.refillInterval = interval;
+            this.tokens = new AtomicInteger(cap);
+            this.lastRefillTimestamp = System.currentTimeMillis();
+        }
+        public synchronized boolean tryConsume() {
+            refill();
+            if (tokens.get() &gt; 0) {
+                tokens.decrementAndGet();
+                return true;
+            }
+            return false;
+        }
+        private void refill() {
+            long now = System.currentTimeMillis();
+            if (now - lastRefillTimestamp &gt; refillInterval) {
+                tokens.set(capacity);
+                lastRefillTimestamp = now;
+            }
+        }
+    }
+}</code></pre>
+Spring Boot Coding • Spring Data JPA</div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="dynamic-multi-criteria-search-with-spring-data-jpa-specification.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Dynamic Multi-Criteria Search with Spring Data JPA Specification</span><span class="lv s">ADV</span></a><a href="modern-synchronous-resilient-client-using-spring-boot-3-restclient.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Modern Synchronous &amp; Resilient Client using Spring Boot 3 RestClient</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Spring &amp; Spring Boot</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

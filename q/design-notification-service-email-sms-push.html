@@ -1,0 +1,693 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Design Notification service (email, SMS, push) · Techno</title>
+<meta name="description" content="Design Notification service (email, SMS, push) — Advanced System design interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="design-notification-service-email-sms-push" data-track="system-design">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-network"/></svg><a href="../topics.html#system-design">System design</a><svg class="i sm"><use href="#i-chev"/></svg><span>HLD case studies</span></div>
+<h1>Design Notification service (email, SMS, push)</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">HLD case studies</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p>← System design basics · ← Main README</p>
+<p><strong>In one line:</strong> Take a "tell this user X" request and check what the user allows. Then deliver it once, on the right channels, even when providers fail.</p>
+<p><strong>Story:</strong> A family is sending wedding invitations.
+Close friends get a card by hand, others get a WhatsApp message, and grandparents get a phone call.
+Nobody calls grandma after 9 PM. Nobody invites the same uncle twice.
+If the courier is on strike, they switch to another courier.
+A notification service does the same: right channel, right time, once, with a backup.</p>
+<hr />
+<h2>1. How the interviewer asks it</h2>
+<p>Common wordings:</p>
+<ul>
+<li>"Design a notification system that sends push, SMS and email."</li>
+<li>"We have 10 million users. Design the notification service."</li>
+<li>"Design the notification system for Flipkart or Swiggy order updates."</li>
+</ul>
+<p>Where it is asked: candidates report it in Flipkart SDE-2 design rounds. A Stripe senior loop report mentions a notification low-level design. It is also a common "vague prompt" in 2026 trend reports.</p>
+<p><strong>What they are really testing:</strong></p>
+<ul>
+<li>Do you <strong>separate urgent from bulk</strong> traffic, so a marketing blast never delays an OTP?</li>
+<li>Do you handle <strong>unreliable third parties</strong>: retries, failover, duplicates?</li>
+<li>Do you respect the <strong>user</strong>: preferences, quiet hours, not too many messages?</li>
+</ul>
+<hr />
+<h2>2. Questions to ask (with assumed answers)</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Why it matters</th>
+<th>What we assume</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Which channels?</td>
+<td>Each channel has its own provider and limits</td>
+<td>Push (FCM for Android, APNs for iOS), SMS, email, in-app inbox</td>
+</tr>
+<tr>
+<td>Transactional or marketing?</td>
+<td>Different priority and rules</td>
+<td>Both. OTP and order updates are urgent. Campaigns are bulk.</td>
+</tr>
+<tr>
+<td>How many users and messages?</td>
+<td>Queue and worker sizing</td>
+<td>10M daily users, ~10 notifications each a day</td>
+</tr>
+<tr>
+<td>Big campaigns?</td>
+<td>Spikes</td>
+<td>Yes, up to 50M users at once</td>
+</tr>
+<tr>
+<td>How fast for urgent ones?</td>
+<td>Separate fast lane</td>
+<td>OTP within 5 seconds, order updates within 30 seconds</td>
+</tr>
+<tr>
+<td>User preferences and opt-out?</td>
+<td>Must check before sending</td>
+<td>Yes, per category and per channel</td>
+</tr>
+<tr>
+<td>Quiet hours?</td>
+<td>Delayed sending</td>
+<td>Yes, 10 PM to 8 AM in the user's time zone, not for OTP</td>
+</tr>
+<tr>
+<td>Delivery guarantee?</td>
+<td>Duplicates vs losses</td>
+<td>At-least-once. Duplicates must be rare.</td>
+</tr>
+<tr>
+<td>Who calls us?</td>
+<td>API shape</td>
+<td>Other internal services, and a campaign tool for marketing</td>
+</tr>
+<tr>
+<td>Templates and languages?</td>
+<td>Template store</td>
+<td>Yes, versioned templates, English and Hindi</td>
+</tr>
+<tr>
+<td>Do we track delivery and opens?</td>
+<td>Callbacks and analytics</td>
+<td>Delivery yes. Opens and clicks as basic analytics.</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>3. Assumptions</h2>
+<ol>
+<li>10M daily users × 10 = 100M notifications a day.</li>
+<li>Channels: push, SMS, email, in-app. Providers are third parties.</li>
+<li>Two lanes: urgent (OTP, orders) and bulk (marketing).</li>
+<li>At-least-once delivery. Dedup by notification ID.</li>
+<li>Preferences, quiet hours and per-user caps apply. Security messages ignore quiet hours.</li>
+<li>Two SMS providers and two email providers, for failover.</li>
+</ol>
+<hr />
+<h2>4. Requirements</h2>
+<p><strong>Functional (what it does):</strong></p>
+<ul>
+<li>Accept a notification request from any internal service.</li>
+<li>Check preferences, quiet hours and caps. Pick channels and devices.</li>
+<li>Render the message from a template, in the user's language.</li>
+<li>Send through providers. Retry on failure. Switch provider if one is down.</li>
+<li>Store status (queued, sent, delivered, failed) and show an in-app inbox.</li>
+<li>Run scheduled campaigns to big user groups.</li>
+</ul>
+<p><strong>Non-functional (how well):</strong></p>
+<ul>
+<li>Urgent messages fast: OTP under 5 s end to end.</li>
+<li>Bulk traffic must never slow urgent traffic.</li>
+<li>Never lose an accepted notification. Duplicates should be rare.</li>
+<li>Stay within provider rate limits.</li>
+<li>Scale to campaign spikes without falling over.</li>
+</ul>
+<hr />
+<h2>5. Numbers</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Math</th>
+<th>Result</th>
+<th>Decision it drives</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Average rate</td>
+<td>100M ÷ 100,000 s</td>
+<td>~1,000/s</td>
+<td>Easy for a few workers</td>
+</tr>
+<tr>
+<td>Campaign spike</td>
+<td>50M users in 10 min</td>
+<td>~80,000/s</td>
+<td><strong>Providers cannot take this. Queue it and throttle.</strong></td>
+</tr>
+<tr>
+<td>Campaign, throttled</td>
+<td>50M over 30 min</td>
+<td>~28,000/s</td>
+<td>Agree a send rate with each provider</td>
+</tr>
+<tr>
+<td>SMS share</td>
+<td>10% of 100M</td>
+<td>~10M/day, ~100/s</td>
+<td>SMS costs money. Caps and dedup matter.</td>
+</tr>
+<tr>
+<td>Status log</td>
+<td>100M × ~1 KB</td>
+<td>~100 GB/day</td>
+<td>Write-heavy log. <strong>Use Cassandra with a 90-day TTL</strong> (~9 TB).</td>
+</tr>
+<tr>
+<td>Devices</td>
+<td>50M users × 2 devices × 200 bytes</td>
+<td>~20 GB</td>
+<td>Fits a SQL DB, cache the hot part</td>
+</tr>
+<tr>
+<td>Preferences</td>
+<td>read on every notification</td>
+<td>~1,000–30,000 reads/s</td>
+<td><strong>Cache in Redis</strong></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>6. APIs</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>API</th>
+<th>Who calls it</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST /v1/notifications</code></td>
+<td>Internal services</td>
+<td>Send one notification</td>
+</tr>
+<tr>
+<td><code>POST /v1/campaigns</code></td>
+<td>Marketing tool</td>
+<td>Send to a user segment at a time</td>
+</tr>
+<tr>
+<td><code>GET /v1/notifications/{id}</code></td>
+<td>Internal services, support</td>
+<td>Status per channel</td>
+</tr>
+<tr>
+<td><code>GET, PUT /v1/users/{id}/preferences</code></td>
+<td>App settings screen</td>
+<td>Read or change opt-outs and quiet hours</td>
+</tr>
+<tr>
+<td><code>POST /v1/users/{id}/devices</code></td>
+<td>Mobile app</td>
+<td>Register a push token</td>
+</tr>
+<tr>
+<td><code>POST /v1/providers/{name}/callbacks</code></td>
+<td>Providers</td>
+<td>Delivery receipts (delivered, bounced)</td>
+</tr>
+</tbody>
+</table></div>
+<p>Send one:</p>
+<pre><code class="language-http">POST /v1/notifications
+Idempotency-Key: order-981-shipped
+
+{ &quot;userId&quot;: &quot;u_42&quot;, &quot;category&quot;: &quot;ORDER_UPDATE&quot;, &quot;priority&quot;: &quot;HIGH&quot;,
+  &quot;templateId&quot;: &quot;order_shipped&quot;, &quot;data&quot;: { &quot;orderId&quot;: &quot;981&quot;, &quot;eta&quot;: &quot;Tue&quot; },
+  &quot;channels&quot;: [&quot;PUSH&quot;, &quot;SMS&quot;] }
+</code></pre>
+<pre><code class="language-json">{ &quot;notificationId&quot;: &quot;n_7f3a&quot;, &quot;status&quot;: &quot;ACCEPTED&quot; }
+</code></pre>
+<ul>
+<li>We return <code>202 Accepted</code> at once. Sending happens in the background.</li>
+<li>The <code>Idempotency-Key</code> comes from the caller. The same order event sent twice gives one notification. See Idempotency.</li>
+</ul>
+<hr />
+<h2>7. Data model</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Table</th>
+<th>Store</th>
+<th>Main columns</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>notifications</code></td>
+<td>Cassandra</td>
+<td><code>notification_id</code>, <code>idempotency_key</code>, <code>user_id</code>, <code>category</code>, <code>priority</code>, <code>template_id</code>, <code>data</code>, <code>created_at</code></td>
+</tr>
+<tr>
+<td><code>deliveries</code></td>
+<td>Cassandra</td>
+<td><code>notification_id</code>, <code>channel</code>, <code>target</code> (device or phone), <code>provider</code>, <code>status</code>, <code>attempts</code>, <code>provider_msg_id</code>, <code>updated_at</code></td>
+</tr>
+<tr>
+<td><code>inbox</code></td>
+<td>Cassandra</td>
+<td>partition <code>user_id</code>, sorted by <code>created_at</code> desc; <code>title</code>, <code>body</code>, <code>read</code></td>
+</tr>
+<tr>
+<td><code>preferences</code></td>
+<td>PostgreSQL + Redis cache</td>
+<td><code>user_id</code>, <code>category</code>, <code>channel</code>, <code>enabled</code></td>
+</tr>
+<tr>
+<td><code>user_settings</code></td>
+<td>PostgreSQL + Redis cache</td>
+<td><code>user_id</code>, <code>timezone</code>, <code>quiet_start</code>, <code>quiet_end</code>, <code>language</code></td>
+</tr>
+<tr>
+<td><code>devices</code></td>
+<td>PostgreSQL</td>
+<td><code>user_id</code>, <code>device_id</code>, <code>platform</code>, <code>push_token</code>, <code>last_seen</code></td>
+</tr>
+<tr>
+<td><code>templates</code></td>
+<td>PostgreSQL</td>
+<td><code>template_id</code>, <code>version</code>, <code>channel</code>, <code>locale</code>, <code>subject</code>, <code>body</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Why two databases:</strong></p>
+<ul>
+<li><strong>Cassandra</strong> for the notification log and inbox. It is built for many writes, data spread by <code>user_id</code>, and auto-delete by TTL (time to live).</li>
+<li><strong>PostgreSQL</strong> for preferences, devices and templates. Small data, read often, edited by users. Easy to query and update.</li>
+<li>Idempotency key lookup: a Redis key with a 24-hour TTL, plus a unique index in the log.</li>
+</ul>
+<hr />
+<h2>8. Architecture, version 1 (simple)</h2>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    P[&quot;Order, Payment, other services&quot;] --&gt; API[&quot;Notification API&quot;]
+    API --&gt; DB[&quot;PostgreSQL: prefs, templates, log&quot;]
+    API --&gt; Q[&quot;Queue, one per channel&quot;]
+    Q --&gt; PW[&quot;Push worker&quot;]
+    Q --&gt; SW[&quot;SMS worker&quot;]
+    Q --&gt; EW[&quot;Email worker&quot;]
+    PW --&gt; PR[&quot;Providers: FCM, APNs, SMS vendor, email&quot;]
+    SW --&gt; PR
+    EW --&gt; PR
+</pre></figure>
+<ul>
+<li><strong>Notification API:</strong> checks preferences, renders the template, writes a log row, and puts one task per channel on that channel's queue.</li>
+<li><strong>One queue per channel.</strong> A slow SMS vendor does not block emails.</li>
+<li><strong>Workers</strong> call the provider and update the status.</li>
+<li>This is enough for a few hundred notifications per second.</li>
+</ul>
+<hr />
+<h2>9. Architecture, version 2 (at scale)</h2>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    P[&quot;Internal services&quot;] --&gt; API[&quot;Notification API&quot;]
+    CMP[&quot;Campaign Service&quot;] --&gt; API
+    API --&gt; PT[&quot;Prefs + templates (Redis cache)&quot;]
+    API --&gt; SCH[&quot;Scheduler: quiet hours, send later&quot;]
+    SCH --&gt; KH
+    API --&gt; KH[&quot;Kafka: urgent topics per channel&quot;]
+    API --&gt; KB[&quot;Kafka: bulk topics per channel&quot;]
+    KH --&gt; W[&quot;Channel workers (separate pools)&quot;]
+    KB --&gt; W
+    W --&gt; RD[&quot;Redis: dedup + rate limits&quot;]
+    W --&gt; AD[&quot;Provider adapters with failover&quot;]
+    AD --&gt; EXT[&quot;FCM, APNs, SMS A and B, Email A and B&quot;]
+    W --&gt; LOG[&quot;Cassandra: status log + inbox&quot;]
+    EXT --&gt;|&quot;delivery receipts&quot;| CB[&quot;Callback handler&quot;]
+    CB --&gt; LOG
+    W --&gt; DLQ[&quot;Dead letter topic&quot;]
+</pre></figure>
+<p><strong>What changed and why:</strong></p>
+<ul>
+<li><strong>Urgent and bulk topics, per channel.</strong> Six lanes: push, SMS and email, each urgent and bulk. A 50M campaign fills only the bulk lanes. See Message queues.</li>
+<li><strong>Separate worker pools</strong> per lane. This is the bulkhead idea: a flood in one pool cannot use another pool's threads.</li>
+<li><strong>Campaign Service.</strong> Reads the user segment in pages and sends requests at a set speed.</li>
+<li><strong>Scheduler.</strong> Holds messages for quiet hours or "send at 9 AM". It can be the job scheduler.</li>
+<li><strong>Redis for dedup and rate limits.</strong> Stops double sends. Keeps us under provider and per-user limits.</li>
+<li><strong>Provider adapters.</strong> One interface, many vendors. A circuit breaker per vendor switches to the backup.</li>
+<li><strong>Callback handler.</strong> Providers tell us "delivered" or "bounced" later. We update the log.</li>
+<li><strong>Dead letter topic (DLQ).</strong> Messages that failed many times wait here for a person or a replay tool.</li>
+</ul>
+<hr />
+<h2>10. Step-by-step flows</h2>
+<p><strong>Order shipped → push + SMS (happy path):</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Order
+    participant API
+    participant Prefs
+    participant Kafka
+    participant Worker
+    participant Provider
+    participant Log
+    Order-&gt;&gt;API: POST /notifications (key order-981-shipped)
+    API-&gt;&gt;API: seen this key? no
+    API-&gt;&gt;Prefs: user u_42 settings for ORDER_UPDATE
+    Prefs--&gt;&gt;API: push on, SMS on, not quiet hours
+    API-&gt;&gt;Log: insert notification n_7f3a, status QUEUED
+    API-&gt;&gt;Kafka: push task + SMS task (urgent topics, key u_42)
+    API--&gt;&gt;Order: 202 Accepted
+    Kafka-&gt;&gt;Worker: SMS task
+    Worker-&gt;&gt;Worker: dedup check, user cap check, render template
+    Worker-&gt;&gt;Provider: send SMS
+    Provider--&gt;&gt;Worker: accepted, msg id 88
+    Worker-&gt;&gt;Log: status SENT
+    Provider--)Log: later, callback DELIVERED
+</pre></figure>
+<p><strong>SMS provider fails (retry, failover, dead letter):</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Worker
+    participant VendorA
+    participant VendorB
+    participant DLQ
+    Worker-&gt;&gt;VendorA: send SMS
+    VendorA--&gt;&gt;Worker: 503 error
+    Worker-&gt;&gt;Worker: wait 1 s, then 2 s, then 4 s (backoff)
+    alt VendorA works again
+        Worker-&gt;&gt;VendorA: send SMS
+        VendorA--&gt;&gt;Worker: accepted
+    else many errors, circuit breaker opens
+        Worker-&gt;&gt;VendorB: send SMS (backup)
+        VendorB--&gt;&gt;Worker: accepted
+    else both fail 5 times
+        Worker-&gt;&gt;DLQ: park task, alert on-call
+    end
+</pre></figure>
+<hr />
+<h2>11. Deep dives</h2>
+<h3>11.1 The pipeline: queues per channel and priority</h3>
+<p><strong>Why one queue is wrong:</strong> marketing puts 50M messages in the queue at 9 AM. An OTP arrives at 9:01. It waits behind 50M messages. The user cannot log in.</p>
+<p><strong>Our lanes:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Topic</th>
+<th>What goes in</th>
+<th>Workers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>notif.push.urgent</code></td>
+<td>Order updates, security alerts</td>
+<td>Own pool, always some spare capacity</td>
+</tr>
+<tr>
+<td><code>notif.sms.urgent</code></td>
+<td>OTP</td>
+<td>Own pool, reserved provider capacity</td>
+</tr>
+<tr>
+<td><code>notif.email.urgent</code></td>
+<td>Receipts, password reset</td>
+<td>Own pool</td>
+</tr>
+<tr>
+<td><code>notif.*.bulk</code></td>
+<td>Campaigns, digests</td>
+<td>Throttled pool, can be slow</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>Kafka key = <code>user_id</code>.</strong> One user's messages stay in order ("shipped" before "delivered"). See Kafka message ordering.</li>
+<li><strong>Fan-out happens in two steps.</strong> A campaign becomes one request per user. Each request becomes one task per channel and device.</li>
+<li><strong>Campaign fan-out:</strong> the Campaign Service reads the segment 1,000 users at a time. It sends at a set speed, for example 30,000 per second. It keeps a cursor, so a crash resumes where it stopped.</li>
+<li><strong>Check preferences at send time</strong>, not when the campaign was created. A user who opted out at 8:59 must not get the 9:00 message.</li>
+</ul>
+<h3>11.2 Preferences, quiet hours and per-user caps</h3>
+<p>The worker (or API) asks these in order:</p>
+<ol>
+<li><strong>Is this category mandatory?</strong> OTP and security alerts cannot be turned off. They also skip quiet hours.</li>
+<li><strong>Has the user opted out</strong> of this category on this channel? Then skip that channel.</li>
+<li><strong>Is it quiet hours</strong> in the user's time zone? Then send it to the Scheduler for 8 AM. Do not drop it.</li>
+<li><strong>Is the user over the cap?</strong> For example, max 3 marketing pushes a day. A Redis counter per user per day: <code>INCR cap:u_42:2026-11-16</code>.</li>
+<li><strong>Which devices and addresses?</strong> All active push tokens, the verified phone, the verified email.</li>
+</ol>
+<ul>
+<li><strong>Digest instead of spam:</strong> "Rahul and 4 others liked your post" is one notification, not five. Hold likes for a few minutes, then send one.</li>
+<li>Preferences are read on every message. Cache them in Redis. On change, delete the cache key.</li>
+</ul>
+<h3>11.3 Retries, failover and no double sends</h3>
+<p>We promise <em>at-least-once</em>: we may send twice in rare cases, but we never silently lose a message.</p>
+<p><strong>Where duplicates come from, and the fix:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Source of duplicate</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Caller sends the same request twice</td>
+<td><code>Idempotency-Key</code> check at the API</td>
+</tr>
+<tr>
+<td>Kafka gives the same task twice</td>
+<td>Dedup key per delivery in Redis (see code)</td>
+</tr>
+<tr>
+<td>Provider timed out, but did send</td>
+<td>Some providers accept our own message ID and dedupe it. Otherwise accept a rare duplicate.</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Retry rules:</strong></p>
+<ul>
+<li><strong>Retry:</strong> timeouts, 5xx errors, 429 from the provider. Use backoff with jitter.</li>
+<li><strong>Do not retry:</strong> invalid phone, unsubscribed email, invalid push token. For a bad push token, delete the device row.</li>
+<li><strong>Expiry on every task:</strong> an OTP older than 5 minutes is useless. Drop it instead of retrying.</li>
+<li>After 5 tries, send to the dead letter topic and alert.</li>
+</ul>
+<p><strong>Failover:</strong> a circuit breaker per provider. When vendor A fails often, the breaker opens and the adapter uses vendor B. It tries A again after 30 s.</p>
+<pre><code class="language-java">@KafkaListener(topics = &quot;notif.sms.urgent&quot;, groupId = &quot;sms-workers&quot;)
+public void onTask(SmsTask task) {
+    if (task.expiresAt().isBefore(Instant.now())) { log.markExpired(task); return; } // stale OTP
+    String key = &quot;sms:&quot; + task.deliveryId();
+    Boolean first = redis.opsForValue()
+        .setIfAbsent(key, &quot;SENDING&quot;, Duration.ofMinutes(5)); // lock; expires if we crash
+    if (!Boolean.TRUE.equals(first)) return;                  // sent or in progress
+    try {
+        String msgId = smsRouter.send(task);                  // vendor A, or B if A's breaker is open
+        redis.opsForValue().set(key, &quot;SENT&quot;, Duration.ofHours(24));
+        log.markSent(task.deliveryId(), msgId);
+    } catch (PermanentFailure e) {
+        log.markFailed(task.deliveryId(), e.getMessage());    // bad number: no retry
+    } catch (RetryableFailure e) {
+        redis.delete(key);                                    // let the retry send it
+        throw e;                                              // retried with backoff, then DLQ
+    }
+}
+</code></pre>
+<p>More: Handling duplicate events.</p>
+<h3>11.4 Provider rate limits and templates</h3>
+<p><strong>Provider limits:</strong></p>
+<ul>
+<li>Each provider account allows a fixed rate (for example, our SMS plan allows 500/s). Going over gives errors or a ban.</li>
+<li>Workers take a token from a shared token bucket per provider before each send. See rate-limiter.md.</li>
+<li>Urgent traffic gets its own reserved share. Bulk uses what is left.</li>
+<li><strong>Per user:</strong> caps from 11.2. <strong>Per provider:</strong> token bucket. Both live in Redis.</li>
+</ul>
+<p><strong>Templates:</strong></p>
+<ul>
+<li>A template has an ID, a version, a channel and a language: <code>order_shipped / v3 / SMS / hi-IN</code>.</li>
+<li>The worker renders it with the data: "Your order {{orderId}} is on the way."</li>
+<li>New versions do not change old messages. The log stores the version used.</li>
+<li>SMS is short: 160 characters in plain English, 70 with Hindi (Unicode). Keep SMS templates short.</li>
+<li>In India, business SMS templates must be pre-registered with telecom operators (TRAI's DLT system). So SMS text cannot be free text.</li>
+</ul>
+<hr />
+<h2>12. Follow-up questions interviewers ask</h2>
+<ul>
+<li><strong>SMS provider is down?</strong> Circuit breaker opens. Traffic goes to the backup provider. Urgent first, bulk can wait.</li>
+<li><strong>Campaign to 50M users at 9 AM?</strong> Schedule it. Throttle to a rate providers accept. Use only bulk lanes. It finishes in about 30 minutes.</li>
+<li><strong>OTP must arrive in seconds?</strong> Urgent SMS lane, own workers, reserved provider capacity. Drop it after 5 minutes.</li>
+<li><strong>User has 3 devices?</strong> Send to all active push tokens. When the provider says "token invalid", delete it.</li>
+<li><strong>How do you track delivery and opens?</strong> Provider callbacks for delivered or bounced. Tracking links and app events for opens and clicks. All go into an analytics stream.</li>
+<li><strong>Same event processed twice by a worker?</strong> The dedup key per delivery stops the second send.</li>
+<li><strong>How does the in-app inbox work?</strong> Every notification also writes an inbox row. The app reads it on open. For live updates, use WebSocket or SSE. See WebSockets vs SSE.</li>
+<li><strong>How do big companies do it?</strong> Netflix describes RENO, its event notification system. It uses one event source, priorities per event type, and both push and pull delivery (<a href="https://www.infoq.com/news/2022/03/netflix-reno">InfoQ summary</a>).</li>
+<li><strong>Messages arrive out of order?</strong> Kafka key = <code>user_id</code> keeps order per user. Each status message also carries a version, so the app ignores an older one.</li>
+<li><strong>How do we not lose a request if Kafka is down?</strong> The API writes the notification and an outbox row in one DB transaction. A relay sends it to Kafka later. See Transactional outbox.</li>
+</ul>
+<hr />
+<h2>13. What can go wrong</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>What we do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Marketing blast delays OTPs</td>
+<td>Separate urgent and bulk lanes and worker pools</td>
+</tr>
+<tr>
+<td>One provider down</td>
+<td>Circuit breaker + backup provider</td>
+</tr>
+<tr>
+<td>Provider rate limit hit (429)</td>
+<td>Token bucket per provider; retry later with backoff</td>
+</tr>
+<tr>
+<td>Worker crashes after send, before saving status</td>
+<td>Kafka redelivers; the Redis dedup key stops a second send</td>
+</tr>
+<tr>
+<td>Redis down</td>
+<td>Dedup is weaker for a while. Urgent: keep sending. Bulk: pause, to avoid mass duplicates.</td>
+</tr>
+<tr>
+<td>Bad push tokens pile up</td>
+<td>Delete on "invalid token" errors. Remove devices not seen in 90 days.</td>
+</tr>
+<tr>
+<td>User gets 20 pushes in an hour</td>
+<td>Per-user caps and digests</td>
+</tr>
+<tr>
+<td>Wrong template sent to 10M people</td>
+<td>Test sends, approval step for campaigns, a kill switch per campaign</td>
+</tr>
+<tr>
+<td>Message stuck in retries forever</td>
+<td>Max 5 tries, then DLQ. TTL on every task.</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>14. Trade-offs</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>We chose</th>
+<th>We get</th>
+<th>We give up</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Async (202 Accepted)</td>
+<td>Callers never wait for providers</td>
+<td>Callers learn the result later</td>
+</tr>
+<tr>
+<td>Lanes per channel and priority</td>
+<td>OTP never waits behind marketing</td>
+<td>More topics and worker pools to run</td>
+</tr>
+<tr>
+<td>At-least-once + dedup</td>
+<td>No lost messages</td>
+<td>Rare duplicates when a provider times out</td>
+</tr>
+<tr>
+<td>Two vendors per channel</td>
+<td>Survives a vendor outage</td>
+<td>Two contracts, two integrations</td>
+</tr>
+<tr>
+<td>Check preferences at send time</td>
+<td>Opt-outs respected right away</td>
+<td>One more lookup per message (cached)</td>
+</tr>
+<tr>
+<td>Cassandra for the log</td>
+<td>Many writes, auto TTL</td>
+<td>No joins; only queries by key</td>
+</tr>
+<tr>
+<td>Throttled campaigns</td>
+<td>Providers and users not flooded</td>
+<td>A campaign takes 30 minutes, not 1</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>15. Say this in the interview</h2>
+<blockquote>
+<p>"Services call one Notification API, which returns 202 at once. It checks the user's preferences and quiet hours, then writes one task per channel to Kafka.
+I keep urgent and bulk traffic in separate topics and worker pools, so a 50M campaign never delays an OTP.
+100M a day is about 1,000 per second. But a campaign can spike to 80,000 per second, so I queue and throttle to what providers accept.
+Delivery is at-least-once. I dedupe at the API with an idempotency key, and at the worker with a Redis key per delivery.
+Retries use backoff. Permanent errors are not retried. Each provider has a circuit breaker and a backup vendor. After 5 failures, a message goes to a dead letter topic.
+Status and the in-app inbox go to Cassandra with a 90-day TTL."</p>
+</blockquote>
+<hr />
+<h2>16. Mid vs senior vs staff</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Mid</th>
+<th>Senior</th>
+<th>Staff</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>API → queue → workers → providers</td>
+<td>Separate lanes for urgent and bulk, with reasons</td>
+<td>Capacity reservation per provider, cost per channel (SMS is paid)</td>
+</tr>
+<tr>
+<td>Mentions retries</td>
+<td>Permanent vs retryable errors, TTL on tasks, DLQ</td>
+<td>Unknown outcome on provider timeout, and what that means for duplicates</td>
+</tr>
+<tr>
+<td>Stores device tokens</td>
+<td>Preferences, quiet hours, caps in a clear order</td>
+<td>Digests and frequency rules as product decisions, owned by a team</td>
+</tr>
+<tr>
+<td>One provider per channel</td>
+<td>Failover with circuit breakers</td>
+<td>Multi-region sending, compliance (opt-out laws, DLT in India)</td>
+</tr>
+<tr>
+<td></td>
+<td>Idempotency at API and worker</td>
+<td>Campaign safety: approvals, test sends, kill switch</td>
+</tr>
+</tbody>
+</table></div></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="notification-service-email-sms-push-the-pipeline-queues-per-channel-and-priority.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Notification service (email, SMS, push): The pipeline: queues per channel and priority</span><span class="lv s">ADV</span></a><a href="notification-service-email-sms-push-preferences-quiet-hours-and-per-user-caps.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Notification service (email, SMS, push): Preferences, quiet hours and per-user caps</span><span class="lv s">ADV</span></a><a href="notification-service-email-sms-push-retries-failover-and-no-double-sends.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Notification service (email, SMS, push): Retries, failover and no double sends</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>System design</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

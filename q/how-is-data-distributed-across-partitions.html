@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How is Data Distributed Across Partitions · Techno</title>
+<meta name="description" content="How is Data Distributed Across Partitions — Intermediate Microservices &amp; messaging interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-is-data-distributed-across-partitions" data-track="microservices">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-boxes"/></svg><a href="../topics.html#microservices">Microservices &amp; messaging</a><svg class="i sm"><use href="#i-chev"/></svg><span>Kafka</span></div>
+<h1>How is Data Distributed Across Partitions</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Kafka</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>30-Second Summary</h3>
+<p>Message distribution across topic partitions is handled on the client side by the producer's <strong><code>Partitioner</code></strong> component according to two fundamental scenarios:
+1. <strong>Message with a Key (<code>key != null</code>):</strong> Kafka uses <strong>deterministic hashing</strong>. The partitioner hashes the serialized key bytes using the MurmurHash2 algorithm and computes the modulo over the total partition count. All records sharing the same key (e.g., <code>customerId = "cust-42"</code>) <strong>always route strictly to the same partition</strong>, preserving end-to-end FIFO processing order.
+2. <strong>Message without a Key (<code>key == null</code>):</strong> Starting with Apache Kafka 2.4+, the producer uses <strong>Sticky Partitioning</strong>. It buffers records into batches assigned to one selected partition until the batch is full or <code>linger.ms</code> expires, then shifts to the next partition. This maximizes batch compression (LZ4/Zstandard), minimizes TCP packet overhead, and significantly boosts throughput.</p>
+<hr />
+<h3>Real-World Analogy</h3>
+<p>Think of partition distribution as <strong>package sorting at a regional postal logistics warehouse</strong>:
+- <strong>With a Key (Zip Code):</strong> Every package labeled with zip code <code>10001</code> (the key) is routed to Delivery Truck #1. Regardless of volume or arrival time, all packages for <code>10001</code> board the same truck and are delivered in the order they were processed.
+- <strong>Without a Key (Unsorted Bulk Mail):</strong> Packages without individual zip codes are general freight. Instead of tossing one envelope into Truck #1, the next into Truck #2, and the third into Truck #3 (legacy Round-Robin), the loader fills Truck #1 completely to the ceiling (Sticky Partitioning), shuts the cargo doors, and only then begins loading Truck #2.</p>
+<hr />
+<h3>Basic Java Producer Example</h3>
+<pre><code class="language-java">// 1. Keyed Message: Deterministic routing by key hash
+ProducerRecord&lt;String, String&gt; keyedRecord = 
+    new ProducerRecord&lt;&gt;(&quot;orders&quot;, &quot;customer-42&quot;, &quot;{\&quot;item\&quot;:\&quot;laptop\&quot;}&quot;);
+producer.send(keyedRecord); // Guaranteed to hit the exact same partition for customer-42
+
+// 2. Unkeyed Message: Sticky Partitioning batching
+ProducerRecord&lt;String, String&gt; unkeyedRecord = 
+    new ProducerRecord&lt;&gt;(&quot;telemetry&quot;, null, &quot;{\&quot;temperature\&quot;: 21.5}&quot;);
+producer.send(unkeyedRecord); // Bundled into the currently active partition batch
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>The Default Partitioner Algorithm &amp; The Java Math Trap</h3>
+<p>Under the hood, Kafka's standard <code>DefaultPartitioner</code> calculates the target partition index using:</p>
+<p>$$\text{partition} = \text{Utils.toPositive}(\text{Utils.murmur2}(\text{keyBytes})) \pmod{\text{numPartitions}}$$</p>
+<h4>Why Not <code>Math.abs(key.hashCode()) % numPartitions</code>?</h4>
+<p>A notorious bug in custom partitioners stems from standard Java math:</p>
+<pre><code class="language-java">// ❌ CRITICAL BUG in naive custom partitioners:
+int partition = Math.abs(key.hashCode()) % numPartitions;
+</code></pre>
+<p>In Java, a signed 32-bit <code>int</code> spans from $-2^{31}$ (<code>-2147483648</code>) to $2^{31}-1$ (<code>2147483647</code>). Because two's complement representation is asymmetric, <code>Integer.MIN_VALUE</code> has no positive counterpart:
+- Calling <code>Math.abs(Integer.MIN_VALUE)</code> evaluates to <strong><code>Integer.MIN_VALUE</code> ($-2147483648$)</strong>!
+- The modulo operation <code>Integer.MIN_VALUE % numPartitions</code> yields a <strong>negative partition index</strong> (e.g., <code>-2</code>), immediately crashing the application with <code>ArrayIndexOutOfBoundsException</code>.</p>
+<p>Kafka solves this with a bitwise mask in <code>org.apache.kafka.common.utils.Utils</code>:</p>
+<pre><code class="language-java">public static int toPositive(int number) {
+    return number &amp; 0x7fffffff; // Clears the sign bit, forcing number &gt;= 0
+}
+</code></pre>
+<hr />
+<h3>Evolution of Unkeyed Routing: Round-Robin vs. Sticky Partitioning</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Metric / Aspect</th>
+<th style="text-align: left;">Legacy Round-Robin (Kafka &lt; 2.4)</th>
+<th style="text-align: left;">Modern Sticky Partitioner (Kafka 2.4+)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Routing Pattern</strong></td>
+<td style="text-align: left;">Cycles record by record: P0 $\to$ P1 $\to$ P2 $\to$ P0</td>
+<td style="text-align: left;">Fills a full batch on P0, then switches to P1</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Network Packets</strong></td>
+<td style="text-align: left;">Many tiny, fragmented TCP packets</td>
+<td style="text-align: left;">Fewer, large, dense TCP frames</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Compression Ratio</strong></td>
+<td style="text-align: left;">Poor (single-record payloads fail dictionary compression)</td>
+<td style="text-align: left;">Exceptional (LZ4/Zstd achieve high compression on large batches)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Producer &amp; Broker Latency</strong></td>
+<td style="text-align: left;">High overhead, increased CPU context switches</td>
+<td style="text-align: left;">Up to 50% p99 latency reduction under moderate load</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>Custom Partitioner Implementation</h3>
+<p>When business requirements demand non-uniform routing (e.g., VIP customers assigned to dedicated high-priority partitions while standard users share remaining partitions):</p>
+<pre><code class="language-java">public class TieredCustomerPartitioner implements Partitioner {
+
+    @Override
+    public int partition(String topic, Object key, byte[] keyBytes,
+                         Object value, byte[] valueBytes, Cluster cluster) {
+        List&lt;PartitionInfo&gt; partitions = cluster.partitionsForTopic(topic);
+        int numPartitions = partitions.size();
+
+        if (numPartitions &lt; 2) {
+            return 0;
+        }
+
+        // Dedicated partition 0 for enterprise tier
+        if (key instanceof String stringKey &amp;&amp; stringKey.startsWith(&quot;VIP_&quot;)) {
+            return 0;
+        }
+
+        // Standard hash modulo distributed across partitions 1 .. (numPartitions - 1)
+        int standardPartitionsCount = numPartitions - 1;
+        int hash = Utils.toPositive(Utils.murmur2(keyBytes));
+        return 1 + (hash % standardPartitionsCount);
+    }
+
+    @Override
+    public void configure(Map&lt;String, ?&gt; configs) {}
+
+    @Override
+    public void close() {}
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>The "Hot Key" Skew Problem and Architectural Mitigations</h3>
+<p>In large-scale systems, key frequency typically follows a Pareto distribution ($80/20$ or $99/1$ rule):
+- If <code>merchantId</code> serves as the key, a global enterprise client publishing 50,000 events/sec saturates partition 3, causing massive consumer lag and disk saturation while other partitions sit idle.</p>
+<h4>Architectural Mitigation Patterns:</h4>
+<ol>
+<li><strong>Compound Routing Keys:</strong>
+   If chronological order is only required at the sub-entity level (e.g., per transaction or order rather than across the entire merchant):</li>
+</ol>
+<p>$$\text{routingKey} = \text{merchantId} + \text{"#"} + \text{orderId}$$</p>
+<p>Transactions for the high-volume merchant scatter evenly across all partitions while maintaining strict sequential consistency for each unique order.
+2. <strong>Bounded Key Salting:</strong>
+   When high throughput must be distributed across a controlled set of partitions without breaking downstream processing:
+   <code>java
+   // Spread the hot entity across a fixed pool of 4 virtual keys:
+   int salt = ThreadLocalRandom.current().nextInt(4);
+   String routedKey = "MEGA_MERCHANT_" + salt;</code></p>
+<hr />
+<h3>KIP-794: BuiltInPartitioner and Kafka 3.3+ Architecture</h3>
+<p>Starting in Apache Kafka 3.3.0, the legacy <code>Partitioner</code> interface and <code>partitioner.class</code> configuration were formally deprecated via <strong>KIP-794</strong>:
+- Routing logic moved directly into <code>KafkaProducer</code> and <code>RecordAccumulator</code> through <strong><code>BuiltInPartitioner</code></strong>.
+- Eliminates per-record heap allocations (garbage collection pressure) associated with calling external partitioner methods.
+- Introduces <strong>Adaptive Partitioning</strong>: the client tracks broker round-trip latency and queue depths. If a broker becomes slow or unresponsive, the partitioner automatically bypasses its partitions, routing traffic to healthy brokers and preventing cascading client buffer exhaustion.</p>
+<hr />
+<h3>Producer Batch Tuning: <code>linger.ms</code> and <code>batch.size</code> Edge Cases</h3>
+<ul>
+<li><strong><code>batch.size</code></strong> (default 16 KB): Maximum memory footprint allocated per partition batch buffer.</li>
+<li><strong><code>linger.ms</code></strong> (default 0 ms): Artificial delay enabling records to coalesce into a single batch before network transmission.</li>
+</ul>
+<p><strong>The Degenerate Sticky Partitioning Trap:</strong>
+If <code>linger.ms = 0</code> and traffic arrival rate is low (e.g., 1 event every 40 ms):
+- Each incoming message triggers an immediate socket flush because the sender thread does not wait.
+- Upon completing each flush, the sticky partitioner switches to the next partition.
+- Sticky partitioning degenerates into an inefficient round-robin pattern of 1-message batches.
+- <strong>Production Standard:</strong> Configure <code>linger.ms = 5..20</code> ms for high-throughput producers to allow the sticky partitioner to bundle messages effectively.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why does <code>Math.abs(key.hashCode()) % partitions.size()</code> periodically cause <code>ArrayIndexOutOfBoundsException</code> in production?</h3>
+<p><strong>Answer:</strong>
+In Java, two's complement integer arithmetic is asymmetric:
+- <code>Integer.MIN_VALUE</code> is $-2147483648$, whereas <code>Integer.MAX_VALUE</code> is $+2147483647$.
+- Attempting to negate <code>Integer.MIN_VALUE</code> causes 32-bit integer overflow; <code>Math.abs(-2147483648)</code> returns <code>-2147483648</code> unchanged.
+- When computing <code>(-2147483648) % N</code>, Java preserves the negative sign, yielding a negative remainder (e.g., <code>-3</code>).
+- Attempting to access <code>partitions.get(-3)</code> throws <code>ArrayIndexOutOfBoundsException</code>.
+- <strong>Production Fix:</strong> Use bitwise masking <code>key.hashCode() &amp; 0x7fffffff</code> or Kafka's <code>Utils.toPositive(hash)</code>.</p>
+<hr />
+<h3>2. Why does Kafka implement MurmurHash2 for partition key hashing instead of Java's native <code>Object.hashCode()</code>?</h3>
+<p><strong>Answer:</strong>
+For two primary reasons:
+1. <strong>Polyglot Consistency:</strong> Kafka is a multi-language messaging backbone. Producers implemented in Go, Python, C++, Rust, and Java must route identical keys to identical partitions. Java's <code>String.hashCode()</code> algorithm is JVM-specific. MurmurHash2 operates deterministically on raw serialized byte arrays (<code>byte[]</code>), ensuring cross-language interoperability.
+2. <strong>Avalanche Effect and Uniform Distribution:</strong> Standard polynomial hashing (like <code>String.hashCode()</code>) suffers from collision clusters on sequential, short, or patterned strings. MurmurHash2 exhibits an exceptional avalanche property: changing a single bit in the key flips approximately 50% of the output hash bits, preventing artificial partition hotspots.</p>
+<hr />
+<h3>3. How does message routing behave when publishing records with a custom Java object key versus a raw <code>byte[]</code> or <code>String</code>?</h3>
+<p><strong>Answer:</strong>
+- The Kafka <code>Partitioner</code> <strong>never calls <code>.hashCode()</code> or <code>.equals()</code> on the user's Java domain object</strong>.
+- The <code>ProducerRecord</code> passes through the configured <code>Serializer</code> (e.g., Avro, Protobuf, JSON, StringSerializer) <em>before</em> the partitioner runs.
+- The partitioner operates exclusively on the resulting <code>byte[] keyBytes</code>.
+- <strong>Architectural Risk:</strong> If a serializer produces non-deterministic byte outputs (e.g., standard Java serialization with varying metadata, or JSON serializers with non-guaranteed field ordering), identical logical objects will yield different byte arrays, different MurmurHash2 values, and land on different partitions, completely destroying message ordering!</p>
+<hr />
+<h3>4. What happens when the broker hosting the leader of a sticky partition experiences high I/O latency or network degradation?</h3>
+<p><strong>Answer:</strong>
+- In Kafka versions prior to 3.2, the producer remained locked ("stuck") onto the degraded partition until a batch completed or timed out. Under heavy load, pending records accumulated in <code>RecordAccumulator</code>, depleting <code>buffer.memory</code> and triggering <code>TimeoutException</code> across all topics.
+- In modern Kafka (3.3+ with KIP-794 <code>BuiltInPartitioner</code>), the client monitors partition queue readiness and broker acknowledgments. If a partition becomes non-ready or its broker latency crosses threshold limits, the built-in partitioner initiates an <strong>early partition rotation ("unsticking")</strong>, bypassing the congested broker and redirecting batches to healthy partitions.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Core Concepts at a Glance</h3>
+<ul>
+<li><strong>Keyed (<code>key != null</code>):</strong> $\text{partition} = \text{Utils.toPositive}(\text{Utils.murmur2}(\text{keyBytes})) \pmod{\text{numPartitions}}$. Guarantees strict FIFO ordering per key.</li>
+<li><strong>Unkeyed (<code>key == null</code>):</strong> <strong>Sticky Partitioning</strong> (Kafka 2.4+). Fills batches partition by partition to optimize compression and socket throughput.</li>
+<li><strong>Java Sign Trap:</strong> Never use <code>Math.abs()</code>; always use bitwise AND <code>hash &amp; 0x7fffffff</code> to handle <code>Integer.MIN_VALUE</code>.</li>
+<li><strong>MurmurHash2:</strong> Guarantees that clients in Go, Python, C#, and Java hash identical keys to identical partitions.</li>
+<li><strong>Adding Partitions:</strong> Alters the hash modulo formula, causing existing keys to route to different partitions and breaking downstream sequence guarantees.</li>
+<li><strong>Hot Key Skew:</strong> Mitigated via compound keys (<code>entityId#subId</code>) or bounded salting.</li>
+</ul>
+<hr />
+<h3>Partitioning Strategy Comparison</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Strategy</th>
+<th style="text-align: left;">When Applied</th>
+<th style="text-align: left;">Order Guarantee</th>
+<th style="text-align: left;">Throughput &amp; Latency</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Keyed (MurmurHash2)</strong></td>
+<td style="text-align: left;"><code>key != null</code></td>
+<td style="text-align: left;">✅ Strict FIFO per unique key</td>
+<td style="text-align: left;">Depends on key cardinality and distribution</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Sticky Partitioning</strong></td>
+<td style="text-align: left;"><code>key == null</code> (Kafka 2.4+)</td>
+<td style="text-align: left;">❌ No global ordering</td>
+<td style="text-align: left;">🚀 Maximum throughput, optimal compression</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Round-Robin</strong></td>
+<td style="text-align: left;">Legacy default (Kafka &lt; 2.4)</td>
+<td style="text-align: left;">❌ No global ordering</td>
+<td style="text-align: left;">🔻 Low throughput, fragmented network frames</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Custom Partitioner</strong></td>
+<td style="text-align: left;">Explicit business rules (VIP/Geo)</td>
+<td style="text-align: left;">Controlled by custom logic</td>
+<td style="text-align: left;">Varies based on implementation design</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>Red Flags to Avoid</h3>
+<ul>
+<li>❌ <em>"If a message has no key, Kafka distributes records one-by-one in a round-robin cycle."</em> (Outdated since Kafka 2.4; Sticky Partitioning is the default).</li>
+<li>❌ <em>"Kafka invokes <code>key.hashCode()</code> on the Java object to pick a partition."</em> (Partitioner computes MurmurHash2 exclusively on serialized <code>byte[]</code>).</li>
+<li>❌ <em>"You can fix negative hash values in Java by simply wrapping <code>Math.abs()</code>."</em> (Crashes on <code>Integer.MIN_VALUE</code>).</li>
+<li>❌ <em>"Increasing topic partition count preserves key ordering seamlessly."</em> (Modulo changes; subsequent keyed records land on different partitions).</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>What is Partition and Why is It Needed — Partition fundamentals and scalability</li>
+<li>What is Message Key and How Does It Affect Partitioning — Key mechanics and semantics</li>
+<li>What is Topic in Kafka — Logical log abstraction</li>
+<li>What is Batch in Kafka Producer — Producer buffering and batch parameters</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-message-key-and-how-does-it-affect-partitioning.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Message Key and How Does It Affect Partitioning</span><span class="lv m">INT</span></a><a href="what-is-consumer-group.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Consumer Group</span><span class="lv m">INT</span></a><a href="how-does-consumer-balancing-work-in-a-group.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How Does Consumer Balancing Work in a Group</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Microservices &amp; messaging</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

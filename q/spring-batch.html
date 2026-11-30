@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spring Batch · Techno</title>
+<meta name="description" content="Spring Batch — Intermediate Spring &amp; Spring Boot interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="spring-batch" data-track="spring">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-leaf"/></svg><a href="../topics.html#spring">Spring &amp; Spring Boot</a><svg class="i sm"><use href="#i-chev"/></svg><span>Spring ecosystem: the libraries companies use</span></div>
+<h1>Spring Batch</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Spring ecosystem: the libraries companies use</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>Used by companies for:</strong> large jobs that run on a schedule: end-of-day bank statements, billing, data import and export, nightly reports, data migration.</p>
+<p><strong>In one line:</strong> Spring Batch processes large amounts of data in small chunks, saves progress, and can restart from where it failed.</p>
+<p><strong>Story:</strong> A bank prints end-of-day statements.
+- There are 2 million accounts. The job runs at night.
+- For each account: read it, calculate interest, write a statement.
+- At account 1,200,000 the database goes down.
+- A good system restarts from account 1,200,000. It does <strong>not</strong> start again from 1, and it does <strong>not</strong> send 1.2 million customers a second statement.</p>
+<p>That is what Spring Batch gives you.</p>
+<p><strong>How it works:</strong>
+1. A <strong>Job</strong> is the whole work ("statementJob"). It has one or more <strong>Steps</strong>.
+2. A <strong>chunk step</strong> has three parts:
+   - <strong>ItemReader:</strong> reads one item (from DB, CSV, Kafka).
+   - <strong>ItemProcessor:</strong> changes or filters it (calculate interest).
+   - <strong>ItemWriter:</strong> writes a list of items together (to DB, file).
+3. Chunk size 1000 means: read and process 1000 items, write them, <strong>commit</strong>. Then the next 1000.
+4. After each commit, progress is saved in the <strong>JobRepository</strong> (batch tables in the DB).
+5. If the job fails, you run it again with the <strong>same parameters</strong>. It starts from the last committed chunk.
+6. A <strong>JobInstance</strong> = job name + parameters (for example <code>date=2026-11-15</code>). If that instance already finished, Spring Batch will not run it again. This stops double statements.
+7. A <strong>tasklet step</strong> is for one simple task, like "delete temp files".</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    J[&quot;Job: statementJob&quot;] --&gt; S1[&quot;Step 1: make statements (chunk of 1000)&quot;]
+    S1 --&gt; S2[&quot;Step 2: send files (tasklet)&quot;]
+    S1 --&gt; R[&quot;Reader: accounts table&quot;]
+    R --&gt; P[&quot;Processor: add interest&quot;]
+    P --&gt; W[&quot;Writer: statements table&quot;]
+    S1 -.-&gt;|&quot;save progress after each commit&quot;| JR[&quot;JobRepository (batch tables)&quot;]
+</pre></figure>
+<p><strong>Example (Boot 3 / Batch 5 style, still the most common in tutorials):</strong></p>
+<pre><code class="language-java">@Configuration
+class StatementJobConfig {
+    @Bean
+    Job statementJob(JobRepository repo, Step makeStatements) {
+        return new JobBuilder(&quot;statementJob&quot;, repo).start(makeStatements).build();
+    }
+
+    @Bean
+    Step makeStatements(JobRepository repo, PlatformTransactionManager tx,
+                        ItemReader&lt;Account&gt; reader, ItemWriter&lt;Statement&gt; writer) {
+        return new StepBuilder(&quot;makeStatements&quot;, repo)
+                .&lt;Account, Statement&gt;chunk(1000, tx)       // commit every 1000 accounts
+                .reader(reader)
+                .processor(account -&gt; account.isClosed() ? null : Statement.of(account)) // null = skip item
+                .writer(writer)
+                .faultTolerant()
+                .skip(BadDataException.class).skipLimit(10) // allow 10 bad rows, then fail
+                .build();
+    }
+}
+</code></pre>
+<p><strong>Spring Batch 6 with Boot 4 (checked Nov 2026):</strong>
+- <code>JobOperator</code> now does the job of <code>JobLauncher</code> too. You need fewer beans.
+- A new chunk step (<code>ChunkOrientedStepBuilder</code>). Retry now uses Spring Framework 7 retry, and skip uses <code>SkipPolicy</code>. Check the migration guide when you upgrade.
+- <code>JobOperator.recover(...)</code> recovers a failed job execution. Before, people fixed the batch tables with manual SQL.
+- Graceful shutdown: a stopping job leaves the repository in a state that can restart.
+- <strong>The default job repository keeps no history.</strong> To restart after a crash you need a real store. In Boot 4 add the JDBC batch starter (<code>spring-boot-starter-batch-jdbc</code>). Boot 4.1 also supports MongoDB.</p>
+<p><strong>Scaling a big job:</strong>
+- <strong>Multi-threaded step:</strong> chunks run on several threads. Simple. But the reader must be thread-safe, and restart is harder.
+- <strong>Partitioning:</strong> a manager step splits the data, for example account ids 1 to 200,000, 200,001 to 400,000, and so on. Each <strong>partition</strong> runs as its own worker step. Workers run on threads (local) or on other machines (remote partitioning over messaging). Each partition restarts on its own.
+- Example: 2 million accounts at 500 per second takes about 67 minutes. With 10 partitions, about 7 minutes (if the DB can handle it).</p>
+<p><strong>Spring Batch or <code>@Scheduled</code>?</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Use <code>@Scheduled</code></th>
+<th>Use Spring Batch</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Small, quick task: clear a cache, send 50 reminders</td>
+<td>Millions of rows</td>
+</tr>
+<tr>
+<td>OK to just run again from the start</td>
+<td>Must restart from where it failed</td>
+</tr>
+<tr>
+<td>No need for history</td>
+<td>Need a record: when it ran, how many rows, what failed</td>
+</tr>
+<tr>
+<td>One method is enough</td>
+<td>Read, process, write with skip and retry rules</td>
+</tr>
+</tbody>
+</table></div>
+<p>If <code>@Scheduled</code> runs on 3 pods, it runs 3 times. Use <strong>ShedLock</strong> so only one pod runs it.</p>
+<p><strong>How do you start a batch job?</strong> A Kubernetes <strong>CronJob</strong> that starts the Boot app (it runs the job and exits) is common. Or a scheduler (Quartz, a <code>@Scheduled</code> method, or a workflow tool) calls <code>JobOperator</code>.</p>
+<p><strong>Good and bad:</strong>
+| Good | Bad |
+|---|---|
+| Restart from the last commit | Many classes and tables for a small job |
+| Built-in skip, retry and history | Batch tables must be cleaned up over time |
+| Partitioning for large data | Hard to debug if chunk size and transactions are wrong |</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"Spring Batch is for big, restartable jobs like end-of-day statements. A job has steps; a chunk step reads, processes and writes, and commits every N items. Progress is saved in the JobRepository, so after a failure it restarts from the last commit, and the same job parameters cannot run twice. For scale I use partitioning by id range. For a small task I just use <code>@Scheduled</code> with ShedLock."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>What chunk size?</strong> Start with 100 to 1000. Too small means many commits (slow). Too big means a long transaction and big rollbacks. Measure.
+- <strong>What if the processor calls a slow API?</strong> Batch the calls, add a timeout, or use <code>AsyncItemProcessor</code> to run them in parallel.
+- <strong>How do you avoid reading changed data during the job?</strong> Read a snapshot: filter by a cut-off time, or copy the data to a staging table first.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="spring-modulith.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Spring Modulith</span><span class="lv m">INT</span></a><a href="spring-ai.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Spring AI</span><span class="lv m">INT</span></a><a href="spring-graphql.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Spring GraphQL</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Spring &amp; Spring Boot</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

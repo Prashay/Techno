@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Why StringBuffer is Slower than StringBuilder · Techno</title>
+<meta name="description" content="Why StringBuffer is Slower than StringBuilder — Intermediate Core Java interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="why-stringbuffer-is-slower-than-stringbuilder" data-track="core-java">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cup"/></svg><a href="../topics.html#core-java">Core Java</a><svg class="i sm"><use href="#i-chev"/></svg><span>String</span></div>
+<h1>Why StringBuffer is Slower than StringBuilder</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">String</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p>The <strong><code>StringBuffer</code></strong> class is significantly slower than <strong><code>StringBuilder</code></strong> because almost every public method in <code>StringBuffer</code> is declared with the <strong><code>synchronized</code></strong> keyword. This forces the Java Virtual Machine (JVM) to perform monitor acquisition and release operations on every single method call (<code>append</code>, <code>insert</code>, <code>delete</code>, <code>length</code>), even when running in a strictly single-threaded environment.</p>
+<h3>The Essence in 30 Seconds</h3>
+<ul>
+<li><strong><code>StringBuilder</code> (Java 5):</strong> Operates without any synchronization. Access to the underlying byte array and count pointer occurs directly in memory. The CPU executes instructions sequentially at maximum register and cache speeds.</li>
+<li><strong><code>StringBuffer</code> (Java 1.0):</strong> Guarantees thread safety via mutual exclusion (<code>synchronized</code>). Before executing any action, a thread must verify and acquire the monitor lock of the object, and subsequently release it. In single-threaded execution, this imposes parasitic overhead from atomic CPU instructions and memory barriers, making operations <strong>1.5x to 2.5x slower</strong>. Under real multi-threaded contention, throughput collapses by 10x–20x due to thread parking and OS context switching.</li>
+</ul>
+<pre><code class="language-java">// Performance benchmark: 1,000,000 append operations in a single thread
+long start = System.nanoTime();
+StringBuilder sb = new StringBuilder();
+for (int i = 0; i &lt; 1_000_000; i++) {
+    sb.append(&quot;a&quot;); // ~8–15 ms (direct array writes)
+}
+long timeSb = System.nanoTime() - start;
+
+start = System.nanoTime();
+StringBuffer sbf = new StringBuffer();
+for (int i = 0; i &lt; 1_000_000; i++) {
+    sbf.append(&quot;a&quot;); // ~20–35 ms (1,000,000 monitor acquisitions)
+}
+long timeSbf = System.nanoTime() - start;
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>The Anatomy of Synchronization Overhead</h3>
+<p>Why is invoking a <code>synchronized</code> method expensive even without thread competition?</p>
+<ol>
+<li><strong>Bytecode Instructions (<code>monitorenter</code> / <code>monitorexit</code>):</strong><br />
+   Every method invocation in <code>StringBuffer</code> is bracketed by bytecode instructions that define the boundary of a critical section. This restricts compiler and processor instruction reordering.</li>
+<li><strong>Atomic CPU Instructions (CAS):</strong><br />
+   To acquire an uncontended lock, the processor must execute an atomic instruction (e.g., <code>LOCK CMPXCHG</code> on x86/x64). This instruction locks the CPU L1/L2 cache line via cache coherency protocols, preventing concurrent access from other processor cores.</li>
+<li><strong>Hardware Memory Barriers (Fences):</strong><br />
+   Under the Java Memory Model (JMM), monitor release forms a <em>happens-before</em> relationship with subsequent acquisitions. The JVM must flush CPU store buffers and invalidate speculative load caches, inhibiting instruction pipeline optimizations.</li>
+<li><strong>Cache Invalidation (<code>toStringCache</code>):</strong><br />
+   In <code>StringBuffer</code>, every mutating call must invalidate the cached string field (<code>toStringCache = null</code>), adding an extra memory write operation.</li>
+</ol>
+<h3>Performance Breakdown</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Metric / Scenario</th>
+<th style="text-align: left;"><code>StringBuilder</code></th>
+<th style="text-align: left;"><code>StringBuffer</code> (Uncontended)</th>
+<th style="text-align: left;"><code>StringBuffer</code> (4 Contending Threads)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Synchronization</strong></td>
+<td style="text-align: left;">None</td>
+<td style="text-align: left;"><code>synchronized</code> per method</td>
+<td style="text-align: left;"><code>synchronized</code> per method</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>CPU Instructions</strong></td>
+<td style="text-align: left;">Standard <code>MOV</code></td>
+<td style="text-align: left;">Atomic <code>LOCK CMPXCHG</code> (CAS)</td>
+<td style="text-align: left;">CAS + thread parking (<code>futex</code> / kernel mutex)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>1M Appends Latency</strong></td>
+<td style="text-align: left;">~8–12 ms</td>
+<td style="text-align: left;">~20–30 ms (+150%)</td>
+<td style="text-align: left;">~150–300 ms (+2000%)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>OS Context Switches</strong></td>
+<td style="text-align: left;">0</td>
+<td style="text-align: left;">0</td>
+<td style="text-align: left;">Thousands of kernel context switches</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Recommendation</strong></td>
+<td style="text-align: left;">Default for 100% of local code</td>
+<td style="text-align: left;">Anti-pattern in modern code</td>
+<td style="text-align: left;">Anti-pattern (use thread-local buffers)</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Compiler Compensations: Lock Elision &amp; Lock Coarsening</h3>
+<p>The HotSpot C2 JIT compiler attempts to mitigate <code>StringBuffer</code> latency through two optimizations:
+- <strong>Lock Elision:</strong> If <strong>Escape Analysis</strong> proves an object is strictly method-local (<code>NoEscape</code>), the compiler strips <code>monitorenter</code> and <code>monitorexit</code> instructions from generated assembly.
+- <strong>Lock Coarsening:</strong> If sequential synchronized methods are called on the same object (<code>sb.append("a").append("b")</code>), C2 may merge adjacent monitor blocks into a single outer critical section.</p>
+<p><strong>Why Compiler Optimizations Are Insufficient:</strong><br />
+Escape analysis frequently fails in real-world applications: passing <code>StringBuffer</code> to a method that exceeds inlining limits, or storing a reference in an object field, immediately classifies it as <code>ArgEscape</code> or <code>GlobalEscape</code>, disabling lock elision.</p>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Monitor Evolution in HotSpot and JEP 374 (Java 15)</h3>
+<p>To understand performance at the hardware level, we must trace monitor transitions in the object header (<strong>Mark Word</strong>, 64 bits on x86-64):</p>
+<ol>
+<li><strong>Biased Locking (Removed in Java 15 via JEP 374):</strong><br />
+   - <em>Prior to Java 15:</em> The JVM recorded the thread's <code>ThreadID</code> directly into the object header. Repeated acquisitions by that thread required only a bitwise check without atomic instructions.<br />
+   - <em>Why It Was Removed:</em> Revoking biased locks required Stop-The-World safepoint pauses that crippled modern low-latency garbage collectors (ZGC, Shenandoah).</li>
+<li><strong>Lightweight Locking (Thin Lock):</strong><br />
+   - In modern Java (17, 21+), every <code>StringBuffer</code> method invocation executes an atomic CAS (<code>LOCK CMPXCHG</code>) to update the Mark Word with a pointer to the thread's stack (<code>BasicObjectLock</code>).<br />
+   - The hardware <code>LOCK</code> prefix serializes the CPU pipeline, forces store buffer drains, and flushes out-of-order execution queues.</li>
+<li><strong>Heavyweight Locking (Inflated / Fat Lock):</strong><br />
+   - When multiple threads contend for the buffer, CAS attempts fail. Following a brief spin-lock phase, the monitor <strong>inflates</strong>: HotSpot allocates a native C++ <code>ObjectMonitor</code> structure in C-Heap.<br />
+   - Contending threads are parked via OS kernel system calls (<code>futex</code> on Linux, <code>pthread_mutex_lock</code>).<br />
+   - Each OS thread context switch costs <strong>1 to 5 microseconds</strong>, causing application throughput to plummet.</li>
+</ol>
+<figure class="mmd"><pre class="mermaid">flowchart TD
+    Unlocked[&quot;Unlocked Object\n(Mark Word: Normal)&quot;] --&gt;|JEP 374: Direct Lightweight| Lightweight[&quot;Lightweight Lock\n(Atomic CAS: LOCK CMPXCHG)&quot;]
+    Lightweight --&gt;|Under Thread Contention| FatLock[&quot;Inflated Fat Lock\n(Native ObjectMonitor, OS Futex Parking)&quot;]
+</pre></figure>
+<h3>CPU Cache Thrashing &amp; False Sharing</h3>
+<p>When multiple threads concurrently invoke methods on a shared <code>StringBuffer</code>, processor cores continuously contend for the 64-byte cache line containing the object's Mark Word and <code>count</code> field:
+- Each atomic CAS changes the cache line to <code>Modified</code> (M) in the MESI/MOESI cache coherence protocol.
+- All other CPU cores receive Invalidation (RFO) requests and must reload the cache line over the inter-socket interconnect (QPI/UPI).
+- This results in <strong>Cache Thrashing</strong>, severely saturating the server's memory bus.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Interview Questions</span><div class="prose"><h3>1. Why can't the C2 JIT compiler simply lift locks outside a loop containing 10,000 <code>sb.append()</code> calls (Lock Coarsening across loops)?</h3>
+<p><strong>Answer:</strong><br />
+The compiler is <strong>strictly prohibited</strong> from hoisting synchronization outside loops containing <strong>Safepoint Polls</strong>.<br />
+In Java, loop iterations (with the exception of unrolled counted loops) contain safepoint polling checks where threads must be capable of pausing for Stop-The-World GC phases.<br />
+If C2 broadened the lock around the entire 10,000-iteration loop, the thread would hold the monitor continuously across multiple safepoints. If the thread stalled on a GC safepoint inside the loop, all other threads waiting for that monitor would remain blocked indefinitely, triggering massive GC latency spikes and risking deadlocks. Consequently, Lock Coarsening operates only over short, linear, safepoint-free code blocks.</p>
+<h3>2. Why does Escape Analysis frequently fail to elide locks on locally created <code>StringBuffer</code> instances?</h3>
+<p><strong>Answer:</strong><br />
+Escape Analysis (EA) in HotSpot C2 is intentionally conservative. An instance escapes (<code>GlobalEscape</code> or <code>ArgEscape</code>) whenever:
+1. The buffer is passed as a parameter into a method that C2 <strong>fails to inline</strong> (e.g., inlining depth exceeds <code>-XX:MaxInlineLevel=9</code>, method bytecode exceeds <code>-XX:MaxInlineSize=35</code>, or the call site is megamorphic with &gt;2 target implementations). Because the called body cannot be analyzed, C2 must assume the foreign method could leak the reference to another thread.
+2. The buffer reference is written to an instance field of another object whose lifecycle is not strictly method-local.<br />
+In either scenario, Lock Elision is completely disabled, and full atomic CAS locking instructions are executed.</p>
+<h3>3. What happens at the CPU hardware level when <code>LOCK CMPXCHG</code> executes on an uncontended <code>StringBuffer</code>?</h3>
+<p><strong>Answer:</strong><br />
+1. The CPU core asserts exclusive ownership over the target 64-byte cache line (containing the object's Mark Word) by broadcasting a Request For Ownership (RFO) to all other cores via MESI/MOESI cache coherence.
+2. The processor serializes execution: all pending writes in the CPU Store Buffer are drained into L1D cache before the instruction completes.
+3. Speculative and out-of-order execution past the instruction boundary is temporarily halted.<br />
+This pipeline stall costs <strong>15 to 40 CPU clock cycles</strong>, compared to just <strong>1 cycle</strong> for an unsynchronized <code>MOV</code> instruction executed by <code>StringBuilder</code>.</p>
+<h3>4. What is the physical memory footprint difference between <code>StringBuilder</code> and <code>StringBuffer</code> on 64-bit HotSpot?</h3>
+<p><strong>Answer:</strong><br />
+On a 64-bit JVM with Compressed OOPs enabled:
+- <strong><code>StringBuilder</code>:</strong>
+  - Object Header: 12 bytes (8 bytes Mark Word + 4 bytes Compressed Klass Pointer).
+  - <code>byte[] value</code> reference: 4 bytes.
+  - <code>byte coder</code>: 1 byte.
+  - 8-byte alignment padding: 3 bytes.
+  - <code>int count</code>: 4 bytes.
+  - <strong>Total: Exactly 24 bytes on the Java Heap</strong> (+ <code>byte[]</code> array size).
+- <strong><code>StringBuffer</code>:</strong>
+  - Includes an additional <code>private transient String toStringCache</code> pointer (4 bytes).
+  - Aligned to an 8-byte boundary, its instance size expands to <strong>32 bytes</strong> (33% larger heap overhead).
+  - Upon monitor inflation (Fat Lock), an additional native C++ <code>ObjectMonitor</code> structure is allocated in C-Heap (off-heap native memory), consuming an extra <strong>128 to 200+ bytes</strong> per contended object.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Summary</h3>
+<blockquote>
+<p>"<code>StringBuffer</code> is slower than <code>StringBuilder</code> because all of its public mutating methods are decorated with <code>synchronized</code>. Even in single-threaded execution, the JVM executes atomic CAS instructions (<code>LOCK CMPXCHG</code>), memory barriers, and monitor state checks. Following the removal of Biased Locking in Java 15 (JEP 374), this uncontended synchronization penalty increased. Under multi-threaded contention, performance degrades drastically due to monitor inflation and OS thread parking. <code>StringBuilder</code> has no synchronization, writing directly to memory without locking overhead."</p>
+</blockquote>
+<h3>Key Concepts Checklist</h3>
+<ol>
+<li><strong>Root Cause:</strong> Public mutating methods in <code>StringBuffer</code> are synchronized on <code>this</code>.</li>
+<li><strong>Single-Thread Cost:</strong> Atomic CAS instructions, store buffer flushes, and pipeline stalls.</li>
+<li><strong>Multi-Thread Cost:</strong> Monitor inflation into native <code>ObjectMonitor</code> and OS kernel context switches (1–5 $\mu$s penalty).</li>
+<li><strong>JEP 374 Impact:</strong> Removal of Biased Locking in Java 15 makes uncontended synchronization measurably slower in Java 17/21+.</li>
+<li><strong>Escape Analysis Limits:</strong> Lock Elision fails if methods cannot be inlined or if references escape local scope.</li>
+</ol>
+<h3>Common Pitfalls &amp; Red Flags</h3>
+<ul>
+<li>❌ <em>"StringBuffer is slower because it allocates more intermediate objects."</em> (False: both use the identical <code>AbstractStringBuilder</code> dynamic byte buffer).</li>
+<li>❌ <em>"The JIT compiler always eliminates StringBuffer locks via Escape Analysis."</em> (False: inlining limits frequently disable lock elision in real code).</li>
+<li>❌ <em>"Biased locking makes StringBuffer free in single-threaded Java 17/21."</em> (False: Biased Locking was removed in Java 15).</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>When to Use StringBuilder vs StringBuffer — Architectural selection</li>
+<li>Why String is Immutable — Immutability rationale</li>
+<li>What Happens When Concatenating Strings with + Operator — Compiler concatenation mechanics</li>
+<li>What are Compact Strings in Java 9+ — Compact string encoding</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-happens-when-concatenating-strings-with-operator.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What Happens When Concatenating Strings with + Operator</span><span class="lv m">INT</span></a><a href="how-java-compiler-optimizes-string-concatenation.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How Java Compiler Optimizes String Concatenation</span><span class="lv s">ADV</span></a><a href="can-you-use-to-compare-strings.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Can You Use == to Compare Strings</span><span class="lv j">BEG</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Core Java</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

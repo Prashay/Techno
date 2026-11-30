@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How Does Consumer Balancing Work in a Group · Techno</title>
+<meta name="description" content="How Does Consumer Balancing Work in a Group — Intermediate Microservices &amp; messaging interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-does-consumer-balancing-work-in-a-group" data-track="microservices">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-boxes"/></svg><a href="../topics.html#microservices">Microservices &amp; messaging</a><svg class="i sm"><use href="#i-chev"/></svg><span>Kafka</span></div>
+<h1>How Does Consumer Balancing Work in a Group</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Kafka</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>30-Second Summary</h3>
+<p><strong>Consumer Balancing (Partition Assignment)</strong> is Apache Kafka's automated distributed mechanism that dynamically distributes topic partitions among active consumer instances within a Consumer Group.</p>
+<p><strong>Core Objectives:</strong>
+1. <strong>Zero Manual Configuration:</strong> Developers do not hardcode which server reads which partition; the cluster manages partition assignment dynamically.
+2. <strong>Elastic Fault Tolerance:</strong> When consumer instances fail or scale up, Kafka initiates a <strong>rebalance</strong> to redistribute partitions across surviving live workers.
+3. <strong>Strict Partition Invariant:</strong> Within a single Consumer Group, <strong>one partition is assigned to at most one consumer</strong> at any moment in time. However, a single consumer can read from multiple partitions concurrently.</p>
+<hr />
+<h3>Real-World Analogy</h3>
+<p>Think of partition balancing as <strong>air traffic controllers managing airport runways</strong>:
+- An international airport has 6 active runways (6 topic partitions).
+- 3 air traffic controllers report for duty (3 consumers in a group).
+- The shift supervisor assigns 2 runways to each controller: Controller A manages Runways 0 and 1, Controller B manages 2 and 3, and Controller C manages 4 and 5.
+- If Controller C suddenly faints (service pod crash), the supervisor immediately triggers emergency redistribution, transferring Runways 4 and 5 to Controllers A and B. No runway is left unmonitored, and two controllers never issue conflicting landing commands on the same runway.</p>
+<hr />
+<h3>Basic Architecture and Java Configuration</h3>
+<pre><code>Topic (6 Partitions):   [ P0 ]  [ P1 ]    [ P2 ]  [ P3 ]    [ P4 ]  [ P5 ]
+                           │       │         │       │         │       │
+                           └───┬───┘         └───┬───┘         └───┬───┘
+                               ▼                 ▼                 ▼
+                          [Consumer A]      [Consumer B]      [Consumer C]
+</code></pre>
+<p>In Java, consumers simply provide a common <code>group.id</code> and subscribe to topics:</p>
+<pre><code class="language-java">Properties props = new Properties();
+props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, &quot;localhost:9092&quot;);
+props.put(ConsumerConfig.GROUP_ID_CONFIG, &quot;orders-processing-group&quot;);
+props.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class.getName());
+props.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class.getName());
+
+KafkaConsumer&lt;String, String&gt; consumer = new KafkaConsumer&lt;&gt;(props);
+consumer.subscribe(List.of(&quot;orders&quot;)); // Kafka coordinates partition assignment automatically
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>4 Primary Partition Assignment Strategies</h3>
+<p>The assignment algorithm is selected via <code>partition.assignment.strategy</code>:</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Strategy</th>
+<th style="text-align: left;">Algorithm Mechanics</th>
+<th style="text-align: left;">Advantages</th>
+<th style="text-align: left;">Disadvantages</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>RangeAssignor</code></strong> <em>(historic default)</em></td>
+<td style="text-align: left;">Evaluates each topic independently, assigning contiguous ranges of numeric partitions.</td>
+<td style="text-align: left;">Simple logic; aligns co-partitioned topics for local stream joins.</td>
+<td style="text-align: left;"><strong>Severe partition skew</strong> when subscribing to multiple topics!</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>RoundRobinAssignor</code></strong></td>
+<td style="text-align: left;">Interleaves all partitions of all subscribed topics uniformly across consumers in a circle.</td>
+<td style="text-align: left;">Perfectly uniform partition distribution.</td>
+<td style="text-align: left;">Scrambles and shuffles all partition assignments during any rebalance.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>StickyAssignor</code></strong></td>
+<td style="text-align: left;">Balances partition counts while preserving existing assignments to minimize partition movement.</td>
+<td style="text-align: left;">Retains cached state and keeps partition churn low.</td>
+<td style="text-align: left;">Bound to the legacy Eager protocol (Stop-the-World group pause).</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>CooperativeStickyAssignor</code></strong> <em>(modern standard)</em></td>
+<td style="text-align: left;">Incremental cooperative rebalancing (KIP-429); reassigns only migrating partitions without pausing others.</td>
+<td style="text-align: left;">🚀 <strong>Near-zero downtime</strong>, eliminates global Stop-the-World pauses.</td>
+<td style="text-align: left;">Requires Kafka client 2.3+.</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>The Multi-Topic RangeAssignor Imbalance Trap</h3>
+<p>Consider a microservice subscribed to 10 topics, where each topic has 3 partitions (<code>P0</code>, <code>P1</code>, <code>P2</code>). The group consists of 2 consumer instances (<code>C1</code> and <code>C2</code>):
+- <code>RangeAssignor</code> calculates assignments independently per topic: $3 \text{ partitions} \div 2 \text{ consumers} = 1.5$. It rounds up for the first consumer: <code>C1</code> receives <code>P0</code> and <code>P1</code>, while <code>C2</code> receives <code>P2</code>.
+- Because this exact assignment is computed independently for <strong>every one of the 10 topics</strong>:
+  - <strong>Consumer <code>C1</code> is assigned 20 partitions!</strong>
+  - <strong>Consumer <code>C2</code> is assigned only 10 partitions!</strong>
+- <code>C1</code> suffers double the CPU and memory load, accumulates massive consumer lag, and risks GC timeouts, while <code>C2</code> sits underutilized.
+- <strong>Production Takeaway:</strong> Never use <code>RangeAssignor</code> for multi-topic consumer groups; standardise on <code>CooperativeStickyAssignor</code>.</p>
+<hr />
+<h3>Lifecycle Management via <code>ConsumerRebalanceListener</code></h3>
+<p>When a rebalance occurs, consumers must flush in-flight operations and commit offsets before losing partition ownership:</p>
+<pre><code class="language-java">consumer.subscribe(List.of(&quot;orders&quot;), new ConsumerRebalanceListener() {
+    @Override
+    public void onPartitionsRevoked(Collection&lt;TopicPartition&gt; partitions) {
+        // Invoked BEFORE the broker revokes partitions from this consumer.
+        // Synchronously commit offsets to prevent duplicate processing by the next owner!
+        consumer.commitSync();
+    }
+
+    @Override
+    public void onPartitionsAssigned(Collection&lt;TopicPartition&gt; partitions) {
+        // Invoked AFTER new partitions are assigned.
+        // Initialize local caches, seek specific offsets, or refresh database connections.
+    }
+
+    @Override
+    public void onPartitionsLost(Collection&lt;TopicPartition&gt; partitions) {
+        // Invoked if partitions were already seized by the coordinator (e.g. heartbeat timeout).
+        // DO NOT commit offsets here; state was already reassigned!
+    }
+});
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Anatomy of the Classic Rebalance Protocol (JoinGroup / SyncGroup)</h3>
+<p>A common interview misconception is that the Kafka broker computes partition assignments. In the classic protocol, <strong>one of the client consumers (the Group Leader) executes the assignment algorithm</strong>:</p>
+<pre><code>[ Consumer A ]               [ Group Coordinator (Broker) ]               [ Consumer B ]
+      │                                    │                                    │
+      │ 1. JoinGroup Request               │                                    │
+      ├───────────────────────────────────►│ 1. JoinGroup Request               │
+      │                                    │◄───────────────────────────────────┤
+      │                                    │                                    │
+      │ (Broker elects Consumer A Leader)  │                                    │
+      │                                    │                                    │
+      │ 2. JoinGroup Response              │ 2. JoinGroup Response              │
+      │ (allMembers + IS_LEADER=true)      │ (memberId + IS_LEADER=false)       │
+      │◄───────────────────────────────────┼───────────────────────────────────►│
+      │                                    │                                    │
+      │ [ Leader A runs                    │                                    │
+      │   PartitionAssignor.assign() ]     │                                    │
+      │                                    │                                    │
+      │ 3. SyncGroup Request               │ 3. SyncGroup Request               │
+      │ (sends full assignment plan)       │ (empty wait request)               │
+      │───────────────────────────────────►│◄───────────────────────────────────┤
+      │                                    │                                    │
+      │ 4. SyncGroup Response              │ 4. SyncGroup Response              │
+      │ (assigned: P0, P1, P2)             │ (assigned: P3, P4, P5)             │
+      │◄───────────────────────────────────┼───────────────────────────────────►│
+</code></pre>
+<hr />
+<h3>KIP-848: Next Generation Consumer Protocol (Kafka 3.7+ / 4.0)</h3>
+<p>The legacy client-side protocol suffered from high join latency and vulnerability to slow group leaders. <strong>KIP-848</strong> fundamentally redesigns consumer rebalancing:
+1. <strong>Server-Side Assignment:</strong> The partition assignment algorithm moves completely to the <strong>Group Coordinator (Broker)</strong>.
+2. <strong>Elimination of JoinGroup/SyncGroup:</strong> Rebalancing is driven continuously via lightweight <code>ConsumerGroupHeartbeat</code> RPCs.
+3. <strong>True Incremental Handoff:</strong> The broker instructs individual members to release or claim specific partitions directly inside periodic heartbeat responses without freezing the consumer group.</p>
+<hr />
+<h3>The Kubernetes Autoscaling Death Loop (HPA Anti-Pattern)</h3>
+<p>A dangerous failure mode in cloud-native Kafka architectures:
+1. SREs configure Kubernetes <strong>Horizontal Pod Autoscaler (HPA)</strong> based on pod CPU utilization (<code>targetCPUUtilizationPercentage: 70%</code>).
+2. An upstream traffic surge arrives, pushing consumer pod CPU usage to 85%.
+3. HPA detects threshold breach and spawns 3 new pods.
+4. The new pods join the Consumer Group, triggering a <strong>rebalance</strong>.
+5. During rebalance, consumers pause, commit offsets, establish socket pools, and re-fetch records. GC pauses and network connection floods spike pod CPU to 100%.
+6. HPA interprets this secondary spike as higher workload demand and <strong>schedules another 5 pods</strong>!
+7. The system enters an infinite cascading rebalance storm: consumers never finish processing, and consumer lag explodes into millions of records.
+- <strong>Architectural Solution:</strong> Never autoscale Kafka consumer pods on CPU! Autoscale strictly on <strong>Consumer Lag</strong> (using KEDA or Prometheus Adapter) and enforce a cooldown period (minimum 5–10 minutes) with <code>CooperativeStickyAssignor</code>.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why does <code>RangeAssignor</code> cause extreme partition skew on multi-topic subscriptions, and why was it kept as the default for so long?</h3>
+<p><strong>Answer:</strong>
+- <code>RangeAssignor</code> sorts partitions numerically for each topic and divides them by consumer count. If 10 topics each have 3 partitions and there are 2 consumers, the division yields a remainder of 1 for every topic. <code>C1</code> receives 2 partitions and <code>C2</code> receives 1 partition across all 10 topics, culminating in 20 partitions on <code>C1</code> vs 10 on <code>C2</code>.
+- It remained the historic default for backward compatibility with <strong>Co-partitioning</strong>: in early streaming designs, if Topic A and Topic B shared identical partition keys and counts, <code>RangeAssignor</code> guaranteed that <code>TopicA-Partition0</code> and <code>TopicB-Partition0</code> landed on the same JVM instance, allowing in-memory joins without cross-network data shuffling.</p>
+<hr />
+<h3>2. Who physically executes the <code>PartitionAssignor.assign()</code> code in Kafka—the broker or the client?</h3>
+<p><strong>Answer:</strong>
+- In the classic Kafka protocol (prior to KIP-848), the partition assignment logic is executed entirely on <strong>one of the client consumer instances designated as the Group Leader</strong>.
+- The broker (Group Coordinator) merely collects member metadata during <code>JoinGroup</code> and delegates assignment calculation to the Leader. The Leader executes the Java bytecode of <code>PartitionAssignor</code>, produces the partition mapping, and submits it back to the broker via <code>SyncGroup</code>.
+- Starting with KIP-848 (Kafka 3.7+ preview, default in Kafka 4.0), execution shifts to <strong>Server-Side Assignment</strong> on the broker itself.</p>
+<hr />
+<h3>3. What happens if an unhandled <code>RuntimeException</code> is thrown inside <code>ConsumerRebalanceListener.onPartitionsRevoked()</code>?</h3>
+<p><strong>Answer:</strong>
+- If an unhandled exception escapes <code>onPartitionsRevoked()</code> (e.g., database flush failure or network timeout), the consumer aborts its graceful rebalance cleanup.
+- Uncommitted offsets remain unpersisted in <code>__consumer_offsets</code>.
+- The consumer marks its internal state as corrupted, aborts the <code>poll()</code> loop, and terminates its session by throwing a fatal <code>KafkaException</code>.
+- The coordinator evicts the failed consumer after <code>session.timeout.ms</code>. When the coordinator reassigns those partitions to another member, the new owner resumes from the last successfully committed offset, causing <strong>duplicate processing</strong> of all uncommitted records.</p>
+<hr />
+<h3>4. How does <code>StickyAssignor</code> differ from <code>CooperativeStickyAssignor</code> when a new consumer instance joins an active group?</h3>
+<p><strong>Answer:</strong>
+- <strong><code>StickyAssignor</code></strong> operates on the <strong>Eager protocol</strong>: when a new instance joins, the broker forces <strong>all existing consumers to immediately surrender 100% of their partitions</strong>. The entire group suffers a Stop-the-World pause while a new plan is formed, even though <code>StickyAssignor</code> ends up reassigning most original partitions back to their previous owners.
+- <strong><code>CooperativeStickyAssignor</code></strong> operates on the <strong>Cooperative protocol (KIP-429)</strong>: existing consumers <strong>continue reading their unaffected partitions without stopping</strong>. Only the specific 1–2 partitions destined for the new member are revoked in an incremental, non-blocking phase, completely eliminating group-wide processing pauses.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Core Concepts at a Glance</h3>
+<ul>
+<li><strong>Core Function:</strong> Automatic partition distribution across active consumers under a unified <code>group.id</code>.</li>
+<li><strong>Partition Rule:</strong> Exactly 1 consumer per partition within a group; excess consumers remain idle.</li>
+<li><strong>Production Standard:</strong> Always configure <code>CooperativeStickyAssignor</code> to avoid Stop-the-World pauses.</li>
+<li><strong>Range Skew:</strong> Multi-topic subscriptions using <code>RangeAssignor</code> severely overload early consumer instances.</li>
+<li><strong>Execution Location:</strong> In classic Kafka, the client Group Leader runs <code>assign()</code>, not the broker.</li>
+<li><strong>State Preservation:</strong> Implement <code>ConsumerRebalanceListener</code> to commit offsets in <code>onPartitionsRevoked()</code>.</li>
+<li><strong>K8s Autoscaling:</strong> Scale consumer pods based on Consumer Lag metrics via KEDA, never on CPU utilization.</li>
+</ul>
+<hr />
+<h3>Strategy Comparison Matrix</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Strategy</th>
+<th style="text-align: left;">Protocol</th>
+<th style="text-align: left;">Distribution Uniformity</th>
+<th style="text-align: left;">Partition Churn on Rebalance</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>RangeAssignor</code></strong></td>
+<td style="text-align: left;">Eager (Stop-the-World)</td>
+<td style="text-align: left;">❌ Severely skewed on multi-topic</td>
+<td style="text-align: left;">Medium</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>RoundRobinAssignor</code></strong></td>
+<td style="text-align: left;">Eager (Stop-the-World)</td>
+<td style="text-align: left;">✅ Uniform across all topics</td>
+<td style="text-align: left;">❌ High (reshuffles everything)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>StickyAssignor</code></strong></td>
+<td style="text-align: left;">Eager (Stop-the-World)</td>
+<td style="text-align: left;">✅ Uniform</td>
+<td style="text-align: left;">✅ Low (preserves assignments)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>CooperativeStickyAssignor</code></strong></td>
+<td style="text-align: left;"><strong>Cooperative (Incremental)</strong></td>
+<td style="text-align: left;">✅ Uniform</td>
+<td style="text-align: left;">🚀 Lowest (reassigns migrating only)</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>Red Flags to Avoid</h3>
+<ul>
+<li>❌ <em>"The Kafka broker runs the Java code to determine partition distribution in standard Kafka."</em> (In classic Kafka, the client Group Leader computes the assignment).</li>
+<li>❌ <em>"RangeAssignor divides partitions evenly across consumers in all scenarios."</em> (It causes severe multi-topic skew).</li>
+<li>❌ <em>"Every rebalance freezes message processing across the entire consumer group for 30 seconds."</em> (With <code>CooperativeStickyAssignor</code>, unaffected partitions process uninterrupted).</li>
+<li>❌ <em>"Autoscaling consumer pods on CPU utilization in Kubernetes is standard practice."</em> (Triggers cascading rebalance storms; use Consumer Lag instead).</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>What is Consumer Group — Consumer group architecture</li>
+<li>Can You Have More Consumers Than Partitions — Partition saturation limits</li>
+<li>What Happens When You Add a New Consumer to the Group — Step-by-step rebalance execution</li>
+<li>What is Rebalancing and When Does It Happen — Detailed rebalance protocols</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="can-you-have-more-consumers-than-partitions.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Can You Have More Consumers Than Partitions</span><span class="lv j">BEG</span></a><a href="what-happens-when-you-add-a-new-consumer-to-the-group.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What Happens When You Add a New Consumer to the Group</span><span class="lv m">INT</span></a><a href="what-message-delivery-guarantees-does-kafka-provide.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What Message Delivery Guarantees Does Kafka Provide</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Microservices &amp; messaging</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

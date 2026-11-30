@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How to Implement Optimistic Locking in JPA · Techno</title>
+<meta name="description" content="How to Implement Optimistic Locking in JPA — Intermediate Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-to-implement-optimistic-locking-in-jpa" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Hibernate JPA</span></div>
+<h1>How to Implement Optimistic Locking in JPA</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Hibernate JPA</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>How Optimistic Locking Works</h3>
+<p>To activate optimistic locking in JPA, add a version property annotated with <strong><code>@jakarta.persistence.Version</code></strong> to the entity class:</p>
+<pre><code class="language-java">@Entity
+@Table(name = &quot;bank_accounts&quot;)
+public class BankAccount {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    private BigDecimal balance;
+
+    @Version
+    private Long version; // Hibernate automatically manages and increments this field
+}
+</code></pre>
+<h3>SQL Execution Mechanics and Version Verification</h3>
+<ol>
+<li><strong>During Read:</strong> The entity is loaded alongside its current version number (<code>SELECT id, balance, version FROM bank_accounts WHERE id = 1</code>). Assume <code>version = 1</code>.</li>
+<li><strong>In-Memory Modification:</strong> The application modifies the account balance in JVM heap memory.</li>
+<li><strong>During Persistence (<code>flush</code> / <code>commit</code>):</strong> Hibernate generates an SQL <code>UPDATE</code> statement that includes the initial version in the <code>WHERE</code> clause while incrementing the version by 1:
+   <code>sql
+   UPDATE bank_accounts 
+   SET balance = ?, version = version + 1 
+   WHERE id = ? AND version = ?;</code></li>
+<li><strong>Concurrent Conflict Detection:</strong> If a concurrent transaction committed changes first, the database table already holds <code>version = 2</code>. The subsequent statement with <code>WHERE id = 1 AND version = 1</code> updates <strong>0 rows</strong> (<code>updateCount == 0</code>).</li>
+<li><strong>Hibernate's Response:</strong> Detecting an update count of 0, Hibernate immediately throws <strong><code>jakarta.persistence.OptimisticLockException</code></strong> (wrapped by Spring as <code>ObjectOptimisticLockingFailureException</code>), preventing the Lost Update anomaly.</li>
+</ol>
+<pre><code>                     CONCURRENT VERSION CONFLICT TIMELINE
+
+    Transaction A (Thread 1)                          Transaction B (Thread 2)
+          │                                                 │
+    SELECT version = 1                                SELECT version = 1
+    balance = 100                                     balance = 100
+          │                                                 │
+    balance = 150                                     balance = 200
+          │                                                 │
+    UPDATE WHERE version = 1                                │
+    (Success! DB version becomes 2)                         │
+    COMMIT                                                  │
+                                                      UPDATE WHERE version = 1
+                                                      (0 rows updated!)
+                                                            │
+                                                      ❌ OptimisticLockException
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Locking Modes: <code>LockModeType.OPTIMISTIC</code> vs <code>OPTIMISTIC_FORCE_INCREMENT</code></h3>
+<p>In JPA and Spring Data JPA, optimistic locking behavior can be explicitly managed via <code>entityManager.lock()</code> or the <code>@Lock</code> annotation:</p>
+<pre><code class="language-java">public interface AccountRepository extends JpaRepository&lt;BankAccount, Long&gt; {
+
+    @Lock(LockModeType.OPTIMISTIC)
+    Optional&lt;BankAccount&gt; findWithOptimisticLockById(Long id);
+
+    @Lock(LockModeType.OPTIMISTIC_FORCE_INCREMENT)
+    @Query(&quot;SELECT a FROM BankAccount a WHERE a.id = :id&quot;)
+    Optional&lt;BankAccount&gt; findAndForceIncrement(@Param(&quot;id&quot;) Long id);
+}
+</code></pre>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Lock Mode</th>
+<th style="text-align: left;">Operational Behavior</th>
+<th style="text-align: left;">Target Production Scenario</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>OPTIMISTIC</code></strong> <em>(formerly <code>READ</code>)</em></td>
+<td style="text-align: left;">Executes a verification query at commit time (<code>SELECT version WHERE id = ?</code>) to ensure the row was not altered by another transaction, even if the current transaction did not modify the entity.</td>
+<td style="text-align: left;">Guarding against dirty or non-repeatable reads when making critical decisions based on read-only reference data.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>OPTIMISTIC_FORCE_INCREMENT</code></strong> <em>(formerly <code>WRITE</code>)</em></td>
+<td style="text-align: left;">Forces an unconditional version increment (<code>version = version + 1</code>) during transaction commit, even if scalar properties of the entity were untouched.</td>
+<td style="text-align: left;">Aggregate Root patterns where mutations occur inside child collections (<code>@OneToMany</code>), requiring the root entity's version to be bumped.</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Automated Retry Blueprint (Spring Retry Pattern)</h3>
+<p>Because optimistic locking failures represent standard concurrent race conditions, applications should gracefully retry failed operations using fresh database state:</p>
+<pre><code class="language-java">@Service
+@RequiredArgsConstructor
+public class PaymentService {
+
+    private final AccountRepository accountRepository;
+
+    @Retryable(
+        retryFor = { OptimisticLockException.class, ObjectOptimisticLockingFailureException.class },
+        maxAttempts = 3,
+        backoff = @Backoff(delay = 100, multiplier = 2)
+    )
+    @Transactional
+    public void deposit(Long accountId, BigDecimal amount) {
+        BankAccount account = accountRepository.findById(accountId)
+            .orElseThrow(() -&gt; new EntityNotFoundException(&quot;Account not found: &quot; + accountId));
+
+        account.setBalance(account.getBalance().add(amount));
+        // On conflict, Spring rolls back the failed transaction and transparently retries with fresh state
+    }
+
+    @Recover
+    public void handleConflict(OptimisticLockException ex, Long accountId, BigDecimal amount) {
+        log.error(&quot;Failed to deposit to account {} after 3 attempts due to contention&quot;, accountId);
+        throw new BusinessConflictException(&quot;Concurrent account update conflict. Please try again.&quot;);
+    }
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Version-less Optimistic Locking (<code>@OptimisticLocking</code>)</h3>
+<p>In legacy databases where table schemas cannot be modified to introduce a dedicated <code>version</code> column, Hibernate provides a proprietary alternative using <strong><code>@OptimisticLocking</code></strong> paired with <strong><code>@DynamicUpdate</code></strong>:</p>
+<pre><code class="language-java">@Entity
+@Table(name = &quot;legacy_contracts&quot;)
+@org.hibernate.annotations.OptimisticLocking(type = OptimisticLockType.DIRTY)
+@org.hibernate.annotations.DynamicUpdate
+public class LegacyContract {
+    @Id
+    private Long id;
+    private String terms;
+    private BigDecimal amount;
+}
+</code></pre>
+<ul>
+<li><strong><code>OptimisticLockType.DIRTY</code></strong>: Injects the baseline values of <strong>only modified columns</strong> into the SQL <code>WHERE</code> clause:
+  <code>sql
+  UPDATE legacy_contracts 
+  SET amount = ? 
+  WHERE id = ? AND amount = ?; -- Verifies original value from loadedState snapshot</code></li>
+<li><strong><code>OptimisticLockType.ALL</code></strong>: Appends <strong>all mapped columns</strong> into the <code>WHERE</code> clause (<code>WHERE id = ? AND terms = ? AND amount = ? ...</code>), validating the entire table row.</li>
+</ul>
+<h3>Optimistic Locking Across REST APIs (User Think Time and ETag)</h3>
+<p>In modern distributed web systems, database transactions cannot remain open while a human user reviews a web form. To prevent Lost Updates across stateless HTTP requests, combine <code>@Version</code> with HTTP <strong><code>ETag</code></strong> and <strong><code>If-Match</code></strong> headers:</p>
+<pre><code> [ Web Browser Client ]                               [ REST API Backend Controller ]
+           │                                                         │
+           │── GET /api/orders/1 ───────────────────────────────────&gt;│
+           │&lt;── 200 OK + Body { id: 1, ... } + ETag: &quot;W/\&quot;v3\&quot;&quot; ─────│ (ETag matches entity version 3)
+           │                                                         │
+     [ User Thinks / Edits ]                                         │
+           │                                                         │
+           │── PUT /api/orders/1 + Header If-Match: &quot;W/\&quot;v3\&quot;&quot; ─────&gt;│
+           │                                                         │
+           │                                             Verify: if (!db.version.equals(clientVer))
+           │                                                 throw PreconditionFailedException;
+           │&lt;── 412 Precondition Failed ────────────────────────────│
+</code></pre>
+<pre><code class="language-java">@PutMapping(&quot;/orders/{id}&quot;)
+@Transactional
+public ResponseEntity&lt;OrderDto&gt; updateOrder(
+        @PathVariable Long id,
+        @RequestHeader(HttpHeaders.IF_MATCH) String ifMatch,
+        @RequestBody UpdateOrderRequest request) {
+
+    Long clientVersion = parseVersionFromEtag(ifMatch);
+    Order order = orderRepository.findById(id).orElseThrow();
+
+    if (!order.getVersion().equals(clientVersion)) {
+        // Detects the edit conflict BEFORE attempting any database mutations!
+        return ResponseEntity.status(HttpStatus.PRECONDITION_FAILED).build();
+    }
+
+    order.updateFrom(request);
+    return ResponseEntity.ok()
+        .eTag(&quot;\&quot;v&quot; + (order.getVersion() + 1) + &quot;\&quot;&quot;)
+        .body(OrderDto.from(order));
+}
+</code></pre>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. If we modify a child collection: <code>order.getItems().add(newItem)</code>, will the <code>@Version</code> field on the parent <code>Order</code> increment or remain unchanged?</h3>
+<p><strong>Answer:</strong>
+1. By default, modifying a <code>@OneToMany</code> collection <strong>DOES NOT increment</strong> the parent entity's <code>@Version</code>.
+2. The addition only alters the child table <code>order_items</code> via an SQL <code>INSERT</code>. Because no columns in the <code>orders</code> table are modified, Hibernate generates no SQL <code>UPDATE</code> for <code>Order</code>.
+3. This creates a concurrency hazard: two concurrent transactions can simultaneously add distinct items to the same order without either triggering an <code>OptimisticLockException</code>.
+4. <strong>The Solution:</strong> Load the parent entity using <code>LockModeType.OPTIMISTIC_FORCE_INCREMENT</code> or explicitly call <code>entityManager.lock(order, LockModeType.OPTIMISTIC_FORCE_INCREMENT)</code> to guarantee the parent's version increments on commit.</p>
+<h3>2. Why is using <code>java.time.Instant</code> or <code>java.sql.Timestamp</code> for <code>@Version</code> considered a dangerous anti-pattern in high-throughput systems?</h3>
+<p><strong>Answer:</strong>
+1. <strong>Clock Precision Inconsistencies:</strong> Different relational database engines store timestamps with varying precision (some truncate to milliseconds, while JVM instances store nanoseconds).
+2. <strong>Collision Blindspots:</strong> If two concurrent transactions read, modify, and commit the entity within the exact same millisecond window, the timestamp will not change between commits. The second transaction will successfully overwrite the first, silently losing data without triggering an <code>OptimisticLockException</code>.
+3. <strong>NTP Clock Skew:</strong> Virtualized servers synchronizing clocks via NTP can occasionally step time backwards.
+4. <strong>Standard Practice:</strong> Always use integer numeric types (<code>Long</code> or <code>Integer</code>) for <code>@Version</code>.</p>
+<h3>3. Can you catch <code>OptimisticLockException</code> in a <code>try-catch</code> block inside the <code>@Transactional</code> method and immediately retry the write operation in the same session?</h3>
+<p><strong>Answer:</strong>
+1. <strong>Categorically NO.</strong> The <code>OptimisticLockException</code> is thrown during the persistence context <code>flush()</code> phase.
+2. When a flush fails, the active <code>PersistenceContext</code> is left in an uncoordinated, corrupted state, and the active transaction is marked as <strong><code>Rollback-Only</code></strong>.
+3. Any subsequent attempt to query or persist entities within that same method will fail with:
+   <code>TransactionSystemException: Transaction marked as rollback-only</code>.
+4. <strong>Architectural Rule:</strong> Optimistic lock handling and retry logic must <strong>always reside outside the transactional method</strong> (e.g., using Spring's <code>@Retryable</code> or an outer service orchestrator).</p>
+<h3>4. How does optimistic locking interact with JDBC Batching (<code>hibernate.jdbc.batch_size</code>)?</h3>
+<p><strong>Answer:</strong>
+1. During JDBC batching, the driver executes grouped statements via <code>PreparedStatement.executeBatch()</code>, which returns an array of updated row counts: <code>int[] updateCounts</code>.
+2. Hibernate iterates through this array: if any entry equals <code>0</code> (or fails to match expected update counts), Hibernate immediately aborts the batch and throws <code>StaleObjectStateException</code> / <code>OptimisticLockException</code>.
+3. However, with <code>GenerationType.IDENTITY</code>, batching is disabled by default for inserts, so using <code>GenerationType.SEQUENCE</code> is strongly recommended for high-performance batch updates with optimistic locking.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Elevator Pitch</h3>
+<blockquote>
+<p>"Optimistic Locking in JPA is implemented via the <code>@Version</code> annotation on a numeric field (<code>Long</code> or <code>Integer</code>). On every SQL <code>UPDATE</code>, Hibernate appends <code>WHERE id = ? AND version = ?</code> and increments the version number. If another transaction updated the row first, 0 rows are affected, causing Hibernate to throw an <code>OptimisticLockException</code>. Unlike pessimistic locking, optimistic locking avoids holding physical locks during read operations, ensuring maximum throughput. In production, collisions are resolved using the Retry Pattern (Spring <code>@Retryable</code>), child collection mutations are guarded via <code>OPTIMISTIC_FORCE_INCREMENT</code>, and stateless web requests are protected via HTTP <code>ETag</code> and <code>If-Match</code> headers."</p>
+</blockquote>
+<h3>Key Production Metrics &amp; Health Checks</h3>
+<ul>
+<li><strong>OptimisticLockException Rate</strong>: Percentage of transactions failing due to version conflicts (rates exceeding 1–2% suggest excessive contention that may require architectural partitioning or pessimistic locking).</li>
+<li><strong>Retry Success Rate</strong>: Tracks the efficacy of <code>@Retryable</code> operations in resolving transient concurrency collisions.</li>
+</ul>
+<h3>Red Flags to Avoid</h3>
+<ul>
+<li>❌ <em>"Optimistic locking issues an SQL <code>SELECT ... FOR UPDATE</code>."</em> — That is pessimistic locking. Optimistic locking places zero physical database locks upon reading.</li>
+<li>❌ <em>"I use <code>Timestamp</code> for <code>@Version</code> because it tracks the time of modification."</em> — Millisecond collision risks make timestamps unreliable for versioning; use <code>Long</code> or <code>Integer</code>.</li>
+<li>❌ <em>"Catching <code>OptimisticLockException</code> inside <code>@Transactional</code> allows you to retry in the same method."</em> — The session is flagged as <code>Rollback-Only</code>; retries must happen in a fresh transaction.</li>
+<li>❌ <em>"Adding an element to a <code>@OneToMany</code> collection automatically increments the parent <code>@Version</code>."</em> — Only child tables are inserted; parent versions require explicit <code>OPTIMISTIC_FORCE_INCREMENT</code>.</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>How to Implement Pessimistic Locking in JPA — Pessimistic locking comparison</li>
+<li>What is @Version and Why is It Needed — Version annotation mechanics</li>
+<li>How Does the Flush Mechanism Work in Hibernate — Flush and action queue</li>
+<li>What Does the refresh() Method Do — State reload</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="how-to-implement-pessimistic-locking-in-jpa.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How to Implement Pessimistic Locking in JPA</span><span class="lv m">INT</span></a><a href="what-is-version-and-why-is-it-needed.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is @Version and Why is It Needed</span><span class="lv m">INT</span></a><a href="how-do-cascade-operations-work.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How Do Cascade Operations Work</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

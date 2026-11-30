@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is double-checked locking · Techno</title>
+<meta name="description" content="What is double-checked locking — Advanced LLD, OOP &amp; patterns interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-double-checked-locking" data-track="lld">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-shapes"/></svg><a href="../topics.html#lld">LLD, OOP &amp; patterns</a><svg class="i sm"><use href="#i-chev"/></svg><span>Design Patterns</span></div>
+<h1>What is double-checked locking</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Design Patterns</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p><strong>Double-Checked Locking (DCL)</strong> is a concurrency design pattern used to optimize lazy initialization of expensive resources (most commonly Singletons).</p>
+<p>The core objective of DCL is to <strong>eliminate synchronization overhead on the hot read path</strong> once the resource has already been initialized, while ensuring thread-safe initialization when multiple threads request the resource simultaneously.</p>
+<hr />
+<h3>Why Naive Approaches Fail</h3>
+<h4>1. Synchronized Method — Excessive Contention</h4>
+<pre><code class="language-java">// ❌ HIGH OVERHEAD: Locks on EVERY single read invocation
+public static synchronized DatabaseConnection getInstance() {
+    if (instance == null) {
+        instance = new DatabaseConnection();
+    }
+    return instance;
+}
+</code></pre>
+<p>In high-throughput concurrent systems with millions of invocations, locking the class monitor on every read creates a severe bottleneck (<strong>lock contention</strong>), degrading throughput even though the object was initialized long ago.</p>
+<h4>2. Naive Lazy Initialization — Race Condition</h4>
+<pre><code class="language-java">// ❌ DANGEROUS: Race condition creates multiple instances
+public static DatabaseConnection getInstance() {
+    if (instance == null) { // Thread A and Thread B check simultaneously
+        instance = new DatabaseConnection(); // Two distinct instances created!
+    }
+    return instance;
+}
+</code></pre>
+<hr />
+<h3>The Solution: Double-Checked Locking</h3>
+<p>The condition is evaluated <strong>twice</strong>:
+1. <strong>First Check (lock-free):</strong> If the instance is already initialized, return it immediately without acquiring a lock.
+2. <strong>Second Check (inside <code>synchronized</code>):</strong> If the instance appears to be <code>null</code>, acquire the monitor lock and check again. This protects against racing threads that waited on the lock while another thread initialized the instance.</p>
+<pre><code class="language-java">public class DatabaseConnection {
+    // ⚠️ The 'volatile' modifier is STRICTLY MANDATORY!
+    private static volatile DatabaseConnection instance;
+
+    private DatabaseConnection() {}
+
+    public static DatabaseConnection getInstance() {
+        // 1st Check: Fast path (No locking)
+        if (instance == null) {
+            synchronized (DatabaseConnection.class) {
+                // 2nd Check: Thread-safe guard under lock
+                if (instance == null) {
+                    instance = new DatabaseConnection();
+                }
+            }
+        }
+        return instance; // Lock-free read on all subsequent calls
+    }
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Why Exactly Two Checks Are Necessary</h3>
+<p>Consider the execution flow between two threads racing to call <code>getInstance()</code>:</p>
+<pre><code>Thread 1                                 Thread 2
+   │                                        │
+   ├─ 1st Check: instance == null           │
+   │  (Evaluates true; advances to lock)   ├─ 1st Check: instance == null
+   │                                        │  (Also evaluates true!)
+   ├─ Acquires synchronized lock            │
+   │                                        ├─ Attempts to enter synchronized
+   ├─ 2nd Check: instance == null           │  (BLOCKED: waits for monitor release)
+   │  (Evaluates true; instantiates object) │
+   ├─ instance = new DatabaseConnection()   │
+   ├─ Exits synchronized block ─────────────┼─ Acquires released monitor lock
+   │                                        ├─ 2nd Check: instance == null
+   │                                        │  (FALSE! Already initialized by Thread 1)
+   │                                        ├─ Exits without creating a duplicate
+</code></pre>
+<ul>
+<li><strong>If the 1st check is omitted:</strong> The code degrades into a synchronized block, inflicting monitor contention on every call.</li>
+<li><strong>If the 2nd check is omitted:</strong> Thread 2 will acquire the monitor after Thread 1 finishes and construct a second instance, violating the Singleton contract.</li>
+</ul>
+<hr />
+<h3>Why <code>volatile</code> Is Crucial: Instruction Reordering</h3>
+<p>Instantiating an object in Java (<code>instance = new DatabaseConnection()</code>) is not atomic. At the bytecode and CPU pipeline levels, it decomposes into three distinct steps:</p>
+<pre><code>1. allocate_memory(DatabaseConnection) -&gt; Allocates raw heap memory for the object
+2. invokespecial &lt;init&gt;                 -&gt; Executes constructor (populates instance fields)
+3. instance = address                   -&gt; Writes object memory address to the reference variable
+</code></pre>
+<h4>Out-of-Order Execution (The Danger)</h4>
+<p>To optimize instruction pipelines, modern CPU hardware and the JIT compiler are permitted to reorder independent instructions. The execution order can legally become <code>1 -&gt; 3 -&gt; 2</code>:</p>
+<pre><code>Thread 1 (Creator)                              Thread 2 (Reader)
+   │                                               │
+   ├─ 1. Allocates heap memory                     │
+   ├─ 3. Writes address to 'instance'              │
+   │     (Reference is now non-null, but           ├─ Calls getInstance()
+   │      constructor has NOT finished!)           ├─ 1st Check: instance != null (TRUE!)
+   │                                               ├─ Returns uninitialized reference!
+   │                                               ├─ Thread 2 calls instance.query()
+   │                                               │  ❌ NPE or corrupted object state!
+   ├─ 2. Constructor finishes (Too late!)          │
+</code></pre>
+<p><strong>The role of <code>volatile</code>:</strong> Declaring <code>instance</code> as <code>volatile</code> prevents the compiler and hardware from reordering step 3 before step 2, guaranteeing that memory writes performed by the constructor are flushed and visible before the reference publication occurs.</p>
+<hr />
+<h3>Local Variable Optimization</h3>
+<p>In high-throughput code, reading a <code>volatile</code> field incurs cache synchronization overhead. By reading the <code>volatile</code> reference into a local CPU stack variable once, we optimize the fast path:</p>
+<pre><code class="language-java">public class OptimizedDclSingleton {
+    private static volatile OptimizedDclSingleton instance;
+
+    public static OptimizedDclSingleton getInstance() {
+        // Read volatile field exactly once into local stack variable
+        OptimizedDclSingleton local = instance;
+        if (local == null) {
+            synchronized (OptimizedDclSingleton.class) {
+                local = instance;
+                if (local == null) {
+                    instance = local = new OptimizedDclSingleton();
+                }
+            }
+        }
+        return local; // Returned from stack register
+    }
+}
+</code></pre>
+<ul>
+<li><strong>Performance impact:</strong> In 99.99% of calls after initialization, <code>instance</code> is read only once instead of twice. In microbenchmarks, this reduces hot-path read latency by ~25–30%.</li>
+</ul>
+<hr />
+<h3>Comparison of Singleton Approaches</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Approach</th>
+<th style="text-align: center;">Lazy Loading</th>
+<th style="text-align: center;">Thread-Safe</th>
+<th style="text-align: center;">Hot-Path Lock Overhead</th>
+<th style="text-align: center;">Implementation Complexity</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Synchronized Method</strong></td>
+<td style="text-align: center;">✅ Yes</td>
+<td style="text-align: center;">✅ Yes</td>
+<td style="text-align: center;">🔴 High (Lock Contention)</td>
+<td style="text-align: center;">Minimal</td>
+</tr>
+<tr>
+<td><strong>DCL without <code>volatile</code></strong></td>
+<td style="text-align: center;">✅ Yes</td>
+<td style="text-align: center;">❌ <strong>BROKEN (Data Race)</strong></td>
+<td style="text-align: center;">🟢 None</td>
+<td style="text-align: center;">Flawed</td>
+</tr>
+<tr>
+<td><strong>DCL with <code>volatile</code></strong></td>
+<td style="text-align: center;">✅ Yes</td>
+<td style="text-align: center;">✅ Yes</td>
+<td style="text-align: center;">🟢 Minimal (One volatile read)</td>
+<td style="text-align: center;">Moderate</td>
+</tr>
+<tr>
+<td><strong>Bill Pugh (Holder Idiom)</strong></td>
+<td style="text-align: center;">✅ Yes</td>
+<td style="text-align: center;">✅ Yes</td>
+<td style="text-align: center;">🟢 None (Classloader lock)</td>
+<td style="text-align: center;">Low</td>
+</tr>
+<tr>
+<td><strong>Enum Singleton</strong></td>
+<td style="text-align: center;">❌ No (Eager)</td>
+<td style="text-align: center;">✅ Yes</td>
+<td style="text-align: center;">🟢 None</td>
+<td style="text-align: center;">Minimal</td>
+</tr>
+</tbody>
+</table></div>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Hardware Memory Models: x86 (TSO) vs ARM64 and JSR-133</h3>
+<p>Prior to <strong>JSR-133 (Java 5)</strong> in 2004, the Java Memory Model (JMM) had significant ambiguities. While <code>volatile</code> guaranteed visibility, it did not enforce ordering constraints between volatile accesses and normal variable reads/writes. Consequently, DCL was fundamentally broken prior to Java 5, even with <code>volatile</code>.</p>
+<h4>Why DCL Without <code>volatile</code> "Worked" on Intel Servers</h4>
+<ul>
+<li><strong>x86-64 (Intel / AMD):</strong> Implements a <strong>Total Store Order (TSO)</strong> memory model. Hardware does not reorder <code>StoreStore</code> or <code>LoadLoad</code> operations. The hardware prevents memory reference publication before preceding stores are committed. Thus, broken DCL code could run for years on x86 servers without throwing errors.</li>
+<li><strong>ARM64 (Apple Silicon M-series, AWS Graviton, Ampere):</strong> Implements a <strong>Weak Memory Model</strong>. Both CPU cores and memory interconnects aggressively reorder reads and writes unless explicit memory barrier instructions (<code>dmb</code>, <code>isb</code>) are inserted. On ARM64 architectures, DCL without <code>volatile</code> produces immediate corrupted-state bugs and <code>NullPointerExceptions</code> under concurrent load.</li>
+</ul>
+<h4>Memory Barriers (Fences) Emitted by the JVM</h4>
+<p>When compiling a write to a <code>volatile</code> variable, the JVM inserts:
+- <code>StoreStore</code> barrier before the write (ensures all constructor field writes complete before reference publication).
+- <code>StoreLoad</code> barrier after the write (ensures the write is committed to cache before any subsequent read).
+When reading a <code>volatile</code> variable:
+- <code>LoadLoad</code> and <code>LoadStore</code> barriers prevent subsequent reads/writes from floating above the volatile read.</p>
+<hr />
+<h3>VarHandle Alternative (Java 9+)</h3>
+<p>Starting with Java 9, fine-grained <strong>Acquire/Release</strong> memory semantics can be leveraged via <code>VarHandle</code>. This provides the necessary ordering guarantees with lower overhead than the full sequential consistency (<code>Sequential Consistency</code>) enforced by <code>volatile</code>:</p>
+<pre><code class="language-java">import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
+
+public class VarHandleDcl {
+    private static final VarHandle INSTANCE_HANDLE;
+    private static VarHandleDcl instance;
+
+    static {
+        try {
+            INSTANCE_HANDLE = MethodHandles.lookup()
+                .findStaticVarHandle(VarHandleDcl.class, &quot;instance&quot;, VarHandleDcl.class);
+        } catch (ReflectiveOperationException e) {
+            throw new ExceptionInInitializerError(e);
+        }
+    }
+
+    private VarHandleDcl() {}
+
+    public static VarHandleDcl getInstance() {
+        // One-way Acquire barrier (cheaper than full Seq-Cst volatile read on ARM)
+        VarHandleDcl local = (VarHandleDcl) INSTANCE_HANDLE.getAcquire();
+        if (local == null) {
+            synchronized (VarHandleDcl.class) {
+                local = (VarHandleDcl) INSTANCE_HANDLE.getAcquire();
+                if (local == null) {
+                    local = new VarHandleDcl();
+                    // One-way Release barrier (cheaper than StoreLoad full fence)
+                    INSTANCE_HANDLE.setRelease(local);
+                }
+            }
+        }
+        return local;
+    }
+}
+</code></pre>
+<hr />
+<h3>DCL Beyond Singleton: Lazy Caching</h3>
+<p>DCL is not restricted to Singletons; it is an invaluable pattern for lazily computing and caching heavy immutable payloads:</p>
+<pre><code class="language-java">public class HeavyReportCache {
+    private volatile byte[] cachedPdf;
+
+    public byte[] getReportPdf() {
+        byte[] local = cachedPdf;
+        if (local == null) {
+            synchronized (this) {
+                local = cachedPdf;
+                if (local == null) {
+                    cachedPdf = local = generateExpensivePdfReport();
+                }
+            }
+        }
+        return local;
+    }
+
+    private byte[] generateExpensivePdfReport() {
+        // Resource-intensive PDF compilation
+        return new byte[4096];
+    }
+}
+</code></pre>
+<h4>Exception to the Rule: Why <code>String.hashCode()</code> Omits <code>volatile</code></h4>
+<p>In <code>java.lang.String</code>, the hash code is cached without <code>volatile</code> and without synchronization:</p>
+<pre><code class="language-java">// OpenJDK java.lang.String source snippet
+public int hashCode() {
+    int h = hash;
+    if (h == 0 &amp;&amp; !hashIsZero) {
+        h = isLatin1() ? StringLatin1.hashCode(value) : StringUTF16.hashCode(value);
+        if (h == 0) {
+            hashIsZero = true;
+        } else {
+            hash = h;
+        }
+    }
+    return h;
+}
+</code></pre>
+<p><strong>Why This Is Safe (Benign Data Race):</strong>
+1. <strong>Primitive <code>int</code> (32 bits):</strong> In the JVM specification, reading and writing 32-bit primitives is atomic. There is no risk of word-tearing.
+2. <strong>Deterministic &amp; Idempotent:</strong> If multiple threads compute the hash concurrently, they all produce the exact same integer value. Overwriting <code>hash</code> with the identical value is completely harmless.
+3. <strong>Contrast with Object References:</strong> This pattern is strictly invalid for complex objects, because a racing thread could read a reference whose nested heap fields are half-initialized.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. What happens if you omit <code>volatile</code> in DCL? Will the code compile, and under what conditions does it fail?</h3>
+<p><strong>Answer:</strong> The code compiles cleanly and often passes unit tests on developer workstations (especially on x86 architectures due to Total Store Order). However, under concurrent load, CPU instruction reordering ($1 \to 3 \to 2$) allows a reader thread to observe <code>instance != null</code> before the constructor finishes executing. The reader thread accesses an uninitialized or partially populated object, causing random <code>NullPointerException</code>s or corrupted state. On weak memory architectures like ARM64 (AWS Graviton, Apple Silicon), this failure reproduces consistently.</p>
+<hr />
+<h3>2. Why is the local variable assignment <code>local = instance</code> used in optimized DCL?</h3>
+<p><strong>Answer:</strong> This is the <strong>Local Variable Optimization</strong>. Reading a <code>volatile</code> variable bypasses the CPU L1/L2 cache register pipeline and forces memory barrier checks against cache coherence protocols (MESI). In the initialized state (the hot path), assigning <code>local = instance</code> ensures the volatile field is read exactly once rather than twice, yielding a ~25–30% performance boost in tight loops.</p>
+<hr />
+<h3>3. Why was DCL fundamentally broken in Java prior to JDK 5 (JSR-133), even when using <code>volatile</code>?</h3>
+<p><strong>Answer:</strong> Prior to JSR-133 in Java 5, the Java Memory Model did not give <code>volatile</code> acquire/release ordering semantics relative to normal (non-volatile) field writes. While <code>volatile</code> ensured that reads and writes of the volatile variable itself went directly to main memory, it did not prevent ordinary writes (such as constructor field assignments) from being reordered around the volatile write. Therefore, the reference could still be published before constructor initialization completed.</p>
+<hr />
+<h3>4. Why can <code>String.hashCode()</code> cache its value without <code>volatile</code> or locks, while a Singleton cannot?</h3>
+<p><strong>Answer:</strong> <code>String.hashCode()</code> relies on a <strong>benign data race</strong>. The cached value is a 32-bit primitive <code>int</code>, which guarantees atomic writes (no word-tearing) according to the JLS. Furthermore, the calculation is purely deterministic and idempotent: any thread computing the hash will produce the exact same value. In contrast, a Singleton is a composite object reference on the heap; without <code>volatile</code>, racing threads can observe a non-null reference while the fields of the referenced object in heap memory are still zero or uninitialized.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Elevator Pitch</h3>
+<blockquote>
+<p>"<strong>Double-Checked Locking (DCL)</strong> is an optimization idiom for thread-safe lazy initialization. It minimizes lock contention by performing an initial check without locking, only acquiring a monitor lock if the instance is <code>null</code>, and then performing a second check inside the synchronized block. The <strong><code>volatile</code> modifier is strictly required</strong> because without it, compiler and CPU instruction reordering ($1 \to 3 \to 2$) can publish the object reference before the constructor completes, exposing a partially initialized object to concurrent threads."</p>
+</blockquote>
+<hr />
+<h3>Key Takeaways</h3>
+<ul>
+<li><strong>First Check:</strong> Fast lock-free path for 99.9% of callers.</li>
+<li><strong>Second Check:</strong> Guard against race conditions when multiple threads pass the first check simultaneously.</li>
+<li><strong><code>volatile</code>:</strong> Imposes memory barriers (<code>StoreStore</code>, <code>StoreLoad</code>) to prevent publication before constructor completion.</li>
+<li><strong>Local Variable:</strong> <code>local = instance</code> cuts volatile read instructions on the hot path.</li>
+<li><strong>Bill Pugh Singleton:</strong> Often preferred over DCL because it offloads thread safety to JVM class loading (<code>JLS §12.4.2</code>) without explicit synchronization or volatile variables.</li>
+</ul>
+<hr />
+<h3>Red Flags &amp; Anti-Patterns</h3>
+<ul>
+<li>🚩 <strong>Omitting <code>volatile</code> in DCL:</strong> Fundamental failure to understand the Java Memory Model and hardware memory ordering.</li>
+<li>🚩 <strong>Claiming "It works on my machine without volatile":</strong> Ignorance of x86 TSO masking concurrency bugs that surface on ARM64 architectures.</li>
+<li>🚩 <strong>Omitting the second check inside <code>synchronized</code>:</strong> Leads to duplicate instance creation when threads race past the first check.</li>
+<li>🚩 <strong>Handcrafting DCL Singletons in Spring applications:</strong> Singletons should be managed by the Spring IoC container (<code>@Component</code>, <code>@Service</code>) rather than handwritten static singletons.</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>How to implement thread-safe Singleton — Comprehensive analysis of all Singleton implementations</li>
+<li>What is Singleton — Fundamental principles and reflection/serialization attacks</li>
+<li>What are problems with Singleton — Global state, tight coupling, and testing challenges</li>
+<li>What pattern categories exist — Creational, structural, and behavioral patterns</li>
+<li>What anti-patterns do you know — Common software architecture pitfalls</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-are-problems-with-singleton.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What are problems with Singleton</span><span class="lv m">INT</span></a><a href="difference-between-factory-method-and-abstract-factory.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Difference between Factory Method and Abstract Factory</span><span class="lv m">INT</span></a><a href="when-to-use-builder.html"><svg class="i"><use href="#i-msg-q"/></svg><span>When to use Builder</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>LLD, OOP &amp; patterns</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

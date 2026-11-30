@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Database per service and data consistency · Techno</title>
+<meta name="description" content="Database per service and data consistency — Advanced Microservices &amp; messaging interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="database-per-service-and-data-consistency" data-track="microservices">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-boxes"/></svg><a href="../topics.html#microservices">Microservices &amp; messaging</a><svg class="i sm"><use href="#i-chev"/></svg><span>Microservices patterns</span></div>
+<h1>Database per service and data consistency</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Microservices patterns</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Each service owns its own data and nobody else touches it directly; across services we accept "correct a little later" (eventual consistency) instead of one big transaction.</p>
+<p><strong>Story:</strong> Two shops in a mall: a shoe shop and a sock shop.
+- Each shop keeps its own stock book. The shoe shop never writes in the sock shop's book.
+- If the shoe shop wants to know sock stock, it <strong>asks</strong> the sock shop (API) or reads the sock shop's <strong>notice board</strong> (events).
+- When you buy shoes and socks together, each shop updates its own book. For a few seconds the two books are not in step. That is fine.</p>
+<p><strong>How it works:</strong>
+1. <strong>Private data:</strong> each service has its own schema or database. Other services cannot query its tables.
+2. <strong>Share by API or events:</strong> others get data through the service's API, or keep their own copy updated from its events.
+3. <strong>No cross-service transaction:</strong> one business action that touches 3 services is a <a href="#saga-pattern">saga</a>, not a DB transaction.
+4. <strong>Reliable events:</strong> use the <a href="#transactional-outbox-pattern">transactional outbox</a> so "data saved" and "event sent" never get out of step.
+5. <strong>Idempotent consumers:</strong> events can come twice, so handle them safely (<a href="#idempotency">Idempotency</a>).
+6. <strong>Local copies:</strong> Shipping can keep a small copy of the customer's address, updated by <code>AddressChanged</code> events. This avoids a sync call on every order.</p>
+<p>Levels of "own database":
+- <strong>Private tables</strong> in a shared DB server (cheapest, weakest walls).
+- <strong>Schema per service</strong> on one DB server (common middle ground).
+- <strong>Database server per service</strong> (strongest, most cost).</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    O[&quot;Order Service&quot;] --&gt; ODB[&quot;Order DB&quot;]
+    C[&quot;Customer Service&quot;] --&gt; CDB[&quot;Customer DB&quot;]
+    C --&gt;|&quot;CustomerAddressChanged&quot;| K[&quot;Kafka&quot;]
+    K --&gt; S[&quot;Shipping Service&quot;]
+    S --&gt; SDB[&quot;Shipping DB (own copy of address)&quot;]
+    O --&gt;|&quot;GET /customers/7 (only if needed now)&quot;| C
+    O -.-&gt;|&quot;never: direct SQL&quot;| CDB
+</pre></figure>
+<p><strong>Example: what eventual consistency looks like.</strong>
+- 10:00:00.000: Customer changes address. Customer DB is updated.
+- 10:00:00.050: <code>CustomerAddressChanged</code> goes to Kafka (outbox).
+- 10:00:00.200: Shipping updates its copy.
+- For 200 ms, Shipping has the old address. For a parcel, that is fine. For a bank balance, it may not be. Then keep that data in one service.</p>
+<p><strong>Good and bad:</strong>
+| Good | Bad |
+|---|---|
+| Each team changes its schema without asking others | No joins across services; you need API composition or CQRS |
+| Each service picks the right DB (Postgres, Mongo, Redis) | Data is copied; copies are a bit late |
+| A slow query in one DB does not hurt other services | Reports across all data need a separate data warehouse or lake |</p>
+<p><strong>When to use / when not to use:</strong>
+- Always in real microservices. A shared DB makes it a distributed monolith.
+- If two "services" always need the same data in one transaction, they may be one service.</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>Each service owns its data, and others reach it only through an API or events. That keeps services independent. The cost is no cross-service transactions and no joins. So I use sagas for multi-service actions, the outbox for reliable events, idempotent consumers, and local read copies where it helps. I explain to the business which data can be a few seconds late.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>How do you build a report across services?</strong> Stream events into a data warehouse (BigQuery, Snowflake, ClickHouse) or a read model. Do not query service DBs directly.
+- <strong>How do you keep a local copy correct after a bug?</strong> Replay the events from Kafka, or run a one-time backfill from the owner's API.
+- <strong>What about strong consistency where it matters?</strong> Keep that data inside one service and one DB, so a normal transaction works.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="api-composition-and-cqrs.html"><svg class="i"><use href="#i-msg-q"/></svg><span>API composition and CQRS</span><span class="lv s">ADV</span></a><a href="event-sourcing.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Event sourcing</span><span class="lv s">ADV</span></a><a href="strangler-fig-migration-from-a-monolith.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Strangler fig migration from a monolith</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Microservices &amp; messaging</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

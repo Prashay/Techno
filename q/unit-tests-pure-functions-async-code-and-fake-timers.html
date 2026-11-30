@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Unit tests: pure functions, async code and fake timers · Techno</title>
+<meta name="description" content="Unit tests: pure functions, async code and fake timers — Intermediate Frontend interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="unit-tests-pure-functions-async-code-and-fake-timers" data-track="frontend">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layout"/></svg><a href="../topics.html#frontend">Frontend</a><svg class="i sm"><use href="#i-chev"/></svg><span>Testing JavaScript, TypeScript, React and Node.js</span></div>
+<h1>Unit tests: pure functions, async code and fake timers</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Testing JavaScript, TypeScript, React and Node.js</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> A unit test checks one small piece of logic with no network, no DB and no real clock, so it is fast and always gives the same result.</p>
+<p><strong>Story:</strong> A cricket bowling machine throws the same ball every time. The batter can practice one shot again and again.
+A unit test is the bowling machine: same input, same output, no weather (network) and no clock to change the result.</p>
+<p><strong>How it works:</strong>
+1. <strong>Pure functions first:</strong> same input gives the same output, no side effects. They are the easiest code to test. Move logic out of components into such functions.
+2. <strong>Table tests:</strong> <code>test.each</code> runs one test body over many rows. Good for edge cases: zero, negative, rounding, empty.
+3. <strong>Async code:</strong> <code>await</code> the code, or use <code>await expect(promise).resolves/.rejects</code>. Forgetting <code>await</code> is the classic bug: the test ends before the check runs.
+4. <strong>Fake timers:</strong> <code>vi.useFakeTimers()</code> replaces <code>setTimeout</code>, <code>setInterval</code> and <code>Date</code>. Move time with <code>vi.advanceTimersByTime(ms)</code>. A 5-minute retry test runs in 1 ms.
+5. <strong>Timers plus promises:</strong> use <code>await vi.runAllTimersAsync()</code> or <code>advanceTimersByTimeAsync</code>. They also let pending promises finish between timers.</p>
+<p><strong>Example (table test, run with Vitest 5.1):</strong></p>
+<pre><code class="language-ts">import { describe, it, expect } from 'vitest';
+import { finalPrice } from './price';
+
+describe('finalPrice', () =&gt; {
+  it.each([
+    { price: 100, coupon: undefined, expected: 100 },
+    { price: 100, coupon: 'SAVE10', expected: 90 },
+    { price: 30, coupon: 'FLAT50', expected: 0 },     // never below zero
+    { price: 19.99, coupon: 'SAVE10', expected: 17.99 },
+  ])('$price with $coupon -&gt; $expected', ({ price, coupon, expected }) =&gt; {
+    expect(finalPrice(price, coupon)).toBe(expected);
+  });
+
+  it('rejects a negative price', () =&gt; {
+    expect(() =&gt; finalPrice(-1)).toThrow(RangeError); // pass a function, not the result
+  });
+});
+</code></pre>
+<p>The test names come out as <code>100 with SAVE10 -&gt; 90</code>, so a failure tells you the exact row.</p>
+<p><strong>Example (fake timers for a debounce, run with Vitest 5.1):</strong></p>
+<pre><code class="language-ts">import { vi, it, expect, beforeEach, afterEach } from 'vitest';
+import { debounce } from './debounce';
+
+beforeEach(() =&gt; vi.useFakeTimers());   // our own clock
+afterEach(() =&gt; vi.useRealTimers());    // always give the real clock back
+
+it('calls search once, 300 ms after the last key', () =&gt; {
+  const search = vi.fn();
+  const onType = debounce(search, 300);
+
+  onType('j'); onType('ja'); onType('jav');
+  vi.advanceTimersByTime(299);
+  expect(search).not.toHaveBeenCalled();
+
+  vi.advanceTimersByTime(1);            // 300 ms reached, no real waiting
+  expect(search).toHaveBeenCalledTimes(1);
+  expect(search).toHaveBeenCalledWith('jav');
+});
+</code></pre>
+<p>The debounce itself is in javascript.md.</p>
+<p><strong>Example (async retry with timers and promises, run with Vitest 5.1):</strong></p>
+<pre><code class="language-ts">import { vi, it, expect } from 'vitest';
+import { retry } from './retry'; // waits 200, 400 ms between tries
+
+it('succeeds on the third try', async () =&gt; {
+  vi.useFakeTimers();
+  const call = vi.fn()
+    .mockRejectedValueOnce(new Error('503'))
+    .mockRejectedValueOnce(new Error('503'))
+    .mockResolvedValue('ok');
+
+  const result = retry(call);              // do not await yet
+  await vi.runAllTimersAsync();            // runs timers AND waits for promises
+  await expect(result).resolves.toBe('ok');
+  expect(call).toHaveBeenCalledTimes(3);
+  vi.useRealTimers();
+});
+
+it('throws the last error after 3 tries', async () =&gt; {
+  const call = vi.fn().mockRejectedValue(new Error('down'));
+  await expect(retry(call, 3, 1)).rejects.toThrow('down'); // await the expect!
+});
+</code></pre>
+<p>Retry with backoff as a design topic is in microservices.md.</p>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>await expect(p).rejects.toThrow()</code></td>
+<td><code>expect(p).rejects.toThrow()</code> with no <code>await</code>: passes even when wrong</td>
+</tr>
+<tr>
+<td>Fake timers for debounce, retry, polling</td>
+<td>Real <code>setTimeout(…, 3000)</code> in a test</td>
+</tr>
+<tr>
+<td>One behavior per test, clear name</td>
+<td>One test with 15 unrelated <code>expect</code>s</td>
+</tr>
+<tr>
+<td>Test edge cases: 0, empty, max, rounding</td>
+<td>Only the happy number 100</td>
+</tr>
+<tr>
+<td>Restore real timers in <code>afterEach</code></td>
+<td>Fake timers leaking into the next file</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>I keep business logic in pure functions and test them with table tests, so each edge case is one row.
+For async code I always await the assertion, otherwise the test can pass without checking anything.
+For timers I use fake timers, and runAllTimersAsync when timers and promises mix. A retry with backoff then tests in milliseconds.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>"<code>toBe</code> vs <code>toEqual</code>?"</strong> <code>toBe</code> checks the same value or the same object reference. <code>toEqual</code> compares contents deeply. <code>toStrictEqual</code> also checks <code>undefined</code> keys and class types.
+- <strong>"How do you test <code>Date.now()</code> code?"</strong> <code>vi.useFakeTimers()</code> then <code>vi.setSystemTime(new Date('2026-11-16'))</code>. Or pass a clock into the function.
+- <strong>"Floats?"</strong> Use <code>toBeCloseTo(0.3)</code> for <code>0.1 + 0.2</code>. For money, store integer cents.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="mocking-vi-fn-vi-mock-and-spies.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Mocking: vi.fn, vi.mock and spies</span><span class="lv m">INT</span></a><a href="react-testing-library-test-like-a-user.html"><svg class="i"><use href="#i-msg-q"/></svg><span>React Testing Library: test like a user</span><span class="lv m">INT</span></a><a href="user-event-and-testing-forms.html"><svg class="i"><use href="#i-msg-q"/></svg><span>user-event and testing forms</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Frontend</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

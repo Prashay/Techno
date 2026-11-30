@@ -1,0 +1,750 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Design WhatsApp (chat) · Techno</title>
+<meta name="description" content="Design WhatsApp (chat) — Advanced System design interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="design-whatsapp-chat" data-track="system-design">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-network"/></svg><a href="../topics.html#system-design">System design</a><svg class="i sm"><use href="#i-chev"/></svg><span>HLD case studies</span></div>
+<h1>Design WhatsApp (chat)</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">HLD case studies</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p>← System design basics · ← Main README</p>
+<p><strong>In one line:</strong> Keep one open connection per phone. Save every message before you deliver it. Number the messages in each chat so they stay in order.</p>
+<p><strong>Story:</strong> Think of a society's security guard with an intercom.
+He knows which flat each person is in right now (that is the <em>session registry</em>).
+When a parcel comes for someone who is out, he keeps it in the cabin and calls them (offline inbox + push notification).
+When they pick it up, he writes "delivered" in the register. When they open it, the sender gets a call: "read".
+A chat system is this guard, for 500 million people at once.</p>
+<hr />
+<h2>1. How the interviewer asks it</h2>
+<ul>
+<li>"Design WhatsApp."</li>
+<li>"Design a chat app with 1:1 and group chats, and read receipts."</li>
+<li>"Design Messenger / Slack / Discord."</li>
+<li>"Design a chat system and scale it to Uber's size."</li>
+</ul>
+<p>Prep sites report WhatsApp and Messenger as common Meta questions. A Glassdoor report from Uber describes a 60-minute chat-system round. These are candidate reports, not official lists.</p>
+<p><strong>What they are really testing:</strong></p>
+<ul>
+<li>Real-time push: why WebSockets, and how server 1 reaches a user who is connected to server 7.</li>
+<li>Delivery you can trust: no lost messages, no duplicates, correct order, and offline users.</li>
+<li>Fan-out for groups and many devices, without melting the system.</li>
+</ul>
+<hr />
+<h2>2. Questions to ask (with assumed answers)</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Why it matters</th>
+<th>What we assume</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1:1 only, or groups too?</td>
+<td>Groups need fan-out</td>
+<td>Both. Groups up to 1,000 members.</td>
+</tr>
+<tr>
+<td>How many users?</td>
+<td>Drives the number of servers</td>
+<td>500M daily active users (DAU), 200M online at peak</td>
+</tr>
+<tr>
+<td>How many messages?</td>
+<td>Drives storage and throughput</td>
+<td>20 messages per user per day</td>
+</tr>
+<tr>
+<td>Offline delivery?</td>
+<td>Needs a durable inbox</td>
+<td>Yes. Keep undelivered messages for 30 days.</td>
+</tr>
+<tr>
+<td>Do we keep chat history on the server?</td>
+<td>Changes storage a lot</td>
+<td>Only until all devices get it (WhatsApp style). Phone keeps history.</td>
+</tr>
+<tr>
+<td>Delivery and read receipts?</td>
+<td>Extra events per message</td>
+<td>Yes: sent, delivered, read ticks</td>
+</tr>
+<tr>
+<td>Online status and last seen?</td>
+<td>Presence traffic can be huge</td>
+<td>Yes, but only shown to people who look at the chat</td>
+</tr>
+<tr>
+<td>Photos and videos?</td>
+<td>Big files need their own path</td>
+<td>Yes, through blob storage, up to 100 MB</td>
+</tr>
+<tr>
+<td>Many devices per user (phone + laptop)?</td>
+<td>Each device needs its own copy</td>
+<td>Yes, up to 4 linked devices</td>
+</tr>
+<tr>
+<td>End-to-end encryption?</td>
+<td>Server cannot read messages</td>
+<td>Yes, at a simple level</td>
+</tr>
+<tr>
+<td>Latency target?</td>
+<td>Picks push vs polling</td>
+<td>Under 500 ms when both users are online</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>3. Assumptions</h2>
+<ol>
+<li>500M DAU, 200M online at peak.</li>
+<li>20 messages per user per day. Average message ~200 bytes after encryption.</li>
+<li>Groups up to 1,000 members.</li>
+<li>Server keeps a message only until every device gets it, max 30 days.</li>
+<li>Clients keep a WebSocket open while the app is active.</li>
+<li>Media goes to blob storage. The message carries only a link and a key.</li>
+</ol>
+<hr />
+<h2>4. Requirements</h2>
+<p><strong>Functional (what it does):</strong></p>
+<ul>
+<li>Send and receive 1:1 and group messages in real time.</li>
+<li>Deliver messages to offline users when they come back.</li>
+<li>Show ticks: sent (1 grey tick), delivered (2 grey ticks), read (2 blue ticks).</li>
+<li>Show online / last seen.</li>
+<li>Send photos, videos and documents.</li>
+<li>Work on several devices for one user.</li>
+</ul>
+<p><strong>Non-functional (how well):</strong></p>
+<ul>
+<li><strong>Never lose a message</strong> once the sender sees 1 tick.</li>
+<li><strong>No duplicates</strong> on screen, even when the network retries.</li>
+<li><strong>Order</strong> is correct inside each chat.</li>
+<li><strong>Low latency:</strong> under 500 ms between two online users.</li>
+<li><strong>High availability:</strong> chat must work even when some servers die.</li>
+<li><strong>Privacy:</strong> the server cannot read message content.</li>
+</ul>
+<hr />
+<h2>5. Numbers</h2>
+<p>Shortcut: 1 day ≈ 100,000 seconds. See Capacity estimation.</p>
+<p><strong>Step 1: Messages per second</strong></p>
+<ul>
+<li>500M × 20 = 10B messages a day.</li>
+<li>10B ÷ 100,000 = <strong>100,000 messages/second</strong>. Peak (3×) ≈ <strong>300,000/s</strong>.</li>
+<li>Each message also makes 2 receipts (delivered, read). So ~1M events/s at peak.</li>
+<li><strong>Decision:</strong> one database cannot take this. We need a write-heavy, sharded store like Cassandra.</li>
+</ul>
+<p><strong>Step 2: Open connections</strong></p>
+<ul>
+<li>200M users online at peak.</li>
+<li>One well-tuned chat server can hold about 500,000 to 1M connections.</li>
+<li>200M ÷ 500,000 = <strong>400 chat servers</strong>, plus spare for failures.</li>
+<li><strong>Decision:</strong> we need a registry that says "user X is on server Y".</li>
+</ul>
+<p><strong>Step 3: Heartbeats</strong></p>
+<ul>
+<li>Each client pings every 30 seconds.</li>
+<li>200M ÷ 30 ≈ <strong>7M pings/second</strong>.</li>
+<li><strong>Decision:</strong> handle pings inside the chat server's memory. Do not write each ping to Redis or a DB.</li>
+</ul>
+<p><strong>Step 4: Storage</strong></p>
+<ul>
+<li>10B × 200 bytes = <strong>2 TB a day</strong>.</li>
+<li>Most messages are delivered within seconds and then deleted. Even if we keep all for 30 days: 60 TB, ×3 copies = 180 TB.</li>
+<li><strong>Decision:</strong> fine for a Cassandra cluster. Use a TTL (auto-delete time) of 30 days.</li>
+</ul>
+<p><strong>Step 5: Media</strong></p>
+<ul>
+<li>Say 5% of messages are media, ~200 KB on average.</li>
+<li>500M × 200 KB = <strong>100 TB a day</strong>.</li>
+<li><strong>Decision:</strong> never send media through the chat servers. Upload to blob storage directly.</li>
+</ul>
+<hr />
+<h2>6. APIs</h2>
+<p>Messages go over a <strong>WebSocket</strong> (one long-lived, two-way connection). Normal HTTP is used for login, media and history.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>API</th>
+<th>Type</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>wss://chat.example.com/v1/connect</code></td>
+<td>WebSocket</td>
+<td>Open the connection (auth token in the handshake)</td>
+</tr>
+<tr>
+<td><code>send</code></td>
+<td>WS frame, client → server</td>
+<td>Send a message</td>
+</tr>
+<tr>
+<td><code>ack</code></td>
+<td>WS frame, server → client</td>
+<td>"Saved" (1 tick), with the server ID and sequence</td>
+</tr>
+<tr>
+<td><code>message</code></td>
+<td>WS frame, server → client</td>
+<td>A new message for you</td>
+</tr>
+<tr>
+<td><code>receipt</code></td>
+<td>WS frame, both ways</td>
+<td>delivered / read</td>
+</tr>
+<tr>
+<td><code>GET /v1/sync?since=...</code></td>
+<td>HTTP</td>
+<td>Get missed messages after reconnect</td>
+</tr>
+<tr>
+<td><code>POST /v1/media/upload-url</code></td>
+<td>HTTP</td>
+<td>Get a pre-signed URL (short-lived upload link) for a file</td>
+</tr>
+<tr>
+<td><code>GET /v1/keys/{userId}</code></td>
+<td>HTTP</td>
+<td>Get a user's public keys for encryption</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Send (client → server):</strong></p>
+<pre><code class="language-json">{ &quot;type&quot;: &quot;send&quot;, &quot;clientMsgId&quot;: &quot;c-5f2a91&quot;, &quot;chatId&quot;: &quot;chat_u12_u98&quot;,
+  &quot;body&quot;: &quot;&lt;encrypted bytes, base64&gt;&quot;, &quot;sentAt&quot;: &quot;2026-11-15T10:20:00Z&quot; }
+</code></pre>
+<p><strong>Ack (server → client), shows 1 tick:</strong></p>
+<pre><code class="language-json">{ &quot;type&quot;: &quot;ack&quot;, &quot;clientMsgId&quot;: &quot;c-5f2a91&quot;, &quot;msgId&quot;: &quot;m_88213&quot;, &quot;seq&quot;: 1042 }
+</code></pre>
+<p><strong>Receipt (both ways):</strong></p>
+<pre><code class="language-json">{ &quot;type&quot;: &quot;receipt&quot;, &quot;chatId&quot;: &quot;chat_u12_u98&quot;, &quot;status&quot;: &quot;READ&quot;, &quot;upToSeq&quot;: 1042 }
+</code></pre>
+<ul>
+<li><code>clientMsgId</code> is made by the phone. If the phone retries, the server sees the same ID and does not save twice.</li>
+<li><code>seq</code> is the order number inside the chat. The server gives it, not the phone.</li>
+<li><code>upToSeq</code> means "I have read everything up to 1042". One receipt covers many messages.</li>
+</ul>
+<hr />
+<h2>7. Data model</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Store</th>
+<th>Key</th>
+<th>Main fields</th>
+<th>Why this store</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>messages</code> (Cassandra)</td>
+<td>partition <code>chat_id</code>, sort <code>seq</code></td>
+<td><code>msg_id</code>, <code>sender_id</code>, <code>client_msg_id</code>, <code>body</code>, <code>media_ref</code>, <code>created_at</code>, TTL 30 days</td>
+<td>Huge write rate, read by chat in order</td>
+</tr>
+<tr>
+<td><code>inbox</code> (Cassandra)</td>
+<td>partition <code>device_id</code>, sort <code>(chat_id, seq)</code></td>
+<td>pointer to the message</td>
+<td>"What has this device not received yet?" Row is deleted after the device acks.</td>
+</tr>
+<tr>
+<td><code>chat_members</code> (SQL or Cassandra)</td>
+<td><code>chat_id</code></td>
+<td><code>user_id</code>, role</td>
+<td>Group membership</td>
+</tr>
+<tr>
+<td><code>receipts</code> (Cassandra)</td>
+<td><code>(chat_id, user_id)</code></td>
+<td><code>delivered_seq</code>, <code>read_seq</code></td>
+<td>One "watermark" per person per chat, not one row per message</td>
+</tr>
+<tr>
+<td>Session registry (Redis)</td>
+<td><code>sessions:{userId}</code></td>
+<td><code>{deviceId → chatServerId}</code></td>
+<td>Fast lookup, changes often</td>
+</tr>
+<tr>
+<td>Presence (Redis)</td>
+<td><code>presence:{userId}</code></td>
+<td><code>online</code> with TTL, <code>last_seen</code></td>
+<td>Short-lived data</td>
+</tr>
+<tr>
+<td>Keys (SQL)</td>
+<td><code>device_id</code></td>
+<td>public keys</td>
+<td>Encryption key directory</td>
+</tr>
+<tr>
+<td>Media (blob storage)</td>
+<td><code>media_id</code></td>
+<td>encrypted file</td>
+<td>Big files</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Notes:</strong></p>
+<ul>
+<li><strong>Partition by <code>chat_id</code>.</strong> One chat's messages sit together and in order. Reading a chat is one partition read.</li>
+<li><strong>Huge groups make huge partitions.</strong> Add a time bucket: partition <code>(chat_id, month)</code>.</li>
+<li><strong>Receipts as watermarks.</strong> "User 98 has read up to seq 1042" is one row. We do not store 1,042 rows.</li>
+<li>See SQL vs NoSQL and Partitioning and sharding.</li>
+</ul>
+<hr />
+<h2>8. Architecture, version 1 (simple)</h2>
+<p>One chat server, one database. Good for a few thousand users.</p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    A[&quot;Phone A&quot;] --&gt;|&quot;WebSocket&quot;| CS[&quot;Chat server&quot;]
+    B[&quot;Phone B&quot;] --&gt;|&quot;WebSocket&quot;| CS
+    CS --&gt; DB[&quot;Database: messages, inbox, users&quot;]
+    CS --&gt; Push[&quot;Push service (APNs / FCM)&quot;]
+    A --&gt;|&quot;upload photo&quot;| Blob[&quot;Blob storage&quot;]
+</pre></figure>
+<ul>
+<li>The chat server keeps a map in memory: <code>userId → open connection</code>.</li>
+<li>To send A → B: save to DB, look up B in the map, write to B's connection.</li>
+<li>If B is not connected: keep the message in the inbox and send a phone notification.</li>
+<li><strong>Why it breaks:</strong> one server cannot hold 200M connections. With many servers, the in-memory map is no longer enough. Server 1 does not know that B is on server 7.</li>
+</ul>
+<p>See Long polling vs WebSockets vs SSE for why we use WebSockets.</p>
+<hr />
+<h2>9. Architecture, version 2 (at scale)</h2>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    Phone[&quot;Phones and laptops&quot;] --&gt; LB[&quot;Load balancer (L4)&quot;]
+    LB --&gt; CS[&quot;Chat servers x400 (WebSocket)&quot;]
+    CS --&gt; Reg[&quot;Session registry (Redis)&quot;]
+    CS --&gt; MsgSvc[&quot;Message Service&quot;]
+    MsgSvc --&gt; Store[&quot;Messages + inbox (Cassandra)&quot;]
+    MsgSvc --&gt; Seq[&quot;Sequence per chat&quot;]
+    MsgSvc --&gt; Group[&quot;Group Service&quot;]
+    MsgSvc --&gt;|&quot;route to user's server&quot;| CS
+    MsgSvc --&gt; Push[&quot;Push Service (APNs / FCM)&quot;]
+    CS --&gt; Pres[&quot;Presence (Redis)&quot;]
+    Phone --&gt; Media[&quot;Media Service&quot;]
+    Media --&gt; Blob[&quot;Blob storage + CDN&quot;]
+    Phone --&gt; Keys[&quot;Key Service&quot;]
+</pre></figure>
+<p><strong>What changed and why:</strong></p>
+<ul>
+<li><strong>Many chat servers:</strong> each holds up to ~500K connections. They are "dumb pipes": they hold sockets and pass frames.</li>
+<li><strong>L4 load balancer:</strong> works at the TCP level, so long WebSocket connections are cheap to pass through. See Load balancing.</li>
+<li><strong>Session registry:</strong> <code>userId → which server</code>. Any service can now find any user.</li>
+<li><strong>Message Service:</strong> gives the sequence number, saves the message, fans out, and routes it.</li>
+<li><strong>Cassandra:</strong> spreads 300,000 writes/s across many nodes.</li>
+<li><strong>Push Service:</strong> wakes up offline phones through Apple (APNs) and Google (FCM) push.</li>
+<li><strong>Media Service + blob + CDN:</strong> big files skip the chat path. See Blob storage.</li>
+<li><strong>Key Service:</strong> stores public keys for end-to-end encryption.</li>
+</ul>
+<hr />
+<h2>10. Step-by-step flows</h2>
+<h3>Flow 1: A sends a message to B (with ticks)</h3>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant A as PhoneA
+    participant CS1 as ChatServer1
+    participant Msg as MessageService
+    participant DB as Cassandra
+    participant Reg as Registry
+    participant CS7 as ChatServer7
+    participant B as PhoneB
+    A-&gt;&gt;CS1: send(clientMsgId, chatId, body)
+    CS1-&gt;&gt;Msg: send
+    Msg-&gt;&gt;Msg: seq = next number for this chat
+    Msg-&gt;&gt;DB: save message + inbox row for each of B's devices
+    Msg--&gt;&gt;CS1: saved (msgId, seq)
+    CS1--&gt;&gt;A: ack, 1 grey tick
+    Msg-&gt;&gt;Reg: where is B?
+    alt B is online
+        Reg--&gt;&gt;Msg: B is on ChatServer7
+        Msg-&gt;&gt;CS7: deliver
+        CS7-&gt;&gt;B: message
+        B--&gt;&gt;CS7: receipt DELIVERED
+        CS7-&gt;&gt;Msg: delivered up to seq
+        Msg-&gt;&gt;DB: delete inbox row, update delivered_seq
+        Msg-&gt;&gt;CS1: receipt for A
+        CS1--&gt;&gt;A: 2 grey ticks
+    else B is offline
+        Reg--&gt;&gt;Msg: not connected
+        Msg-&gt;&gt;Msg: send push notification to B's phone
+    end
+</pre></figure>
+<p>When B opens the chat, B's phone sends <code>READ upToSeq=1042</code>. The same path takes it back to A, and A sees blue ticks.</p>
+<h3>Flow 2: B comes back online and syncs</h3>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant B as PhoneB
+    participant CS as ChatServer
+    participant Reg as Registry
+    participant Msg as MessageService
+    participant DB as Cassandra
+    B-&gt;&gt;CS: connect (token, deviceId)
+    CS-&gt;&gt;Reg: sessions B, device to this server
+    B-&gt;&gt;CS: sync since my last seq per chat
+    CS-&gt;&gt;Msg: get inbox for this device
+    Msg-&gt;&gt;DB: read inbox rows, then messages
+    DB--&gt;&gt;Msg: missed messages in seq order
+    Msg--&gt;&gt;CS: messages
+    CS--&gt;&gt;B: messages (batch)
+    B--&gt;&gt;CS: DELIVERED up to seq, per chat
+    CS-&gt;&gt;Msg: delete inbox rows, send receipts to senders
+</pre></figure>
+<hr />
+<h2>11. Deep dives</h2>
+<h3>Deep dive 1: Connection servers and the session registry</h3>
+<p><strong>Why WebSocket?</strong> The server must push messages to the phone. Polling every second from 200M phones is 200M requests/s, mostly empty. A WebSocket stays open, and either side can send at any time.</p>
+<p><strong>How server 1 reaches a user on server 7:</strong></p>
+<ol>
+<li>When B connects to server 7, server 7 writes <code>sessions:B = {phone: cs-7}</code> in Redis.</li>
+<li>When a message for B arrives, Message Service reads <code>sessions:B</code>.</li>
+<li>It sends the message to <code>cs-7</code> over an internal call (gRPC).</li>
+<li><code>cs-7</code> finds B's socket in its memory and writes the frame.</li>
+<li>When B disconnects, <code>cs-7</code> removes the entry.</li>
+</ol>
+<p><strong>Other options interviewers like to hear:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Option</th>
+<th>How</th>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Registry + direct call (our pick)</td>
+<td>Look up server, call it</td>
+<td>Simple, one hop</td>
+<td>Registry must be fast and correct</td>
+</tr>
+<tr>
+<td>Redis pub/sub per user</td>
+<td>Server subscribes to channel <code>user:B</code></td>
+<td>No registry lookup</td>
+<td>Pub/sub drops messages if no one listens (at-most-once)</td>
+</tr>
+<tr>
+<td>Consistent hashing of users to servers</td>
+<td>User B always connects to server <code>hash(B)</code></td>
+<td>No registry at all</td>
+<td>Rebalancing on server add/remove moves many users</td>
+</tr>
+</tbody>
+</table></div>
+<p>Pub/sub dropping a message is fine in our design. The inbox in Cassandra is the source of truth. A missed push is picked up on the next sync.</p>
+<p><strong>Dead connections and heartbeats:</strong></p>
+<ul>
+<li>Mobile networks drop connections silently. TCP may not notice for minutes.</li>
+<li>The app sends a small ping every ~30 s. No ping for 60 s → the server closes the socket and removes the session.</li>
+</ul>
+<p><strong>Presence and last seen:</strong></p>
+<ul>
+<li>On connect: set <code>presence:B = online</code> with a TTL of 60 s.</li>
+<li>Refresh the TTL every few minutes from the chat server, not on every ping. (Remember: 7M pings/s.)</li>
+<li>On disconnect: delete the key and save <code>last_seen = now</code>.</li>
+<li>Only send presence updates to people who have B's chat open right now. They subscribe when they open the chat. We do not tell all of B's 500 contacts each time B's network flickers.</li>
+</ul>
+<p><strong>Server crash:</strong> 500K phones lose their socket. They reconnect with random delay (jitter), so the other servers are not hit all at once. Nothing is lost, because messages are in the inbox. See Retry with exponential backoff and jitter.</p>
+<h3>Deep dive 2: Delivery, ticks, offline sync and ordering</h3>
+<p><strong>Rule 1: Save first, then deliver.</strong> The sender gets 1 tick only after the message and inbox rows are saved. If anything crashes after that, the message still reaches B on the next sync.</p>
+<p><strong>The 3 ticks:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Tick</th>
+<th>Meaning</th>
+<th>Who triggers it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 grey</td>
+<td>Server saved it</td>
+<td>Message Service after the DB write</td>
+</tr>
+<tr>
+<td>2 grey</td>
+<td>Reached B's device</td>
+<td>B's phone sends <code>DELIVERED</code></td>
+</tr>
+<tr>
+<td>2 blue</td>
+<td>B opened the chat</td>
+<td>B's phone sends <code>READ</code></td>
+</tr>
+</tbody>
+</table></div>
+<figure class="mmd"><pre class="mermaid">stateDiagram-v2
+    [*] --&gt; SENDING
+    SENDING --&gt; SENT : server ack
+    SENT --&gt; DELIVERED : receiver device ack
+    DELIVERED --&gt; READ : receiver opens chat
+    SENDING --&gt; FAILED : no ack, retries used up
+    FAILED --&gt; SENDING : user taps retry
+</pre></figure>
+<p><strong>At-least-once + dedupe = exactly once on screen:</strong></p>
+<ul>
+<li>The network can drop the ack. Then the phone sends the same message again.</li>
+<li>The server keeps <code>client_msg_id</code> per chat. A repeat returns the first <code>msgId</code> and <code>seq</code>. No new row.</li>
+<li>The receiver may also get a message twice (push and sync both send it). The phone ignores a <code>msgId</code> it already has.</li>
+<li>See Idempotency.</li>
+</ul>
+<p><strong>Ordering per chat:</strong></p>
+<ul>
+<li>We do not trust phone clocks. A phone can be 5 minutes wrong.</li>
+<li>Message Service gives a sequence number per chat: 1041, 1042, 1043...</li>
+<li>How: a counter per chat (Redis <code>INCR seq:{chatId}</code>, or a Cassandra lightweight transaction). We only need order inside a chat, not across all chats. This keeps it cheap.</li>
+<li>The phone shows messages sorted by <code>seq</code>.</li>
+<li><strong>Gap check:</strong> the phone has 1041 and gets 1043. It knows 1042 is missing and asks the server for it.</li>
+</ul>
+<p><strong>Offline users and sync:</strong></p>
+<ul>
+<li>If B is offline, the inbox row stays. Push Service sends a phone notification ("New message from A").</li>
+<li>When B connects, B asks for everything after its last known <code>seq</code> in each chat.</li>
+<li>After B acks, we delete the inbox rows. Messages expire after 30 days if a device never comes back.</li>
+</ul>
+<h3>Deep dive 3: Group chat fan-out and many devices</h3>
+<p>A group with 500 members. A sends one message.</p>
+<ol>
+<li>Save the message <strong>once</strong> in <code>messages</code> (partition = group chat ID).</li>
+<li>Get the member list from Group Service (cached).</li>
+<li>For each member's device, write a small inbox row (a pointer, not the full message).</li>
+<li>For each online device, look up its chat server and deliver. Batch by server: if 40 members are on <code>cs-7</code>, send one call with 40 user IDs.</li>
+<li>Offline devices get a push notification.</li>
+</ol>
+<p><strong>Numbers:</strong> a 1,000-member group with 4 devices each = 4,000 inbox rows per message. That is fine for a few messages per second. A busy group with 50 messages/s is 200,000 rows/s, which is too many.</p>
+<p><strong>Big groups and channels (100K+ members):</strong></p>
+<ul>
+<li>Switch to fan-out on read. Do not write an inbox row per member.</li>
+<li>Each member's phone keeps "last seq I have" for that channel. It pulls new messages when it opens the app or gets a light "something new" signal.</li>
+<li>This is the same idea as the celebrity problem in the News feed.</li>
+</ul>
+<p><strong>Group receipts:</strong> blue ticks show only when <em>all</em> members have read. We keep <code>read_seq</code> per member and compute the minimum. "Message info" lists who read it.</p>
+<p><strong>Many devices:</strong> each device has its own inbox and its own <code>delivered</code> state. A message is "delivered" for the sender when at least one device of B has it.</p>
+<h3>Deep dive 4: End-to-end encryption and media (simple level)</h3>
+<p><strong>End-to-end encryption (E2EE)</strong> means only the two phones can read the message. The server passes locked boxes it cannot open.</p>
+<ol>
+<li>Each device makes a key pair. The <strong>private key</strong> never leaves the phone. The <strong>public key</strong> goes to the Key Service.</li>
+<li>A wants to message B. A fetches B's public keys (one per device).</li>
+<li>A's phone uses them to agree on a shared secret with B's phone and encrypts the message.</li>
+<li>The server stores and forwards only encrypted bytes.</li>
+<li>The keys change after messages (the Signal protocol's "double ratchet"). An old stolen key cannot open new messages.</li>
+<li>Groups: each sender shares a "sender key" with members once. Then it encrypts each message once, not 500 times.</li>
+</ol>
+<p><strong>What E2EE changes for our design:</strong></p>
+<ul>
+<li>The server cannot search, scan or index message text.</li>
+<li>A new device cannot read old history from the server. History moves phone to phone, or from an encrypted backup.</li>
+</ul>
+<p><strong>Media upload:</strong></p>
+<ol>
+<li>A's phone encrypts the photo with a fresh random key.</li>
+<li>A asks Media Service for a pre-signed upload URL and uploads straight to blob storage.</li>
+<li>A sends a normal chat message: <code>{ mediaId, key, sha256 hash, thumbnail }</code>. This message is end-to-end encrypted.</li>
+<li>B downloads the file (through a CDN), checks the hash and decrypts it.</li>
+<li>Forwarding the same file reuses the same <code>mediaId</code>. No new upload.</li>
+</ol>
+<hr />
+<h2>12. Follow-up questions interviewers ask</h2>
+<ul>
+<li><strong>A chat server crashes with 500K connections. What happens?</strong> Phones reconnect to other servers with jitter. The registry gets new entries. Undelivered messages are in the inbox, so nothing is lost.</li>
+<li><strong>Why not HTTP polling?</strong> 200M phones polling every second is 200M requests/s, mostly empty. Slow and costly. Long polling is a fallback for bad networks.</li>
+<li><strong>Why not one Kafka topic per user?</strong> Kafka is not built for a billion topics. Use the registry for routing. Kafka can still carry events like receipts or analytics, keyed by <code>chat_id</code>.</li>
+<li><strong>How do you order messages across devices?</strong> By the server's per-chat <code>seq</code>, never by the phone clock.</li>
+<li><strong>How do you show "typing..."?</strong> A small WebSocket frame sent only to people with the chat open. Never saved. Fine to lose.</li>
+<li><strong>How do you store last seen for 500M users?</strong> Save only on disconnect, not on every ping. Read it when someone opens the chat.</li>
+<li><strong>A user is offline for 2 weeks.</strong> On reconnect, the phone pulls the inbox page by page. Messages older than 30 days are gone.</li>
+<li><strong>How does the sender's server learn about the read receipt?</strong> Same path as a message: receipt → Message Service → registry → sender's chat server.</li>
+<li><strong>How do you handle a group with 100K members?</strong> Fan-out on read for big groups. Members pull by <code>seq</code>.</li>
+<li><strong>How do you deploy a new chat server version without dropping 500K users?</strong> Drain slowly: stop new connections, ask clients to reconnect in small batches.</li>
+</ul>
+<hr />
+<h2>13. What can go wrong</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>What we do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Chat server dies</td>
+<td>Clients reconnect with jitter. Inbox keeps all messages.</td>
+</tr>
+<tr>
+<td>Registry (Redis) has a stale entry</td>
+<td>Delivery to the old server fails. We treat B as offline and send a push. B syncs on reconnect.</td>
+</tr>
+<tr>
+<td>Ack to the sender is lost</td>
+<td>Sender retries with the same <code>clientMsgId</code>. Server returns the first result.</td>
+</tr>
+<tr>
+<td>Message delivered twice to B</td>
+<td>Phone de-duplicates by <code>msgId</code>.</td>
+</tr>
+<tr>
+<td>Messages arrive out of order</td>
+<td>Phone sorts by <code>seq</code>. Gaps trigger a pull.</td>
+</tr>
+<tr>
+<td>Hot group partition in Cassandra</td>
+<td>Time buckets in the partition key. Cache recent messages of busy groups.</td>
+</tr>
+<tr>
+<td>Reconnect storm after a network outage</td>
+<td>Random reconnect delay. Rate-limit connects per server.</td>
+</tr>
+<tr>
+<td>Push provider (APNs / FCM) is slow</td>
+<td>Push is only a hint. The message waits safely in the inbox.</td>
+</tr>
+<tr>
+<td>A region goes down</td>
+<td>Phones reconnect to another region. Cassandra copies data across regions.</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>14. Trade-offs</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>We chose</th>
+<th>We get</th>
+<th>We give up</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WebSocket</td>
+<td>Real-time push, low latency</td>
+<td>Stateful servers. Harder deploys and load balancing.</td>
+</tr>
+<tr>
+<td>Registry + direct call</td>
+<td>Simple routing, one hop</td>
+<td>Registry must stay correct. Stale entries need a fallback.</td>
+</tr>
+<tr>
+<td>Save first, then deliver</td>
+<td>No lost messages</td>
+<td>A few ms extra before the first tick</td>
+</tr>
+<tr>
+<td>At-least-once + dedupe</td>
+<td>Simple and safe</td>
+<td>Phone must de-duplicate</td>
+</tr>
+<tr>
+<td>Sequence per chat, not global</td>
+<td>Cheap. Scales with chats.</td>
+<td>No order across different chats (nobody needs it)</td>
+</tr>
+<tr>
+<td>Delete after delivery (30-day max)</td>
+<td>Small storage, better privacy</td>
+<td>No server-side history for new devices</td>
+</tr>
+<tr>
+<td>E2E encryption</td>
+<td>Server cannot read messages</td>
+<td>No server search, no spam scan on content</td>
+</tr>
+<tr>
+<td>Fan-out on write for small groups, read for big ones</td>
+<td>Fast delivery in normal groups</td>
+<td>Two code paths</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>15. Say this in the interview</h2>
+<blockquote>
+<p>"Each phone keeps a WebSocket open to one of about 400 chat servers. A session registry in Redis maps each user to their server.
+When A sends a message, Message Service gives it a sequence number for that chat. It saves the message and an inbox row for each of B's devices in Cassandra, then acks A. That is the first tick.
+Then it looks up B in the registry and forwards the message to B's chat server. B's phone acks, we delete the inbox row, and A gets the second tick. Read receipts come back the same way, as 'read up to seq N'.
+If B is offline, the inbox row stays and we send a push notification. When B reconnects, it syncs everything after its last seq.
+Retries use a client message ID, so there are no duplicates. Order comes from the per-chat sequence, not phone clocks.
+Groups fan out to each member's device. Very big groups switch to pull. Media goes to blob storage, and messages are end-to-end encrypted."</p>
+</blockquote>
+<hr />
+<h2>16. Mid vs senior vs staff</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Mid</th>
+<th>Senior</th>
+<th>Staff</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Uses WebSockets and a database for messages</td>
+<td>Explains how server 1 reaches a user on server 7 (registry, pub/sub, or hashing)</td>
+<td>Plans for chat server crashes, reconnect storms and safe deploys</td>
+</tr>
+<tr>
+<td>Shows sent and delivered</td>
+<td>Save first, client message ID for dedupe, per-chat sequence</td>
+<td>Explains why pub/sub can drop messages and why the inbox makes that safe</td>
+</tr>
+<tr>
+<td>Handles offline with "store and send later"</td>
+<td>Offline inbox, push notifications, sync by seq</td>
+<td>Multi-device inboxes, history with E2EE, backups</td>
+</tr>
+<tr>
+<td>Mentions groups</td>
+<td>Group fan-out with numbers, receipts as watermarks</td>
+<td>Switches big groups to fan-out on read, hot partition fixes</td>
+</tr>
+<tr>
+<td>Mentions presence</td>
+<td>Presence with TTL, last seen saved only on disconnect</td>
+<td>Limits presence traffic to people who are watching</td>
+</tr>
+<tr>
+<td></td>
+<td>Simple E2EE and media flow</td>
+<td>Multi-region, cost per connection, what to monitor (delivery lag, connect rate)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Real-world notes:</strong></p>
+<ul>
+<li>In 2012, WhatsApp pushed one FreeBSD server past 2 million TCP connections, using Erlang and kernel tuning. (<a href="https://blog.whatsapp.com/1-million-is-so-2011">WhatsApp blog</a>)</li>
+<li>Discord moved its messages from Cassandra (177 nodes) to ScyllaDB (72 nodes) in 2022–23. They also merged identical reads that arrive at the same time, to protect hot partitions. (<a href="https://discord.com/blog/how-discord-stores-trillions-of-messages">Discord blog</a>)</li>
+<li>A good walkthrough of this problem: <a href="https://www.hellointerview.com/learn/system-design/problem-breakdowns/whatsapp">Hello Interview: WhatsApp</a>.</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="whatsapp-chat-deep-dive-1-connection-servers-and-the-session-registry.html"><svg class="i"><use href="#i-msg-q"/></svg><span>WhatsApp (chat): Deep dive 1: Connection servers and the session registry</span><span class="lv s">ADV</span></a><a href="whatsapp-chat-deep-dive-2-delivery-ticks-offline-sync-and-ordering.html"><svg class="i"><use href="#i-msg-q"/></svg><span>WhatsApp (chat): Deep dive 2: Delivery, ticks, offline sync and ordering</span><span class="lv s">ADV</span></a><a href="whatsapp-chat-deep-dive-3-group-chat-fan-out-and-many-devices.html"><svg class="i"><use href="#i-msg-q"/></svg><span>WhatsApp (chat): Deep dive 3: Group chat fan-out and many devices</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>System design</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

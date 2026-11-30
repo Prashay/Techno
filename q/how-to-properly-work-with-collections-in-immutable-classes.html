@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How to Properly Work with Collections in Immutable Classes · Techno</title>
+<meta name="description" content="How to Properly Work with Collections in Immutable Classes — Intermediate Core Java interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-to-properly-work-with-collections-in-immutable-classes" data-track="core-java">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cup"/></svg><a href="../topics.html#core-java">Core Java</a><svg class="i sm"><use href="#i-chev"/></svg><span>Immutability</span></div>
+<h1>How to Properly Work with Collections in Immutable Classes</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Immutability</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>30-Second Summary</h3>
+<p>Collections represent the most vulnerable and nuanced component in immutable class design. A Java collection is a mutable reference type; therefore, declaring a collection field as <code>final</code> <strong>is not sufficient</strong>.</p>
+<p>To guarantee 100% immutability, you must follow the <strong>3 Golden Rules</strong>:
+1. <strong>Never Retain External References (Ingress):</strong> In constructors, always extract an isolated <strong>defensive copy (Defensive Copy)</strong> via <code>List.copyOf()</code>.
+2. <strong>Never Expose Mutable References (Egress):</strong> If the internal field is already immutable (<code>List.copyOf()</code>), return it directly; if the field is a mutable collection, wrap it in <code>Collections.unmodifiableList()</code>.
+3. <strong>Enforce Deep Immutability:</strong> If elements inside the collection are mutable objects, protecting the list container is not enough — you must perform a <strong>Deep Copy</strong> of every contained element.</p>
+<hr />
+<h3>Code Example: Vulnerable vs. Secure Immutable Class</h3>
+<pre><code class="language-java">// ❌ VULNERABLE DESIGN:
+public final class VulnerableGroup {
+    private final List&lt;String&gt; members; // final protects only the list reference!
+
+    public VulnerableGroup(List&lt;String&gt; members) {
+        this.members = members; // FLAW 1: Retains raw external reference!
+    }
+
+    public List&lt;String&gt; getMembers() {
+        return members; // FLAW 2: Returns direct pointer to mutable list!
+    }
+}
+
+// ✅ SECURE IMMUTABLE DESIGN (Java 10+):
+public final class ImmutableGroup {
+    private final List&lt;String&gt; members;
+
+    public ImmutableGroup(List&lt;String&gt; members) {
+        // Defensive copy isolates state from external mutations and forbids alteration:
+        this.members = (members == null) ? List.of() : List.copyOf(members);
+    }
+
+    public List&lt;String&gt; getMembers() {
+        // Safe: List.copyOf already produces an unmodifiable, thread-safe collection
+        return members;
+    }
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Evolution of Collection Defense Across Java Releases</h3>
+<ol>
+<li><strong>Legacy Java (Java 8 and earlier):</strong>
+   <code>java
+   // Required two distinct steps: copy raw data and wrap in unmodifiable decorator
+   this.list = Collections.unmodifiableList(new ArrayList&lt;&gt;(inputList));</code></li>
+<li><strong>Modern Java (Java 10+ Standard):</strong>
+   <code>java
+   this.list = List.copyOf(inputList); // Creates a compact, true immutable snapshot!</code></li>
+<li><strong>Java 16+ (Stream API):</strong>
+   <code>java
+   this.list = inputList.stream().map(Item::copy).toList(); // Produces unmodifiable list</code>
+Equivalent factory methods exist for sets and maps: <code>Set.copyOf(set)</code> and <code>Map.copyOf(map)</code>.</li>
+</ol>
+<hr />
+<h3>The Shallow Immutability Trap with Mutable Elements</h3>
+<p><code>List.copyOf()</code> guarantees that container mutation methods (<code>add()</code>, <code>remove()</code>, <code>clear()</code>) throw <code>UnsupportedOperationException</code>. However, if the list contains standard mutable objects, their internal state can still be modified:</p>
+<pre><code class="language-java">public record Department(String name, List&lt;Employee&gt; staff) {
+    public Department {
+        staff = List.copyOf(staff); // Freezes list structure, NOT Employee objects!
+    }
+}
+
+// State corruption exploit:
+Department dept = getDepartment();
+// dept.staff().add(...) fails with UnsupportedOperationException, but:
+dept.staff().get(0).setSalary(1_000_000); // 💥 Department internal state mutated!
+</code></pre>
+<h4>The Deep Copy Solution</h4>
+<p>When contained elements are mutable, clone each element individually inside the constructor:</p>
+<pre><code class="language-java">public record Department(String name, List&lt;Employee&gt; staff) {
+    public Department {
+        staff = (staff == null) ? List.of() : staff.stream()
+            .map(Employee::new) // Uses copy constructor to clone each employee
+            .toList();
+    }
+}
+</code></pre>
+<p><em>Note: If list elements are already immutable (<code>String</code>, <code>Long</code>, <code>record</code>, <code>LocalDate</code>), deep cloning is redundant.</em></p>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Records and Collections: The Compact Constructor Rule</h3>
+<p>In Java records, component accessors are generated automatically by the compiler and return direct references to underlying fields.
+Therefore, <strong>the compact constructor is the sole defensive barrier</strong> for collections:</p>
+<pre><code class="language-java">public record SecurityPolicy(String name, Set&lt;String&gt; permissions) {
+    public SecurityPolicy {
+        Objects.requireNonNull(name, &quot;Name required&quot;);
+        // Mandatory defensive copy:
+        permissions = (permissions == null) ? Set.of() : Set.copyOf(permissions);
+    }
+}
+</code></pre>
+<hr />
+<h3>JMM §17.5 Final Field Freeze and Collections</h3>
+<p>Senior engineers distinguish between freezing an object reference and freezing memory contents:
+- The <code>final</code> modifier on <code>private final List&lt;String&gt; list</code> guarantees a <strong>Freeze Action</strong> under JMM §17.5 <strong>only for the reference <code>list</code> itself</strong>.
+- If the field references an <code>ArrayList</code>, the internal <code>Object[] elementData</code> array and <code>int size</code> field inside <code>ArrayList</code> <strong>lack JMM final freeze guarantees</strong>.
+- Another CPU core reading the newly published object could read the list pointer but observe partially initialized array contents or <code>size = 0</code>.
+- <strong>Senior Insight:</strong> <code>List.copyOf()</code> is essential not only for immutability, but for <strong>Safe Publication under the Java Memory Model</strong>, because OpenJDK's <code>ImmutableCollections</code> implementations use strictly <code>final</code> fields for their backing storage arrays.</p>
+<hr />
+<h3>The $O(1)$ Fast-Path Optimization in <code>List.copyOf()</code></h3>
+<p>The OpenJDK implementation includes an efficient runtime short-circuit:</p>
+<pre><code class="language-java">static &lt;E&gt; List&lt;E&gt; copyOf(Collection&lt;? extends E&gt; coll) {
+    if (coll instanceof ImmutableCollections.AbstractImmutableList) {
+        return (List&lt;E&gt;) coll; // Returns existing reference in O(1) with zero allocation!
+    }
+    return (List&lt;E&gt;) List.of(coll.toArray());
+}
+</code></pre>
+<p>If an immutable list created via <code>List.of()</code> or <code>List.copyOf()</code> is passed into <code>List.copyOf()</code>, the JVM <strong>does not duplicate the array</strong>; it returns the instance itself in $O(1)$ time with zero GC allocation overhead.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. What happens if you pass a collection containing <code>null</code> elements to <code>List.copyOf()</code>? How should this be handled?</h3>
+<p><strong>Answer:</strong>
+<code>List.copyOf()</code> immediately throws a <strong><code>NullPointerException</code></strong>, because modern immutable collections introduced in Java 9+ are strictly <strong>null-hostile</strong>.
+If the domain model genuinely permits <code>null</code> values:
+1. Use the Java 8 approach: <code>Collections.unmodifiableList(new ArrayList&lt;&gt;(input))</code>, which tolerates <code>null</code> elements.
+2. Or use <code>Stream.toList()</code> (Java 16+), which produces an unmodifiable list that safely permits <code>null</code> elements:
+   <code>java
+   this.list = (input == null) ? List.of() : input.stream().toList();</code></p>
+<hr />
+<h3>2. Does calling <code>Set.copyOf(sortedSet)</code> properly protect a <code>SortedSet</code> or <code>TreeSet</code>? What hidden hazards occur?</h3>
+<p><strong>Answer:</strong>
+While <code>Set.copyOf(sortedSet)</code> prevents modifications, it <strong>completely destroys element ordering and the <code>Comparator</code> contract</strong>:
+1. <code>Set.copyOf()</code> returns an <code>ImmutableCollections.SetN</code> instance, which is an unordered hash set with randomized iteration order.
+2. Natural sorting and custom comparator logic are discarded.
+3. <strong>Correct Protection:</strong> For ordered sets, use the dedicated unmodifiable wrappers:
+   <code>java
+   this.sortedSet = Collections.unmodifiableSortedSet(new TreeSet&lt;&gt;(sortedSet));
+   // or Collections.unmodifiableNavigableSet(new TreeSet&lt;&gt;(navigableSet));</code></p>
+<hr />
+<h3>3. Why is creating a defensive copy via <code>new ArrayList&lt;&gt;(input)</code> followed by <code>Collections.unmodifiableList()</code> prone to TOCTOU and concurrency exceptions?</h3>
+<p><strong>Answer:</strong>
+If the incoming <code>input</code> collection is concurrently modified by another thread during construction:
+- <code>new ArrayList&lt;&gt;(input)</code> invokes <code>input.toArray()</code>.
+- If the other thread calls <code>input.remove()</code> simultaneously, the array length and element count desynchronize, causing <code>Arrays.copyOf()</code> to throw an <code>IndexOutOfBoundsException</code> or store trailing <code>null</code>s.
+- Furthermore, if validation checks (<code>if (input.size() &gt; 10) throw ...</code>) occur before the copy, a concurrent thread can alter the size after the check (<strong>Time-of-Check to Time-of-Use — TOCTOU</strong>).
+- <strong>Rule:</strong> Always perform validation <strong>strictly AFTER</strong> the local defensive copy has been captured.</p>
+<hr />
+<h3>4. When is the Vavr library preferred over standard <code>List.copyOf()</code> when designing immutable domain classes?</h3>
+<p><strong>Answer:</strong>
+Vavr is preferred when immutable domain objects frequently evolve (i.e. elements are added or removed during business flows):
+- With <code>List.copyOf()</code>, appending an element requires creating an entirely new list and copying all $N$ elements in $O(N)$ time. For large collections, this creates severe memory churn and GC pressure.
+- Vavr's persistent data structures use <strong>Structural Sharing</strong>: prepending or appending to an <code>io.vavr.collection.List</code> takes <strong>$O(1)$</strong> time and memory by reusing the unchanged tail.
+- For high-frequency updates on large collections, Vavr eliminates GC churn and preserves throughput.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Summary: 3 Rules for Collections in Immutable Classes</h3>
+<ol>
+<li><strong>Ingress (Constructor):</strong> Always capture an isolated snapshot (<code>List.copyOf(input)</code>).</li>
+<li><strong>Egress (Getter):</strong> Return unmodifiable collections directly (<code>List.copyOf</code> results are already safe).</li>
+<li><strong>Depth (Elements):</strong> If contained elements are mutable, perform a <strong>Deep Copy</strong> of every element.</li>
+</ol>
+<hr />
+<h3>Comparison of Collection Defense Methods</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Protection Method</th>
+<th style="text-align: left;">Java Version</th>
+<th style="text-align: center;">Copies Data?</th>
+<th style="text-align: center;">Permits <code>null</code>?</th>
+<th style="text-align: left;">Decoupled from Original?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>List.copyOf(list)</code></strong></td>
+<td style="text-align: left;">Java 10+</td>
+<td style="text-align: center;">✅ Yes ($O(N)$ or $O(1)$)</td>
+<td style="text-align: center;">❌ Throws NPE</td>
+<td style="text-align: left;">🟢 Completely decoupled</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>Collections.unmodifiableList(list)</code></strong></td>
+<td style="text-align: left;">Java 1.2+</td>
+<td style="text-align: center;">❌ No (Wrapper view)</td>
+<td style="text-align: center;">✅ Yes</td>
+<td style="text-align: left;">🔴 Linked to original</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>Collections.unmodifiableList(new ArrayList&lt;&gt;(list))</code></strong></td>
+<td style="text-align: left;">Java 1.2+</td>
+<td style="text-align: center;">✅ Yes ($O(N)$)</td>
+<td style="text-align: center;">✅ Yes</td>
+<td style="text-align: left;">🟢 Completely decoupled</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>stream.toList()</code></strong></td>
+<td style="text-align: left;">Java 16+</td>
+<td style="text-align: center;">✅ Yes ($O(N)$)</td>
+<td style="text-align: center;">✅ <strong>Yes</strong></td>
+<td style="text-align: left;">🟢 Completely decoupled</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>Red Flags to Avoid</h3>
+<ul>
+<li>❌ <em>"Declaring <code>private final List&lt;String&gt; list</code> prevents modifications."</em> (False; <code>final</code> only protects the reference, elements can still be added via <code>list.add()</code>).</li>
+<li>❌ <em>"Wrapping an input list in <code>Collections.unmodifiableList(input)</code> inside the constructor is safe."</em> (False; the caller retains the original list reference and can mutate it).</li>
+<li>❌ <em>"<code>List.copyOf()</code> makes mutable objects inside the list immutable."</em> (False; it provides shallow immutability for the container only).</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>What to Do If Class Field References a Mutable Object — Handling mutable fields</li>
+<li>What is Defensive Copy — Defensive copying tenets</li>
+<li>How to Protect a Collection from Modification — Protection strategies</li>
+<li>Difference Between Shallow Copy and Deep Copy — Copy depth</li>
+<li>What is Record and How Does It Help Create Immutable Classes — Java Records</li>
+</ul></div></div>
+
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Core Java</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

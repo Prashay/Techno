@@ -1,0 +1,668 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Design Bank ledger and digital wallet (UPI / Paytm style) · Techno</title>
+<meta name="description" content="Design Bank ledger and digital wallet (UPI / Paytm style) — Advanced System design interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="design-bank-ledger-and-digital-wallet-upi-paytm-style" data-track="system-design">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-network"/></svg><a href="../topics.html#system-design">System design</a><svg class="i sm"><use href="#i-chev"/></svg><span>HLD case studies</span></div>
+<h1>Design Bank ledger and digital wallet (UPI / Paytm style)</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">HLD case studies</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p>← System design basics · ← Main README</p>
+<p><strong>In one line:</strong> Never change a balance directly. Write every money move as a debit and a matching credit, and work out the balance from those rows.</p>
+<p><strong>Story:</strong> An old bank passbook has one line for every deposit and every withdrawal.
+The clerk never rubs out a line. If a mistake happens, he writes a new line to fix it.
+The balance at the bottom is just the sum of all lines.
+At day end, the bank checks that all money that left some accounts arrived in other accounts.
+A digital wallet is the same passbook, but for 100 million people at once.</p>
+<hr />
+<h2>1. How the interviewer asks it</h2>
+<p>Common wordings:</p>
+<ul>
+<li>"Design a digital wallet like Paytm or PhonePe."</li>
+<li>"Design a ledger for a bank: transfers between accounts, balance and statement."</li>
+<li>"Design a UPI-like payment app."</li>
+<li>"Two transfers hit the same account at the same time. How do you keep the balance right?"</li>
+</ul>
+<p>No company-specific source was found. The question fits fintech loops (PhonePe, Paytm, Razorpay, banks).</p>
+<p><strong>What they are really testing:</strong></p>
+<ul>
+<li>Do you use a double-entry ledger, or do you just do <code>balance = balance - 100</code>?</li>
+<li>Can you keep one transfer correct under concurrency and failures (locks, transactions, idempotency)?</li>
+<li>Do you know what changes when accounts live on different shards, and how to handle a "hot" merchant account?</li>
+</ul>
+<hr />
+<h2>2. Questions to ask (with assumed answers)</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Why it matters</th>
+<th>What we assume</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Closed wallet or real bank transfers?</td>
+<td>Closed wallet means money stays inside our system.</td>
+<td>A wallet. Users add money from a bank, pay others and merchants, withdraw to a bank.</td>
+</tr>
+<tr>
+<td>Can a balance go below zero?</td>
+<td>Decides the check before debit.</td>
+<td>No, never for users.</td>
+</tr>
+<tr>
+<td>P2P and merchant payments?</td>
+<td>Merchants receive far more payments. Hot accounts.</td>
+<td>Both.</td>
+</tr>
+<tr>
+<td>How many transfers?</td>
+<td>Decides sharding.</td>
+<td>50 million a day. Peak 5x (evenings, festivals).</td>
+</tr>
+<tr>
+<td>Statement and history?</td>
+<td>Needs fast "last 20 transactions".</td>
+<td>Yes. Last 20 on the home screen. Full statement on request.</td>
+</tr>
+<tr>
+<td>How long do we keep data?</td>
+<td>Audit and regulator rules.</td>
+<td>Years. Nothing is deleted.</td>
+</tr>
+<tr>
+<td>Consistency?</td>
+<td>Balance must never be wrong.</td>
+<td>Strong consistency for balances and transfers.</td>
+</tr>
+<tr>
+<td>Multi-currency?</td>
+<td>Changes the money type.</td>
+<td>INR only. Store paise as <code>long</code>.</td>
+</tr>
+<tr>
+<td>Limits (KYC, daily caps)?</td>
+<td>Adds checks before transfer.</td>
+<td>Yes, simple per-user daily limits.</td>
+</tr>
+<tr>
+<td>Reversals and refunds?</td>
+<td>Needs a way to undo money.</td>
+<td>Yes, as new reversal entries. Never delete.</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>3. Assumptions</h2>
+<ol>
+<li>Wallet app with add money, P2P, pay merchant, withdraw.</li>
+<li>100M users, 50M transfers a day, peak 5x.</li>
+<li>Balance never negative. Strong consistency.</li>
+<li>Double-entry ledger. Entries are append only.</li>
+<li>Money is <code>long</code> paise. 1 rupee = 100 paise.</li>
+<li>Every transfer has an idempotency key from the client.</li>
+<li>Add money and withdraw use outside rails (payment gateway, UPI). Those can be slow or unknown.</li>
+</ol>
+<hr />
+<h2>4. Requirements</h2>
+<p><strong>Functional:</strong></p>
+<ul>
+<li>Add money to wallet (from bank, card or UPI).</li>
+<li>Send money to another user or a merchant.</li>
+<li>Withdraw to a bank account.</li>
+<li>See balance and transaction history.</li>
+<li>Reverse or refund a transfer.</li>
+</ul>
+<p><strong>Non-functional:</strong></p>
+<ul>
+<li><strong>Correct above all.</strong> No money is created or lost. Sum of all entries is zero.</li>
+<li><strong>Never double-spend.</strong> Two transfers at once cannot both use the same ₹100.</li>
+<li><strong>Idempotent.</strong> A retried transfer happens once.</li>
+<li><strong>Durable.</strong> A committed transfer is never lost.</li>
+<li><strong>Auditable.</strong> Every rupee can be traced. Rows are never updated or deleted.</li>
+<li>Latency: transfer under 1 second inside our system.</li>
+<li>Availability: 99.99%. If we must choose, we choose correct over available. See CAP theorem.</li>
+</ul>
+<hr />
+<h2>5. Numbers</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>What</th>
+<th>Calculation</th>
+<th>Result</th>
+<th>Decision it drives</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Transfers, average</td>
+<td>50M ÷ 100,000 s</td>
+<td>~500/s</td>
+<td></td>
+</tr>
+<tr>
+<td>Transfers, peak</td>
+<td>500 × 5</td>
+<td>~2,500/s</td>
+<td></td>
+</tr>
+<tr>
+<td>DB writes per transfer</td>
+<td>1 transfer row + 2 entries + 2 balance updates + outbox</td>
+<td>~6</td>
+<td></td>
+</tr>
+<tr>
+<td>DB writes at peak</td>
+<td>2,500 × 6</td>
+<td>~15,000/s</td>
+<td>Too much for one primary. Shard by <code>account_id</code>.</td>
+</tr>
+<tr>
+<td>Entry size</td>
+<td>~200 bytes × 2 entries × 50M</td>
+<td>~20 GB/day, ~7 TB/year</td>
+<td>Keep 1 year hot. Older years in cheap storage.</td>
+</tr>
+<tr>
+<td>Balance reads</td>
+<td>~5 per transfer (app opens)</td>
+<td>~12,500/s peak</td>
+<td>Read from the account row, not by summing entries.</td>
+</tr>
+<tr>
+<td>Busy merchant</td>
+<td>1 big merchant gets 1,000 payments/s</td>
+<td>1,000 updates/s on one row</td>
+<td>One row lock can't keep up. Needs sub-accounts.</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Real-world scale:</strong> UPI did a record 754 million transactions on 18 Oct 2025 (<a href="https://stocktwits.com/news-articles/markets/equity/upi-hits-record-754-million-transactions-on-october-18-monthly-total-reaches-20-70-billion-19737386/cL20jcJR3yK">report</a>).
+That is about 8,700 per second averaged over the day. Peak seconds are higher.
+That is the whole country across all apps. One wallet app is a fraction of it.</p>
+<hr />
+<h2>6. APIs</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>API</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST /v1/transfers</code></td>
+<td>Move money between two wallets. Needs <code>Idempotency-Key</code>.</td>
+</tr>
+<tr>
+<td><code>POST /v1/topups</code></td>
+<td>Add money from bank. Goes through a payment gateway.</td>
+</tr>
+<tr>
+<td><code>POST /v1/withdrawals</code></td>
+<td>Send money to a bank account.</td>
+</tr>
+<tr>
+<td><code>GET /v1/accounts/{id}/balance</code></td>
+<td>Current balance.</td>
+</tr>
+<tr>
+<td><code>GET /v1/accounts/{id}/entries?cursor=...&amp;limit=20</code></td>
+<td>History, newest first.</td>
+</tr>
+<tr>
+<td><code>POST /v1/transfers/{id}/reverse</code></td>
+<td>Reverse a transfer (support/admin).</td>
+</tr>
+</tbody>
+</table></div>
+<p>Transfer:</p>
+<pre><code class="language-http">POST /v1/transfers
+Idempotency-Key: 3b6e1c9a-7d2f-4a10-8c55-0f9e2d1b4a77
+
+{ &quot;from&quot;: &quot;acc_ravi&quot;, &quot;to&quot;: &quot;acc_chaiwala&quot;, &quot;amount&quot;: 2500, &quot;currency&quot;: &quot;INR&quot;, &quot;note&quot;: &quot;chai&quot; }
+</code></pre>
+<pre><code class="language-json">{ &quot;transfer_id&quot;: &quot;txn_88412&quot;, &quot;status&quot;: &quot;COMPLETED&quot;, &quot;amount&quot;: 2500 }
+</code></pre>
+<ul>
+<li><code>from</code> comes from the login token in real life. Shown here for clarity.</li>
+<li><code>amount</code> 2500 = ₹25.00.</li>
+<li>A retry with the same key returns the same <code>txn_88412</code>. No second debit.</li>
+</ul>
+<hr />
+<h2>7. Data model</h2>
+<p><strong>Database:</strong> PostgreSQL (or MySQL). We need ACID transactions (all-or-nothing writes), row locks and unique keys. See Transactions and isolation levels.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Table</th>
+<th>Main columns</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>accounts</code></td>
+<td><code>account_id</code>, <code>owner_id</code>, <code>type</code> (USER, MERCHANT, SYSTEM), <code>balance_paise</code>, <code>version</code>, <code>status</code></td>
+<td><code>balance_paise</code> is a cached value, updated in the same transaction as entries.</td>
+</tr>
+<tr>
+<td><code>transfers</code></td>
+<td><code>transfer_id</code>, <code>idempotency_key</code> (unique), <code>from_account</code>, <code>to_account</code>, <code>amount_paise</code>, <code>status</code>, <code>created_at</code></td>
+<td>One row per money move.</td>
+</tr>
+<tr>
+<td><code>ledger_entries</code></td>
+<td><code>entry_id</code>, <code>transfer_id</code>, <code>account_id</code>, <code>direction</code> (DEBIT/CREDIT), <code>amount_paise</code>, <code>balance_after</code>, <code>created_at</code></td>
+<td>Append only. Never updated or deleted.</td>
+</tr>
+<tr>
+<td><code>balance_snapshots</code></td>
+<td><code>account_id</code>, <code>as_of_date</code>, <code>balance_paise</code></td>
+<td>End of day. Makes old statements fast.</td>
+</tr>
+<tr>
+<td><code>outbox</code></td>
+<td><code>event_id</code>, <code>transfer_id</code>, <code>type</code>, <code>payload</code></td>
+<td>For notifications and analytics.</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>System accounts:</strong> money never appears from nothing. When a user adds ₹500 from a bank, we debit a system account like <code>bank_settlement_hdfc</code> and credit the user. Same for fees (<code>fee_income</code>) and money in flight (<code>transfer_in_transit</code>).</p>
+<p><strong>Index:</strong> <code>(account_id, created_at DESC)</code> on <code>ledger_entries</code>. This makes "last 20 transactions" one index lookup. See Database indexes.</p>
+<h3>Why money is never a float</h3>
+<ul>
+<li><code>float</code> and <code>double</code> store numbers in binary. Many decimals can't be stored exactly.</li>
+<li>In Java, <code>0.1 + 0.2</code> gives <code>0.30000000000000004</code>. Over millions of transfers, paise go missing.</li>
+<li><strong>Store money as a whole number of the smallest unit</strong> (<em>minor units</em>): paise for INR, cents for USD. ₹25.00 = <code>2500L</code>.</li>
+<li>Use <code>BigDecimal</code> only for math that creates fractions, like interest or a 1.75% fee. Round once, with a clear rule, then store paise.</li>
+<li>In the DB: <code>BIGINT</code> for paise, or <code>NUMERIC(19,2)</code>. Never <code>FLOAT</code> or <code>REAL</code>.</li>
+</ul>
+<pre><code class="language-java">long amount = 2500L;                                   // ₹25.00 in paise
+BigDecimal fee = BigDecimal.valueOf(amount)
+        .multiply(new BigDecimal(&quot;0.0175&quot;))              // 1.75% fee
+        .setScale(0, RoundingMode.HALF_EVEN);            // round once, to whole paise
+long feePaise = fee.longValueExact();                    // 44 paise
+</code></pre>
+<hr />
+<h2>8. Architecture, version 1 (simple)</h2>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    A[&quot;Mobile app&quot;] --&gt; G[&quot;API Gateway&quot;]
+    G --&gt; W[&quot;Wallet Service&quot;]
+    W --&gt; DB[&quot;Ledger DB (PostgreSQL)&quot;]
+    W --&gt; PG[&quot;Payment gateway (add money)&quot;]
+    W --&gt; BK[&quot;Bank / UPI (withdraw)&quot;]
+    DB --&gt;|&quot;outbox&quot;| K[&quot;Kafka&quot;]
+    K --&gt; N[&quot;Notifications&quot;]
+</pre></figure>
+<ul>
+<li><strong>Wallet Service:</strong> checks limits, runs the transfer in one DB transaction.</li>
+<li><strong>Ledger DB:</strong> one PostgreSQL primary with a synchronous standby (a copy that confirms every write). Accounts, transfers and entries in the same DB.</li>
+<li><strong>Payment gateway / Bank:</strong> outside systems. Slow and sometimes unknown. See Payment gateway.</li>
+<li><strong>Kafka:</strong> sends "you received ₹25" notifications after commit.</li>
+</ul>
+<p>With everything in one DB, a transfer is <strong>one local transaction</strong>. That is the simplest correct design. Keep it as long as you can.</p>
+<hr />
+<h2>9. Architecture, version 2 (at scale)</h2>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    A[&quot;Mobile app&quot;] --&gt; G[&quot;API Gateway&quot;]
+    G --&gt; T[&quot;Transfer Service&quot;]
+    T --&gt; R[&quot;Shard router (account_id)&quot;]
+    subgraph shards[&quot;Ledger shards&quot;]
+        S1[&quot;Shard 1 (primary + sync standby)&quot;]
+        S2[&quot;Shard 2 (primary + sync standby)&quot;]
+        S3[&quot;Shard N&quot;]
+    end
+    R --&gt; S1
+    R --&gt; S2
+    R --&gt; S3
+    T --&gt; SG[&quot;Saga state table&quot;]
+    shards --&gt;|&quot;outbox&quot;| K[&quot;Kafka&quot;]
+    K --&gt; N[&quot;Notifications&quot;]
+    K --&gt; DW[&quot;Data warehouse / statements&quot;]
+    REC[&quot;Reconciliation jobs&quot;] --&gt; shards
+    EXT[&quot;Payment gateway, banks, UPI&quot;] --- T
+</pre></figure>
+<p><strong>What changed and why:</strong></p>
+<ul>
+<li><strong>Shard by <code>account_id</code>:</strong> 15,000 writes/s is too much for one primary. All entries of one account stay on one shard, so its balance is local. See Partitioning and sharding.</li>
+<li><strong>Transfer Service:</strong> same shard → one local transaction. Different shards → a saga (deep dive b).</li>
+<li><strong>Saga state table:</strong> remembers which step each cross-shard transfer reached, so it can resume after a crash.</li>
+<li><strong>Synchronous standby per shard:</strong> if a primary dies, the standby has every committed transfer.</li>
+<li><strong>Data warehouse:</strong> long statements, reports and analytics read from here, not from the live shards.</li>
+<li><strong>Reconciliation jobs:</strong> check sums every day (deep dive d).</li>
+<li><strong>Hot merchant accounts</strong> are split into sub-accounts across shards (deep dive c).</li>
+</ul>
+<hr />
+<h2>10. Step-by-step flows</h2>
+<p><strong>P2P transfer, both accounts on the same shard:</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant App
+    participant Transfer
+    participant DB
+    participant Kafka
+    App-&gt;&gt;Transfer: POST /transfers (Idempotency-Key)
+    Transfer-&gt;&gt;DB: BEGIN
+    Transfer-&gt;&gt;DB: insert transfer row (unique key)
+    alt key already exists
+        DB--&gt;&gt;Transfer: unique violation
+        Transfer--&gt;&gt;App: return the first result
+    else new transfer
+        Transfer-&gt;&gt;DB: lock both accounts (lower id first)
+        Transfer-&gt;&gt;DB: check balance &gt;= amount
+        Transfer-&gt;&gt;DB: insert DEBIT and CREDIT entries
+        Transfer-&gt;&gt;DB: update both cached balances
+        Transfer-&gt;&gt;DB: insert outbox row
+        Transfer-&gt;&gt;DB: COMMIT
+        Transfer--&gt;&gt;App: COMPLETED
+        DB--&gt;&gt;Kafka: relay publishes TransferCompleted
+    end
+</pre></figure>
+<p><strong>Cross-shard transfer (saga with an in-transit account):</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Transfer
+    participant Saga
+    participant ShardA
+    participant ShardB
+    Transfer-&gt;&gt;Saga: state STARTED
+    Transfer-&gt;&gt;ShardA: debit Ravi, credit in_transit_A (one local tx)
+    ShardA--&gt;&gt;Transfer: ok
+    Transfer-&gt;&gt;Saga: state DEBITED
+    Transfer-&gt;&gt;ShardB: debit in_transit_B, credit Meena (one local tx)
+    alt credit works
+        ShardB--&gt;&gt;Transfer: ok
+        Transfer-&gt;&gt;Saga: state COMPLETED
+    else credit keeps failing
+        Transfer-&gt;&gt;ShardA: debit in_transit_A, credit Ravi (reversal)
+        Transfer-&gt;&gt;Saga: state REVERSED
+    end
+</pre></figure>
+<hr />
+<h2>11. Deep dives</h2>
+<h3>(a) Double-entry ledger</h3>
+<p><em>Double entry</em> means every money move writes <strong>two rows</strong>: a debit on one account and a credit on another, of the same amount.</p>
+<p>Ravi pays the chaiwala ₹25:</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>entry</th>
+<th>account</th>
+<th>direction</th>
+<th>amount (paise)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>e1</td>
+<td>acc_ravi</td>
+<td>DEBIT</td>
+<td>2500</td>
+</tr>
+<tr>
+<td>e2</td>
+<td>acc_chaiwala</td>
+<td>CREDIT</td>
+<td>2500</td>
+</tr>
+</tbody>
+</table></div>
+<p>Rules:</p>
+<ol>
+<li><strong>Every transfer is balanced.</strong> Sum of debits = sum of credits. So across the whole system, money never appears or vanishes.</li>
+<li><strong>Entries are immutable.</strong> No <code>UPDATE</code>, no <code>DELETE</code>. A mistake is fixed by a new <em>reversal</em> transfer (credit Ravi, debit chaiwala).</li>
+<li><strong>Balance is derived.</strong> Balance = sum of credits − sum of debits for that account.</li>
+<li><strong>But we don't sum on every read.</strong> We keep <code>accounts.balance_paise</code> as a cache. It is updated <strong>in the same transaction</strong> as the entries, so it is never out of sync.</li>
+<li><strong>Snapshots</strong> at day end make old statements fast. Balance on 1 March = snapshot of 28 Feb + entries on 1 March.</li>
+</ol>
+<p>Why not just a balance column? With only <code>UPDATE balance</code>, you cannot answer "why is my balance ₹340?". With a ledger, you can replay every rupee. Auditors and regulators need that.</p>
+<h3>(b) One transfer: transactions, locks and idempotency</h3>
+<p><strong>Same shard: one local transaction.</strong></p>
+<pre><code class="language-sql">BEGIN;
+INSERT INTO transfers (transfer_id, idempotency_key, from_account, to_account, amount_paise, status)
+VALUES ('txn_88412', :key, 'acc_ravi', 'acc_chaiwala', 2500, 'COMPLETED');  -- unique key stops repeats
+SELECT balance_paise FROM accounts
+WHERE account_id IN ('acc_chaiwala', 'acc_ravi') ORDER BY account_id FOR UPDATE;  -- fixed order: no deadlock
+-- app checks: Ravi's balance &gt;= 2500, else ROLLBACK
+INSERT INTO ledger_entries VALUES (..., 'acc_ravi', 'DEBIT', 2500, ...), (..., 'acc_chaiwala', 'CREDIT', 2500, ...);
+UPDATE accounts SET balance_paise = balance_paise - 2500 WHERE account_id = 'acc_ravi';
+UPDATE accounts SET balance_paise = balance_paise + 2500 WHERE account_id = 'acc_chaiwala';
+COMMIT;
+</code></pre>
+<ul>
+<li><strong><code>FOR UPDATE</code></strong> locks the two account rows. A second transfer from Ravi waits. So he can't spend the same ₹25 twice.</li>
+<li><strong>Lock in a fixed order</strong> (by <code>account_id</code>). Two transfers A→B and B→A at once would otherwise deadlock (each waits for the other forever).</li>
+<li>Optimistic locking (a <code>version</code> column) also works. It is better when conflicts are rare. See Optimistic vs pessimistic locking.</li>
+<li><strong>Idempotency:</strong> the unique <code>idempotency_key</code> makes a retry fail on insert. We then return the first result. See Idempotency.</li>
+</ul>
+<p><strong>Different shards: a saga, not 2PC.</strong></p>
+<ul>
+<li><em>2PC</em> (two-phase commit) locks both shards until both agree. It is slow, and a stuck coordinator blocks both accounts.</li>
+<li>A <strong>saga</strong> is a chain of local transactions. See Saga pattern.</li>
+<li>Use an <strong>in-transit (suspense) account</strong> on each shard. Step 1 moves money from Ravi to in-transit on shard A. Step 2 moves it from in-transit to Meena on shard B.</li>
+<li><strong>Each step is balanced on its own shard.</strong> So the ledger rule holds at every moment.</li>
+<li>Money in flight is visible: the in-transit account shows it. It is never "lost".</li>
+<li>Each step is idempotent (keyed by <code>transfer_id</code> + step). Retrying step 2 is safe.</li>
+<li>If step 2 keeps failing (Meena's account frozen), run a reversal on shard A.</li>
+</ul>
+<p><strong>Tip:</strong> put a user's accounts and their frequent contacts on the same shard if you can. More transfers become local. In practice, most systems just accept that many P2P transfers cross shards.</p>
+<h3>(c) Hot accounts</h3>
+<p>A big merchant (say, a food app) gets 1,000 payments per second. Every one must lock and update the same <code>accounts</code> row.
+Each update holds the lock for a few milliseconds. The row becomes a queue. Latency jumps.</p>
+<p>Fixes, simplest first:</p>
+<ol>
+<li><strong>Split into sub-accounts.</strong> <code>merchant_42</code> becomes <code>merchant_42_00</code> to <code>merchant_42_15</code>. Each payment picks one at random (or by hash of payer). 16 rows, 16x less waiting. The merchant's balance = sum of 16 rows.</li>
+<li><strong>Spread sub-accounts across shards</strong> if one shard is still too busy.</li>
+<li><strong>Batch credits.</strong> A merchant does not need its balance this second. Write incoming entries to a pending table. Every 1–5 seconds, one job adds them to the balance in one update.</li>
+<li><strong>Debits stay strict.</strong> Only credits are batched. A payout from the merchant still locks and checks the real balance.</li>
+</ol>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    P[&quot;1,000 payments/s&quot;] --&gt; H[&quot;hash(payer) mod 16&quot;]
+    H --&gt; S0[&quot;merchant_42_00&quot;]
+    H --&gt; S1[&quot;merchant_42_01&quot;]
+    H --&gt; S15[&quot;merchant_42_15&quot;]
+    S0 --&gt; B[&quot;Balance = sum of 16 rows&quot;]
+    S1 --&gt; B
+    S15 --&gt; B
+</pre></figure>
+<p>The cost: reading the merchant balance means summing 16 rows. That is cheap. Payouts lock all 16 rows, or move money into one main row first.</p>
+<h3>(d) Audit and reconciliation</h3>
+<p><strong>Inside our system (every night):</strong></p>
+<ul>
+<li>Sum of all debits = sum of all credits, per day and per shard. If not, stop and alert. Something wrote a one-sided entry.</li>
+<li>For each account: <code>balance_paise</code> = last snapshot + today's entries. If not, the cache is wrong. The ledger wins.</li>
+<li>In-transit accounts should be near zero. A big leftover means sagas are stuck.</li>
+</ul>
+<p><strong>With the outside world:</strong></p>
+<ul>
+<li>Our <code>bank_settlement_hdfc</code> system account must match HDFC's statement for our pooled account.</li>
+<li>Top-ups and withdrawals that are PENDING with UPI or a bank are checked by a status poller. A late or repeated bank callback is handled idempotently by <code>bank_ref</code>.</li>
+<li>Mismatches go to an operations queue. People fix them with new correcting entries, never by editing old ones.</li>
+</ul>
+<p><strong>Audit trail:</strong></p>
+<ul>
+<li>Entries are never changed. Add database rules (no <code>UPDATE</code>/<code>DELETE</code> permission for the app user) to enforce it.</li>
+<li>Each entry stores who or what caused it (<code>transfer_id</code>, user, service).</li>
+<li>Old entries move to cheap storage after a year, but are still queryable for statements.</li>
+</ul>
+<hr />
+<h2>12. Follow-up questions interviewers ask</h2>
+<ul>
+<li><strong>Debit done, credit service down. What now?</strong> The saga state says DEBITED. A worker retries the credit with the same key. After N failures, it reverses the debit. Money sits in the in-transit account, visible, the whole time.</li>
+<li><strong>How do you prove no money was created or lost?</strong> Sum of all debits = sum of all credits. A nightly job checks it per shard and system-wide.</li>
+<li><strong>The user sees the wrong balance during a transfer?</strong> Balance screens read from the primary, not a lagging replica. For bank top-ups, show "pending ₹500" separately until confirmed. See Strong vs eventual consistency.</li>
+<li><strong>Why not store the balance only and skip the ledger?</strong> No history, no audit, no way to find or fix a bug. Regulators will ask for every movement.</li>
+<li><strong>Why not compute balance by summing entries every time?</strong> Too slow for an account with 10,000 entries. We cache it in the same transaction, and snapshot daily.</li>
+<li><strong>The UPI callback comes twice, or late?</strong> Handler keyed by <code>bank_ref</code>. The status update only moves PENDING to SUCCESS once. A poller checks transfers stuck in PENDING.</li>
+<li><strong>Statement for 5 years?</strong> Monthly snapshots plus archived entries in cheap storage. Build the PDF from the data warehouse, not the live DB.</li>
+<li><strong>Why not NoSQL like Cassandra?</strong> We need multi-row transactions and row locks for each transfer. SQL gives that. Some big systems use distributed SQL (Spanner, CockroachDB) to get both. See SQL vs NoSQL.</li>
+<li><strong>How do you stop one user spamming transfers?</strong> Per-user rate limit and daily amount limit, checked before the transaction. See Rate limiting.</li>
+</ul>
+<hr />
+<h2>13. What can go wrong</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>What we do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Two transfers spend the same money</td>
+<td>Row lock (<code>FOR UPDATE</code>) and balance check inside one transaction.</td>
+</tr>
+<tr>
+<td>Client retries a transfer</td>
+<td>Unique <code>idempotency_key</code>. Return the first result.</td>
+</tr>
+<tr>
+<td>Deadlock between A→B and B→A</td>
+<td>Always lock accounts in <code>account_id</code> order.</td>
+</tr>
+<tr>
+<td>Shard primary dies</td>
+<td>Synchronous standby takes over. No committed transfer is lost.</td>
+</tr>
+<tr>
+<td>Saga worker crashes mid-way</td>
+<td>Saga state table. Another worker resumes from the last step.</td>
+</tr>
+<tr>
+<td>Hot merchant row</td>
+<td>Sub-accounts and batched credits.</td>
+</tr>
+<tr>
+<td>Cached balance drifts from entries</td>
+<td>Nightly check. Ledger wins. Fix with a correcting entry.</td>
+</tr>
+<tr>
+<td>Bank top-up result unknown</td>
+<td>Keep PENDING, don't credit yet. Poll the bank. Reconcile with statement.</td>
+</tr>
+<tr>
+<td>Bug wrote a wrong entry</td>
+<td>Never edit. Post a reversal entry with a reason.</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>14. Trade-offs</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>We chose</th>
+<th>We get</th>
+<th>We give up</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Double-entry ledger</td>
+<td>Full audit, easy to prove correctness</td>
+<td>Twice the rows, more storage</td>
+</tr>
+<tr>
+<td>Cached balance in the same transaction</td>
+<td>Fast balance reads, always correct</td>
+<td>Two extra updates per transfer, row locks</td>
+</tr>
+<tr>
+<td>Pessimistic lock (<code>FOR UPDATE</code>)</td>
+<td>Simple, no retries</td>
+<td>Waiting on busy accounts</td>
+</tr>
+<tr>
+<td>SQL, sharded by <code>account_id</code></td>
+<td>Local transactions for most work</td>
+<td>Cross-shard transfers need a saga</td>
+</tr>
+<tr>
+<td>Saga with in-transit account, not 2PC</td>
+<td>No global locks, each step balanced</td>
+<td>Money is "in flight" for a moment, more code</td>
+</tr>
+<tr>
+<td>Sub-accounts for hot merchants</td>
+<td>Spreads lock contention</td>
+<td>Balance read sums many rows</td>
+</tr>
+<tr>
+<td>Correct over available (CP)</td>
+<td>No wrong balances</td>
+<td>During a primary failover, some transfers fail fast</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>15. Say this in the interview</h2>
+<blockquote>
+<p>"I will build a wallet with top-up, P2P, merchant pay and withdraw. 50 million transfers a day is 500 per second, and about 2,500 at peak.
+The core is a double-entry ledger. Every transfer writes a debit and a credit of the same amount. Entries are never updated or deleted. Mistakes are fixed with reversal entries.
+Money is stored as paise in a long, never a float.
+I keep a cached balance on the account row, updated in the same transaction as the entries. I lock both accounts in a fixed order, check the balance, and commit. An idempotency key with a unique constraint stops double transfers.
+At scale I shard by account_id. Same-shard transfers are one local transaction. Cross-shard transfers use a saga through an in-transit account, so each step stays balanced.
+Hot merchant accounts are split into sub-accounts. Every night, a job checks that debits equal credits and that we match the bank's statement."</p>
+</blockquote>
+<hr />
+<h2>16. Mid vs senior vs staff</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Mid</th>
+<th>Senior</th>
+<th>Staff</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Accounts table with a balance, transfer in a DB transaction</td>
+<td>Double-entry ledger, append only, balance cached in the same transaction</td>
+<td>System accounts for banks, fees, in-transit. Explains why the system always sums to zero</td>
+</tr>
+<tr>
+<td>Mentions locking</td>
+<td>Lock order to avoid deadlock. Optimistic vs pessimistic, and when</td>
+<td>Hot accounts: sub-accounts, batched credits, strict debits</td>
+</tr>
+<tr>
+<td>Uses <code>BigDecimal</code> or <code>long</code></td>
+<td>Idempotency key on transfers and on bank callbacks</td>
+<td>Cross-shard saga with an in-transit account, and why not 2PC</td>
+</tr>
+<tr>
+<td>Mentions sharding</td>
+<td>Shards by <code>account_id</code> and explains what becomes cross-shard</td>
+<td>Picks distributed SQL vs sharded Postgres with clear reasons</td>
+</tr>
+<tr>
+<td></td>
+<td>Nightly reconciliation: debits = credits</td>
+<td>Reconciliation with outside banks, regulator audit, data retention plan</td>
+</tr>
+</tbody>
+</table></div></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="bank-ledger-and-digital-wallet-upi-paytm-style-a-double-entry-ledger.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Bank ledger and digital wallet (UPI / Paytm style): (a) Double-entry ledger</span><span class="lv s">ADV</span></a><a href="bank-ledger-and-digital-wallet-upi-paytm-style-b-one-transfer-transactions-locks.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Bank ledger and digital wallet (UPI / Paytm style): (b) One transfer: transactions, locks and idempotency</span><span class="lv s">ADV</span></a><a href="bank-ledger-and-digital-wallet-upi-paytm-style-c-hot-accounts.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Bank ledger and digital wallet (UPI / Paytm style): (c) Hot accounts</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>System design</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Inside Node: V8, libuv, bindings and the thread pool · Techno</title>
+<meta name="description" content="Inside Node: V8, libuv, bindings and the thread pool — Intermediate Frontend interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="inside-node-v8-libuv-bindings-and-the-thread-pool" data-track="frontend">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layout"/></svg><a href="../topics.html#frontend">Frontend</a><svg class="i sm"><use href="#i-chev"/></svg><span>How Node.js works</span></div>
+<h1>Inside Node: V8, libuv, bindings and the thread pool</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">How Node.js works</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Node is layers: your JS, core JS libraries, C++ bindings, then V8 (runs JS) and libuv (event loop and I/O).</p>
+<p><strong>Story:</strong> Think of a hotel front desk.
+- <strong>You (the guest)</strong> speak to the receptionist in plain words. That is your JavaScript.
+- <strong>The receptionist's forms</strong> (<code>fs</code>, <code>http</code>, <code>crypto</code>) are Node's core JS libraries.
+- <strong>The phone line to the back office</strong> is the C++ <em>bindings</em> layer. It turns a JS call into a C/C++ call.
+- <strong>The back office</strong> has two teams. <strong>V8</strong> reads and runs the instructions. <strong>libuv</strong> handles the waiting: it calls the laundry, the taxi company, the kitchen, and rings a bell when they are done.</p>
+<p><strong>How it works:</strong>
+1. <strong>Your code</strong> calls <code>fs.readFile(path, cb)</code>.
+2. <strong>Core JS library</strong> (<code>lib/fs.js</code> inside Node) checks the arguments and calls the binding.
+3. <strong>C++ binding</strong> creates a libuv <em>request</em> (a small C struct that remembers "read this file, then call back").
+4. <strong>libuv</strong> decides how to wait:
+   - <strong>Network sockets:</strong> register the socket with the OS readiness API. <em>epoll</em> (Linux), <em>kqueue</em> (macOS, BSD) or <em>IOCP</em> (Windows) tell libuv "this socket has data now". No thread is used while waiting.
+   - <strong>File system and some other work:</strong> there is no good async OS API that works the same everywhere. libuv runs the blocking call on its <strong>thread pool</strong>.
+5. When the work is done, libuv puts the callback in a queue. The event loop runs it on the main thread, and V8 executes your JS callback.
+6. <strong>V8</strong> also owns the heap and the garbage collector. It compiles hot functions to machine code with its JIT compilers (Ignition interpreter first, then optimizing tiers).</p>
+<p><strong>Diagram: the layers.</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart TD
+    APP[&quot;Your JavaScript (app code, npm packages)&quot;] --&gt; CORE[&quot;Node core JS libraries (fs, http, crypto, stream)&quot;]
+    CORE --&gt; BIND[&quot;C++ bindings (JS to C/C++ bridge)&quot;]
+    BIND --&gt; V8[&quot;V8: runs JS, JIT, heap, GC&quot;]
+    BIND --&gt; UV[&quot;libuv: event loop, timers, async I/O&quot;]
+    BIND --&gt; LIBS[&quot;Other C libs: OpenSSL, zlib, llhttp, c-ares&quot;]
+    UV --&gt; OSIO[&quot;OS readiness APIs: epoll, kqueue, IOCP&quot;]
+    UV --&gt; POOL[&quot;Thread pool (default 4 threads)&quot;]
+</pre></figure>
+<p><strong>What uses the thread pool (from the Node docs):</strong>
+| Uses the pool | Does not use the pool |
+|---|---|
+| All async <code>fs</code> APIs (except file watchers) | TCP/UDP sockets, HTTP, <code>fetch</code>, DB drivers' sockets |
+| <code>dns.lookup()</code> (the default for <code>http.get('host')</code>) | <code>dns.resolve*()</code> (uses c-ares, network-based) |
+| Async crypto: <code>pbkdf2</code>, <code>scrypt</code>, <code>randomBytes</code>, <code>randomFill</code>, <code>generateKeyPair</code> | Timers |
+| All async <code>zlib</code> APIs | Pure JS code (always the main thread) |</p>
+<p><strong>Why network I/O does not need threads:</strong>
+- A socket is a file descriptor (a number the OS gives to an open connection).
+- epoll/kqueue let one thread ask: "tell me which of these 10,000 sockets has data". The OS answers with a short list.
+- So one thread can watch thousands of sockets. Files on disk do not work well with these APIs (a disk file is "always ready"), so libuv uses threads for them.</p>
+<p><strong>Example: the pool is a shared queue (run with Node 24).</strong></p>
+<pre><code class="language-javascript">const crypto = require('node:crypto');
+
+const start = Date.now();
+for (let i = 1; i &lt;= 8; i++) {
+  crypto.pbkdf2('secret', 'salt', 300_000, 64, 'sha512', () =&gt; {  // async: runs on the libuv pool
+    console.log(`hash ${i} done at ${Date.now() - start} ms`);
+  });
+}
+</code></pre>
+<p>Real output on my 18-core laptop:
+- <strong>Default pool (4 threads):</strong> hashes 1-4 finished at about 52 ms, hashes 5-8 at about 105 ms. Two "waves".
+- <strong><code>UV_THREADPOOL_SIZE=8 node pool.js</code>:</strong> all 8 finished at about 60 ms. One wave.</p>
+<p>The trap: password hashing, file reads, gzip and <code>dns.lookup</code> all share these 4 threads. Slow hashing on login can make unrelated file reads and DNS lookups slow too.</p>
+<p><strong>Good and bad:</strong>
+| Good | Bad |
+|---|---|
+| One thread watches thousands of sockets cheaply | Only 4 pool threads by default, shared by fs, DNS, crypto and zlib |
+| Blocking work is hidden behind async APIs | Pool saturation looks like "random slowness" in unrelated calls |
+| <code>UV_THREADPOOL_SIZE</code> is easy to change | Setting it from inside the code (<code>process.env</code>) may be too late; the pool may already exist |</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"Node has layers: my JS, Node's core JS libraries, C++ bindings, and then V8 and libuv. V8 runs the JavaScript and the garbage collector. libuv runs the event loop and the I/O. Sockets use the OS readiness APIs like epoll or kqueue, so no thread waits for them. File system calls, dns.lookup, async crypto and zlib run on the libuv thread pool, which has 4 threads by default. If many slow hashes fill the pool, file reads and DNS lookups wait too, so I raise UV_THREADPOOL_SIZE or move hashing to worker threads."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>How do you set the pool size?</strong> As an environment variable before Node starts: <code>UV_THREADPOOL_SIZE=16 node app.js</code>, or in the Dockerfile <code>ENV</code>. Max is 1024.
+- <strong>Should I set it to 128?</strong> No. More threads than cores means more context switching. Size it for your real mix: a bit above the number of cores is a common start. Measure.
+- <strong>Why does <code>http.get('api.example.com')</code> touch the pool?</strong> Host name resolution uses <code>dns.lookup</code>, which calls the OS <code>getaddrinfo</code> on a pool thread. Cache DNS or use keep-alive connections to reduce lookups.
+- <strong>What are worker threads vs the libuv pool?</strong> The libuv pool runs C++ tasks for Node APIs. Worker threads run <em>your</em> JavaScript, each with its own V8 instance. See <a href="#worker-threads-child-processes-and-cluster">Worker threads</a>.</p>
+<hr /></div></div>
+
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Frontend</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

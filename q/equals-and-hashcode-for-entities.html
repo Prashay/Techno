@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>equals and hashCode for entities · Techno</title>
+<meta name="description" content="equals and hashCode for entities — Intermediate Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="equals-and-hashcode-for-entities" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Hibernate and JPA deep dive</span></div>
+<h1>equals and hashCode for entities</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Hibernate and JPA deep dive</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Entity <code>hashCode</code> must not change when the entity is saved; use a business key, or the ID with a constant <code>hashCode</code>.</p>
+<p><strong>Story:</strong> A hotel locker.
+You put your bag in locker number 7, chosen by your token's colour.
+If the token's colour changes after you lock the bag, you look in the wrong locker and the bag is "lost".
+A <code>HashSet</code> does the same. If <code>hashCode</code> changes after you add an entity, the set cannot find it any more.</p>
+<p><strong>The problem:</strong>
+1. <code>new Order()</code> has <code>id = null</code>. You add it to a <code>HashSet</code>. Its hash is based on <code>null</code>.
+2. <code>persist()</code> gives it <code>id = 101</code>. Now <code>hashCode()</code> returns a different value.
+3. <code>set.contains(order)</code> is <code>false</code>. <code>set.remove(order)</code> does nothing.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    A[&quot;new entity, id null&quot;] --&gt;|&quot;added to HashSet&quot;| B[&quot;bucket for the null id hash&quot;]
+    B --&gt;|&quot;persist gives id 101&quot;| C[&quot;hashCode changes&quot;]
+    C --&gt; D[&quot;contains looks in a new bucket: false&quot;]
+</pre></figure>
+<p><strong>Options:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Approach</th>
+<th>Works?</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Do not override (<code>Object</code> identity)</td>
+<td>Only inside one persistence context</td>
+<td>Breaks with detached objects and two sessions</td>
+</tr>
+<tr>
+<td>All fields (Lombok <code>@Data</code>, <code>@EqualsAndHashCode</code>)</td>
+<td><strong>No</strong></td>
+<td>Hash changes on every edit. Touches lazy fields and loads them</td>
+</tr>
+<tr>
+<td>Business key (<code>@NaturalId</code>, like ISBN or email)</td>
+<td>Yes</td>
+<td>Best when a stable, unique business key exists</td>
+</tr>
+<tr>
+<td>ID in <code>equals</code>, constant <code>hashCode</code></td>
+<td>Yes</td>
+<td>Safe default when there is no business key</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Example:</strong></p>
+<pre><code class="language-java">@Entity
+public class Book {
+    @Id @GeneratedValue private Long id;
+    @NaturalId private String isbn;
+
+    @Override public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof Book other)) return false;     // instanceof also accepts Hibernate proxies
+        return id != null &amp;&amp; id.equals(other.getId());    // getter, because a proxy's fields are empty
+    }
+    @Override public int hashCode() {
+        return Book.class.hashCode();                     // constant: same before and after persist
+    }
+    public Long getId() { return id; }
+}
+</code></pre>
+<ul>
+<li>A constant <code>hashCode</code> puts all books in one bucket. That is fine for the small sets an entity usually has.</li>
+<li>Do not use Lombok <code>@Data</code> or <code>@ToString</code> on entities. <code>toString()</code> on two linked entities can loop forever, and it loads lazy fields.</li>
+<li>Java <code>record</code>s cannot be entities: they are final and immutable. They are great as DTOs and, since JPA 3.2, as <code>@Embeddable</code> value objects.</li>
+</ul>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>Entity equals and hashCode must not change when the ID is assigned, or HashSets break.
+I prefer a natural business key. If there is none, I compare non-null IDs in equals and return a constant hashCode.
+I use instanceof and getters so Hibernate proxies work, and I never use Lombok @Data on entities.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Why not <code>getClass() != o.getClass()</code>?</strong> A lazy proxy is a subclass, so the classes differ and <code>equals</code> wrongly returns <code>false</code>.
+- <strong>What if IDs are UUIDs assigned in the constructor?</strong> Then the ID never changes, so ID-based <code>equals</code> and <code>hashCode</code> are both safe.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="second-level-cache-and-query-cache.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Second-level cache and query cache</span><span class="lv m">INT</span></a><a href="batch-inserts-and-updates.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Batch inserts and updates</span><span class="lv m">INT</span></a><a href="bulk-updates-and-the-stale-persistence-context.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Bulk updates and the stale persistence context</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DispatcherServlet: life of a request · Techno</title>
+<meta name="description" content="DispatcherServlet: life of a request — Intermediate Spring &amp; Spring Boot interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="dispatcherservlet-life-of-a-request" data-track="spring">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-leaf"/></svg><a href="../topics.html#spring">Spring &amp; Spring Boot</a><svg class="i sm"><use href="#i-chev"/></svg><span>Spring MVC request flow</span></div>
+<h1>DispatcherServlet: life of a request</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Spring MVC request flow</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Every request goes through one front servlet, <code>DispatcherServlet</code>. It finds the controller method, turns the request into Java objects, calls the method, turns the result into JSON and handles errors.</p>
+<p><strong>Story:</strong> A big hotel's front desk.
+- The guard at the gate checks everyone first (filters).
+- The front desk looks up which department handles your request (handler mapping).
+- A floor manager notes your visit (interceptor).
+- A translator turns your words into the department's form (argument resolvers and message converters).
+- The department does the work (your controller).
+- The translator turns the answer back into your language (JSON).
+- If something goes wrong, the complaints desk handles it (exception resolvers).</p>
+<p><strong>How it works:</strong>
+1. <strong>Tomcat</strong> accepts the connection and gives the request a thread from its pool (or a virtual thread). It parses the HTTP text into an <code>HttpServletRequest</code>.
+2. <strong>Servlet filters</strong> run in order: security, CORS, logging, encoding.
+3. <strong><code>DispatcherServlet.doDispatch()</code></strong> starts.
+4. <strong><code>HandlerMapping</code></strong> (<code>RequestMappingHandlerMapping</code>) finds the controller method. It matches the URL, the HTTP method, headers, <code>consumes</code>/<code>produces</code> and, in Spring 7, the API version. No match: 404 or 405.
+5. It returns a <em>handler execution chain</em>: the method plus the matching <strong>interceptors</strong>. Each interceptor's <code>preHandle()</code> runs. If one returns <code>false</code>, the request stops there.
+6. <strong><code>HandlerAdapter</code></strong> (<code>RequestMappingHandlerAdapter</code>) calls the method:
+   - <strong>Argument resolvers</strong> build each parameter: <code>@PathVariable</code>, <code>@RequestParam</code>, <code>@RequestHeader</code>, <code>@AuthenticationPrincipal</code>, <code>Pageable</code>.
+   - For <code>@RequestBody</code>, an <strong><code>HttpMessageConverter</code></strong> (Jackson) reads the JSON into a Java object.
+   - <code>@Valid</code> runs validation. Errors give <code>MethodArgumentNotValidException</code>, which becomes a 400.
+7. <strong>Your controller method</strong> runs.
+8. <strong>Return value handlers:</strong> for <code>@ResponseBody</code> or <code>ResponseEntity</code>, an <code>HttpMessageConverter</code> writes JSON. It picks the format from the <code>Accept</code> header (<em>content negotiation</em>). For a view name, a <code>ViewResolver</code> renders a template.
+9. Interceptors' <strong><code>postHandle()</code></strong> runs, in reverse order. For JSON responses the body is already written, so you can't change it here.
+10. Interceptors' <strong><code>afterCompletion()</code></strong> runs, in reverse order. It always runs, even after an exception. Good for cleanup and timing.
+11. Back out through the filters in reverse order. Tomcat sends the response and the thread goes back to the pool.</p>
+<p><strong>The exception path:</strong> if anything from step 4 to 9 throws, <code>DispatcherServlet</code> asks the <code>HandlerExceptionResolver</code>s. See <a href="#exception-handling-flow">Exception handling flow</a>.</p>
+<p><strong>Diagram:</strong> The happy path.</p>
+<figure class="mmd"><pre class="mermaid">flowchart TD
+    A[&quot;Client sends HTTP request&quot;] --&gt; B[&quot;Tomcat thread&quot;]
+    B --&gt; C[&quot;Servlet filter chain, incl. Spring Security&quot;]
+    C --&gt; D[&quot;DispatcherServlet&quot;]
+    D --&gt; E[&quot;HandlerMapping finds controller method&quot;]
+    E --&gt; F[&quot;Interceptors: preHandle&quot;]
+    F --&gt; G[&quot;HandlerAdapter: argument resolvers, JSON to object, validation&quot;]
+    G --&gt; H[&quot;Controller method&quot;]
+    H --&gt; I[&quot;Return value: object to JSON with HttpMessageConverter&quot;]
+    I --&gt; J[&quot;Interceptors: postHandle, afterCompletion&quot;]
+    J --&gt; K[&quot;Back through filters, response sent&quot;]
+</pre></figure>
+<p><strong>Diagram:</strong> The same request as a sequence.</p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Client
+    participant Filters
+    participant DS as DispatcherServlet
+    participant HM as HandlerMapping
+    participant IC as Interceptor
+    participant HA as HandlerAdapter
+    participant Ctrl as Controller
+    Client-&gt;&gt;Filters: POST /api/orders
+    Filters-&gt;&gt;DS: doFilter, then service
+    DS-&gt;&gt;HM: which method handles this?
+    HM--&gt;&gt;DS: OrderController.create plus interceptors
+    DS-&gt;&gt;IC: preHandle
+    DS-&gt;&gt;HA: handle
+    HA-&gt;&gt;Ctrl: create(CreateOrder) after JSON read and validation
+    Ctrl--&gt;&gt;HA: ResponseEntity with OrderDto
+    HA--&gt;&gt;DS: JSON written by message converter
+    DS-&gt;&gt;IC: postHandle, afterCompletion
+    DS--&gt;&gt;Client: 201 Created
+</pre></figure>
+<p><strong>Example:</strong> where each step touches your code.</p>
+<pre><code class="language-java">@RestController
+@RequestMapping(&quot;/api/orders&quot;)
+class OrderController {
+    private final OrderService service;
+    OrderController(OrderService service) { this.service = service; }
+
+    @PostMapping                                                   // HandlerMapping: POST /api/orders
+    ResponseEntity&lt;OrderDto&gt; create(
+            @Valid @RequestBody CreateOrder req,                   // JSON -&gt; object (Jackson), then validation
+            @RequestHeader(&quot;X-Tenant&quot;) String tenant) {            // argument resolver
+        OrderDto dto = service.create(tenant, req);
+        return ResponseEntity.status(HttpStatus.CREATED).body(dto);   // object -&gt; JSON
+    }
+}
+</code></pre>
+<p>Turn on <code>logging.level.org.springframework.web=DEBUG</code> to see the mapping and converters for each request. See A request's path through Spring.</p>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Thin controllers: map the request, call a service</td>
+<td>Business logic and SQL inside the controller</td>
+</tr>
+<tr>
+<td><code>@Valid</code> on request bodies</td>
+<td>Manual <code>if (req.getX() == null)</code> checks everywhere</td>
+</tr>
+<tr>
+<td><code>ResponseEntity</code> when the status code matters</td>
+<td>Always returning 200 with an "error" field</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"The request passes Tomcat and the servlet filters, including Spring Security, then reaches <code>DispatcherServlet</code>. The handler mapping finds the controller method and its interceptors. Interceptors run <code>preHandle</code>. The handler adapter resolves arguments, uses Jackson to read the body and validates it. Then the controller runs, and a message converter writes the result as JSON. <code>postHandle</code> and <code>afterCompletion</code> run on the way out. Any exception goes to the exception resolvers, like <code>@RestControllerAdvice</code>."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>What is the front controller pattern?</strong> One entry point handles all requests and sends each to the right handler. <code>DispatcherServlet</code> is Spring's front controller.
+- <strong>404 vs 405 vs 415?</strong> No mapping for the URL (404). URL exists but not for this HTTP method (405). The body's <code>Content-Type</code> is not supported (415). See 404 vs 405 vs 415 vs 400.
+- <strong>How many threads?</strong> Tomcat's default pool is 200. With virtual threads on (<code>spring.threads.virtual.enabled=true</code>), each request gets a cheap virtual thread.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="filters-vs-interceptors-vs-aop.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Filters vs interceptors vs AOP</span><span class="lv m">INT</span></a><a href="spring-security-in-the-filter-chain.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Spring Security in the filter chain</span><span class="lv m">INT</span></a><a href="exception-handling-flow.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Exception handling flow</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Spring &amp; Spring Boot</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

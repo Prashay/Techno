@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What are Virtual Threads in Java 21 · Techno</title>
+<meta name="description" content="What are Virtual Threads in Java 21 — Advanced Concurrency interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-are-virtual-threads-in-java-21" data-track="concurrency">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-git"/></svg><a href="../topics.html#concurrency">Concurrency</a><svg class="i sm"><use href="#i-chev"/></svg><span>Multithreading</span></div>
+<h1>What are Virtual Threads in Java 21</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Multithreading</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>30-Second Summary</h3>
+<p><strong>Virtual Threads</strong> are lightweight user-mode execution threads introduced as a production-ready feature in <strong>Java 21 (JEP 444)</strong> under Project Loom. Unlike traditional <strong>Platform Threads</strong>, which map 1:1 onto operating system kernel threads (<code>pthread</code>), Virtual Threads are managed entirely in user space by the JVM runtime and implement an <strong>M:N multiplexing model</strong> (millions of virtual threads are scheduled over a modest pool of underlying OS threads, termed <strong>Carrier Threads</strong>).</p>
+<p>Virtual Threads drastically slash the cost of creating and retaining concurrent threads: their call frames reside directly in the Java Heap as resizable chunks (expanding from hundreds of bytes) rather than reserving a static ~1 MB off-heap native memory stack per thread. This resurrects the straightforward, synchronous <strong>"Thread-per-request"</strong> programming model with throughput comparable to asynchronous reactive frameworks (Netty, WebFlux), completely avoiding callback hell and reactive cognitive overhead.</p>
+<hr />
+<h3>Comparative Overview: Platform Threads vs. Virtual Threads</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Dimension</th>
+<th>Platform Threads (Classic)</th>
+<th>Virtual Threads (Java 21)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Management</strong></td>
+<td>OS Kernel Scheduler</td>
+<td>JVM User-space Runtime</td>
+</tr>
+<tr>
+<td><strong>OS Thread Mapping</strong></td>
+<td>1:1 (One Java thread = One OS thread)</td>
+<td>M:N (Millions of VT share N Carrier threads)</td>
+</tr>
+<tr>
+<td><strong>Stack Size</strong></td>
+<td>Fixed (~1 MB native off-heap memory)</td>
+<td>Dynamic in JVM Heap (starting at hundreds of bytes)</td>
+</tr>
+<tr>
+<td><strong>Context Switch</strong></td>
+<td>Kernel syscall (~1–10 microseconds)</td>
+<td>User-space JVM jump (~tens of nanoseconds)</td>
+</tr>
+<tr>
+<td><strong>Scalability Ceiling</strong></td>
+<td>Thousands (bounded by OS memory &amp; ulimits)</td>
+<td>Millions (bounded solely by JVM heap capacity)</td>
+</tr>
+<tr>
+<td><strong>Thread Pooling</strong></td>
+<td>Mandatory (<code>ThreadPoolExecutor</code>)</td>
+<td><strong>Anti-pattern</strong> (instantiate and discard per task)</td>
+</tr>
+<tr>
+<td><strong>Workload Profile</strong></td>
+<td>Mixed, including heavy CPU-bound</td>
+<td>Exclusively <strong>I/O-bound</strong> (network, disk, DB wait)</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>Creation and Execution in Java 21</h3>
+<p>In Java 21, <code>java.lang.Thread</code> gained factory methods and fluent builders for virtual thread instantiation:</p>
+<pre><code class="language-java">import java.util.concurrent.Executors;
+
+public class VirtualThreadBasicsDemo {
+    public static void main(String[] args) throws Exception {
+        // 1. Immediate execution via Thread.startVirtualThread
+        Thread vThread1 = Thread.startVirtualThread(() -&gt; {
+            System.out.println(&quot;Running virtual thread: &quot; + Thread.currentThread());
+        });
+        vThread1.join();
+
+        // 2. Fluent builder Thread.ofVirtual()
+        Thread vThread2 = Thread.ofVirtual()
+                .name(&quot;order-worker-&quot;, 1)
+                .inheritInheritableThreadLocals(false)
+                .start(() -&gt; {
+                    System.out.println(&quot;Running named worker: &quot; + Thread.currentThread());
+                });
+        vThread2.join();
+
+        // 3. Production Standard: ExecutorService spawning a new thread per task
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (int i = 0; i &lt; 10_000; i++) {
+                final int taskId = i;
+                executor.submit(() -&gt; {
+                    // Simulating blocking network I/O
+                    Thread.sleep(100);
+                    return &quot;Task &quot; + taskId + &quot; complete&quot;;
+                });
+            }
+        } // try-with-resources automatically awaits completion of all tasks (AutoCloseable)!
+    }
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Under the Hood: Continuations and Carrier Threads</h3>
+<p>At the heart of the virtual thread implementation lies a low-level primitive for resumable computation: <strong>Delimited Continuations</strong> (<code>jdk.internal.vm.Continuation</code>):</p>
+<pre><code>Virtual Threads (User Space):
+[ VT 1 (Blocked I/O) ]      [ VT 2 (Running) ]      [ VT 3 (Runnable) ]
+         │                           │
+   (Unmounted in Heap)        (Mounted)
+                                     ▼
+Carrier Threads (ForkJoinPool in Kernel Space):
+                    [ Carrier Worker Thread 1 (OS Platform Thread) ]
+</code></pre>
+<h4>1. Carrier Threads</h4>
+<ul>
+<li>A virtual thread cannot execute in a vacuum; to run CPU machine code, it must temporarily mount onto a physical OS platform thread, termed its <strong>Carrier Thread</strong>.</li>
+<li>By default, carrier threads are managed by a specialized internal <strong>ForkJoinPool</strong>.</li>
+<li>The carrier pool parallelism defaults to available CPU cores (<code>Runtime.getRuntime().availableProcessors()</code>), configurable via <code>-Djdk.virtualThreadScheduler.parallelism=N</code>.</li>
+<li>Unlike the standard common pool, the virtual thread scheduler operates in <strong>FIFO mode</strong> (<code>asyncMode = true</code>), preventing task starvation.</li>
+</ul>
+<h4>2. Mounting and Unmounting Lifecycle</h4>
+<ul>
+<li><strong>Mounting:</strong> When a virtual thread becomes runnable, the JVM attaches it to an available carrier thread. Its stack frames are copied from the heap onto the carrier thread's native execution stack.</li>
+<li><strong>Unmounting:</strong> When the virtual thread performs a blocking operation (e.g., reading from <code>SocketInputStream</code>, calling <code>Thread.sleep()</code>, or blocking on <code>LockSupport.park()</code>):
+  1. The JVM intercepts the blocking call at the native boundary.
+  2. The virtual thread's active stack frames are frozen and saved into heap memory as <strong><code>StackChunk</code></strong> objects.
+  3. The virtual thread <strong>unmounts</strong> from the carrier thread.
+  4. The carrier thread immediately becomes free to mount and execute another runnable virtual thread.</li>
+<li><strong>Wakeup &amp; Reschedule:</strong> When the OS signals that network data has arrived (via OS-native multiplexers like Linux <code>epoll</code>, macOS <code>kqueue</code>, or Windows <code>IOCP</code>), the JVM's background network poller transitions the virtual thread back to <code>Runnable</code>. The scheduler mounts it onto <strong>any</strong> idle carrier thread (not necessarily the same one).</li>
+</ul>
+<hr />
+<h3>Blocking I/O Behavior: Network Sockets vs. Disk Files</h3>
+<p>Almost all blocking operations in the JDK standard library were rewritten in Java 21 to support cooperative unmounting:</p>
+<pre><code class="language-java">try (Socket socket = new Socket(&quot;api.internal.service&quot;, 8080);
+     InputStream in = socket.getInputStream()) {
+
+    byte[] buffer = new byte[1024];
+    // PLATFORM THREAD: Thread blocks in OS kernel, stack ties up 1 MB, CPU stalls.
+    // VIRTUAL THREAD: Unmounts from carrier! Carrier serves other tasks immediately!
+    int bytesRead = in.read(buffer); 
+}
+</code></pre>
+<blockquote>
+<p>[!NOTE]
+<strong>File I/O (<code>FileInputStream</code>, <code>FileChannel</code>):</strong><br />
+On Linux systems, standard disk file I/O does not universally integrate with epoll. During legacy <code>java.io</code> file operations, virtual threads may remain pinned to their carrier thread, and the internal <code>ForkJoinPool</code> temporarily compensates by spawning additional carrier threads (up to <code>maxPoolSize</code>). For non-blocking file access, prefer <code>java.nio.channels.AsynchronousFileChannel</code>.</p>
+</blockquote>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Under the Hood: Carrier Pinning</h3>
+<p>The most critical production operational hazard when migrating to virtual threads is <strong>Carrier Pinning</strong>. Pinning is a failure state where a virtual thread enters a blocking operation but <strong>cannot unmount</strong>, permanently monopolizing its underlying OS carrier thread.</p>
+<h4>2 Root Causes of Pinning:</h4>
+<ol>
+<li><strong>Executing Blocking Operations Inside a <code>synchronized</code> Block or Method:</strong>
+   In the HotSpot JVM, the <code>synchronized</code> mechanism is tied to the C++ <code>ObjectMonitor</code> structure in native memory, which is historically bound to the native OS thread handle (<code>pthread_t</code>). If a virtual thread blocks on I/O or sleep while holding an intrinsic monitor, it cannot yield its stack frames.</li>
+<li><strong>Executing Native Code (JNI) or Foreign Function Calls (Project Panama):</strong>
+   Native C/assembly stacks exist outside GC and Continuation control, making heap unmounting physically impossible.</li>
+</ol>
+<pre><code class="language-java">import java.util.concurrent.locks.ReentrantLock;
+
+public class PinningProblemDemo {
+    private final Object monitorLock = new Object();
+    private final ReentrantLock reentrantLock = new ReentrantLock();
+
+    // ❌ HAZARDOUS FOR VIRTUAL THREADS (Induces Carrier Pinning):
+    public void badProcessing() {
+        synchronized (monitorLock) {
+            // Pins carrier thread to this virtual thread for the entire 5-second duration!
+            // If all carrier threads become pinned, the entire JVM freezes!
+            callExternalHttpService(); 
+        }
+    }
+
+    // ✅ IDEAL FOR VIRTUAL THREADS:
+    public void goodProcessing() {
+        reentrantLock.lock();
+        try {
+            // ReentrantLock is built on LockSupport.park() and AQS.
+            // It unmounts the virtual thread cleanly, freeing the carrier thread!
+            callExternalHttpService();
+        } finally {
+            reentrantLock.unlock();
+        }
+    }
+
+    private void callExternalHttpService() {
+        try { Thread.sleep(5000); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+    }
+}
+</code></pre>
+<h4>Diagnostic Monitoring of Pinning in Production:</h4>
+<p>To catch pinning occurrences during testing, supply the JVM flag:</p>
+<pre><code class="language-bash">java -Djdk.tracePinnedThreads=full -jar application.jar
+</code></pre>
+<p>In APM production telemetry, track the JDK Flight Recorder (JFR) event: <code>jdk.VirtualThreadPinned</code>.</p>
+<hr />
+<h3>The <code>ThreadLocal</code> Scalability Hazard: Enter <code>ScopedValue</code></h3>
+<p>Historically, microservice architectures preserved request context (Trace ID, Security Token, Tenant ID) in <code>ThreadLocal</code>:</p>
+<pre><code class="language-java">public static final ThreadLocal&lt;RequestContext&gt; CONTEXT = new ThreadLocal&lt;&gt;();
+</code></pre>
+<p><strong>Why This Breaks Down with Virtual Threads:</strong>
+1. Spawning 1,000,000 virtual threads instantiates 1,000,000 distinct <code>ThreadLocalMap</code> tables. If the context DTO consumes 50 KB, this demands <strong>50 GB of JVM heap memory</strong>, triggering rapid <code>OutOfMemoryError: Java heap space</code>.
+2. Java 21 introduces <strong>Scoped Values (JEP 446)</strong>:
+   - Values are deeply immutable;
+   - Cleaned up automatically upon scope exit without manual <code>remove()</code> calls;
+   - Inherited by child threads by reference without cloning hash tables.</p>
+<pre><code class="language-java">import java.lang.ScopedValue;
+
+public class ScopedValueDemo {
+    public static final ScopedValue&lt;String&gt; TRACE_ID = ScopedValue.newInstance();
+
+    public void handleRequest() {
+        // Bind context to lexical execution scope:
+        ScopedValue.where(TRACE_ID, &quot;req-xyz-9876&quot;).run(() -&gt; {
+            processBusinessLogic();
+        });
+        // Outside the block, TRACE_ID is automatically unbound and cleaned up!
+    }
+
+    private void processBusinessLogic() {
+        System.out.println(&quot;Processing with trace: &quot; + TRACE_ID.get());
+    }
+}
+</code></pre>
+<hr />
+<h3>Cooperative Scheduling and the Infinite Loop Trap</h3>
+<p>A crucial HotSpot architecture reality: <strong>Virtual threads do not have preemptive time-slicing</strong>.</p>
+<ul>
+<li>Switching between virtual threads occurs <strong>cooperatively</strong> at explicit yield points (I/O, locks, <code>sleep()</code>, <code>yield()</code>).</li>
+<li>If a virtual thread executes a pure CPU-bound tight loop without blocking calls or <code>Thread.yield()</code>:
+  <code>java
+  Thread.startVirtualThread(() -&gt; {
+      while (true) {
+          // Pure compute loop with zero unmount points!
+      }
+  });</code>
+  It <strong>monopolizes its carrier thread indefinitely</strong>. Running as many compute loops as available physical CPU cores will completely starve the scheduler, freezing all other virtual threads.</li>
+</ul>
+<hr />
+<h3>Production Diagnostics: Dumping Millions of Threads</h3>
+<p>The legacy <code>jstack &lt;pid&gt;</code> command is obsolete for virtual threads; attempting to format text stacks for a million threads creates multi-gigabyte log outputs and pauses the JVM.</p>
+<p><strong>Recommended Java 21 Tooling:</strong></p>
+<pre><code class="language-bash">jcmd &lt;PID&gt; Thread.dump_to_file -format=json thread_dump.json
+</code></pre>
+<p>The JSON format groups waiting virtual threads by common unmount sites, keeping dump sizes compact.</p>
+<hr /></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>1. 30-Second Elevator Pitch</h3>
+<p><strong>Virtual Threads (Project Loom, Java 21)</strong> are user-space threads managed directly by the JVM. Their stack frames live dynamically in the Java heap, and their execution is multiplexed M:N onto a small pool of OS Carrier Threads (<code>ForkJoinPool</code>). Whenever a virtual thread blocks on I/O or locks, it unmounts from its carrier, serializing its stack to a <code>StackChunk</code> and freeing the carrier thread to execute other virtual tasks. This delivers the throughput of non-blocking reactive frameworks with the simplicity of synchronous thread-per-request code. Primary gotchas include Carrier Pinning (due to <code>synchronized</code> or JNI), memory bloat from <code>ThreadLocal</code>, and ineffectiveness for CPU-bound computations.</p>
+<hr />
+<h3>2. 4 Tricky Follow-up Questions with Deep Answers</h3>
+<h4>Question 1: Why does <code>synchronized</code> cause carrier pinning while <code>ReentrantLock</code> unmounts cleanly?</h4>
+<p><strong>Answer:</strong>
+<code>synchronized</code> is implemented in the HotSpot C++ runtime using <code>ObjectMonitor</code>, which ties monitor locking to the native OS thread identity (<code>pthread_t</code>). The JVM cannot safely transfer <code>ObjectMonitor</code> ownership across different carrier threads during unmounting, forcing the carrier thread to block. Conversely, <code>ReentrantLock</code> is written entirely in Java using <code>AbstractQueuedSynchronizer</code> and <code>LockSupport.park()</code>. The JVM intercepts <code>park()</code> calls natively, invoking <code>Continuation.yield()</code> to unmount the virtual thread cleanly.</p>
+<h4>Question 2: What occurs if you use virtual threads for compute-heavy, CPU-bound workloads?</h4>
+<p><strong>Answer:</strong>
+Throughput degrades compared to a correctly sized <code>Executors.newFixedThreadPool(N)</code>. Virtual threads switch cooperatively at blocking points; CPU-bound tasks have no unmount points. Each virtual thread monopolizes a carrier thread just like a platform thread, but managing millions of virtual thread heap objects, continuations, and GC sweeps introduces extra overhead with zero throughput gain.</p>
+<h4>Question 3: Why is pooling virtual threads (<code>newFixedThreadPool</code> with a virtual thread factory) an anti-pattern?</h4>
+<p><strong>Answer:</strong>
+Thread pools were designed because platform threads cost ~1 MB of off-heap memory and require expensive kernel system calls to allocate. Virtual threads cost a few hundred bytes and instantiate in nanoseconds as ordinary Java heap objects. Pooling them eliminates their primary advantage (the Thread-Per-Task model). When rate-limiting access to external constrained resources (e.g., a pool of 20 database connections), developers should use <strong><code>java.util.concurrent.Semaphore</code></strong> rather than thread pools.</p>
+<h4>Question 4: How do virtual threads interact with the Java Memory Model (JMM) and Happens-Before rules?</h4>
+<p><strong>Answer:</strong>
+Virtually identically to platform threads. The JLS Chapter 17 specification treats virtual threads as standard <code>java.lang.Thread</code> instances. All Happens-Before guarantees (<code>volatile</code> reads/writes, lock release/acquire, <code>Thread.start()</code>, <code>Thread.join()</code>) apply unchanged. The JVM inserts memory barriers during mounting and unmounting, guaranteeing CPU register and L1/L2 cache coherency across different carrier threads.</p>
+<hr />
+<h3>3. Red Flags &amp; Common Gotchas</h3>
+<p>❌ <strong>"Virtual threads make individual tasks run faster."</strong><br />
+<em>Correction:</em> Virtual threads do not reduce task latency; they increase aggregate system <strong>throughput</strong> when handling thousands of concurrent I/O-bound operations.</p>
+<p>❌ <strong>"Pooling virtual threads to save memory."</strong><br />
+<em>Correction:</em> Virtual threads should never be pooled; use <code>Executors.newVirtualThreadPerTaskExecutor()</code> where threads are discarded after task completion.</p>
+<p>❌ <strong>"Using <code>synchronized</code> around blocking HTTP or socket operations."</strong><br />
+<em>Correction:</em> Triggers Carrier Pinning, exhausting carrier threads and stalling the entire JVM. Use <code>ReentrantLock</code>.</p>
+<p>❌ <strong>"Storing heavy request context objects inside <code>ThreadLocal</code>."</strong><br />
+<em>Correction:</em> Storing large objects across millions of threads creates massive heap memory consumption. Use <code>ScopedValue</code> instead.</p>
+<hr />
+<h3>4. Related Questions</h3>
+<ul>
+<li>What are the advantages of Virtual Threads over regular threads</li>
+<li>When should you use Virtual Threads</li>
+<li>What is structured concurrency</li>
+<li>How does synchronized work at monitor level</li>
+<li>What is Thread Pool</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-are-the-advantages-of-virtual-threads-over-regular-threads.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What are the advantages of Virtual Threads over regular threads</span><span class="lv s">ADV</span></a><a href="when-should-you-use-virtual-threads.html"><svg class="i"><use href="#i-msg-q"/></svg><span>When should you use Virtual Threads</span><span class="lv m">INT</span></a><a href="what-is-structured-concurrency.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is structured concurrency</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Concurrency</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

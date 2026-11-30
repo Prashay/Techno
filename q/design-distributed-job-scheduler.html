@@ -1,0 +1,729 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Design Distributed job scheduler · Techno</title>
+<meta name="description" content="Design Distributed job scheduler — Advanced System design interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="design-distributed-job-scheduler" data-track="system-design">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-network"/></svg><a href="../topics.html#system-design">System design</a><svg class="i sm"><use href="#i-chev"/></svg><span>HLD case studies</span></div>
+<h1>Design Distributed job scheduler</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">HLD case studies</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p>← System design basics · ← Main README</p>
+<p><strong>In one line:</strong> Store jobs with a run time and find the ones that are due. Each run must happen at least once, never twice at the same time, even when machines die.</p>
+<p><strong>Story:</strong> A hospital ward has a board of medicine cards: "Bed 4, 8 AM, every 6 hours".
+Many nurses work the shift. A nurse picks a card and writes her name and the time on it, so nobody else gives the same dose.
+If she does not come back in 30 minutes, the head nurse gives the card to someone else.
+After the dose, she writes the next time on a new card.
+A job scheduler does the same. Due cards are jobs. The name on the card is a <em>lease</em>. The head nurse is a <em>watchdog</em>.</p>
+<hr />
+<h2>1. How the interviewer asks it</h2>
+<p>Common wordings:</p>
+<ul>
+<li>"Design a distributed job scheduler, like cron at scale."</li>
+<li>"Design a system that runs millions of delayed and recurring tasks."</li>
+<li>"Build a task scheduler that assigns jobs to worker threads and queues the rest." (low-level version)</li>
+</ul>
+<p>Where it is asked: candidates report the machine coding (low-level) version at Flipkart in 2025. We found no company-specific source for the high-level version. It is a common "platform" question.</p>
+<p><strong>What they are really testing:</strong></p>
+<ul>
+<li>How do you <strong>find due jobs</strong> fast, without scanning a huge table every second?</li>
+<li>How do you stop <strong>double runs</strong> and <strong>lost runs</strong> when workers crash? (leases, heartbeats, idempotency)</li>
+<li>Do you know that <strong>exactly-once is not possible</strong>, and what you do instead?</li>
+</ul>
+<hr />
+<h2>2. Questions to ask (with assumed answers)</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Why it matters</th>
+<th>What we assume</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>What kinds of jobs?</td>
+<td>One-time and recurring need different logic</td>
+<td>Run now, run at a time, and recurring (cron)</td>
+</tr>
+<tr>
+<td>How many jobs run per second?</td>
+<td>Decides DB and queue design</td>
+<td>Up to 10,000/s at peak, ~1,000/s on average</td>
+</tr>
+<tr>
+<td>How many jobs are stored?</td>
+<td>Decides storage and indexes</td>
+<td>~100M scheduled jobs</td>
+</tr>
+<tr>
+<td>How exact must the start time be?</td>
+<td>Poll interval or delay queue</td>
+<td>Start within 2 seconds of the due time</td>
+</tr>
+<tr>
+<td>Run guarantee?</td>
+<td>At-least-once vs at-most-once</td>
+<td>At-least-once. Jobs must be idempotent (safe to run twice).</td>
+</tr>
+<tr>
+<td>How long does a job run?</td>
+<td>Leases and heartbeats</td>
+<td>Mostly seconds. Some up to 1 hour.</td>
+</tr>
+<tr>
+<td>Who runs the job code?</td>
+<td>Our workers or the owner's service</td>
+<td>Owner teams run workers with our client library</td>
+</tr>
+<tr>
+<td>Retries?</td>
+<td>Retry policy, dead jobs</td>
+<td>Yes, with backoff, max 5 tries, then "dead"</td>
+</tr>
+<tr>
+<td>Cancel, pause, reschedule?</td>
+<td>Status checks before running</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Can users see history?</td>
+<td>Execution log</td>
+<td>Yes, last 30 days</td>
+</tr>
+<tr>
+<td>Time zones?</td>
+<td>Cron and daylight saving</td>
+<td>Each job has a time zone</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>3. Assumptions</h2>
+<ol>
+<li>One-time and cron jobs. 100M stored. Up to 10k runs per second.</li>
+<li>Start within 2 seconds of the due time.</li>
+<li>At-least-once. Never two copies of the same run at the same time.</li>
+<li>Jobs are idempotent. We give each run an idempotency key.</li>
+<li>Max 5 attempts with backoff. Then the run is DEAD and we alert.</li>
+<li>History is kept for 30 days.</li>
+</ol>
+<hr />
+<h2>4. Requirements</h2>
+<p><strong>Functional (what it does):</strong></p>
+<ul>
+<li>Create, read, pause, resume and delete jobs.</li>
+<li>Run a job once at a time, or on a cron schedule, in a time zone.</li>
+<li>Retry failed runs with backoff. Mark them dead after max tries.</li>
+<li>Show the history of runs (status, start, end, error).</li>
+</ul>
+<p><strong>Non-functional (how well):</strong></p>
+<ul>
+<li>Start on time: within 2 s of the due time for 99% of runs (p99).</li>
+<li>No lost runs. No two workers running the same run at the same time.</li>
+<li>Scales to 10k runs per second and 100M stored jobs.</li>
+<li>Survives the loss of any one machine.</li>
+</ul>
+<hr />
+<h2>5. Numbers</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Math</th>
+<th>Result</th>
+<th>Decision it drives</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Stored jobs</td>
+<td>100M × ~1 KB</td>
+<td>~100 GB</td>
+<td>Fits one PostgreSQL, but…</td>
+</tr>
+<tr>
+<td>Peak runs</td>
+<td>given</td>
+<td>~10,000/s</td>
+<td>Each run = claim + finish = 2 writes → 20,000 writes/s. <strong>Too much for one primary. Shard by <code>job_id</code>.</strong></td>
+</tr>
+<tr>
+<td>Average runs</td>
+<td>1,000/s × 100,000 s</td>
+<td>~100M runs a day</td>
+<td></td>
+</tr>
+<tr>
+<td>History</td>
+<td>100M × 500 bytes</td>
+<td>~50 GB/day, ~1.5 TB for 30 days</td>
+<td><strong>Partition the history table by day and drop old days</strong></td>
+</tr>
+<tr>
+<td>Start precision</td>
+<td>2 s</td>
+<td>poll every ≤ 1 s</td>
+<td><strong>Or pre-load due jobs into a delay queue</strong></td>
+</tr>
+<tr>
+<td>Midnight spike</td>
+<td>1M daily jobs all at 00:00</td>
+<td>100 s of work at 10k/s</td>
+<td><strong>Pre-load early, scale workers before midnight</strong></td>
+</tr>
+<tr>
+<td>Lease time</td>
+<td>job heartbeat every 10 s</td>
+<td>lease = 30 s</td>
+<td>A dead worker's run restarts within ~30 s</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>6. APIs</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>API</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST /v1/jobs</code></td>
+<td>Create a one-time or cron job</td>
+</tr>
+<tr>
+<td><code>GET /v1/jobs/{id}</code></td>
+<td>Job details and next run time</td>
+</tr>
+<tr>
+<td><code>POST /v1/jobs/{id}/pause</code>, <code>/resume</code></td>
+<td>Stop or restart future runs</td>
+</tr>
+<tr>
+<td><code>DELETE /v1/jobs/{id}</code></td>
+<td>Cancel all future runs</td>
+</tr>
+<tr>
+<td><code>GET /v1/jobs/{id}/executions?cursor=…</code></td>
+<td>Run history, newest first</td>
+</tr>
+<tr>
+<td><code>POST /v1/executions/{id}/replay</code></td>
+<td>Run a dead run again</td>
+</tr>
+</tbody>
+</table></div>
+<p>Create a recurring job:</p>
+<pre><code class="language-http">POST /v1/jobs
+Idempotency-Key: billing-daily-report-v1
+
+{ &quot;type&quot;: &quot;DAILY_SALES_REPORT&quot;, &quot;payload&quot;: { &quot;region&quot;: &quot;south&quot; },
+  &quot;schedule&quot;: { &quot;cron&quot;: &quot;0 0 6 * * *&quot;, &quot;timezone&quot;: &quot;Asia/Kolkata&quot; },
+  &quot;retry&quot;: { &quot;maxAttempts&quot;: 5, &quot;backoffSeconds&quot;: 30 },
+  &quot;timeoutSeconds&quot;: 900, &quot;misfire&quot;: &quot;RUN_ONCE&quot;, &quot;overlap&quot;: &quot;SKIP&quot; }
+</code></pre>
+<pre><code class="language-json">{ &quot;jobId&quot;: &quot;job_51c2&quot;, &quot;status&quot;: &quot;ACTIVE&quot;, &quot;nextRunAt&quot;: &quot;2026-11-17T06:00:00+05:30&quot; }
+</code></pre>
+<ul>
+<li>For a one-time job, send <code>"runAt"</code> instead of <code>"cron"</code>.</li>
+<li>Spring's cron format has 6 fields (seconds first). <code>0 0 6 * * *</code> = every day at 6:00 AM.</li>
+</ul>
+<p><strong>Worker side (our client library):</strong> workers register a handler per job <code>type</code>. The library pulls runs, sends heartbeats, and reports success or failure.</p>
+<hr />
+<h2>7. Data model</h2>
+<p><strong><code>jobs</code></strong> (what to run and when):</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Column</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>job_id</code> (PK)</td>
+<td><code>job_51c2</code></td>
+</tr>
+<tr>
+<td><code>owner</code>, <code>type</code>, <code>payload</code></td>
+<td><code>billing</code>, <code>DAILY_SALES_REPORT</code>, JSON</td>
+</tr>
+<tr>
+<td><code>cron_expr</code>, <code>timezone</code>, <code>run_at</code></td>
+<td><code>0 0 6 * * *</code>, <code>Asia/Kolkata</code>, null</td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td><code>ACTIVE</code>, <code>PAUSED</code>, <code>DELETED</code></td>
+</tr>
+<tr>
+<td><code>retry_policy</code>, <code>timeout_seconds</code>, <code>misfire</code>, <code>overlap</code></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong><code>executions</code></strong> (one row per run):</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Column</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>execution_id</code> (PK)</td>
+<td><code>ex_9a1</code></td>
+</tr>
+<tr>
+<td><code>job_id</code>, <code>scheduled_for</code></td>
+<td><code>job_51c2</code>, <code>2026-11-17 06:00 IST</code></td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>see the state diagram</td>
+</tr>
+<tr>
+<td><code>attempt</code></td>
+<td><code>1</code></td>
+</tr>
+<tr>
+<td><code>worker_id</code>, <code>lease_until</code></td>
+<td><code>worker-17</code>, <code>06:00:30</code></td>
+</tr>
+<tr>
+<td><code>started_at</code>, <code>finished_at</code>, <code>error</code></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><code>UNIQUE (job_id, scheduled_for)</code>: the same run can never be created twice.</li>
+<li>Partial index on <code>(scheduled_for) WHERE status = 'SCHEDULED'</code>: the "what is due" query reads only waiting rows. See Database indexes.</li>
+<li>Partial index on <code>(lease_until) WHERE status = 'RUNNING'</code>: the watchdog finds expired leases fast.</li>
+</ul>
+<p><strong>Run states:</strong></p>
+<figure class="mmd"><pre class="mermaid">stateDiagram-v2
+    [*] --&gt; SCHEDULED
+    SCHEDULED --&gt; QUEUED : due, sent to a worker queue
+    SCHEDULED --&gt; RUNNING : claimed directly from the DB (v1)
+    QUEUED --&gt; RUNNING : worker claims with a lease
+    RUNNING --&gt; SUCCEEDED : handler done
+    RUNNING --&gt; SCHEDULED : failed or lease expired, retry later
+    RUNNING --&gt; DEAD : max attempts reached
+    SCHEDULED --&gt; CANCELLED : job paused or deleted
+    SUCCEEDED --&gt; [*]
+    DEAD --&gt; [*]
+    CANCELLED --&gt; [*]
+</pre></figure>
+<p><strong>Which database:</strong> PostgreSQL. We need conditional updates, row locks (<code>SKIP LOCKED</code>) and unique constraints. At scale, shard by <code>job_id</code> into 8 to 16 databases. See Partitioning and sharding.</p>
+<hr />
+<h2>8. Architecture, version 1 (simple)</h2>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    C[&quot;Owner services&quot;] --&gt; API[&quot;Job API&quot;]
+    API --&gt; DB[&quot;PostgreSQL: jobs + executions&quot;]
+    W[&quot;Workers (poll every 1 s)&quot;] --&gt;|&quot;claim due runs: SKIP LOCKED&quot;| DB
+    WD[&quot;Watchdog (every 10 s)&quot;] --&gt;|&quot;reset expired leases&quot;| DB
+</pre></figure>
+<ul>
+<li>There is <strong>no separate scheduler</strong>. Workers ask the DB directly: "give me up to 50 due runs that nobody holds".</li>
+<li><code>FOR UPDATE SKIP LOCKED</code> makes each worker skip rows another worker has locked. So no two workers get the same run.</li>
+<li>The DB is the referee. No leader is needed (deep dive 11.4).</li>
+<li>Good up to about 1,000 runs per second. Many Spring teams start here (Quartz in clustered mode, or <code>db-scheduler</code>).</li>
+</ul>
+<hr />
+<h2>9. Architecture, version 2 (at scale)</h2>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    C[&quot;Owner services&quot;] --&gt; API[&quot;Job API&quot;]
+    API --&gt; DB[&quot;Jobs + executions DB, 16 shards by job_id&quot;]
+    CO[&quot;etcd: which scheduler owns which shard&quot;] --- SCH
+    SCH[&quot;Scheduler nodes&quot;] --&gt;|&quot;every 30 s: runs due in next 5 min&quot;| DB
+    SCH --&gt; DQ[&quot;Redis delay queue (sorted set by due time)&quot;]
+    DQ --&gt; DSP[&quot;Dispatcher: moves due runs every 200 ms&quot;]
+    DSP --&gt; RQ[&quot;Ready queues per job type (Kafka)&quot;]
+    RQ --&gt; W[&quot;Worker pools (owner teams)&quot;]
+    W --&gt;|&quot;claim, heartbeat, finish&quot;| DB
+    WD[&quot;Watchdog&quot;] --&gt;|&quot;expired leases, retries&quot;| DB
+    WD --&gt; DLQ[&quot;Dead runs + alerts&quot;]
+    DB --&gt; H[&quot;History: partitioned by day&quot;]
+</pre></figure>
+<p><strong>What changed and why:</strong></p>
+<ul>
+<li><strong>Sharded DB.</strong> 20,000 writes/s is too much for one primary. 16 shards give ~1,250 writes/s each.</li>
+<li><strong>Scheduler nodes own shards.</strong> Each shard has one owner at a time. Ownership is a lease in etcd (a small, strongly consistent key-value store). If a node dies, another takes its shards.</li>
+<li><strong>Two layers: DB + delay queue.</strong> The DB holds all 100M jobs. Every 30 s, the scheduler loads only runs due in the next 5 minutes. They go into a Redis sorted set (score = due time). Precise timing comes from the small set, not the big table.</li>
+<li><strong>Dispatcher.</strong> Every 200 ms it pops due items and sends them to a ready queue. This gives our 2-second precision.</li>
+<li><strong>Ready queues per job type.</strong> A slow report job cannot block quick email jobs (bulkhead).</li>
+<li><strong>Watchdog + dead runs.</strong> Finds expired leases, schedules retries, and parks dead runs with an alert.</li>
+<li><strong>History by day.</strong> Old days are dropped as whole partitions. Cheap cleanup.</li>
+</ul>
+<hr />
+<h2>10. Step-by-step flows</h2>
+<p><strong>A cron run, happy path:</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Scheduler
+    participant DB
+    participant Redis
+    participant Queue
+    participant Worker
+    Scheduler-&gt;&gt;DB: runs due in next 5 min (my shards)
+    DB--&gt;&gt;Scheduler: ex_9a1 due 06:00:00
+    Scheduler-&gt;&gt;DB: status QUEUED
+    Scheduler-&gt;&gt;Redis: ZADD due 06:00:00 ex_9a1
+    Note over Redis: at 06:00:00 the dispatcher pops it
+    Redis-&gt;&gt;Queue: ex_9a1 to DAILY_SALES_REPORT queue
+    Queue-&gt;&gt;Worker: ex_9a1
+    Worker-&gt;&gt;DB: claim, lease 30 s, attempt 1 (only if QUEUED)
+    DB--&gt;&gt;Worker: 1 row updated
+    Worker-&gt;&gt;DB: insert next run 2026-11-18 06:00
+    loop every 10 s while running
+        Worker-&gt;&gt;DB: heartbeat, extend lease
+    end
+    Worker-&gt;&gt;DB: SUCCEEDED (only if attempt is still 1)
+</pre></figure>
+<p><strong>Worker dies in the middle:</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant WorkerA
+    participant DB
+    participant Watchdog
+    participant WorkerB
+    WorkerA-&gt;&gt;DB: claim ex_9a1, attempt 1, lease 30 s
+    Note over WorkerA: crashes, no more heartbeats
+    Watchdog-&gt;&gt;DB: find RUNNING with lease_until before now
+    DB--&gt;&gt;Watchdog: ex_9a1
+    Watchdog-&gt;&gt;DB: status SCHEDULED, retry in 30 s
+    WorkerB-&gt;&gt;DB: claim ex_9a1, attempt becomes 2
+    alt WorkerA was only slow and comes back
+        WorkerA-&gt;&gt;DB: SUCCEEDED where attempt = 1
+        DB--&gt;&gt;WorkerA: 0 rows, you lost the lease
+    else WorkerA is really dead
+        WorkerB-&gt;&gt;DB: SUCCEEDED where attempt = 2
+    end
+</pre></figure>
+<hr />
+<h2>11. Deep dives</h2>
+<h3>11.1 Finding due jobs</h3>
+<p>The naive way: <code>SELECT * FROM jobs WHERE run_at &lt;= now()</code> every second, on 100M rows, from every server. This is slow and every server gets the same rows.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Option</th>
+<th>How</th>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Indexed poll + <code>SKIP LOCKED</code></strong></td>
+<td>Workers claim due rows from the DB</td>
+<td>Simple, no extra system, DB is the referee</td>
+<td>DB load grows with workers and runs</td>
+</tr>
+<tr>
+<td><strong>Time buckets</strong></td>
+<td>Rows grouped by minute: <code>bucket = 2026-11-17T06:00</code>. Read only the next bucket.</td>
+<td>Works on NoSQL (Cassandra), no big scan</td>
+<td>Precision is one bucket; hot bucket at midnight</td>
+</tr>
+<tr>
+<td><strong>Delay queue</strong></td>
+<td>Redis sorted set, score = due time. Pop items with score ≤ now.</td>
+<td>Precise, very fast</td>
+<td>Memory: only keep the next few minutes</td>
+</tr>
+<tr>
+<td><strong>Queue with built-in delay</strong></td>
+<td>SQS delivery delay (max 15 minutes)</td>
+<td>No code to write</td>
+<td>Only short delays. Kafka has no per-message delay.</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Our choice: DB for long-term + delay queue for the next 5 minutes.</strong>
+v1 uses only the indexed poll. Here is that query in PostgreSQL:</p>
+<pre><code class="language-sql">WITH due AS (
+  SELECT execution_id FROM executions
+  WHERE status = 'SCHEDULED' AND scheduled_for &lt;= now()
+  ORDER BY scheduled_for
+  LIMIT 50
+  FOR UPDATE SKIP LOCKED          -- skip rows other workers already locked
+)
+UPDATE executions e
+SET status = 'RUNNING', worker_id = :me, attempt = e.attempt + 1,
+    lease_until = now() + interval '30 seconds'
+FROM due WHERE e.execution_id = due.execution_id
+RETURNING e.*;
+</code></pre>
+<ul>
+<li>50 workers can run this at once. Each gets a different set of rows.</li>
+<li>One statement, so the claim and the lease are one atomic step.</li>
+</ul>
+<h3>11.2 "Exactly once" is not possible, so: leases, heartbeats, fencing</h3>
+<p><strong>Why not exactly once:</strong> a worker sends a report email, then crashes before writing "SUCCEEDED". We cannot know if the email went. We must run it again. So the real promise is:</p>
+<ul>
+<li><strong>At-least-once:</strong> every run happens, maybe more than once.</li>
+<li><strong>Never two at the same time:</strong> only the lease holder may run it.</li>
+<li><strong>Idempotent jobs:</strong> running twice does no harm.</li>
+</ul>
+<p><strong>Lease (the name on the medicine card):</strong></p>
+<ol>
+<li>The claim sets <code>lease_until = now + 30 s</code>.</li>
+<li>The worker sends a <strong>heartbeat</strong> every 10 s: <code>UPDATE ... SET lease_until = now() + interval '30 seconds' WHERE execution_id = ? AND attempt = ?</code>.</li>
+<li>If heartbeats stop, the lease expires. The watchdog makes the run available again. The next claim sets <code>attempt + 1</code>.</li>
+<li>A 1-hour job is fine. It just keeps sending heartbeats.</li>
+</ol>
+<p><strong>Fencing (stop the zombie worker):</strong></p>
+<ul>
+<li>Worker A pauses for 40 s (a long garbage collection pause). Its lease expires. Worker B takes the run with <code>attempt = 2</code>.</li>
+<li>Worker A wakes up and tries to write "SUCCEEDED". Its update has <code>WHERE attempt = 1</code>, so 0 rows change. It knows it lost.</li>
+<li>The <code>attempt</code> number is a <em>fencing token</em>: a number that grows each time, so old holders are rejected.</li>
+<li>Before a big side effect, the worker checks its lease first.</li>
+</ul>
+<p><strong>Idempotency key for the job's own work:</strong> we pass <code>job_id + scheduled_for</code> to the handler. The handler uses it as the key for payments, emails or DB writes. See Idempotency.</p>
+<h3>11.3 Retries and dead runs</h3>
+<ul>
+<li><strong>Handler throws an error</strong> → back to SCHEDULED. The next claim sets <code>attempt + 1</code>. Backoff: 30 s, 1 min, 2 min, 4 min, plus random jitter. See Retry with backoff and jitter.</li>
+<li><strong>Worker dies (lease expires)</strong> → also counts as an attempt. So a job that crashes the worker every time cannot loop forever.</li>
+<li><strong>Timeout</strong> → if a run is RUNNING longer than <code>timeout_seconds</code>, the watchdog treats it as failed, even with heartbeats.</li>
+<li><strong>After max attempts</strong> → status DEAD. Alert the owner team. Show it on a dashboard.</li>
+<li><strong>Replay</strong> → after a fix, the owner calls <code>POST /executions/{id}/replay</code>. This makes a new attempt.</li>
+<li><strong>Do not retry</strong> errors that will never pass (bad payload). The handler throws a "permanent" error, and we go straight to DEAD.</li>
+</ul>
+<h3>11.4 Cron at scale, and leader vs leaderless</h3>
+<p><strong>Next run of a cron job:</strong></p>
+<ul>
+<li>When a run is <strong>claimed</strong> (not when it finishes), insert the next run row. A long job then does not delay the next run.</li>
+<li><code>UNIQUE (job_id, scheduled_for)</code> makes this safe. If two nodes try, one insert fails.</li>
+<li>Compute times in the job's time zone. Daylight saving can skip or repeat an hour (not in India, but in the US and Europe).</li>
+</ul>
+<pre><code class="language-java">CronExpression cron = CronExpression.parse(job.cronExpr());      // Spring 5.3+
+ZonedDateTime last = job.scheduledFor().atZone(job.timezone());
+ZonedDateTime next = cron.next(last);                            // handles DST in that zone
+executionRepo.insertIfAbsent(job.id(), next.toInstant());        // unique (job_id, scheduled_for)
+</code></pre>
+<p><strong>Misfire (the scheduler was down for 2 hours):</strong> a job that runs every minute missed 120 runs.</p>
+<ul>
+<li><code>RUN_ONCE</code>: run one catch-up run, then continue. Good default.</li>
+<li><code>SKIP</code>: forget the missed runs. Good for "refresh the cache".</li>
+<li>Never fire all 120 at once.</li>
+</ul>
+<p><strong>Overlap:</strong> the 06:00 run is still running at the next due time. Policy <code>SKIP</code> (do not start a second one) or <code>ALLOW</code>.</p>
+<p><strong>Midnight spike:</strong> 1M jobs at 00:00. Pre-load them into the delay queue minutes early. Scale up workers at 23:55. Ask owners if a few seconds of random spread (jitter) is OK.</p>
+<p><strong>Who decides what is due?</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Model</th>
+<th>How</th>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Single leader</strong></td>
+<td>One scheduler node is active. Others wait. Leader chosen by a lease in etcd, ZooKeeper or a DB row.</td>
+<td>Easy to reason about</td>
+<td>One node's limit. A failover gap of a few seconds.</td>
+</tr>
+<tr>
+<td><strong>Leader per shard</strong> (our v2)</td>
+<td>Each shard has one owner. Owners are spread over nodes.</td>
+<td>Scales out. Each shard still has one decider.</td>
+<td>Rebalancing when nodes join or leave</td>
+</tr>
+<tr>
+<td><strong>Leaderless</strong> (our v1)</td>
+<td>All nodes poll the DB with <code>SKIP LOCKED</code></td>
+<td>No election code. DB row locks do the work.</td>
+<td>DB load grows. Hard past one DB.</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>Quartz in clustered mode is leaderless: all nodes share one DB and use row locks.</li>
+<li>For a single <code>@Scheduled</code> method on many Spring Boot instances, ShedLock gives "run on one node only" with a DB lock.</li>
+</ul>
+<hr />
+<h2>12. Follow-up questions interviewers ask</h2>
+<ul>
+<li><strong>Worker crashes in the middle?</strong> Heartbeats stop and the lease expires in 30 s. The watchdog schedules a retry, and another worker runs it. The job must be idempotent.</li>
+<li><strong>A job keeps failing?</strong> Backoff, max 5 attempts, then DEAD with an alert and a replay button.</li>
+<li><strong>The scheduler node dies?</strong> Its etcd lease ends. Another node takes its shards within seconds. Runs start a few seconds late. None are lost, because they are in the DB.</li>
+<li><strong>Redis delay queue loses data?</strong> The DB is the truth. Runs stuck in QUEUED for too long are put back by the watchdog. Redis is only a speed layer.</li>
+<li><strong>Can two schedulers queue the same run?</strong> Each shard has one owner. And the worker's claim is "only if QUEUED", so a duplicate message does nothing.</li>
+<li><strong>How do users see job status?</strong> The <code>executions</code> table, by <code>job_id</code>, newest first. Old days live in day partitions and are dropped after 30 days.</li>
+<li><strong>Cancel a job that is due in 1 second?</strong> Set the job to PAUSED. Workers check the job status at claim time and skip it.</li>
+<li><strong>How big is this in real life?</strong> Dropbox wrote in 2020 that its Async Task Framework scheduled about 9,000 tasks per second. It is at-least-once and never runs the same task twice at the same time (<a href="https://dropbox.tech/infrastructure/asynchronous-task-scheduling-at-dropbox">Dropbox tech blog</a>).</li>
+<li><strong>Why not just Linux cron on one server?</strong> One machine is a single point of failure. No retries, no history, no scaling.</li>
+<li><strong>Push or pull for workers?</strong> Pull. Workers take work when they have free threads. A busy worker is never overloaded.</li>
+</ul>
+<hr />
+<h2>13. What can go wrong</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>What we do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Worker crashes mid-run</td>
+<td>Lease expires, watchdog retries, idempotency key stops harm</td>
+</tr>
+<tr>
+<td>Worker freezes (GC pause), then wakes up</td>
+<td>Fencing: its final update uses the old <code>attempt</code> and changes 0 rows</td>
+</tr>
+<tr>
+<td>Scheduler node dies</td>
+<td>etcd lease ends; another node owns the shard</td>
+</tr>
+<tr>
+<td>Redis delay queue is lost</td>
+<td>Rebuild from the DB; watchdog resets runs stuck in QUEUED</td>
+</tr>
+<tr>
+<td>DB shard is down</td>
+<td>Runs on that shard wait. A replica is promoted. Runs start late, not lost.</td>
+</tr>
+<tr>
+<td>Huge spike at midnight</td>
+<td>Pre-load early, pre-scale workers, jitter if allowed</td>
+</tr>
+<tr>
+<td>Poison job crashes every worker</td>
+<td>Each crash counts as an attempt. DEAD after 5.</td>
+</tr>
+<tr>
+<td>Clock differences between machines</td>
+<td>Use the DB clock (<code>now()</code>) for leases and due times, not each worker's clock</td>
+</tr>
+<tr>
+<td>Job runs twice and charges twice</td>
+<td>The handler must use <code>job_id + scheduled_for</code> as an idempotency key</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>14. Trade-offs</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>We chose</th>
+<th>We get</th>
+<th>We give up</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>At-least-once + idempotent jobs</td>
+<td>No lost runs</td>
+<td>Job owners must write idempotent handlers</td>
+</tr>
+<tr>
+<td>DB as source of truth + Redis delay queue</td>
+<td>2 s precision on 100M jobs</td>
+<td>Two systems to keep in sync (watchdog fixes drift)</td>
+</tr>
+<tr>
+<td>Leases with heartbeats</td>
+<td>Long jobs work; dead workers detected in 30 s</td>
+<td>Heartbeat traffic; a 30 s gap after a crash</td>
+</tr>
+<tr>
+<td>Leader per shard</td>
+<td>Scales out, one decider per shard</td>
+<td>Rebalancing logic, etcd to run</td>
+</tr>
+<tr>
+<td>Next run created at claim time</td>
+<td>Long jobs do not delay the next run</td>
+<td>Need an overlap policy</td>
+</tr>
+<tr>
+<td>Pull-based workers</td>
+<td>Workers never overloaded</td>
+<td>A little delay from polling</td>
+</tr>
+<tr>
+<td>Partition history by day</td>
+<td>Cheap cleanup</td>
+<td>Queries over many days touch many partitions</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>15. Say this in the interview</h2>
+<blockquote>
+<p>"Jobs and runs live in PostgreSQL, with one row per run and a unique key on job ID plus scheduled time.
+For a small system, workers claim due runs with SELECT FOR UPDATE SKIP LOCKED, so no leader is needed.
+At 10,000 runs per second, I shard the DB by job ID. Each shard has one scheduler owner, chosen by a lease in etcd. It loads runs due in the next 5 minutes into a Redis sorted set. A dispatcher moves them to ready queues on time.
+Exactly-once is not possible, so I promise at-least-once and never two at the same time. A worker claims a run with a 30-second lease and sends heartbeats. If it dies, the watchdog retries with a higher attempt number, and the old worker's late update is rejected.
+Failed runs retry with backoff, and after 5 attempts they are dead and we alert.
+For cron, I insert the next run when the current one is claimed, in the job's time zone."</p>
+</blockquote>
+<hr />
+<h2>16. Mid vs senior vs staff</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Mid</th>
+<th>Senior</th>
+<th>Staff</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Jobs table, a poller and workers</td>
+<td><code>SKIP LOCKED</code> or conditional updates to stop double claims</td>
+<td>Fencing tokens for zombie workers, and why exactly-once is impossible</td>
+</tr>
+<tr>
+<td>Retries</td>
+<td>Leases, heartbeats, a watchdog, dead runs</td>
+<td>Leader vs leaderless, shard ownership and rebalancing</td>
+</tr>
+<tr>
+<td>Mentions cron</td>
+<td>Two layers: DB + delay queue, with the precision math</td>
+<td>Misfire and overlap policies, DST, the midnight spike</td>
+</tr>
+<tr>
+<td>Says "jobs should be idempotent"</td>
+<td>Gives the idempotency key (<code>job_id + scheduled_for</code>)</td>
+<td>Multi-tenant fairness (one team's 1M jobs vs others), quotas per owner</td>
+</tr>
+<tr>
+<td></td>
+<td>Indexes for due runs and expired leases</td>
+<td>History retention, cost, and the platform API for other teams</td>
+</tr>
+</tbody>
+</table></div></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="distributed-job-scheduler-finding-due-jobs.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Distributed job scheduler: Finding due jobs</span><span class="lv s">ADV</span></a><a href="distributed-job-scheduler-exactly-once-is-not-possible-so-leases-heartbeats-fenc.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Distributed job scheduler: &quot;Exactly once&quot; is not possible, so: leases, heartbeats, fencing</span><span class="lv s">ADV</span></a><a href="distributed-job-scheduler-retries-and-dead-runs.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Distributed job scheduler: Retries and dead runs</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>System design</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

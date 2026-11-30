@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Views and materialized views · Techno</title>
+<meta name="description" content="Views and materialized views — Intermediate Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="views-and-materialized-views" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>SQL and relational databases</span></div>
+<h1>Views and materialized views</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">SQL and relational databases</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> A view is a saved query that runs every time you read it. A materialized view stores the result on disk and must be refreshed.</p>
+<p><strong>Story:</strong> A view is a <strong>recipe card</strong>: every time you want the dish, you cook it fresh. A materialized view is <strong>food in the fridge</strong>: you cooked it once, reheating is instant, but it is only as fresh as the last time you cooked.</p>
+<p><strong>How it works:</strong>
+- <strong>View:</strong> <code>CREATE VIEW</code> stores the SQL only. Reading it runs the query (the rewriter expands it). Always fresh. Same speed as the query.
+- Uses of views: hide complex joins, give a team only some columns (security), keep an old table name working during a migration.
+- Simple views (one table, no aggregates) are <strong>updatable</strong> in PostgreSQL and MySQL.
+- <strong>Materialized view (PostgreSQL):</strong> <code>CREATE MATERIALIZED VIEW</code> stores the rows. You can index it. <code>REFRESH MATERIALIZED VIEW</code> recomputes everything.
+- <code>REFRESH ... CONCURRENTLY</code> lets people keep reading during the refresh. It needs a unique index on the materialized view.
+- No automatic refresh in core PostgreSQL. Schedule it (cron, pg_cron, an app job).
+- <strong>MySQL</strong> has no materialized views. Teams use a summary table filled by a job or events.</p>
+<p><strong>Example:</strong></p>
+<pre><code class="language-sql">CREATE MATERIALIZED VIEW daily_revenue AS
+SELECT date_trunc('day', created_at) AS day, SUM(total) AS revenue, COUNT(*) AS orders
+FROM orders
+WHERE status = 'PAID'
+GROUP BY 1;
+
+CREATE UNIQUE INDEX ON daily_revenue (day);                  -- needed for CONCURRENTLY
+REFRESH MATERIALIZED VIEW CONCURRENTLY daily_revenue;         -- readers are not blocked
+</code></pre>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    O[&quot;orders table (50M rows)&quot;] --&gt;|&quot;every read runs the query&quot;| V[&quot;View: always fresh, slow&quot;]
+    O --&gt;|&quot;REFRESH every 10 minutes&quot;| MV[&quot;Materialized view: stored rows&quot;]
+    MV --&gt; Dash[&quot;Dashboard reads in 2 ms, data up to 10 min old&quot;]
+</pre></figure>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>A view is just a saved query, so it is always fresh but no faster. A materialized view stores the result, can have indexes and is very fast to read, but it is stale until you refresh it. I use REFRESH CONCURRENTLY with a unique index so dashboards keep working during the refresh.</p>
+</blockquote>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="stored-procedures-and-functions.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Stored procedures and functions</span><span class="lv m">INT</span></a><a href="partitioning-2.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Partitioning</span><span class="lv m">INT</span></a><a href="replication-and-read-replicas.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Replication and read replicas</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

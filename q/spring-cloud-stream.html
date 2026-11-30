@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spring Cloud Stream · Techno</title>
+<meta name="description" content="Spring Cloud Stream — Intermediate Spring &amp; Spring Boot interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="spring-cloud-stream" data-track="spring">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-leaf"/></svg><a href="../topics.html#spring">Spring &amp; Spring Boot</a><svg class="i sm"><use href="#i-chev"/></svg><span>Spring Cloud</span></div>
+<h1>Spring Cloud Stream</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Spring Cloud</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Spring Cloud Stream lets you write message code as simple Java functions. A <strong>binder</strong> connects them to Kafka, RabbitMQ or another broker.</p>
+<p><strong>Story:</strong> A post office.
+- You write a letter and drop it in the box.
+- The post office decides: truck, train or plane. You do not care.
+- The <strong>binder</strong> is the post office. The same letter (code) can go by Kafka or by RabbitMQ.</p>
+<p><strong>How it works:</strong>
+1. You write plain beans:
+   - <code>Supplier&lt;T&gt;</code>: produces messages (Spring polls it, every 1 second by default).
+   - <code>Function&lt;In, Out&gt;</code>: reads a message and sends a new one.
+   - <code>Consumer&lt;T&gt;</code>: reads messages only.
+2. Spring makes <strong>bindings</strong> with names like <code>createShipment-in-0</code> (input) and <code>createShipment-out-0</code> (output).
+3. In properties you map each binding to a topic or queue, and set a consumer <strong>group</strong>.
+4. The binder dependency decides the broker: <code>spring-cloud-stream-binder-kafka</code> or <code>spring-cloud-stream-binder-rabbit</code>.
+5. To send from a REST call (not a function), use <code>StreamBridge.send("orders-out", event)</code>.</p>
+<p><strong>Example:</strong></p>
+<pre><code class="language-java">@Configuration
+class ShippingFunctions {
+    @Bean
+    Function&lt;OrderPlaced, ShipmentRequested&gt; createShipment() {
+        return order -&gt; new ShipmentRequested(order.orderId(), order.address()); // in -&gt; out
+    }
+
+    @Bean
+    Consumer&lt;ShipmentRequested&gt; notifyCourier(CourierClient courier) {
+        return courier::book; // read only
+    }
+}
+</code></pre>
+<pre><code class="language-yaml">spring:
+  cloud:
+    function:
+      definition: createShipment;notifyCourier
+    stream:
+      bindings:
+        createShipment-in-0:  { destination: orders, group: shipping }
+        createShipment-out-0: { destination: shipments }
+        notifyCourier-in-0:   { destination: shipments, group: courier }
+</code></pre>
+<p><strong>Spring Cloud Stream vs plain Spring Kafka:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Use Spring Cloud Stream when</th>
+<th>Use plain Spring Kafka when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>You may change brokers, or use both Kafka and RabbitMQ</td>
+<td>You use only Kafka, and will stay on it</td>
+</tr>
+<tr>
+<td>Simple pipelines: read, change, send</td>
+<td>You need Kafka features: transactions, manual offsets, seek, headers, batch listeners</td>
+</tr>
+<tr>
+<td>You like config over code</td>
+<td>Your team wants to see exactly what happens</td>
+</tr>
+</tbody>
+</table></div>
+<p>Many teams start with Stream and later move to Spring Kafka for more control. Both are fine. Pick one style per company.</p>
+<p><strong>Good and bad:</strong>
+| Good | Bad |
+|---|---|
+| Very little code: just functions | Extra layer: harder to debug and tune |
+| Same code for Kafka and RabbitMQ | Broker features hide behind binder properties |
+| Easy to unit test functions | Binding names like <code>-in-0</code> confuse new people |</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"Spring Cloud Stream lets me write message handlers as <code>Function</code> or <code>Consumer</code> beans, and the binder connects them to Kafka or RabbitMQ. Topics and groups go in properties. I use it for simple pipelines. If we are all-in on Kafka and need fine control like transactions or manual offsets, I use Spring Kafka directly."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>How do you handle a failing message?</strong> Retries with backoff, then a dead letter queue. Both binders support this with properties (for Kafka, <code>enableDlq</code>).
+- <strong>How do you keep order per customer?</strong> Set a partition key (for example <code>customerId</code>). See Kafka message ordering.</p></div></div>
+
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Spring &amp; Spring Boot</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

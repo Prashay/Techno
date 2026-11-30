@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is Old Generation (Tenured) · Techno</title>
+<meta name="description" content="What is Old Generation (Tenured) — Beginner JVM, memory &amp; GC interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-old-generation-tenured" data-track="jvm">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cpu"/></svg><a href="../topics.html#jvm">JVM, memory &amp; GC</a><svg class="i sm"><use href="#i-chev"/></svg><span>Memory and Garbage Collection</span></div>
+<h1>What is Old Generation (Tenured)</h1>
+<div class="qmeta"><span class="lv j">BEGINNER</span><span class="tag">Memory and Garbage Collection</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p>The <strong>Old Generation</strong> (also referred to as <strong>Tenured Space</strong>) is the region of the JVM Heap dedicated to <strong>long-lived objects</strong> that have survived multiple collection cycles in the Young Generation, as well as unusually large objects that bypass Young Gen entirely.</p>
+<hr />
+<h3>Real-World Analogy</h3>
+<p>Consider an <strong>academic research institution</strong>:
+- <strong>Young Generation (Undergraduate Interns):</strong> High volume of seasonal students who stay for a semester and leave. Rapid turnover; simple administrative rosters.
+- <strong>Old Generation (Tenured Faculty):</strong> Professors who have proven their enduring value over years of review cycles. They receive permanent office allocations. Auditing or reorganizing their departments is complex, expensive, and done infrequently.</p>
+<hr />
+<h3>Ingress Paths: How Objects Enter Old Generation</h3>
+<p>Objects enter the Old Generation through three distinct mechanisms:</p>
+<pre><code>┌────────────────────────────────────────────────────────────────────────┐
+│                        HOW OBJECTS ENTER OLD GEN                       │
+├────────────────────────────────────────────────────────────────────────┤
+│ 1. Aging Promotion: Survived N Minor GCs (Age &gt;= TenuringThreshold)   │
+│ 2. Premature Promotion: Survivor space overflows during allocation burst│
+│ 3. Humongous Allocation: Object size exceeds 50% of G1 region size     │
+└────────────────────────────────────────────────────────────────────────┘
+</code></pre>
+<ol>
+<li><strong>Aging Promotion (Standard Path):</strong> An object in Eden survives successive Minor GCs, ping-ponging between Survivor spaces until its age reaches <code>-XX:MaxTenuringThreshold</code> (or the dynamic tenuring ceiling).</li>
+<li><strong>Premature Promotion (Survivor Overflow):</strong> During high allocation bursts, surviving objects overwhelm the Survivor space (<code>To-space</code>), forcing the JVM to evacuate remaining survivors directly into the Old Generation.</li>
+<li><strong>Direct Humongous Allocation:</strong> In G1 GC, large arrays or objects exceeding <strong>50% of a G1 region</strong> bypass Eden and Survivor spaces entirely and are allocated directly into contiguous Old Gen regions.</li>
+</ol>
+<h3>Operational Characteristics</h3>
+<ul>
+<li><strong>Typical Size:</strong> Typically occupies <strong>$\sim 66\%$ (2/3)</strong> of total Java Heap memory by default (<code>-XX:NewRatio=2</code>).</li>
+<li><strong>Collection Frequency:</strong> Cleaned much less frequently than Young Gen, using <strong>Major GC</strong>, <strong>G1 Mixed GC</strong>, or concurrent marking.</li>
+</ul>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Collection Algorithms: Mark-Sweep vs. Mark-Compact</h3>
+<p>Because objects in the Old Generation have high survival rates, high-speed Copying algorithms (which require allocating 50% spare buffer space) are economically unfeasible. Instead, collectors apply <strong>Mark-Sweep</strong> or <strong>Mark-Compact</strong>:</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Strategy</th>
+<th>Operational Mechanism</th>
+<th>Advantages</th>
+<th>Critical Drawbacks</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Mark-Sweep</strong></td>
+<td>Marks live objects; leaves surviving objects in place and tracks free slots in <strong>Free Lists</strong></td>
+<td>Fast reclamation; avoids expensive object relocation</td>
+<td>Causes severe <strong>memory fragmentation</strong>; degrades allocation speed</td>
+</tr>
+<tr>
+<td><strong>Mark-Compact</strong></td>
+<td>Marks live objects, then <strong>slides surviving objects contiguously</strong> to the start of the heap</td>
+<td>Eliminates fragmentation; restores fast bump-the-pointer allocation</td>
+<td>Heavy <strong>Stop-The-World (STW)</strong> pause penalties; must update all moved pointer addresses</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>G1 Mixed GC vs. Full GC</h3>
+<p>In modern JVM deployments using the <strong>G1 Garbage Collector</strong>, the engine avoids catastrophic monolithic Full GCs through incremental <strong>Mixed GCs</strong>:</p>
+<pre><code>G1 Heap Layout:
+[ Young ] [ Young ] [ Old Region 1 ] [ Old Region 2 ] [ Free Region ] ...
+                           │
+                           ▼
+G1 selects the most fragmented Old Gen regions with the highest garbage yield
+(&quot;Garbage-First&quot;) and collects them incrementally alongside Young Gen regions!
+</code></pre>
+<ol>
+<li><strong>IHOP (Initiating Heap Occupancy Percent):</strong>
+   When Old Gen occupancy surpasses <code>-XX:InitiatingHeapOccupancyPercent=45</code> (default 45%), G1 launches background <strong>Concurrent Marking</strong>.</li>
+<li><strong>Adaptive IHOP (<code>-XX:+G1UseAdaptiveIHOP</code>):</strong>
+   In Java 9+, G1 continuously monitors application allocation rates and concurrent marking durations, dynamically adjusting IHOP so that concurrent marking completes <em>just before</em> Old Gen headroom is exhausted.</li>
+<li><strong>Mixed GC Execution:</strong>
+   After marking completes, G1 executes a series of <strong>Mixed GCs</strong> (typically 8 batches, <code>-XX:G1MixedGCCountTarget=8</code>). Each cycle evacuates all Young regions plus a selected subset of the most garbage-dense Old regions, strictly adhering to the pause target (<code>-XX:MaxGCPauseMillis=200</code>).</li>
+</ol>
+<hr />
+<h3>The Promotion Failure Catastrophe</h3>
+<p><strong>Promotion Failure</strong> is a severe JVM performance hazard that occurs during a Minor GC:</p>
+<pre><code>1. Minor GC starts evacuating surviving objects from Eden/Survivor
+                                │
+                                ▼
+2. JVM attempts to allocate space in Old Generation
+                                │
+                                ▼
+3. Old Gen is fragmented or full -&gt; No contiguous memory block fits the object!
+                                │
+                                ▼
+4. PROMOTION FAILURE! ──&gt; Triggers emergency Stop-The-World Full GC!
+</code></pre>
+<p>When promotion fails, the JVM has no choice but to halt all application threads and execute an emergency <strong>Full GC</strong> (using the parallel Mark-Sweep-Compact algorithm). This freezes the entire application for hundreds of milliseconds or tens of seconds, causing timeouts and health-check failures.</p>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Floating Garbage in Concurrent Collectors</h3>
+<p>In concurrent collectors (G1, ZGC, Shenandoah), background GC threads mark and evacuate Old Generation objects concurrently while application threads (<strong>Mutators</strong>) continue running:</p>
+<pre><code>T0: Concurrent Marking begins (SATB Snapshot taken)
+    - Object X is marked as LIVE.
+T1: Application thread executes: `orderService.currentOrder = null;`
+    - Object X is now logically DEAD and unreachable!
+T2: Concurrent Marking finishes.
+    - Because Object X was in the T0 snapshot, GC treats it as live!
+</code></pre>
+<ul>
+<li>Any object that dies <em>after</em> concurrent marking begins is known as <strong>Floating Garbage</strong>.</li>
+<li>The collector cannot safely reclaim floating garbage during the active cycle; it will be reclaimed during the <em>subsequent</em> collection cycle.</li>
+<li><strong>Architectural Implication:</strong> Production heaps must maintain <strong>20–30% free headroom</strong> above active data footprints to accommodate floating garbage without triggering allocation stalls.</li>
+</ul>
+<hr />
+<h3>Concurrent Compaction in Modern Low-Latency Collectors</h3>
+<p>Legacy collectors require Stop-The-World pauses to slide and compact Old Gen objects because updating object pointers while application threads run risks reading corrupted addresses.</p>
+<p>Modern ultra-low latency collectors solve this concurrently:
+- <strong>ZGC (Colored Pointers &amp; Load Barriers):</strong>
+  ZGC relocates Old Generation objects concurrently. If an application thread attempts to access an object while it is being moved, the JIT-compiled <strong>Load Barrier</strong> intercepts the read, redirects it to the relocated object's new address, self-heals the pointer in memory, and allows execution to continue without pausing.
+- <strong>Shenandoah (Load-Reference Barriers):</strong>
+  Uses <strong>Brooks Forwarding Pointers</strong> or modern Load-Reference Barriers (LRBs) to atomically forward thread access from the old memory location to the evacuated copy during concurrent relocation.</p>
+<hr />
+<h3>Diagnosing Old Gen Failures in Telemetry (<code>-Xlog:gc*</code>)</h3>
+<pre><code>[GC(45) Pause Young (Normal) (G1 Evacuation Pause) 1800M-&gt;1800M(2048M) ... (to-space exhausted)]
+[GC(46) Pause Full (Allocation Failure) 1800M-&gt;450M(2048M) 2850.120ms]
+</code></pre>
+<ul>
+<li><code>to-space exhausted</code>: Signals that Survivor and Old Gen regions could not accept promoted objects (Premature Promotion / Sizing failure).</li>
+<li><code>Pause Full (Allocation Failure)</code>: G1 aborted incremental collection and triggered a 2.85-second STW Full GC compaction freeze.</li>
+<li><em>Remediation:</em> Enlarge heap (<code>-Xmx</code>), increase G1 region size (<code>-XX:G1HeapRegionSize=16m</code> or <code>32m</code>), or lower IHOP to trigger background marking earlier.</li>
+</ul>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. What is Promotion Failure, why is it devastating to application latency, and how do you resolve it?</h3>
+<p><strong>Answer:</strong> Promotion Failure occurs during a Young Generation Minor GC when the collector attempts to promote a surviving object into the Old Generation, but the Old Generation lacks a contiguous memory block large enough to house the object (either due to total heap exhaustion or severe memory fragmentation). When this occurs, the JVM aborts the Minor GC and is forced into an emergency <strong>Stop-The-World Full GC</strong> on all CPU cores, executing a complete heap compaction. This freezes all application threads for multiple seconds. It is resolved by:
+1. Increasing overall heap headroom (<code>-Xmx</code>).
+2. Increasing Survivor space capacity (<code>-XX:SurvivorRatio</code>) to prevent premature promotion.
+3. Lowering the concurrent marking threshold (<code>-XX:InitiatingHeapOccupancyPercent</code>) so G1 clears Old Gen regions before they fill up.</p>
+<hr />
+<h3>2. What is the fundamental difference between a Major GC, a Mixed GC, and a Full GC?</h3>
+<p><strong>Answer:</strong>
+- <strong>Major GC:</strong> Cleans <em>only</em> the Old Generation (historically performed by CMS or Parallel Old).
+- <strong>Mixed GC (Specific to G1 GC):</strong> Cleans the <em>entire Young Generation</em> plus an incrementally selected set of the <em>most fragmented Old Generation regions</em> ("Garbage-First"), keeping pause times predictable and bounded within <code>-XX:MaxGCPauseMillis</code>.
+- <strong>Full GC:</strong> An exhaustive, emergency Stop-The-World collection that cleans and compacts the <em>entire JVM process memory</em>: Young Generation, Old Generation, and Metaspace class metadata. It is the most expensive operation in the JVM lifecycle.</p>
+<hr />
+<h3>3. What is Floating Garbage in concurrent collectors, and why does it necessitate extra heap headroom?</h3>
+<p><strong>Answer:</strong> Floating Garbage consists of objects that become dead (unreachable) <em>during</em> the concurrent marking phase of a collection cycle. Because concurrent collectors like G1 and ZGC operate based on a snapshot taken at the start of the marking phase (Snapshot-At-The-Beginning / SATB), any object marked as reachable at the beginning of the cycle is preserved through that cycle, even if application threads sever all references to it midway through execution. The collector cannot safely reclaim this memory until the <em>subsequent</em> collection cycle. Because floating garbage temporarily occupies heap space alongside newly allocated objects, production JVMs require a 20–30% memory buffer to avoid running out of allocation headroom before the next cycle runs.</p>
+<hr />
+<h3>4. How does G1's Adaptive IHOP work, and why is it superior to hardcoded <code>-XX:InitiatingHeapOccupancyPercent</code>?</h3>
+<p><strong>Answer:</strong> In legacy tuning, IHOP was hardcoded as a fixed static percentage (e.g., <code>-XX:InitiatingHeapOccupancyPercent=45</code>). If traffic spiked suddenly, the application's allocation rate might fill the remaining 55% of Old Gen before background concurrent marking could finish, causing an emergency Full GC. Conversely, under light traffic, marking started needlessly early, consuming CPU. In modern Java, <strong>Adaptive IHOP</strong> (<code>-XX:+G1UseAdaptiveIHOP</code>, enabled by default) continuously samples the application's real-time allocation rate and the duration of recent concurrent marking cycles. It dynamically calculates the exact target threshold to start marking so that the marking phase completes precisely when Old Gen reaches its safe occupancy limit, maximizing throughput while eliminating Full GC risks.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Elevator Pitch</h3>
+<blockquote>
+<p>"The <strong>Old Generation (Tenured)</strong> stores long-lived objects that survived aging thresholds in the Young Generation, as well as oversized <strong>Humongous objects</strong>. Unlike the high-speed copying collector of the Young Gen, Old Gen relies on space-efficient <strong>Mark-Sweep-Compact</strong> algorithms. In G1 GC, Old Gen is cleaned incrementally via <strong>Mixed GCs</strong> triggered when occupancy crosses the <strong>IHOP</strong> threshold (default 45%, managed adaptively). The most critical production risk in Old Gen is <strong>Promotion Failure</strong>, which occurs when fragmented Old Gen space cannot accommodate promoted objects, triggering an emergency, multi-second <strong>Stop-The-World Full GC</strong>."</p>
+</blockquote>
+<hr />
+<h3>Key Architectural Takeaways</h3>
+<ul>
+<li><strong>Three Ingress Paths:</strong> Age threshold reached, Survivor space overflow (Premature Promotion), and Humongous allocations ($&gt;50\%$ G1 region).</li>
+<li><strong>Sizing:</strong> Typically $2/3$ of total Heap by default (<code>-XX:NewRatio=2</code>).</li>
+<li><strong>G1 Mixed GC:</strong> Collects all Young regions alongside the most fragmented Old regions to avoid monolithic Full GCs.</li>
+<li><strong>Adaptive IHOP:</strong> Dynamically predicts when to start background marking based on allocation rates and cycle history.</li>
+<li><strong>Promotion Failure:</strong> Occurs when Old Gen cannot fit promoted objects, triggering an emergency Stop-The-World Full GC.</li>
+<li><strong>Floating Garbage:</strong> Objects dying mid-cycle survive until the next GC run, necessitating 20–30% heap headroom.</li>
+</ul>
+<hr />
+<h3>Red Flags &amp; Anti-Patterns</h3>
+<ul>
+<li>🚩 <strong>Assuming Old Gen uses the same Copying algorithm as Young Gen:</strong> Copying requires 50% empty buffer space, which is impossible in dense Old Gen memory.</li>
+<li>🚩 <strong>Treating Full GC as a normal, acceptable occurrence:</strong> Full GCs cause massive STW pauses and violate latency SLAs; they indicate sizing or leak defects.</li>
+<li>🚩 <strong>Hardcoding a high static IHOP (e.g., 75%) without testing:</strong> Causes concurrent marking to finish too late, triggering allocation stalls and Full GCs.</li>
+<li>🚩 <strong>Confusing Major GC with Full GC:</strong> Major GC targets only Old Gen; Full GC sweeps Young Gen, Old Gen, and Metaspace.</li>
+<li>🚩 <strong>Ignoring <code>to-space exhausted</code> warnings in GC logs:</strong> Direct indicator of imminent Promotion Failure.</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>What is Young Generation — Eden, Survivors, and promotion source</li>
+<li>What are generations in GC — Generational memory layout overview</li>
+<li>What is G1 GC — Mixed GC, region mechanics, and IHOP tuning</li>
+<li>What is ZGC — Ultra-low latency concurrent Old Gen compaction</li>
+<li>What is stop-the-world — Safepoints and pause-time impact during Full GCs</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-metaspace-or-permgen.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Metaspace (or PermGen)</span><span class="lv s">ADV</span></a><a href="what-gc-algorithms-exist.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What GC algorithms exist</span><span class="lv s">ADV</span></a><a href="what-is-g1-gc.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is G1 GC</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>JVM, memory &amp; GC</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Beginner</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

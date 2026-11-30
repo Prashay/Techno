@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is Circuit Breaker Pattern · Techno</title>
+<meta name="description" content="What is Circuit Breaker Pattern — Intermediate Microservices &amp; messaging interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-circuit-breaker-pattern" data-track="microservices">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-boxes"/></svg><a href="../topics.html#microservices">Microservices &amp; messaging</a><svg class="i sm"><use href="#i-chev"/></svg><span>Microservices</span></div>
+<h1>What is Circuit Breaker Pattern</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Microservices</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p>The <strong>Circuit Breaker Pattern</strong> is an architectural stability pattern in distributed systems designed to prevent cascading failures. It wraps network calls to remote microservices, automatically tripping open when the downstream dependency fails or degrades, failing fast immediately without wasting critical system resources on hopeless timeouts.</p>
+<pre><code>Without Circuit Breaker (Cascading Failure):
+[Clients] ──► [Order Service] ──(5s HTTP Timeout)──► [Payment Service (FROZEN)]
+                    │ (All 200 Tomcat worker threads blocked waiting)
+                    ▼
+              [ENTIRE SYSTEM CRASHES 💥]
+
+With Circuit Breaker (Fail-Fast &amp; Isolation):
+[Clients] ──► [Order Service] ──► [Circuit Breaker: OPEN ⚡]
+                                       │ (Instant Fallback response in 1ms)
+                                       ▼
+                                 [Graceful Degradation ✅]
+</code></pre>
+<h3>The Real-World Analogy</h3>
+<p>In residential electrical wiring, a physical <strong>fuse box / circuit breaker</strong> trips (breaks the circuit) when an electrical appliance short-circuits or draws dangerous levels of current. This prevents electrical fires. In microservices, when a downstream service hangs or errors out, the software Circuit Breaker trips to <code>OPEN</code>, cutting off outbound traffic so the caller's thread pool does not catch fire.</p>
+<h3>The 3 Core States</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">State</th>
+<th style="text-align: left;">Status</th>
+<th style="text-align: left;">Behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>CLOSED</code></strong></td>
+<td style="text-align: left;">🟢 Normal Operation</td>
+<td style="text-align: left;">All requests pass through to the remote service. Call metrics (successes, errors, latencies) are tracked in a sliding window.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>OPEN</code></strong></td>
+<td style="text-align: left;">🔴 Outage Detected</td>
+<td style="text-align: left;">The downstream dependency is down. Outbound network requests are <strong>blocked completely</strong>. Calls immediately fail fast or execute a fallback method.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>HALF-OPEN</code></strong></td>
+<td style="text-align: left;">🟡 Recovery Trial</td>
+<td style="text-align: left;">After a cool-down period, a limited number of probe requests are allowed through. If they succeed, the breaker resets to <code>CLOSED</code>. If any fail, it trips back to <code>OPEN</code>.</td>
+</tr>
+</tbody>
+</table></div>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>1. Spring Boot 3 Implementation with Resilience4j</h3>
+<p><strong>Resilience4j</strong> is the modern, lightweight fault tolerance library for Java (fully superseding the deprecated Netflix Hystrix):</p>
+<pre><code class="language-java">@Service
+@RequiredArgsConstructor
+@Slf4j
+public class PaymentClient {
+
+    private final RestClient restClient;
+
+    @CircuitBreaker(name = &quot;paymentService&quot;, fallbackMethod = &quot;processPaymentFallback&quot;)
+    public PaymentResponse processPayment(PaymentRequest request) {
+        return restClient.post()
+            .uri(&quot;https://payment-service/api/v1/charge&quot;)
+            .body(request)
+            .retrieve()
+            .body(PaymentResponse.class);
+    }
+
+    // Fallback Method: MUST have the exact same parameters + Throwable appended at the end
+    public PaymentResponse processPaymentFallback(PaymentRequest request, Throwable ex) {
+        log.warn(&quot;Payment service unavailable ({}). Initiating deferred processing.&quot;, ex.getMessage());
+        return PaymentResponse.builder()
+            .status(PaymentStatus.DEFERRED_PENDING)
+            .orderId(request.orderId())
+            .build();
+    }
+}
+</code></pre>
+<h3>2. Enterprise Configuration (<code>application.yml</code>)</h3>
+<pre><code class="language-yaml">resilience4j:
+  circuitbreaker:
+    instances:
+      paymentService:
+        sliding-window-type: COUNT_BASED             # Evaluate metrics over request count
+        sliding-window-size: 20                      # Number of calls in the sliding window
+        minimum-number-of-calls: 10                  # Minimum calls before error rate is computed
+        failure-rate-threshold: 50                   # Trip to OPEN if &gt;= 50% calls return errors
+        slow-call-rate-threshold: 70                 # Trip to OPEN if &gt;= 70% calls are slow
+        slow-call-duration-threshold: 2000ms         # Call considered slow if execution &gt; 2s
+        wait-duration-in-open-state: 15s             # Cooldown time in OPEN state before HALF_OPEN
+        permitted-number-of-calls-in-half-open-state: 5 # Trial probe requests allowed in HALF_OPEN
+        automatic-transition-from-open-to-half-open-enabled: true
+</code></pre>
+<h3>3. Comparing Stability Patterns</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Pattern</th>
+<th style="text-align: left;">Primary Purpose</th>
+<th style="text-align: left;">Behavior on Failure</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Circuit Breaker</strong></td>
+<td style="text-align: left;">Prevents cascading failures; protects thread pools</td>
+<td style="text-align: left;">Trips open to immediately reject outbound traffic (<strong>Fail-Fast</strong>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Retry</strong></td>
+<td style="text-align: left;">Overcomes transient, momentary network blips</td>
+<td style="text-align: left;">Resends the identical request after a backoff delay</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Rate Limiter</strong></td>
+<td style="text-align: left;">Prevents resource overload and enforces API quotas</td>
+<td style="text-align: left;">Blocks or queues incoming requests exceeding TPS/RPS limit</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Bulkhead</strong></td>
+<td style="text-align: left;">Isolates thread pools or semaphores per dependency</td>
+<td style="text-align: left;">Bounds maximum concurrent executions dedicated to one service</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p>[!WARNING]
+<strong>The Retry Storm Hazard:</strong> Using the <strong>Retry pattern without a Circuit Breaker</strong> against a struggling downstream service triggers a catastrophic <strong>Retry Storm</strong>. Thousands of clients repeatedly retrying failed requests will generate an accidental distributed denial-of-service (DDoS) attack that destroys the recovering service.</p>
+</blockquote>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>1. Slow Calls vs Fast HTTP 500 Errors (The Thread Starvation Crisis)</h3>
+<p>In production microservices, <strong>slow calls are exponentially more lethal than immediate HTTP 500 errors</strong>:</p>
+<ul>
+<li><strong>Fast HTTP 500 Error:</strong> When the downstream service fails immediately and responds with HTTP 500, the caller's HTTP client unblocks and frees the Tomcat worker thread within $5\text{ ms}$.</li>
+<li><strong>Slow Call (15-second hang):</strong> When the downstream service hangs due to database row locking or connection starvation, each caller thread remains blocked for the full 15 seconds.</li>
+<li><strong>The Mathematical Reality:</strong> With a standard Spring Boot Tomcat thread pool of 200 threads (<code>server.tomcat.threads.max=200</code>) and an incoming load of 50 requests/sec, <strong>all 200 server threads are completely saturated and exhausted in exactly 4 seconds</strong> ($200 / 50 = 4\text{s}$).</li>
+</ul>
+<p>Once the thread pool is exhausted, the service stops responding to Kubernetes Liveness and Readiness probes. Kubernetes marks the pod unready, kills it, and schedules a restart, creating a cascading domino collapse across the entire cluster. Therefore, a production Circuit Breaker <strong>must</strong> configure <code>slow-call-rate-threshold</code> alongside <code>failure-rate-threshold</code>.</p>
+<h3>2. In-Memory (JVM-Local) vs Distributed (Redis) Circuit Breakers</h3>
+<p>Why does Resilience4j maintain its sliding window metrics strictly in local JVM memory rather than sharing state across pods in a centralized Redis cluster?</p>
+<pre><code>In-Memory (Recommended Standard):
+[Pod 1 (Local CB)] ──► [Remote API]
+[Pod 2 (Local CB)] ──► [Remote API]
+[Pod 3 (Local CB)] ──► [Remote API]
+(Zero network hops, sub-microsecond latency, zero external failure dependencies)
+
+Distributed via Redis (Anti-Pattern):
+[Pod 1] ───(Check Redis state on every HTTP call: +2ms)───► [Redis Cluster]
+(If Redis experiences network latency or fails, the Circuit Breaker crashes the system!)
+</code></pre>
+<ol>
+<li><strong>Network Latency Overhead:</strong> Querying Redis before every outbound microservice call adds $1\text{–}3\text{ ms}$ of network round-trip overhead to every single request.</li>
+<li><strong>Single Point of Failure:</strong> If the shared Redis cluster degrades or experiences network partitions, every microservice's resilience layer freezes simultaneously.</li>
+<li><strong>Horizontal Pod Autoscaling (HPA) Consideration:</strong> When a new pod spawns during traffic spikes, it starts cold in <code>CLOSED</code> state. Setting an appropriate <code>minimum-number-of-calls</code> (e.g., 20–50) prevents newly launched pods from tripping falsely on sporadic initial cold-start spikes.</li>
+</ol>
+<h3>3. Spring AOP Aspect Ordering Pitfall</h3>
+<p>When combining <code>@CircuitBreaker</code>, <code>@Retry</code>, and <code>@Bulkhead</code> on the same Spring bean method, the execution order of Spring AOP aspects is critical:</p>
+<pre><code>Correct Aspect Execution Order (Outside In):
+[Incoming Request]
+       │
+       ▼
+1. @Bulkhead        ──► Bounds concurrent threads (prevents thread pool depletion)
+       │
+       ▼
+2. @CircuitBreaker  ──► Evaluates circuit state (CLOSED vs OPEN)
+       │
+       ▼
+3. @Retry           ──► Executes retries ONLY if Circuit Breaker is CLOSED
+       │
+       ▼
+4. [Target Method]  ──► Remote HTTP/gRPC invocation
+</code></pre>
+<p>If <code>@CircuitBreaker</code> is erroneously placed <strong>inside</strong> <code>@Retry</code>, each internal retry attempt will be recorded by the Circuit Breaker as a separate, distinct failure. A single user call that retries 3 times registers as 3 separate failures in the sliding window, artificially tripling the error rate and causing the Circuit Breaker to trip prematurely.</p>
+<p>In Resilience4j Spring Boot Starter, the default aspect order is properly configured:
+$$\text{Bulkhead} \to \text{TimeLimiter} \to \text{RateLimiter} \to \text{CircuitBreaker} \to \text{Retry}$$</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why are slow responses ("Slow Calls") far more dangerous to microservices than immediate HTTP 500 errors?</h3>
+<p><strong>Answer:</strong>
+Immediate HTTP 500 errors allow the calling thread to terminate within a few milliseconds, instantly returning the thread to the servlet container's thread pool. Conversely, slow calls (e.g., 10–30 second timeouts caused by database locks or resource starvation) hold worker threads hostage. In a thread-per-request model (such as Tomcat's default 200 worker threads), a sustained incoming rate of only 20–50 requests per second will completely deplete the thread pool within 4 to 10 seconds. This locks out all other endpoints, causes Kubernetes readiness probes to time out, and induces a cascading failure across unrelated microservices.</p>
+<h3>2. What happens if a Fallback method executes a remote network request and fails?</h3>
+<p><strong>Answer:</strong>
+Executing remote network calls inside a fallback method is a severe anti-pattern that violates the core principle of fault tolerance. 
+If the fallback method itself performs an unhedged remote HTTP/database call:
+1. It is susceptible to the same cascading failure that triggered the original circuit break.
+2. If the fallback throws an unhandled exception, it bubbles up to the caller, completely negating the benefit of the Circuit Breaker.
+A fallback method must be strictly non-blocking and in-memory: returning hardcoded static defaults, reading from a local in-memory cache (e.g., Caffeine), or asynchronously appending a message to a local disk/memory buffer for deferred processing.</p>
+<h3>3. How do you properly test Circuit Breakers in automated integration tests?</h3>
+<p><strong>Answer:</strong>
+Proper Circuit Breaker testing verifies both state transitions and fallback invocations:
+1. <strong>WireMock / MockServer:</strong> Configure WireMock to simulate HTTP 500 errors or inject latency using <code>withFixedDelay(3000)</code>.
+2. <strong>Programmatic State Transitions via <code>CircuitBreakerRegistry</code>:</strong> In Spring Boot tests, inject <code>CircuitBreakerRegistry</code> to force specific states without executing dozens of HTTP requests:
+   <code>java
+   circuitBreakerRegistry.circuitBreaker("paymentService").transitionToOpenState();</code>
+3. <strong>Verify Zero Network Calls in OPEN State:</strong> Assert that while in <code>OPEN</code> state, the fallback is executed instantly and WireMock records exactly <code>0</code> received requests (<code>verify(0, postRequestedFor(...))</code>).</p>
+<h3>4. Why doesn't Circuit Breaker automatically protect non-blocking reactive stacks (WebFlux/Netty) from OutOfMemoryError, and how do you mitigate it?</h3>
+<p><strong>Answer:</strong>
+In non-blocking reactive frameworks (Spring WebFlux on Netty), worker threads (Event Loops) are not blocked while waiting for I/O; a few threads handle thousands of concurrent requests. Therefore, thread starvation does not occur. 
+However, if a downstream service hangs, incoming requests continue to create reactive publisher chains (<code>Mono</code>/<code>Flux</code>) and allocate memory buffers for request payloads. Under high traffic, millions of pending reactive subscriptions accumulate in JVM Heap memory, resulting in an <code>OutOfMemoryError</code>. 
+To mitigate this, reactive Circuit Breakers must use the reactive operator (<code>transformDeferred(CircuitBreakerOperator.of(...))</code>) coupled with an explicit <code>.timeout(Duration)</code> operator to cancel downstream subscriptions promptly and relieve heap memory backpressure.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Must Know</h3>
+<ul>
+<li><strong>Definition:</strong> An architectural pattern that prevents cascading failures by isolating degraded downstream services and failing fast.</li>
+<li><strong>3 States:</strong> <code>CLOSED</code> (normal traffic), <code>OPEN</code> (traffic blocked, fails fast to fallback), <code>HALF-OPEN</code> (probe requests to test recovery).</li>
+<li><strong>Core Triggers:</strong> Both <code>failureRateThreshold</code> (percentage of errors) and <code>slowCallRateThreshold</code> (percentage of calls exceeding latency limit).</li>
+<li><strong>Modern Java Standard:</strong> <strong>Resilience4j</strong> is the standard; Netflix Hystrix is deprecated.</li>
+<li><strong>Architecture Principle:</strong> Runs <strong>in-memory within each JVM pod</strong>, never as a shared distributed cache over Redis.</li>
+</ul>
+<h3>Architectural Resilience Pipeline</h3>
+<p>$$\text{Bulkhead (Resource Isolation)} \to \text{Circuit Breaker (Fail-Fast)} \to \text{Retry (Transient Glitches)} \to \text{Fallback (Graceful Degradation)}$$</p>
+<h3>Common Follow-up Questions</h3>
+<ul>
+<li><em>"What is the difference between Circuit Breaker and Retry?"</em> $\to$ Retry repeats a failed request; Circuit Breaker prevents requests from being sent at all when a dependency is broken.</li>
+<li><em>"Why are slow calls worse than fast errors?"</em> $\to$ Slow calls tie up servlet container threads, causing thread pool starvation and pod crashes.</li>
+<li><em>"Can a fallback method call another remote service?"</em> $\to$ No; fallbacks must be fast, local in-memory operations to guarantee reliability.</li>
+</ul>
+<h3>Red Flags (DO NOT Say)</h3>
+<ul>
+<li>❌ <em>"Circuit Breaker retries the failed requests automatically."</em> (Retry handles retries; Circuit Breaker blocks requests to allow the downstream system to recover).</li>
+<li>❌ <em>"We share Circuit Breaker state across all microservice instances via Redis."</em> (Introduces a single point of failure and network latency on every call).</li>
+<li>❌ <em>"Netflix Hystrix is what we use in modern Spring Boot 3 projects."</em> (Hystrix has been officially deprecated since 2018; use Resilience4j).</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>How Does Circuit Breaker Work and What States Does It Have — Deep-dive into state machines and sliding windows</li>
+<li>What is Bulkhead Pattern — Thread and semaphore isolation</li>
+<li>What is Retry Pattern and How to Use It Correctly — Combining Retry with Circuit Breaker</li>
+<li>How to Ensure Fault Tolerance of Microservices — Holistic microservices resilience architecture</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="how-does-circuit-breaker-work-and-what-states-does-it-have.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How Does Circuit Breaker Work and What States Does It Have</span><span class="lv m">INT</span></a><a href="what-is-service-discovery-and-why-is-it-needed.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Service Discovery and Why is It Needed</span><span class="lv j">BEG</span></a><a href="what-is-the-difference-between-client-side-and-server-side-discovery.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is the Difference Between Client-Side and Server-Side Discovery</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Microservices &amp; messaging</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

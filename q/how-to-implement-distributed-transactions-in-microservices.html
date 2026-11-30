@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How to Implement Distributed Transactions in Microservices · Techno</title>
+<meta name="description" content="How to Implement Distributed Transactions in Microservices — Advanced Microservices &amp; messaging interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-to-implement-distributed-transactions-in-microservices" data-track="microservices">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-boxes"/></svg><a href="../topics.html#microservices">Microservices &amp; messaging</a><svg class="i sm"><use href="#i-chev"/></svg><span>Microservices</span></div>
+<h1>How to Implement Distributed Transactions in Microservices</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Microservices</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>Why Monolithic ACID Fails in Microservices</h3>
+<pre><code>Monolithic Architecture (Single ACID Boundary):
+[Client] ──► [Application] ──► [Single Database] (BEGIN ──► INSERT/UPDATE ──► COMMIT / ROLLBACK)
+
+Microservices Architecture (BASE / Eventual Consistency):
+[Order Service]      [Payment Service]      [Warehouse Service]
+       │                    │                     │
+       ▼                    ▼                     ▼
+ [(Order DB)]        [(Payment DB)]        [(Warehouse DB)]
+</code></pre>
+<p>When an operation requires coordinating updates across multiple independent services, three primary implementation strategies exist:</p>
+<ol>
+<li><strong>Saga Pattern:</strong> A sequence of decoupled local transactions. Each microservice commits changes to its own database. If a downstream step fails, the system executes <strong>Compensating Transactions</strong> in reverse order to semantically undo earlier operations.</li>
+<li><strong>TCC (Try-Confirm-Cancel):</strong> A two-phase business-level reservation protocol. Resources are temporarily held (<code>Try</code>), then finalized upon global success (<code>Confirm</code>), or released upon failure (<code>Cancel</code>).</li>
+<li><strong>Two-Phase Commit (2PC / XA):</strong> A heavy, synchronous distributed locking protocol. A coordinator queries participants ("Prepare?"), and if all acknowledge readiness, issues a global "Commit". <strong>In modern cloud microservices, 2PC is considered an anti-pattern</strong> due to synchronous locking, single-point-of-failure vulnerabilities, and incompatibility with NoSQL and message brokers.</li>
+</ol>
+<blockquote>
+<p><strong>Golden Architectural Rule:</strong> The best distributed transaction is the one you design away. If two domain entities must mutate strictly atomically at all times, they usually belong to the same Bounded Context and should be co-located within a single microservice.</p>
+</blockquote>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>1. The Dual-Write Problem</h3>
+<p>A common architectural trap is attempting to persist a database record and publish a message to a broker within the same method:</p>
+<pre><code class="language-java">// ❌ CATASTROPHIC ANTI-PATTERN: The Dual-Write Problem!
+@Transactional
+public void createOrder(Order order) {
+    orderRepository.save(order); // Step 1: Database write
+    kafkaTemplate.send(&quot;orders&quot;, new OrderCreatedEvent(order.getId())); // Step 2: Network message
+    // If Kafka broker is down or network disconnects: Order is saved, but event is NEVER sent!
+    // If database commit fails after sending message: Event is sent, but order DOES NOT EXIST!
+}
+</code></pre>
+<hr />
+<h3>2. The Solution: Transactional Outbox Pattern</h3>
+<p>The business entity and the corresponding outbox event are saved within <strong>a single local ACID transaction</strong> in the relational database. A separate background process or Change Data Capture (CDC) engine reliably reads the outbox table and streams the events to the broker:</p>
+<pre><code class="language-java">@Service
+@RequiredArgsConstructor
+public class OrderService {
+
+    private final OrderRepository orderRepository;
+    private final OutboxRepository outboxRepository;
+    private final ObjectMapper objectMapper;
+
+    @Transactional
+    public Order createOrder(CreateOrderCommand cmd) {
+        Order order = new Order(cmd.customerId(), cmd.items(), OrderStatus.PENDING);
+        orderRepository.save(order);
+
+        OutboxEvent event = new OutboxEvent(
+            UUID.randomUUID(),
+            &quot;Order&quot;,
+            order.getId().toString(),
+            &quot;OrderCreated&quot;,
+            objectMapper.writeValueAsString(new OrderCreatedPayload(order.getId(), order.getTotalAmount()))
+        );
+        outboxRepository.save(event); // Persisted ATOMICALLY with the order!
+
+        return order;
+    }
+}
+</code></pre>
+<hr />
+<h3>3. Comparison Matrix: Saga vs. TCC vs. 2PC</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Evaluation Parameter</th>
+<th style="text-align: left;">Saga Pattern</th>
+<th style="text-align: left;">TCC (Try-Confirm-Cancel)</th>
+<th style="text-align: left;">2PC (Two-Phase Commit)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Implementation Layer</strong></td>
+<td style="text-align: left;">Application (Domain Events/Commands)</td>
+<td style="text-align: left;">Application (Business Reservations)</td>
+<td style="text-align: left;">Infrastructure / DB Engine (XA)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Resource Locking</strong></td>
+<td style="text-align: left;">None; changes committed immediately</td>
+<td style="text-align: left;">Soft lock (<code>reserved_amount</code> field)</td>
+<td style="text-align: left;">Hard database row locks until commit</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Intermediate State Visibility</strong></td>
+<td style="text-align: left;">Dirty: Intermediate states visible</td>
+<td style="text-align: left;">Semi-isolated: Held funds unavailable</td>
+<td style="text-align: left;">Fully isolated: Invisible until commit</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Complexity &amp; Effort</strong></td>
+<td style="text-align: left;">Moderate</td>
+<td style="text-align: left;">High (Each operation requires 3 methods)</td>
+<td style="text-align: left;">Low in code, extremely fragile in ops</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Network Communication</strong></td>
+<td style="text-align: left;">Asynchronous (Message Broker)</td>
+<td style="text-align: left;">Synchronous or Asynchronous (RPC/REST)</td>
+<td style="text-align: left;">Synchronous RPC</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Throughput &amp; Scalability</strong></td>
+<td style="text-align: left;">⚡ High</td>
+<td style="text-align: left;">🟡 Moderate</td>
+<td style="text-align: left;">🔴 Low (Lock contention)</td>
+</tr>
+</tbody>
+</table></div>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>1. Concurrency Anomalies in Saga and Semantic Countermeasures</h3>
+<p>Because each step in a Saga commits to its local database immediately, distributed transactions lack <strong>Isolation (the "I" in ACID)</strong>, exposing the system to classical concurrency anomalies:</p>
+<ol>
+<li><strong>Lost Updates:</strong> Saga A decrements warehouse inventory. Concurrent Saga B reads the modified quantity and updates it. When Saga A fails and applies a compensation, it overwrites Saga B's update.</li>
+<li><strong>Dirty Reads:</strong> Saga A debits a user balance. Saga B reads the reduced balance and rejects a withdrawal. Saga A subsequently fails on inventory booking and refunds the money. Saga B made an irreversible business decision based on dirty intermediate state.</li>
+</ol>
+<h4>Structural Countermeasures:</h4>
+<ul>
+<li><strong>Semantic Lock:</strong> Entities declare an intermediate status (e.g., <code>OrderStatus.PENDING_APPROVAL</code>, <code>account.frozen_balance = 100</code>). Downstream business logic inspects this flag and defers conflicting mutations.</li>
+<li><strong>Commutative Updates:</strong> Operations are structured so that ordering differences yield the identical final balance (e.g., credit and debit adjustments without rigid balance threshold checks).</li>
+<li><strong>Three-Tier Saga Step Ordering:</strong>
+  <code>Structure of a Robust Saga:
+  1. Compensable Transactions ──► Can be rolled back via compensation if downstream steps fail
+  2. Pivotal Transaction      ──► Point of no return (if it succeeds, saga MUST run to completion)
+  3. Retriable Transactions   ──► Follow the pivotal step; guaranteed to succeed via idempotent retries</code></li>
+</ul>
+<hr />
+<h3>2. Transactional Outbox Delivery: Polling Publisher vs. CDC (Debezium)</h3>
+<ul>
+<li><strong>Polling Publisher (<code>SELECT ... FOR UPDATE SKIP LOCKED</code>):</strong>
+  A scheduled worker queries records with <code>status = 'NEW'</code> from the outbox table every $N$ milliseconds.
+  <em>Drawbacks:</em> Creates significant database disk I/O, index bloat (especially with PostgreSQL MVCC needing aggressive <code>VACUUM</code>), and introduces polling delay latency.</li>
+<li><strong>Change Data Capture (CDC via Debezium):</strong>
+  Debezium connects directly to the database replication stream (PostgreSQL WAL or MySQL binlog). It tails committed transaction logs asynchronously and streams events to Kafka in single-digit milliseconds without issuing <code>SELECT</code> queries against the primary database engine.</li>
+</ul>
+<pre><code>[Service] ──(Single Local ACID Tx)──► [PostgreSQL: orders + outbox]
+                                                 │ (WAL Engine)
+                                                 ▼
+                                           [Debezium CDC]
+                                                 │ (Streaming)
+                                                 ▼
+                                          [Apache Kafka]
+</code></pre>
+<hr />
+<h3>3. Consumer Idempotency (The Idempotent Consumer Pattern)</h3>
+<p>Because distributed message brokers provide <strong>At-Least-Once</strong> delivery semantics, network retries and consumer group rebalances inevitably cause duplicate message consumption. Consumers must implement deduplication via an idempotent receiver table:</p>
+<pre><code class="language-sql">CREATE TABLE processed_messages (
+    message_id VARCHAR(64) PRIMARY KEY,
+    processed_at TIMESTAMP NOT NULL,
+    handler_name VARCHAR(100) NOT NULL
+);
+</code></pre>
+<pre><code class="language-java">@Transactional
+public void handle(OrderPaidEvent event) {
+    if (processedMessageRepo.existsById(event.eventId())) {
+        log.warn(&quot;Duplicate event detected: {}, skipping&quot;, event.eventId());
+        return;
+    }
+
+    processedMessageRepo.save(new ProcessedMessage(event.eventId(), Instant.now(), &quot;OrderPaidHandler&quot;));
+    deliveryService.scheduleDelivery(event.orderId());
+}
+</code></pre>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why is Two-Phase Commit (2PC) considered an anti-pattern in modern cloud microservices?</h3>
+<p><strong>Answer:</strong>
+1. <strong>Synchronous Locking:</strong> During the <em>Prepare</em> phase, exclusive locks are held on database rows across all participating databases until the coordinator issues <em>Commit</em>. Under high concurrency, this causes massive lock contention, latency amplification, and connection pool exhaustion.
+2. <strong>Coordinator Single Point of Failure (In-Doubt State):</strong> If the coordinator crashes after issuing <em>Prepare</em> but before broadcasting <em>Commit</em>, participants remain stuck in an "In-Doubt" state. They cannot unilaterally commit or roll back, leaving database rows locked indefinitely until manual administrative intervention.
+3. <strong>Lack of Ecosystem Support:</strong> Modern distributed architectures rely on heterogeneous storage (MongoDB, Cassandra, DynamoDB) and message brokers (Kafka, RabbitMQ) that do not support the XA protocol.</p>
+<hr />
+<h3>2. What is the fundamental operational difference between the Saga Pattern and the TCC (Try-Confirm-Cancel) Pattern?</h3>
+<p><strong>Answer:</strong>
+- In <strong>Saga</strong>, each step performs a full, immediately committed local database modification. If a subsequent step fails, an independent compensating transaction is executed to revert the business effect. Intermediate mutated data is visible system-wide throughout execution.
+- In <strong>TCC</strong>, operations are explicitly staged into two phases:
+  1. <code>Try</code>: Resources are not finalized; they are <strong>reserved</strong> (e.g., deducting from <code>available_balance</code> and adding to <code>frozen_balance</code>).
+  2. <code>Confirm</code> / <code>Cancel</code>: If all participants succeed during <code>Try</code>, <code>Confirm</code> finalizes the deduction from <code>frozen_balance</code>. If any participant fails, <code>Cancel</code> unfreezes the reserved balance.
+  TCC eliminates dirty reads at the business layer, but requires significantly higher development complexity (writing three distinct methods for every operation).</p>
+<hr />
+<h3>3. What happens if a Compensating Transaction in a Saga fails?</h3>
+<p><strong>Answer:</strong>
+1. A compensating transaction <strong>cannot fail due to business validation logic</strong> because there is no mechanism to "roll back a rollback."
+2. In the event of <strong>transient technical failures</strong> (network timeouts, database unavailability), the orchestrator or participant must retry the compensation indefinitely using <strong>Exponential Backoff</strong>.
+3. If an unrecoverable failure occurs (e.g., account closed, persistent constraint violation):
+   - The transaction state is marked as <code>MANUAL_INTERVENTION_REQUIRED</code>.
+   - The failure event is published to a <strong>Dead Letter Queue (DLQ)</strong>.
+   - SRE/Operations alerting is triggered immediately for manual ledger adjustment via an administrative dashboard.</p>
+<hr />
+<h3>4. Why does a naive Polling Publisher (<code>@Scheduled</code>) for Transactional Outbox fail to scale under high production loads?</h3>
+<p><strong>Answer:</strong>
+1. <strong>Lock Contention:</strong> Multiple application instances executing <code>SELECT ... FOR UPDATE</code> against the same outbox table compete for table and index locks, creating severe database CPU overhead.
+2. <strong>Table Bloat &amp; MVCC Churn:</strong> Rapid <code>INSERT</code>, <code>UPDATE</code> (<code>status = PROCESSED</code>), and <code>DELETE</code> cycles in relational databases (especially PostgreSQL) lead to severe dead-tuple bloat, degrading index performance and requiring continuous, resource-intensive <code>VACUUM</code> processes.
+3. <strong>End-to-End Latency:</strong> Event dispatch latency is bounded by the polling frequency (e.g., 500ms–1s). CDC engines (Debezium) resolve this by reading binary replication logs asynchronously without SQL query overhead.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Elevator Pitch</h3>
+<blockquote>
+<p>"Distributed transactions across microservices cannot rely on single-database ACID guarantees due to the Database per Service pattern. The industry standard is <strong>BASE (Eventual Consistency)</strong> implemented via the <strong>Saga Pattern</strong> (orchestrated or choreographed) or <strong>TCC (Try-Confirm-Cancel)</strong> for financial reservations. To avoid message loss during service-to-broker communication, the <strong>Transactional Outbox Pattern</strong> with <strong>Debezium CDC</strong> guarantees atomic database updates and event publishing. Because Sagas lack Isolation, systems must employ <strong>Semantic Locks</strong> (Pending statuses) and enforce <strong>Idempotent Consumers</strong> across all message listeners."</p>
+</blockquote>
+<hr />
+<h3>Distributed Transaction Design Checklist</h3>
+<ol>
+<li>Can this cross-service boundary be eliminated by merging related entities into a single Bounded Context?</li>
+<li>Is the Transactional Outbox pattern implemented to prevent the Dual-Write problem?</li>
+<li>Are all forward and compensating transactions designed to be strictly idempotent?</li>
+<li>Is the pivotal transaction clearly identified in the workflow sequence?</li>
+<li>Are Dead Letter Queues (DLQ) and operational alerts configured for failed compensations?</li>
+</ol>
+<hr />
+<h3>Red Flags (What NOT to Say)</h3>
+<ul>
+<li>❌ <em>"We use Spring <code>@Transactional</code> to coordinate operations across multiple microservices via REST/HTTP."</em> — <code>@Transactional</code> binds to a single JDBC connection and cannot span network boundaries.</li>
+<li>❌ <em>"Two-Phase Commit (2PC) is the standard approach for cloud-native microservices."</em> — 2PC holds blocking distributed locks, severely degrades throughput, and is incompatible with Kafka/NoSQL.</li>
+<li>❌ <em>"I send messages directly to Kafka inside a Spring <code>@Transactional</code> method."</em> — The Dual-Write anti-pattern; risks data loss or ghost messages if the database commit fails.</li>
+<li>❌ <em>"Compensating transactions execute an SQL ROLLBACK on the remote service's database."</em> — Remote transactions are already committed; compensations execute new corrective forward business actions.</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>What is Saga Pattern and When to Use It — Core Saga mechanics</li>
+<li>What is the Difference Between Choreography and Orchestration in Saga — Saga coordination models</li>
+<li>What are Compensating Transactions — Designing compensations &amp; idempotency</li>
+<li>What is Database per Service pattern — Microservice data ownership</li>
+<li>What is the difference between synchronous and asynchronous communication — Event-driven vs RPC</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-are-compensating-transactions.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What are Compensating Transactions</span><span class="lv m">INT</span></a><a href="what-is-circuit-breaker-pattern.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Circuit Breaker Pattern</span><span class="lv m">INT</span></a><a href="how-does-circuit-breaker-work-and-what-states-does-it-have.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How Does Circuit Breaker Work and What States Does It Have</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Microservices &amp; messaging</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

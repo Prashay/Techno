@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Two traps · Techno</title>
+<meta name="description" content="Two traps — Intermediate Frontend interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="two-traps" data-track="frontend">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layout"/></svg><a href="../topics.html#frontend">Frontend</a><svg class="i sm"><use href="#i-chev"/></svg><span>The Node event loop phases</span></div>
+<h1>Two traps</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">The Node event loop phases</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><ul>
+<li><strong>ES modules change the order a bit.</strong> The same puzzle as an <code>.mjs</code> file printed <code>D, E</code> before <code>C</code>. Top-level module code already runs inside a promise job, so the promise queue drains first. Never write code that depends on nextTick vs promise order.</li>
+<li><strong>Recursive <code>nextTick</code> starves the loop.</strong> A <code>nextTick</code> that schedules another <code>nextTick</code> forever never lets the loop reach the poll phase. No I/O is handled. The same is true for an endless promise chain.</li>
+</ul>
+<p><strong>Good and bad:</strong>
+| Tool | Use it for | Watch out |
+|---|---|---|
+| <code>process.nextTick</code> | Emit an event after the caller has attached listeners | Can starve I/O if used in a loop |
+| <code>queueMicrotask</code> / promises | Normal async code | Same starvation risk in a tight loop |
+| <code>setImmediate</code> | Split a long job into chunks so I/O can run between them | Runs after poll, not "immediately" |
+| <code>setTimeout(fn, 0)</code> | Real delays | Minimum 1 ms; order vs setImmediate is random at top level |</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"The Node event loop has phases: timers, pending callbacks, poll for I/O, check for setImmediate, and close callbacks. After every single callback, Node empties the nextTick queue and then the promise microtask queue. So promises always run before the next timer or I/O callback. Inside an I/O callback, setImmediate always runs before setTimeout zero."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Browser loop vs Node loop?</strong> The browser has tasks, microtasks and rendering. Node has the libuv phases above and no rendering. Both run microtasks right after each task. See javascript.md.
+- <strong>Why do <code>nextTick</code> and <code>setImmediate</code> have confusing names?</strong> <code>nextTick</code> runs sooner (before the loop continues). <code>setImmediate</code> runs on the next check phase. The Node docs admit the names are swapped, but they cannot change them now.
+- <strong>Did microtask timing change?</strong> Yes, since Node 11 microtasks run after <strong>each</strong> <code>setTimeout</code>/<code>setImmediate</code> callback, like browsers. Before that, they ran after the whole phase.</p>
+<hr /></div></div>
+
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Frontend</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

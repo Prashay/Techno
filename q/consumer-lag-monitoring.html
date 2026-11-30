@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Consumer lag monitoring · Techno</title>
+<meta name="description" content="Consumer lag monitoring — Intermediate Microservices &amp; messaging interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="consumer-lag-monitoring" data-track="microservices">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-boxes"/></svg><a href="../topics.html#microservices">Microservices &amp; messaging</a><svg class="i sm"><use href="#i-chev"/></svg><span>Apache Kafka</span></div>
+<h1>Consumer lag monitoring</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Apache Kafka</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Lag is the latest offset in a partition minus the offset your group has committed. It tells you how far behind your consumers are.</p>
+<p><strong>Story:</strong> A bank token display says "Now serving 120". The token machine has given out 180. So 60 people are waiting. If the gap grows every minute, the manager opens more counters. If one counter is stuck on token 95 for 10 minutes, that clerk has a problem.</p>
+<p><strong>How it works:</strong>
+1. Per partition: <strong>lag = log end offset − committed offset</strong>. Group lag is the sum over partitions.
+2. Lag in <strong>messages</strong> is hard to judge. Lag in <strong>time</strong> ("the oldest unread message is 4 minutes old") is easier to alert on.
+3. Alert on <strong>lag growing for some minutes</strong>, not on one high number. A short spike after a deploy is normal.
+4. Look <strong>per partition</strong>. All partitions behind = consumers are too slow. One partition behind = a hot key or a stuck message.
+5. Where to get it:
+   - <code>kafka-consumer-groups.sh --describe</code> (built in).
+   - A Prometheus exporter (for example kafka_exporter) or LinkedIn's Burrow.
+   - Consumer client metrics like <code>records-lag-max</code>, which Spring Boot exposes through Micrometer.
+   - Your cloud provider's Kafka dashboard.
+6. Full debugging steps for a lag incident: Kafka consumer lag growing.</p>
+<p><strong>Diagram:</strong> A quick way to find the cause.</p>
+<figure class="mmd"><pre class="mermaid">flowchart TD
+    A[&quot;Lag growing for 10 min&quot;] --&gt; B{&quot;All partitions or one?&quot;}
+    B --&gt;|&quot;one partition&quot;| C{&quot;Offset moving at all?&quot;}
+    C --&gt;|&quot;no&quot;| D[&quot;Stuck poison message: check errors, send to DLT&quot;]
+    C --&gt;|&quot;yes, slowly&quot;| E[&quot;Hot key: one key gets most traffic&quot;]
+    B --&gt;|&quot;all partitions&quot;| F{&quot;Errors or slow calls downstream?&quot;}
+    F --&gt;|&quot;yes&quot;| G[&quot;Fix DB or API slowness, check retries&quot;]
+    F --&gt;|&quot;no&quot;| H[&quot;Add consumers up to partition count, or batch work&quot;]
+</pre></figure>
+<p><strong>Example:</strong></p>
+<pre><code class="language-bash">kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group payment-service
+# GROUP            TOPIC   PARTITION  CURRENT-OFFSET  LOG-END-OFFSET  LAG
+# payment-service  orders  0          10500           10520           20
+# payment-service  orders  1          9800            15800           6000   &lt;- stuck or hot
+</code></pre>
+<p>A Prometheus alert with kafka_exporter:</p>
+<pre><code class="language-yaml">- alert: KafkaConsumerLagHigh
+  expr: sum by (consumergroup, topic) (kafka_consumergroup_lag) &gt; 10000
+  for: 10m                       # must stay high for 10 minutes
+  labels:
+    severity: page
+</code></pre>
+<p><strong>Lag math:</strong> Producers send 3,000 messages per second. Consumers handle 2,500. Lag grows by 500 per second, which is 30,000 per minute. Say you double consumers to 5,000 per second. A backlog of 1,000,000 then drains at 2,000 per second, in about 8 minutes.</p>
+<p><strong>Good and bad:</strong>
+| Good | Bad |
+|---|---|
+| One number that shows if consumers keep up | Message-count lag means different things on different topics |
+| Per-partition view finds hot keys and stuck messages | Lag of an idle topic can look wrong if nothing is committed |
+| Time-based lag maps to user impact ("emails 4 min late") | Needs an extra exporter or tool |</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>Lag is log end offset minus committed offset, per partition. I export it to Prometheus and alert when it keeps growing for about 10 minutes, ideally as time lag. Then I check per partition: if one partition is stuck, it is a poison message or a hot key. If all are behind, the consumer or its database is slow, and I scale consumers up to the partition count.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Lag is high but CPU is low. Why?</strong> The consumer is waiting on something slow: a DB, an HTTP call or a lock. Look at traces and downstream latency.
+- <strong>Can you add consumers forever?</strong> No. Max useful consumers in one group = partition count.
+- <strong>Lag after a deploy?</strong> Normal for a short time because of the rebalance. Alert only if it keeps growing.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="sizing-partitions-and-brokers.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Sizing partitions and brokers</span><span class="lv m">INT</span></a><a href="kafka-performance-tuning.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Kafka performance tuning</span><span class="lv s">ADV</span></a><a href="kafka-security.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Kafka security</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Microservices &amp; messaging</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

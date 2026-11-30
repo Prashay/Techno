@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is the Default Isolation Level in PostgreSQL · Techno</title>
+<meta name="description" content="What is the Default Isolation Level in PostgreSQL — Advanced Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-the-default-isolation-level-in-postgresql" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Transactions</span></div>
+<h1>What is the Default Isolation Level in PostgreSQL</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Transactions</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p>In <strong>PostgreSQL</strong>, the default transaction isolation level is <strong><code>Read Committed</code></strong>.</p>
+<h3>The Core Concept in 30 Seconds</h3>
+<p>Under <strong>Read Committed</strong>, a transaction is guaranteed protection against Dirty Reads: every query sees only data that was successfully committed (<code>COMMITTED</code>) before the <strong>current SQL statement</strong> began executing.</p>
+<p>The defining architectural principle of PostgreSQL at this level:</p>
+<blockquote>
+<p><strong>Each individual SQL statement (<code>SELECT</code>, <code>UPDATE</code>, <code>DELETE</code>) within the same open transaction acquires its own fresh data snapshot (Statement-Level Snapshot)!</strong></p>
+</blockquote>
+<p>If a single open transaction runs <code>SELECT balance FROM accounts WHERE id = 1</code>, pauses, and repeats the identical query, the second query will observe newly committed updates made by concurrent transactions during that pause.</p>
+<h3>Execution Timeline</h3>
+<pre><code class="language-text">Transaction A (Read Committed)              Concurrent Transaction B
+------------------------------              ------------------------
+BEGIN;
+SELECT count(*) FROM orders; -- Returns 100
+                                            BEGIN;
+                                            INSERT INTO orders (...);
+                                            COMMIT; -- Formally committed!
+SELECT count(*) FROM orders; -- Returns 101 (Sees new row in fresh snapshot!)
+COMMIT;
+</code></pre>
+<h3>Anomaly Vulnerability Matrix in PostgreSQL (Read Committed)</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">ANSI SQL Anomaly</th>
+<th style="text-align: left;">Status in PostgreSQL</th>
+<th style="text-align: left;">Why It Happens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Dirty Read</strong></td>
+<td style="text-align: left;">❌ <strong>Prevented</strong></td>
+<td style="text-align: left;">PostgreSQL verifies commit status bits in the tuple header; uncommitted tuples are invisible</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Non-Repeatable Read</strong></td>
+<td style="text-align: left;">⚠️ <strong>Permitted</strong></td>
+<td style="text-align: left;">Re-executing queries generates a new statement snapshot reflecting recent commits</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Phantom Read</strong></td>
+<td style="text-align: left;">⚠️ <strong>Permitted</strong></td>
+<td style="text-align: left;">Range queries in a new statement snapshot see newly committed inserted or deleted rows</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Lost Update</strong></td>
+<td style="text-align: left;">⚠️ <strong>Permitted</strong></td>
+<td style="text-align: left;">Occurs during application-level Read-Modify-Write flows without locking or versioning</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Practical Spring Boot Example</h3>
+<p>In Spring, <code>@Transactional</code> defaults to <code>Isolation.DEFAULT</code>, which resolves to <code>Read Committed</code> on PostgreSQL:</p>
+<pre><code class="language-java">@Service
+public class AccountService {
+
+    private final AccountRepository accountRepository;
+
+    public AccountService(AccountRepository accountRepository) {
+        this.accountRepository = accountRepository;
+    }
+
+    @Transactional // Defaults to Read Committed in PostgreSQL
+    public void printBalanceTwice(Long accountId) throws InterruptedException {
+        // Query 1: Allocates Statement Snapshot #1
+        Account firstRead = accountRepository.findById(accountId).orElseThrow();
+        System.out.println(&quot;First Read: &quot; + firstRead.getBalance());
+
+        // Simulate 2 seconds of external processing
+        // Meanwhile, a concurrent transaction executes: UPDATE accounts SET balance = 5000 WHERE id = 1
+        Thread.sleep(2000);
+
+        // Query 2: In plain SQL, this allocates Statement Snapshot #2!
+        // NOTE: Hibernate caches entities in its L1 Persistence Context (firstRead == secondRead).
+        // To bypass L1 and query PostgreSQL's fresh snapshot, issue a native query or refresh:
+        Account freshRead = accountRepository.findByIdFreshNative(accountId);
+        System.out.println(&quot;Second Read: &quot; + freshRead.getBalance());
+        // freshRead.getBalance() reflects the concurrent commit (Non-Repeatable Read)!
+    }
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>MVCC Architecture in PostgreSQL</h3>
+<p>PostgreSQL achieves transaction isolation using <strong>Multi-Version Concurrency Control (MVCC)</strong>. Unlike traditional two-phase locking engines:</p>
+<blockquote>
+<p><strong>Readers never block writers, and writers never block readers.</strong></p>
+</blockquote>
+<p>Data modifications (<code>UPDATE</code>, <code>DELETE</code>) do not overwrite existing bytes in-place on disk. Instead, the engine creates new versions of rows (<strong>tuples</strong>):
+- <code>INSERT</code>: Appends a tuple with the current transaction ID in <code>t_xmin</code> and sets <code>t_xmax = 0</code>.
+- <code>DELETE</code>: Leaves the tuple in place but writes the deleting transaction ID into <code>t_xmax</code>.
+- <code>UPDATE</code>: Atomically executes a <code>DELETE</code> on the old version (setting its <code>t_xmax</code>) plus an <code>INSERT</code> of the new version (new tuple with <code>t_xmin</code>, linked via the <code>t_ctid</code> pointer).</p>
+<pre><code class="language-text">Table Heap Page:
++---------------------------------------------------------------------------------+
+| Version 1: [xmin: 100, xmax: 105, balance: 1000] -&gt; (Dead tuple after commit 105)|
+| Version 2: [xmin: 105, xmax: 0,   balance: 1500] -&gt; (Live tuple for snapshot &gt;= 105)|
++---------------------------------------------------------------------------------+
+</code></pre>
+<h3>Snapshot Lifecycle in Read Committed vs. Repeatable Read</h3>
+<p>Inside the PostgreSQL engine, a snapshot is represented by <code>SnapshotData</code>:
+- <code>xmin</code>: Lowest active Transaction ID (all $XID &lt; xmin$ are guaranteed completed).
+- <code>xmax</code>: First unassigned Transaction ID (all $XID \ge xmax$ are invisible).
+- <code>xip[]</code>: List of in-progress Transaction IDs between <code>xmin</code> and <code>xmax</code>.</p>
+<pre><code class="language-text">Read Committed:
+  Query 1 (SELECT) -----&gt; GetTransactionSnapshot() -&gt; Snapshot #1 allocated
+  Query 2 (SELECT) -----&gt; GetTransactionSnapshot() -&gt; Snapshot #2 allocated anew!
+
+Repeatable Read:
+  Query 1 (SELECT) -----&gt; GetTransactionSnapshot() -&gt; Snapshot #1 frozen for entire transaction
+  Query 2 (SELECT) -----&gt; Reuses Snapshot #1!
+</code></pre>
+<p>Under <strong>Read Committed</strong>, PostgreSQL calls <code>GetTransactionSnapshot()</code> before <strong>every single SQL statement</strong>, minimizing the retention of old data versions and boosting throughput.</p>
+<h3>The EvalPlanQual (EPQ) Mechanism for Concurrent Updates</h3>
+<p>When two transactions attempt to update the same row concurrently under <code>Read Committed</code>:</p>
+<pre><code class="language-sql">-- Initial state: id = 1, balance = 1000, is_active = true
+
+-- Transaction T1:
+BEGIN;
+UPDATE accounts SET balance = balance - 100 WHERE id = 1 AND is_active = true;
+-- T1 acquires an exclusive row lock (RowExclusiveLock / XMAX)
+
+-- Transaction T2 (concurrent):
+BEGIN;
+UPDATE accounts SET is_active = false WHERE id = 1 AND is_active = true;
+-- T2 finds the row locked by T1 and pauses, waiting for T1 to finish.
+</code></pre>
+<p>When Transaction T1 commits:
+1. Transaction T2 unblocks.
+2. Because T2 runs under <strong>Read Committed</strong>, it does <strong>not</strong> fail with a serialization failure.
+3. PostgreSQL triggers <strong>EvalPlanQual (EPQ)</strong>: T2 fetches the <em>latest committed version</em> of the row (produced by T1) via <code>t_ctid</code> and <strong>re-evaluates the query's <code>WHERE</code> clause</strong>.
+4. In this example, <code>is_active = true</code> remains satisfied (T1 only changed <code>balance</code>). T2 successfully applies its update, setting <code>is_active = false</code>.
+5. If T1 had set <code>is_active = false</code>, the EPQ re-check would evaluate to <code>false</code>, and T2 would silently skip updating the row (updating 0 rows).</p>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>PostgreSQL Kernel Internals: Commit Log (CLOG) and Hint Bits</h3>
+<p>Checking the transaction manager (<code>ProcArrayLock</code>) on every visibility check (<code>HeapTupleSatisfiesVisibility</code>) would cause disastrous CPU spinlock contention. PostgreSQL optimizes visibility checks through two layers:</p>
+<ol>
+<li><strong>CLOG (<code>pg_xact</code>):</strong> A shared memory ring buffer and on-disk files storing 2 bits per transaction:
+   - <code>00</code> — <code>TRANSACTION_STATUS_IN_PROGRESS</code>
+   - <code>01</code> — <code>TRANSACTION_STATUS_COMMITTED</code>
+   - <code>10</code> — <code>TRANSACTION_STATUS_ABORTED</code>
+   - <code>11</code> — <code>TRANSACTION_STATUS_SUB_COMMITTED</code></li>
+<li><strong>Hint Bits in <code>t_infomask</code>:</strong>
+   - The first reader that inspects a tuple checks <code>pg_xact</code>, resolves the creator transaction's status (<code>xmin</code>), and <strong>mutates the tuple header in shared buffer memory directly</strong>, setting hint bits:<ul>
+<li><code>HEAP_XMIN_COMMITTED</code></li>
+<li><code>HEAP_XMIN_INVALID</code> (rolled back)</li>
+<li><code>HEAP_XMAX_COMMITTED</code></li>
+<li>Subsequent queries across all connections inspect these hint bits directly without accessing <code>pg_xact</code> or acquiring lock manager spinlocks.</li>
+</ul>
+</li>
+</ol>
+<pre><code class="language-text">HeapTuple Header Structure (HeapTupleHeaderData):
++-------------------------------------------------------------------------------+
+| t_xmin (32 bit) | t_xmax (32 bit) | t_cid / t_xvac (32 bit) | t_ctid (6 bytes) |
+| t_infomask2     | t_infomask (16 bit: Hint Bits!)          | t_hoff (offset)   |
++-------------------------------------------------------------------------------+
+</code></pre>
+<h3>The Impact on VACUUM, Bloat, and Transaction Wraparound</h3>
+<p>Even under <code>Read Committed</code>, long-running transactions or orphaned <code>idle in transaction</code> sessions cause severe cluster degradation:
+1. <strong>Holding <code>OldestXmin</code> Back:</strong> An uncommitted transaction holds back the global <code>OldestXmin</code> horizon.
+2. <strong>Blocking <code>autovacuum</code>:</strong> PostgreSQL's <code>autovacuum</code> <strong>cannot purge dead tuples</strong> whose $xmax \ge \text{OldestXmin}$.
+3. <strong>Table &amp; Index Bloat:</strong> Concurrent updates accumulate dead tuples on disk. A 5 GB table can rapidly balloon to 50 GB.
+4. <strong>Transaction ID Wraparound:</strong> If the transaction horizon lags by $2^{31}$ transactions, PostgreSQL enforces a safety emergency shutdown into read-only mode to prevent catastrophic data corruption.</p>
+<pre><code class="language-sql">-- Monitoring dangerous long-running transactions holding autovacuum back:
+SELECT pid, 
+       usename, 
+       state, 
+       now() - xact_start AS xact_duration, 
+       now() - state_change AS state_duration, 
+       query 
+FROM pg_stat_activity 
+WHERE state IN ('active', 'idle in transaction') 
+  AND xact_start &lt; now() - INTERVAL '5 minutes'
+ORDER BY xact_start ASC;
+</code></pre>
+<h3>Highload Defenses Against Lost Update under Read Committed</h3>
+<pre><code class="language-java">@Service
+public class HighloadWalletService {
+
+    private final WalletRepository walletRepository;
+
+    public HighloadWalletService(WalletRepository walletRepository) {
+        this.walletRepository = walletRepository;
+    }
+
+    // Strategy 1: Atomic In-Place SQL Update (Zero Application Contention)
+    @Transactional
+    public void creditBalanceAtomic(Long walletId, BigDecimal amount) {
+        int updated = walletRepository.incrementBalanceAtomic(walletId, amount);
+        if (updated == 0) {
+            throw new IllegalStateException(&quot;Wallet not found or deactivated&quot;);
+        }
+    }
+
+    // Strategy 2: Pessimistic Row Locking (SELECT ... FOR UPDATE)
+    @Transactional
+    public void debitBalancePessimistic(Long walletId, BigDecimal amount) {
+        Wallet wallet = walletRepository.findByIdForUpdate(walletId)
+                .orElseThrow(() -&gt; new IllegalArgumentException(&quot;Wallet not found&quot;));
+
+        if (wallet.getBalance().compareTo(amount) &lt; 0) {
+            throw new IllegalStateException(&quot;Insufficient funds&quot;);
+        }
+        wallet.setBalance(wallet.getBalance().subtract(amount));
+    }
+}
+</code></pre>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. What happens if you execute <code>SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED</code> in PostgreSQL?</h3>
+<p><strong>Answer:</strong>
+The query executes successfully without syntax errors, but the isolation level is <strong>silently and automatically promoted to <code>Read Committed</code></strong>.
+In PostgreSQL's MVCC storage architecture, reading uncommitted (dirty) data is physically impossible:
+- The visibility checking routines (<code>HeapTupleSatisfiesVisibility</code>) evaluate whether a tuple's creating transaction has committed via CLOG status bits. If a transaction is <code>IN_PROGRESS</code>, the tuple is invisible to all other sessions.
+- Enabling Dirty Reads would require disabling transaction visibility validation, breaking consistency across heap pages, WAL, index trees, and TOAST storage.
+- PostgreSQL accepts the <code>READ UNCOMMITTED</code> syntax purely for ANSI SQL compliance, mapping it directly to <code>Read Committed</code>.</p>
+<hr />
+<h3>2. How does the EvalPlanQual (EPQ) re-check work, and can an <code>UPDATE</code> silently skip rows?</h3>
+<p><strong>Answer:</strong>
+Yes, an <code>UPDATE</code> can silently skip rows.
+When Transaction T2 attempts to update a row locked by Transaction T1:
+1. T2 pauses on the row lock held by T1.
+2. Once T1 commits, T2 wakes up and follows the tuple pointer <code>t_ctid</code> to inspect the updated version written by T1.
+3. PostgreSQL runs <strong>EvalPlanQual</strong>: it feeds the newly committed tuple into T2's original <code>WHERE</code> clause.
+4. If the predicate remains <code>true</code>, T2 applies its update to the new version.
+5. If T1's update modified columns such that T2's <code>WHERE</code> predicate is no longer satisfied (e.g., T1 changed <code>status = 'PENDING'</code> to <code>status = 'COMPLETED'</code>), EPQ evaluates to <code>false</code>. T2 skips the row without raising an error, and the updated row count returned is <code>0</code>.</p>
+<hr />
+<h3>3. Why can <code>SELECT ... FOR UPDATE</code> in PostgreSQL under Read Committed return a row that violates the original WHERE condition in complex JOINs?</h3>
+<p><strong>Answer:</strong>
+This is an established behavioral edge case in EvalPlanQual during multi-table joins.
+Consider:</p>
+<pre><code class="language-sql">SELECT * FROM parent p JOIN child c ON p.id = c.parent_id 
+WHERE c.status = 'ACTIVE' FOR UPDATE OF p;
+</code></pre>
+<ol>
+<li>The query executor builds an execution plan and finds a matching row pair where <code>c.status = 'ACTIVE'</code>.</li>
+<li>When attempting to lock the <code>parent</code> row, the engine discovers a concurrent transaction just updated <code>parent</code> and committed.</li>
+<li>EPQ fetches the new <code>parent</code> tuple and re-evaluates the join.</li>
+<li>In older PostgreSQL versions (pre-PostgreSQL 12), EPQ re-evaluated the join condition using the original snapshot's child tuple rather than re-reading a fresh child tuple. If a concurrent transaction had updated <code>child</code> to <code>INACTIVE</code>, the query could still lock and return the parent row. PostgreSQL 12+ substantially overhauled EPQ join handling, but best practice dictates locking both joined tables explicitly: <code>FOR UPDATE OF p, c</code>.</li>
+</ol>
+<hr />
+<h3>4. How does Read Committed in PostgreSQL differ from Read Committed in Oracle and Microsoft SQL Server?</h3>
+<p><strong>Answer:</strong>
+- <strong>PostgreSQL vs. Oracle:</strong> Both engines use non-blocking MVCC readers. However, Oracle stores historical row versions in a dedicated <strong>Undo Tablespace</strong> and modifies heap tables in-place. PostgreSQL writes new tuple versions directly into the main table heap pages, requiring the background <code>VACUUM</code> daemon to reclaim dead tuples. If Oracle runs out of undo space under long transactions, it throws <code>ORA-01555: snapshot too old</code>, whereas PostgreSQL experiences table and index bloat.
+- <strong>PostgreSQL vs. MS SQL Server:</strong> By default, standard MS SQL Server uses a <strong>locking concurrency model</strong> for Read Committed: <code>SELECT</code> queries acquire short-term Shared Locks (<code>S-locks</code>) that block concurrent writers and wait for active writers to finish. To achieve PostgreSQL's lock-free read behavior in MS SQL Server, administrators must explicitly enable <strong>Read Committed Snapshot Isolation (RCSI)</strong>, which utilizes the <code>tempdb</code> system database for row versioning.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><ul>
+<li><strong>Default Isolation:</strong> PostgreSQL defaults to <strong><code>Read Committed</code></strong>.</li>
+<li><strong>Core Mechanism:</strong> Implemented via <strong>MVCC</strong>; readers never block writers, and writers never block readers.</li>
+<li><strong>Statement Snapshot:</strong> Each individual SQL statement gets a fresh snapshot (<code>GetTransactionSnapshot()</code>).</li>
+<li><strong>Tuple Structure:</strong> <code>t_xmin</code> (creating transaction), <code>t_xmax</code> (deleting/updating transaction), and <code>t_infomask</code> (Hint Bits).</li>
+<li><strong>EvalPlanQual (EPQ):</strong> Mechanism that re-evaluates <code>WHERE</code> conditions on the newest committed tuple version when unblocking after a concurrent update.</li>
+<li><strong>READ UNCOMMITTED Behavior:</strong> Accepted syntactically, but automatically elevated to <code>Read Committed</code>.</li>
+<li><strong>Production Bloat Hazard:</strong> Long-running transactions or <code>idle in transaction</code> sessions hold back <code>OldestXmin</code>, preventing <code>autovacuum</code> from reclaiming dead tuples and leading to table bloat.</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>What is Read Committed</li>
+<li>What is Repeatable Read</li>
+<li>What is the Default Isolation Level in MySQL</li>
+<li>What is Lost Update</li>
+<li>What is Serializable</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-the-default-isolation-level-in-mysql.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is the Default Isolation Level in MySQL</span><span class="lv s">ADV</span></a><a href="what-is-transaction-propagation-in-spring.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Transaction Propagation in Spring</span><span class="lv s">ADV</span></a><a href="what-does-propagation-nested-do.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What Does Propagation NESTED Do</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

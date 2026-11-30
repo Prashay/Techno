@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What Happens If You Override Getter in Subclass of Immutable Class · Techno</title>
+<meta name="description" content="What Happens If You Override Getter in Subclass of Immutable Class — Intermediate Core Java interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-happens-if-you-override-getter-in-subclass-of-immutable-class" data-track="core-java">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cup"/></svg><a href="../topics.html#core-java">Core Java</a><svg class="i sm"><use href="#i-chev"/></svg><span>Immutability</span></div>
+<h1>What Happens If You Override Getter in Subclass of Immutable Class</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Immutability</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>30-Second Summary</h3>
+<p>If a class designed to be immutable is <strong>not protected against inheritance with the <code>final</code> modifier</strong>, a subclass can override its getter methods and return dynamically changing, random, or fabricated values.</p>
+<p>As a result, <strong>immutability guarantees are completely shattered</strong>:
+1. Java's dynamic method dispatch (<code>invokevirtual</code>) routes all getter invocations to the subclass's overridden implementation.
+2. Any client code operating through a reference of the base class assumes the object is immutable, yet receives mutating values across successive calls.
+3. Thread safety invariants are destroyed, hash-based collections misplace or corrupt elements, and security validations are rendered ineffective.</p>
+<hr />
+<h3>Code Example: Hijacking Immutability via Getter Overriding</h3>
+<pre><code class="language-java">// ❌ DESIGN DEFECT: Class is not declared final
+public class BankAccountBalance {
+    private final long cents; // Field is immutable in JVM heap memory
+
+    public BankAccountBalance(long cents) {
+        this.cents = cents;
+    }
+
+    public long getCents() {
+        return cents;
+    }
+}
+
+// 💥 Malicious or buggy mutable subclass:
+public class FraudulentBalance extends BankAccountBalance {
+    private long mutableCents;
+
+    public FraudulentBalance(long initialCents) {
+        super(initialCents);
+        this.mutableCents = initialCents;
+    }
+
+    public void setCents(long newCents) {
+        this.mutableCents = newCents; // Mutator method introduced
+    }
+
+    @Override
+    public long getCents() {
+        // 💥 HIJACKED: Returns mutable state instead of superclass final field
+        return this.mutableCents;
+    }
+}
+</code></pre>
+<h4>What Happens in Application Code:</h4>
+<pre><code class="language-java">// Client accepts base immutable type:
+BankAccountBalance balance = new FraudulentBalance(100_00);
+System.out.println(balance.getCents()); // Prints 10000
+
+// External caller mutates subclass state:
+((FraudulentBalance) balance).setCents(999_999_00);
+
+// Base immutable reference produces mutated output!
+System.out.println(balance.getCents()); // Prints 99999900 (Invariant broken!)
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Violation of the Liskov Substitution Principle (LSP)</h3>
+<p>The <strong>Liskov Substitution Principle (LSP)</strong> requires that subtypes must be substitutable for their base types without altering program correctness.
+The base type contract specifies:
+- <strong>Determinism:</strong> Successive invocations of <code>getCents()</code> return the exact same value across the object's entire lifecycle.
+- <strong>Thread Safety:</strong> Instances can be freely shared across threads without synchronization.
+The subclass <code>FraudulentBalance</code> violates both invariants, converting a reliable value object into an unpredictable concurrency and state hazard.</p>
+<hr />
+<h3>Production Failure Modes</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Vulnerable Area</th>
+<th style="text-align: left;">Mechanism of Failure</th>
+<th style="text-align: left;">Production Impact</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>HashMap</code> / <code>HashSet</code> Keys</strong></td>
+<td style="text-align: left;">Modifying subclass state dynamically changes <code>hashCode()</code> and <code>equals()</code></td>
+<td style="text-align: left;">Entries stranded in incorrect buckets, unretrievable values (<code>map.get()</code> returns <code>null</code>), permanent memory leaks</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Thread Safety &amp; Visibility</strong></td>
+<td style="text-align: left;">Base <code>cents</code> field has JMM §17.5 freeze barrier protection; subclass mutable field does not</td>
+<td style="text-align: left;">Data races, stale reads from CPU L1/L2 caches, torn reads on 64-bit values (<code>long</code>/<code>double</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Security Boundaries (TOCTOU)</strong></td>
+<td style="text-align: left;">Security layer validates balance threshold; attacker thread mutates subclass field before transfer executes</td>
+<td style="text-align: left;">Balance fraud, privilege escalation, authorization bypass</td>
+</tr>
+</tbody>
+</table></div>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Bytecode Mechanics and Dynamic Dispatch</h3>
+<p>At the Java bytecode level, calling a non-private, non-static instance method compiles to an <strong><code>invokevirtual</code></strong> instruction:</p>
+<pre><code>invokevirtual #7 // Method BankAccountBalance.getCents:()J
+</code></pre>
+<ol>
+<li>During execution, the CPU reads the target object's header (<em>Mark Word</em> and <em>Klass Word</em>) to find its virtual method table (<strong><code>vtable</code></strong>).</li>
+<li>Because the concrete heap instance is <code>FraudulentBalance</code>, the method pointer table directs execution to the subclass's overridden method body.</li>
+<li><strong>Core Senior Insight:</strong> The Java Memory Model (JMM) guarantees memory visibility and initialization barriers for <code>final</code> fields, but <strong>the JMM cannot override JVM polymorphic method dispatch</strong>. If a getter is overridden, the JVM must execute the subclass bytecode.</li>
+</ol>
+<hr />
+<h3>JIT C2 Compiler Impact: Inline Cache Invalidation</h3>
+<p>When an immutable class is not <code>final</code> and has overriding subclasses:
+- The HotSpot C2 compiler cannot perform monomorphic direct call devirtualization.
+- The call site degrades into a <strong>Polymorphic Inline Cache (PIC)</strong> or megamorphic indirect <code>vtable</code> dispatch.
+- Method inlining is disabled or burdened with speculative guard checks, degrading getter invocation throughput by 300–500% in hot execution loops.</p>
+<hr />
+<h3>Architectural Defenses Against Getter Hijacking</h3>
+<pre><code>   1. Declare the Class `final` (Best Practice):
+      public final class BankAccountBalance { ... }
+
+   2. Declare Methods `final` (If class inheritance is mandatory):
+      public final long getCents() { return this.cents; }
+
+   3. Use Java 16+ Records:
+      public record BankAccountBalance(long cents) { } // Implicitly final
+
+   4. Sealed Classes (Java 17+):
+      public sealed class BankAccountBalance permits VerifiedBalance { ... }
+</code></pre>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. If base class methods invoke state via getters (<code>this.getCents()</code>) instead of reading private fields directly (<code>this.cents</code>), what happens if a subclass overrides that getter?</h3>
+<p><strong>Answer:</strong>
+This dramatically magnifies the vulnerability. If internal business methods of the superclass (e.g., <code>calculateInterest()</code>, <code>equals()</code>, or <code>compareTo()</code>) call <code>this.getCents()</code> rather than referencing <code>this.cents</code> directly, the subclass hijacks not only external consumers but <strong>the internal integrity and calculation algorithms of the superclass itself</strong>. For this reason, immutable class internals should always reference private fields directly (<code>this.cents</code>) or declare getters strictly <code>final</code>.</p>
+<hr />
+<h3>2. Does marking all getters <code>final</code> achieve complete immutability if the class itself remains non-final?</h3>
+<p><strong>Answer:</strong>
+No, it does not achieve complete immutability:
+1. The subclass can still introduce <strong>new mutable fields and mutator methods</strong>, creating an ambiguous hybrid object.
+2. The subclass can override <code>java.lang.Object</code> methods (<code>equals()</code>, <code>hashCode()</code>, <code>toString()</code>) unless they are also explicitly marked <code>final</code>, corrupting hash collections.
+3. Reflection-based frameworks and type guards checking <code>obj.getClass() == BankAccountBalance.class</code> will fail or reject valid domain instances. Complete immutability requires sealing the entire class (<code>final class</code>).</p>
+<hr />
+<h3>3. If an overridden getter is called concurrently with a subclass setter, what JMM visibility guarantees apply?</h3>
+<p><strong>Answer:</strong>
+If the subclass's mutable field is not declared <code>volatile</code> and access is not synchronized, there is <strong>no Happens-Before relationship</strong> (JMM §17.4) between the setter write and the getter read.
+A concurrent reader thread on another CPU core may:
+- Continuously read stale values from local L1/L2 CPU cache lines.
+- Experience a <strong>torn read</strong> on 32-bit JVM architectures for 64-bit primitives (<code>long</code> or <code>double</code>), reading half new bits and half old bits.
+- Read default uninitialized values (<code>0</code> or <code>null</code>) if publication of the subclass occurred before constructor completion.</p>
+<hr />
+<h3>4. What is the difference in call dispatch between <code>invokevirtual</code> and <code>invokeinterface</code> when calling an overridden getter?</h3>
+<p><strong>Answer:</strong>
+- <strong><code>invokevirtual</code>:</strong> Used when the reference is typed as a concrete or abstract class (<code>BankAccountBalance balance</code>). The JVM resolves the method pointer via a fixed offset in the class's <code>vtable</code>, which is extremely fast and branch-predictable.
+- <strong><code>invokeinterface</code>:</strong> Used when calling through an interface (<code>BalanceProvider balance</code>). Because different classes may implement the interface in different orders, the method does not have a fixed offset in the class vtable. The JVM must perform an interface table (<strong><code>itable</code></strong>) lookup or rely on dynamic Inline Caching (Monomorphic/Polymorphic Inline Cache), introducing additional lookup overhead until stabilized.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Key Takeaways</h3>
+<ul>
+<li><strong>Polymorphic Dispatch:</strong> Bytecode <code>invokevirtual</code> ensures the subclass's overridden getter is executed even when referenced by the base type.</li>
+<li><strong>Contract Breach:</strong> Violates the Liskov Substitution Principle (LSP) by swapping deterministic immutable state for mutable behavior.</li>
+<li><strong>JMM Limits:</strong> <code>final</code> fields are safe in heap memory, but JMM cannot block virtual method overriding.</li>
+<li><strong>Collection Hazard:</strong> Dynamic getter outputs corrupt <code>hashCode()</code>/<code>equals()</code>, losing keys inside <code>HashMap</code>.</li>
+<li><strong>Primary Remedy:</strong> Always mark immutable classes <strong><code>final</code></strong>, or use Java 16+ <strong><code>record</code></strong>.</li>
+</ul>
+<hr />
+<h3>Red Flags to Avoid</h3>
+<ul>
+<li>❌ <em>"If the superclass field is final, the overridden getter must return that final value."</em> (False; an overridden getter can return any computation or subclass mutable field).</li>
+<li>❌ <em>"Polymorphism does not apply to getters returning primitives."</em> (False; primitive return types follow identical virtual method table dispatch).</li>
+<li>❌ <em>"Declaring fields final is sufficient; making the class final is optional."</em> (False; getter overriding completely bypasses the superclass fields).</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>Why Should an Immutable Class Be final — Prohibiting subclassing</li>
+<li>Can You Inherit From an Immutable Class — Inheritance risks</li>
+<li>Is It Enough to Make All Fields final for Immutability — Field vs class immutability</li>
+<li>What Happens If You Modify a Mutable Key in HashMap — Key mutation failure modes</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="how-does-string-pool-work-and-how-is-it-related-to-immutability.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How Does String Pool Work and How is It Related to Immutability</span><span class="lv m">INT</span></a><a href="can-you-change-string-value-via-reflection.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Can You Change String Value via Reflection</span><span class="lv j">BEG</span></a><a href="what-is-record-and-how-does-it-help-create-immutable-classes.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Record and How Does It Help Create Immutable Classes</span><span class="lv j">BEG</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Core Java</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

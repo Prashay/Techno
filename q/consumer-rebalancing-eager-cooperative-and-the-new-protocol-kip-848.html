@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Consumer rebalancing: eager, cooperative and the new protocol (KIP-848) · Techno</title>
+<meta name="description" content="Consumer rebalancing: eager, cooperative and the new protocol (KIP-848) — Advanced Microservices &amp; messaging interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="consumer-rebalancing-eager-cooperative-and-the-new-protocol-kip-848" data-track="microservices">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-boxes"/></svg><a href="../topics.html#microservices">Microservices &amp; messaging</a><svg class="i sm"><use href="#i-chev"/></svg><span>Apache Kafka</span></div>
+<h1>Consumer rebalancing: eager, cooperative and the new protocol (KIP-848)</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Apache Kafka</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> A rebalance moves partitions between consumers in a group. Newer protocols move only the partitions that must move, so the rest of the group keeps working.</p>
+<p><strong>Story:</strong> A teacher gives each class monitor some rows to watch.
+- <strong>Old way (eager):</strong> one monitor is absent. The teacher takes back <strong>all</strong> rows from everyone, then hands them out again. The class stops for a minute.
+- <strong>Better (cooperative):</strong> the teacher reassigns only the absent monitor's rows. Everyone else keeps watching.
+- <strong>Newest (KIP-848):</strong> the principal's office (the broker) decides the plan. Monitors just check in and follow it.</p>
+<p><strong>How it works:</strong>
+1. <strong>What starts a rebalance:</strong> a consumer joins, leaves or crashes. A consumer is too slow (<code>max.poll.interval.ms</code>). Partitions are added. The subscription changes.
+2. <strong>Eager (classic protocol, Range or RoundRobin assignor):</strong> all consumers give up all partitions, rejoin, and get a new plan. Everyone stops ("stop the world").
+3. <strong>Cooperative incremental</strong> (<code>CooperativeStickyAssignor</code>): only the partitions that move are revoked. Others keep running. It may take two short rounds.
+4. <strong>New consumer group protocol (KIP-848):</strong> production-ready in Kafka 4.0. The <strong>broker's group coordinator</strong> computes the plan, not a consumer. Changes are small and incremental. There is no global "everyone wait" step. The client opts in with <code>group.protocol=consumer</code> (the client default is still <code>classic</code>, even in Kafka 4.4).
+5. With the new protocol, some settings move to the broker side. For example, <code>partition.assignment.strategy</code> is not used. The broker uses <code>group.consumer.assignors</code> instead. Session timeout and heartbeat interval also become broker settings (<code>group.consumer.session.timeout.ms</code>, <code>group.consumer.heartbeat.interval.ms</code>).
+6. <strong>Static membership:</strong> give each consumer a fixed <code>group.instance.id</code> (for example the pod name). If it restarts within the session timeout, it gets the same partitions back with no rebalance. Great for rolling deploys.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant C1 as Consumer1
+    participant C2 as Consumer2
+    participant G as Coordinator
+    participant C3 as Consumer3
+    Note over C1,C2: C1 owns P0 P1 P2, C2 owns P3 P4 P5
+    C3-&gt;&gt;G: Join group
+    G-&gt;&gt;C1: Give up P2 only
+    G-&gt;&gt;C2: Give up P5 only
+    Note over C1,C2: P0 P1 P3 P4 keep running, no stop
+    C1--&gt;&gt;G: P2 released
+    C2--&gt;&gt;G: P5 released
+    G-&gt;&gt;C3: You now own P2 and P5
+</pre></figure>
+<p><strong>Example:</strong> Spring Boot <code>application.yml</code>.</p>
+<pre><code class="language-yaml">spring:
+  kafka:
+    consumer:
+      group-id: payment-service
+      max-poll-records: 200                 # less work per poll, fewer &quot;too slow&quot; kicks
+      properties:
+        group.protocol: consumer            # new KIP-848 protocol (Kafka 4.0+ clients and brokers)
+        group.instance.id: ${HOSTNAME}      # static membership: pod name stays the same
+</code></pre>
+<p>On the classic protocol, use cooperative rebalancing instead:</p>
+<pre><code class="language-properties">partition.assignment.strategy=org.apache.kafka.clients.consumer.CooperativeStickyAssignor
+</code></pre>
+<p><strong>Good and bad:</strong>
+| Good | Bad |
+|---|---|
+| Cooperative and KIP-848: no full stop when one pod changes | Mixed old and new settings during migration can confuse |
+| Static membership: rolling restarts cause no rebalance | A really dead static member is noticed only after the session timeout |
+| KIP-848: broker decides, simpler and faster clients | Needs Kafka 4.0+ brokers and new clients |</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>A rebalance moves partitions when consumers join, leave or are too slow. The old eager protocol stops the whole group. Cooperative sticky moves only the needed partitions. Since Kafka 4.0, the new KIP-848 protocol lets the broker compute assignments incrementally, and clients opt in with group.protocol=consumer. For Kubernetes I also use static membership with group.instance.id, so a rolling restart does not trigger a rebalance.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Why does my group rebalance again and again?</strong> Usually processing takes longer than <code>max.poll.interval.ms</code> (default 5 minutes). Lower <code>max.poll.records</code>, make processing faster, or hand slow work to another system.
+- <strong>What happens to uncommitted work in a rebalance?</strong> The new owner starts from the last committed offset. Some messages are processed again, so consumers must be idempotent.
+- <strong>Can I see who owns which partition?</strong> <code>kafka-consumer-groups.sh --describe --group payment-service --members --verbose</code>.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="exactly-once-and-kafka-transactions.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Exactly-once and Kafka transactions</span><span class="lv s">ADV</span></a><a href="schema-registry-with-avro-and-protobuf.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Schema Registry with Avro and Protobuf</span><span class="lv m">INT</span></a><a href="retries-and-dead-letter-topics-in-spring-kafka.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Retries and dead letter topics in Spring Kafka</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Microservices &amp; messaging</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

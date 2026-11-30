@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Countdown timer and stopwatch · Techno</title>
+<meta name="description" content="Countdown timer and stopwatch — Intermediate Frontend interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="countdown-timer-and-stopwatch" data-track="frontend">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layout"/></svg><a href="../topics.html#frontend">Frontend</a><svg class="i sm"><use href="#i-chev"/></svg><span>Machine coding round (React)</span></div>
+<h1>Countdown timer and stopwatch</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Machine coding round (React)</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>Requirements:</strong> Countdown: start, pause, reset, call <code>onDone</code> at zero. Stopwatch: start, pause and continue. Accurate even if the tab is slow.</p>
+<p><strong>State design:</strong>
+- Store <strong>clock times</strong> in refs (<code>endAt</code>, <code>startedAt</code>), not "seconds left minus 1". Intervals are not exact: browsers slow down timers in background tabs, so counting ticks drifts.
+- On each tick, calculate from <code>Date.now()</code>. The display is always correct when the user comes back.
+- <code>running</code> in state. The effect depends on it, so pause and unmount always clear the interval.
+- <code>useEffectEvent</code> for <code>onDone</code>, so a new <code>onDone</code> from the parent does not restart the timer.</p>
+<pre><code class="language-tsx">import { useEffect, useEffectEvent, useRef, useState } from &quot;react&quot;;
+
+const fmt = (ms: number) =&gt; {
+  const s = Math.ceil(ms / 1000);
+  return `${String(Math.floor(s / 60)).padStart(2, &quot;0&quot;)}:${String(s % 60).padStart(2, &quot;0&quot;)}`;
+};
+
+export function Countdown({ seconds, onDone }: { seconds: number; onDone: () =&gt; void }) {
+  const [left, setLeft] = useState(seconds * 1000);    // ms left, shown on screen
+  const [running, setRunning] = useState(false);
+  const endAt = useRef(0);                             // clock time when we reach zero
+  const done = useEffectEvent(onDone);
+
+  useEffect(() =&gt; {
+    if (!running) return;
+    const id = setInterval(() =&gt; {
+      const rest = Math.max(0, endAt.current - Date.now()); // read the clock: no drift from slow ticks
+      setLeft(rest);
+      if (rest === 0) { clearInterval(id); setRunning(false); done(); }
+    }, 250);
+    return () =&gt; clearInterval(id);                    // pause or unmount stops the interval
+  }, [running]);
+
+  function start() { endAt.current = Date.now() + left; setRunning(true); }
+  function reset() { setRunning(false); setLeft(seconds * 1000); }
+  return (
+    &lt;div&gt;
+      &lt;p role=&quot;timer&quot; aria-live=&quot;off&quot;&gt;{fmt(left)}&lt;/p&gt;
+      {running ? &lt;button onClick={() =&gt; setRunning(false)}&gt;Pause&lt;/button&gt;
+        : &lt;button onClick={start} disabled={left === 0}&gt;Start&lt;/button&gt;}
+      &lt;button onClick={reset}&gt;Reset&lt;/button&gt;
+    &lt;/div&gt;
+  );
+}
+
+export function Stopwatch() {
+  const [elapsed, setElapsed] = useState(0);
+  const [running, setRunning] = useState(false);
+  const startedAt = useRef(0);
+  useEffect(() =&gt; {
+    if (!running) return;
+    const id = setInterval(() =&gt; setElapsed(Date.now() - startedAt.current), 100);
+    return () =&gt; clearInterval(id);
+  }, [running]);
+  function start() { startedAt.current = Date.now() - elapsed; setRunning(true); } // keep time already counted
+  return &lt;button onClick={running ? () =&gt; setRunning(false) : start}&gt;{(elapsed / 1000).toFixed(1)}s&lt;/button&gt;;
+}
+</code></pre>
+<p><strong>Edge cases and follow-ups:</strong>
+- <strong>Cleanup:</strong> without <code>clearInterval</code> in the cleanup, every start would add another interval, and the timer would speed up.
+- <strong>Stale closure:</strong> a <code>setInterval</code> that reads <code>left</code> from state would see the old value. Reading the clock and refs avoids that. See <a href="#stale-closures">Stale closures</a>.
+- <strong>Laps</strong> for the stopwatch: push <code>elapsed</code> into an array.
+- <strong>Screen readers:</strong> do not announce every second (<code>aria-live="off"</code>). Announce only "Time is up".
+- <strong>Server time:</strong> for auctions or exams, get the end time from the server. The user's clock can be wrong.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="multi-step-form-with-progress-bar.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Multi-step form with progress bar</span><span class="lv m">INT</span></a><a href="virtualized-list.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Virtualized list</span><span class="lv m">INT</span></a><a href="usefetch-and-usedebounce-custom-hooks.html"><svg class="i"><use href="#i-msg-q"/></svg><span>useFetch and useDebounce custom hooks</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Frontend</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

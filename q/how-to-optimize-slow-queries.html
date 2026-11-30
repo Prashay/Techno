@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How to optimize slow queries · Techno</title>
+<meta name="description" content="How to optimize slow queries — Advanced Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-to-optimize-slow-queries" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Databases SQL PostgreSQL</span></div>
+<h1>How to optimize slow queries</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Databases SQL PostgreSQL</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p><strong>Query optimization</strong> is the systematic engineering process of detecting, diagnosing, and eliminating performance bottlenecks across the database engine and application data access layers to minimize latency and hardware resource consumption.</p>
+<figure class="mmd"><pre class="mermaid">graph TD
+    A[&quot;1. Detect Bottleneck (pg_stat_statements / Slow Query Logs)&quot;] --&gt; B[&quot;2. Inspect Execution Plan (EXPLAIN ANALYZE BUFFERS)&quot;]
+    B --&gt; C[&quot;3. Diagnose Root Cause (Seq Scan, Memory Spill, N+1 Query)&quot;]
+    C --&gt; D[&quot;4. Remediate (Indexes, SQL Refactoring, Memory Tuning)&quot;]
+    D --&gt; E[&quot;5. Verify (Re-measure Latency &amp; Buffer Hit Ratios)&quot;]
+</pre></figure>
+<h3>Simple Real-World Analogy</h3>
+<p>Imagine locating a specific book in a massive university library containing millions of volumes:
+- <strong>Unoptimized Query (<code>Seq Scan</code>):</strong> The librarian starts at Shelf 1 and inspects every single book title one by one until finding the requested title. It takes 3 hours.
+- <strong>Optimized Query (B-Tree Index):</strong> The librarian consults the alphabetical card catalog (<strong>B-Tree Index</strong>), identifies the exact aisle, shelf, and call number in 5 seconds, walks directly to the location, and retrieves the book in 15 seconds.</p>
+<h3>The 4-Step Practical Optimization Loop</h3>
+<ol>
+<li><strong>Identify the Slow Query:</strong> Capture the slow statement using application APM tools (Datadog, OpenTelemetry) or the <code>pg_stat_statements</code> catalog.</li>
+<li><strong>Inspect the Plan:</strong> Run <code>EXPLAIN (ANALYZE, BUFFERS) &lt;query&gt;;</code> to capture real wall-clock timing and memory metrics.</li>
+<li><strong>Diagnose the Primary Culprit:</strong>
+   - A sequential scan (<code>Seq Scan</code>) reading millions of rows to return a handful of tuples.
+   - An in-memory sort or hash aggregation spilling temporary files to disk (<code>Disk: XX kB</code>).
+   - A vast discrepancy between estimated rows (<code>rows=1</code>) and actual emitted rows (<code>actual rows=500000</code>).</li>
+<li><strong>Remediate and Verify:</strong> Add an index, rewrite the SQL query, run <code>ANALYZE</code> to update statistics, or allocate <code>work_mem</code>.</li>
+</ol>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>5 Most Common Performance Pitfalls and Direct Solutions</h3>
+<h4>1. Missing Index or Sequential Scan on Large Tables</h4>
+<pre><code class="language-sql">-- ❌ SLOW: Scans 10,000,000 rows from disk for a single record
+SELECT * FROM users WHERE email = 'alex@company.com';
+
+-- ✅ SOLUTION: Dedicated B-Tree Index
+CREATE INDEX idx_users_email ON users(email);
+-- Drops query execution time from 150 ms to 0.05 ms!
+</code></pre>
+<h4>2. Function Wrapping in Predicates (The B-Tree Killer)</h4>
+<p>Wrapping an indexed column inside a SQL or custom function prevents PostgreSQL from using a standard B-tree index:</p>
+<pre><code class="language-sql">-- ❌ ANTI-PATTERN: Standard B-tree index on 'email' is completely bypassed!
+SELECT * FROM users WHERE LOWER(email) = 'alex@company.com';
+
+-- ✅ SOLUTION: Functional / Expression Index
+CREATE INDEX idx_users_email_lower ON users(LOWER(email));
+</code></pre>
+<h4>3. Implicit Type Casting</h4>
+<p>If the data type of a parameter does not match the column definition, PostgreSQL applies an implicit type conversion function across every row in the table, disabling index scans:</p>
+<pre><code class="language-sql">-- Column 'phone' is VARCHAR(32)
+-- ❌ Passing a numeric literal forces PostgreSQL to cast the entire table to numeric!
+SELECT * FROM clients WHERE phone = 18005550199;
+-- Filter in plan: (phone::numeric = 18005550199::numeric) -&gt; Full Table Scan!
+
+-- ✅ SOLUTION: Strict parameter typing
+SELECT * FROM clients WHERE phone = '18005550199';
+</code></pre>
+<h4>4. Insufficient Memory for Sorting and Hashing (Disk Spills)</h4>
+<pre><code class="language-sql">EXPLAIN (ANALYZE, BUFFERS) 
+SELECT * FROM transactions ORDER BY created_at DESC;
+-- In Plan: Sort Method: external merge Disk: 45000kB (50x slower due to disk I/O!)
+
+-- ✅ SOLUTION: Allocate adequate work_mem for the session:
+SET work_mem = '128MB';
+-- In Plan: Sort Method: quicksort Memory: 48000kB (Pure RAM execution!)
+</code></pre>
+<h4>5. The ORM N+1 Query Cascade in Spring Data / Hibernate</h4>
+<p>In Java enterprise applications, lazy loading (<code>FetchType.LAZY</code>) is the leading cause of database performance degradation:</p>
+<pre><code class="language-java">// ❌ CRITICAL ANTI-PATTERN: 1 query for customers + 1,000 separate queries for orders!
+List&lt;Customer&gt; customers = customerRepository.findAll();
+for (Customer c : customers) {
+    System.out.println(c.getOrders().size()); // Fires an individual SELECT orders query per customer!
+}
+
+// ✅ PRODUCTION SOLUTION 1: JPQL JOIN FETCH
+@Query(&quot;SELECT DISTINCT c FROM Customer c LEFT JOIN FETCH c.orders&quot;)
+List&lt;Customer&gt; findAllWithOrders();
+
+// ✅ PRODUCTION SOLUTION 2: Spring Data @EntityGraph
+@EntityGraph(attributePaths = {&quot;orders&quot;})
+List&lt;Customer&gt; findAll();
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>The 4-Tier Optimization Pyramid</h3>
+<p>Senior database architects approach performance systematically, moving from application queries down to physical infrastructure:</p>
+<pre><code>┌────────────────────────────────────────────────────────┐
+│  Tier 1: SQL &amp; ORM Level (Indexes, JOIN FETCH, DTOs)   │
+├────────────────────────────────────────────────────────┤
+│  Tier 2: DB Config Level (work_mem, random_page_cost)  │
+├────────────────────────────────────────────────────────┤
+│  Tier 3: Architecture Level (Partitioning, Views, Pool)│
+├────────────────────────────────────────────────────────┤
+│  Tier 4: Infrastructure Level (NVMe SSDs, RAM, OS IO) │
+└────────────────────────────────────────────────────────┘
+</code></pre>
+<h3>Architectural Scalability Patterns</h3>
+<h4>1. Declarative Table Partitioning</h4>
+<p>For high-volume append tables exceeding 50M–100M rows (audit logs, financial ledgers, time-series data):</p>
+<pre><code class="language-sql">CREATE TABLE payment_events (
+    id bigserial,
+    event_time timestamptz NOT NULL,
+    amount numeric
+) PARTITION BY RANGE (event_time);
+
+CREATE TABLE payment_events_2026_01 PARTITION OF payment_events
+    FOR VALUES FROM ('2026-01-01') TO ('2026-02-01');
+
+-- The optimizer uses Partition Pruning:
+SELECT * FROM payment_events WHERE event_time &gt;= '2026-01-15';
+-- Scans ONLY the January 2026 partition, skipping gigabytes of older years!
+</code></pre>
+<h4>2. Materialized Views with Concurrent Refresh</h4>
+<p>For analytical dashboards executing complex multi-table aggregations:</p>
+<pre><code class="language-sql">CREATE MATERIALIZED VIEW mv_daily_revenue AS
+SELECT store_id, DATE(created_at) AS day, SUM(total_amount) AS revenue
+FROM orders
+GROUP BY store_id, DATE(created_at);
+
+-- Add unique index to unlock non-blocking concurrent refreshes:
+CREATE UNIQUE INDEX idx_mv_daily_revenue ON mv_daily_revenue(store_id, day);
+
+-- Zero read-downtime background refresh:
+REFRESH MATERIALIZED VIEW CONCURRENTLY mv_daily_revenue;
+</code></pre>
+<h4>3. Connection Pooling Architecture (PgBouncer &amp; HikariCP)</h4>
+<p>Every client connection in PostgreSQL is a separate operating system process consuming 5–10 MB of RAM. Allocating 500 direct client connections causes CPU cache thrashing due to continuous OS <strong>context switching</strong>.</p>
+<p>The canonical connection sizing formula:
+$$\text{Optimal Pool Size} = (\text{CPU Cores} \times 2) + \text{Spindle Count}$$
+For a 16-core server, the optimal pool size is <strong>32–40 connections</strong>. For large-scale microservice clusters, place <strong>PgBouncer in Transaction Pooling Mode</strong> between applications and PostgreSQL to multiplex thousands of microservice sockets into a small, fixed pool of backend workers.</p>
+<h3>PostgreSQL Configuration Tuning for Modern NVMe SSDs</h3>
+<p>Default settings in <code>postgresql.conf</code> are tuned conservatively for legacy spinning hard drives:</p>
+<pre><code class="language-ini">shared_buffers = 16GB                  # 25% of total server RAM
+effective_cache_size = 48GB            # 75% of total server RAM (estimated OS cache)
+random_page_cost = 1.1                 # Crucial! Default 4.0 assumes HDDs; 1.1 reflects NVMe random read speed!
+work_mem = 64MB                        # Memory per sort/hash operation
+maintenance_work_mem = 2GB             # Memory for CREATE INDEX and VACUUM
+jit = off                              # Disable LLVM JIT for low-latency OLTP systems
+</code></pre>
+<h3>Cumulative Workload Discovery via <code>pg_stat_statements</code></h3>
+<pre><code class="language-sql">-- Top 5 queries consuming the most cumulative database CPU time:
+SELECT 
+    ROUND(total_exec_time::numeric, 2) AS total_time_ms,
+    calls,
+    ROUND(mean_exec_time::numeric, 2) AS avg_time_ms,
+    ROUND((100.0 * total_exec_time / SUM(total_exec_time) OVER())::numeric, 2) AS pct_cluster_load,
+    query
+FROM pg_stat_statements
+ORDER BY total_exec_time DESC
+LIMIT 5;
+</code></pre>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why didn't adding a B-tree index on <code>status</code> accelerate <code>SELECT * FROM users WHERE status = 'ACTIVE'</code>?</h3>
+<p><strong>Answer:</strong><br />
+Due to <strong>low selectivity (low cardinality)</strong>.<br />
+If 90% of the table rows have <code>status = 'ACTIVE'</code>, using an index requires reading 90% of the index pages followed by 90% of the heap pages via random, non-sequential I/O. A sequential scan (<code>Seq Scan</code>) reads the heap pages contiguously in order, which is significantly faster. The optimizer correctly rejects the index.<br />
+<strong>Solutions:</strong>
+1. Create a <strong>Partial Index</strong> for the rare values (<code>CREATE INDEX idx_users_inactive ON users(id) WHERE status != 'ACTIVE'</code>).
+2. Construct a <strong>Composite Index</strong> combining <code>status</code> with a highly selective column (<code>CREATE INDEX idx_users_status_created ON users(status, created_at DESC)</code>).</p>
+<h3>2. What is a Generic Plan in the PostgreSQL JDBC driver, and how can it cause severe production latency spikes?</h3>
+<p><strong>Answer:</strong><br />
+When an application uses parameterized Prepared Statements via <code>pgjdbc</code>, the driver tracks invocation count. After 5 executions (<code>prepareThreshold=5</code>), the driver switches from compiling <strong>Custom Plans</strong> (with bound literals) to a server-side <strong>Generic Plan</strong> (<code>$1</code>).<br />
+If the data distribution is heavily skewed (for example, tenant ID 42 has 5 rows, while tenant ID 1 has 1,000,000 rows), the generic plan calculates the <em>average cost</em> across all values. It concludes that the average lookup touches hundreds of thousands of rows and locks in a <strong><code>Seq Scan</code></strong> for all subsequent calls.<br />
+<strong>Remediation:</strong> Set <code>prepareThreshold=0</code> in the JDBC connection string or run <code>SET plan_cache_mode = 'force_custom_plan'</code>.</p>
+<h3>3. Why is reducing <code>random_page_cost</code> from 4.0 to 1.1 critical on modern SSD storage?</h3>
+<p><strong>Answer:</strong><br />
+The parameter <code>random_page_cost</code> tells the planner how expensive it is to read an 8 KB page at a random disk offset relative to a sequential page read (<code>seq_page_cost = 1.0</code>).<br />
+The default value of <code>4.0</code> was designed for mechanical hard drives with spinning platters and physical seek heads. On modern NVMe SSDs, random reads have virtually the exact same latency as sequential reads. Leaving <code>random_page_cost = 4.0</code> severely biases the optimizer against B-tree Index Scans, causing it to unnecessarily choose slow full table scans. Setting it to <code>1.1</code> allows the optimizer to properly favor index scans.</p>
+<h3>4. How does setting a connection pool (e.g. HikariCP) too large degrade query execution throughput?</h3>
+<p><strong>Answer:</strong><br />
+In PostgreSQL, each client connection is backed by a separate OS process, not a lightweight thread.<br />
+If an application allocates 200–500 connections to an 8-core or 16-core database server, hundreds of processes compete concurrently for CPU cores. The operating system spends massive amounts of time performing <strong>CPU context switching</strong> and managing process memory structures, while PostgreSQL processes contend for shared buffer spinlocks and latches. Reducing the pool to the optimal formula ($2 \times \text{cores} + \text{disks} \approx 20\text{--}35$ connections) eliminates latch contention, improves L1/L2/L3 CPU cache residency, and drastically lowers average query latency.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Core Concepts (First 30 Seconds)</h3>
+<ul>
+<li><strong>Methodology:</strong> Identify via <code>pg_stat_statements</code> $\longrightarrow$ Analyze via <code>EXPLAIN (ANALYZE, BUFFERS)</code> $\longrightarrow$ Fix at the lowest appropriate tier $\longrightarrow$ Verify with metrics.</li>
+<li><strong>Top Culprits:</strong> Missing indexes, functions wrapping indexed columns (<code>LOWER(email)</code>), implicit type casting, and ORM N+1 queries.</li>
+<li><strong>SSD Optimization:</strong> Lower <code>random_page_cost</code> to <code>1.1</code> to reflect NVMe storage speeds and prevent erroneous Seq Scans.</li>
+<li><strong>Memory Tuning:</strong> Increase <code>work_mem</code> to prevent sorts and hash tables from spilling to disk (<code>external merge Disk</code>).</li>
+<li><strong>Connection Sizing:</strong> Cap connection pools to $(\text{Cores} \times 2)$ to eliminate CPU context switching; use PgBouncer for microservices.</li>
+</ul>
+<h3>Advanced Architectural Knowledge</h3>
+<ul>
+<li><strong>Hibernate N+1:</strong> Fix with <code>JOIN FETCH</code>, <code>@EntityGraph</code>, or DTO projections (<code>Record</code> types).</li>
+<li><strong>Data Skew &amp; Generic Plans:</strong> Prevent slow generic plans on prepared statements using <code>SET plan_cache_mode = 'force_custom_plan'</code>.</li>
+<li><strong>Large Tables ($&gt;100\text{M}$ rows):</strong> Implement Declarative Partitioning to enable Partition Pruning.</li>
+<li><strong>Analytical Dashboards:</strong> Leverage Materialized Views with <code>REFRESH MATERIALIZED VIEW CONCURRENTLY</code>.</li>
+</ul>
+<h3>Red Flags (What NOT to Say)</h3>
+<ul>
+<li>❌ <em>"Optimization is just adding indexes to every single column in the WHERE clause."</em> (Causes severe write amplification, index bloat, and slows down DML).</li>
+<li>❌ <em>"If queries are slow, increase the HikariCP connection pool to 500 connections."</em> (Causes severe CPU context switching and latch contention).</li>
+<li>❌ <em>"Restarting PostgreSQL is a good first step to solve slow queries."</em> (Destroys the shared buffers cache and resets performance diagnostics).</li>
+<li>❌ <em>"EXPLAIN ANALYZE is safe to run on production DELETE queries."</em> (It executes the DELETE and permanently destroys data).</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>What is Explain plan — Comprehensive plan analysis and diagnostics</li>
+<li>What are indexes and why are they needed — Scan types and index mechanics</li>
+<li>Why is ANALYZE needed — Refreshing statistics to fix bad query plans</li>
+<li>What is VACUUM in PostgreSQL — Table bloat remediation and autovacuum tuning</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-a-composite-index.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is a composite index</span><span class="lv m">INT</span></a><a href="when-should-you-create-an-index.html"><svg class="i"><use href="#i-msg-q"/></svg><span>When should you create an index</span><span class="lv m">INT</span></a><a href="what-are-the-disadvantages-of-indexes.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What are the disadvantages of indexes</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

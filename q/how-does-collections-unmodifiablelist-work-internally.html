@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How does Collections.unmodifiableList() work internally · Techno</title>
+<meta name="description" content="How does Collections.unmodifiableList() work internally — Advanced Collections &amp; HashMap interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-does-collections-unmodifiablelist-work-internally" data-track="collections">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layers"/></svg><a href="../topics.html#collections">Collections &amp; HashMap</a><svg class="i sm"><use href="#i-chev"/></svg><span>Collections</span></div>
+<h1>How does Collections.unmodifiableList() work internally</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Collections</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>1. Architectural Foundation</h3>
+<p>The <strong><code>Collections.unmodifiableList()</code></strong> utility method is implemented via the classic <strong>Decorator (Wrapper) Pattern</strong>. It does not construct a new list, clone arrays, or copy elements in memory. Instead, it instantiates an instance of an internal package-private class (<code>Collections.UnmodifiableList</code>) that retains a direct reference to the original backing list.</p>
+<ul>
+<li><strong>Read Operations</strong> (<code>get()</code>, <code>size()</code>, <code>contains()</code>, <code>indexOf()</code>) are transparently forwarded to the underlying backing list.</li>
+<li><strong>Mutator Operations</strong> (<code>add()</code>, <code>set()</code>, <code>remove()</code>, <code>clear()</code>, <code>sort()</code>, <code>replaceAll()</code>) are explicitly overridden to unconditionally throw <strong><code>UnsupportedOperationException</code></strong>.</li>
+</ul>
+<pre><code class="language-java">List&lt;String&gt; rawList = new ArrayList&lt;&gt;();
+rawList.add(&quot;A&quot;);
+
+List&lt;String&gt; unmodifiable = Collections.unmodifiableList(rawList);
+
+unmodifiable.get(0);   // Delegated call: rawList.get(0) -&gt; returns &quot;A&quot;
+unmodifiable.add(&quot;B&quot;); // Intercepted call: throws new UnsupportedOperationException()
+</code></pre>
+<hr />
+<h3>2. Invocation Delegation Schema</h3>
+<pre><code>                 Call: get(0)
+  Caller ────────────────────────► UnmodifiableList (Decorator)
+                                            │
+                                            │ Delegates: list.get(0)
+                                            ▼
+                                     ArrayList (Backing List)
+                                            │
+                                  Returns element &quot;A&quot;
+
+                 Call: add(&quot;X&quot;)
+  Caller ────────────────────────► UnmodifiableList (Decorator)
+                                            │
+                                            ▼
+                                  throw new UnsupportedOperationException()
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>1. OpenJDK Source Code Dissection</h3>
+<p>Inside <code>java.util.Collections</code>, the decorator hierarchy is structured across nested static classes:</p>
+<pre><code class="language-java">// Base decorator for all collection types:
+static class UnmodifiableCollection&lt;E&gt; implements Collection&lt;E&gt;, Serializable {
+    private static final long serialVersionUID = 1820017757991046078L;
+    final Collection&lt;? extends E&gt; c; // Reference to backing collection
+
+    UnmodifiableCollection(Collection&lt;? extends E&gt; c) {
+        if (c == null) throw new NullPointerException();
+        this.c = c;
+    }
+
+    // Read methods delegate directly:
+    public int size()                   { return c.size(); }
+    public boolean isEmpty()            { return c.isEmpty(); }
+    public boolean contains(Object o)   { return c.contains(o); }
+
+    // Mutator methods are unconditionally blocked:
+    public boolean add(E e)             { throw new UnsupportedOperationException(); }
+    public boolean remove(Object o)      { throw new UnsupportedOperationException(); }
+    public boolean addAll(Collection&lt;? extends E&gt; coll) { throw new UnsupportedOperationException(); }
+    public void clear()                 { throw new UnsupportedOperationException(); }
+
+    // Iterators are wrapped in read-only proxies:
+    public Iterator&lt;E&gt; iterator() {
+        return new Iterator&lt;E&gt;() {
+            private final Iterator&lt;? extends E&gt; i = c.iterator();
+            public boolean hasNext() { return i.hasNext(); }
+            public E next()          { return i.next(); }
+            public void remove()     { throw new UnsupportedOperationException(); }
+        };
+    }
+}
+</code></pre>
+<p>The specialized class <code>UnmodifiableList</code> extends <code>UnmodifiableCollection</code> and implements the <code>List</code> interface:</p>
+<pre><code class="language-java">static class UnmodifiableList&lt;E&gt; extends UnmodifiableCollection&lt;E&gt; implements List&lt;E&gt; {
+    final List&lt;? extends E&gt; list;
+
+    UnmodifiableList(List&lt;? extends E&gt; list) {
+        super(list);
+        this.list = list;
+    }
+
+    public E get(int index) { return list.get(index); }
+    public int indexOf(Object o) { return list.indexOf(o); }
+    public int lastIndexOf(Object o) { return list.lastIndexOf(o); }
+
+    // Positional mutators blocked:
+    public E set(int index, E element) { throw new UnsupportedOperationException(); }
+    public void add(int index, E element) { throw new UnsupportedOperationException(); }
+    public E remove(int index) { throw new UnsupportedOperationException(); }
+
+    // Java 8 default method overrides:
+    public void replaceAll(UnaryOperator&lt;E&gt; operator) { throw new UnsupportedOperationException(); }
+    public void sort(Comparator&lt;? super E&gt; c) { throw new UnsupportedOperationException(); }
+
+    public List&lt;E&gt; subList(int fromIndex, int toIndex) {
+        return new UnmodifiableList&lt;&gt;(list.subList(fromIndex, toIndex));
+    }
+}
+</code></pre>
+<hr />
+<h3>2. Iterator Protection: <code>UnmodifiableListIterator</code></h3>
+<p>Calling <code>listIterator()</code> returns an <strong><code>UnmodifiableListIterator</code></strong> wrapper that blocks positional insertions and modifications:</p>
+<pre><code class="language-java">ListIterator&lt;String&gt; it = unmodifiable.listIterator();
+it.next();   // ✅ Allowed (reads next element)
+it.set(&quot;Z&quot;); // ❌ Throws UnsupportedOperationException!
+it.add(&quot;W&quot;); // ❌ Throws UnsupportedOperationException!
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>1. Dynamic Factory Branching: Preserving <code>RandomAccess</code></h3>
+<p>In <code>java.util.Collections</code>, the factory method conditionally selects one of two wrapper classes:</p>
+<pre><code class="language-java">public static &lt;T&gt; List&lt;T&gt; unmodifiableList(List&lt;? extends T&gt; list) {
+    return (list instanceof RandomAccess ?
+            new UnmodifiableRandomAccessList&lt;&gt;(list) :
+            new UnmodifiableList&lt;&gt;(list));
+}
+
+static class UnmodifiableRandomAccessList&lt;E&gt; extends UnmodifiableList&lt;E&gt; implements RandomAccess {
+    UnmodifiableRandomAccessList(List&lt;? extends E&gt; list) {
+        super(list);
+    }
+    @Override
+    public List&lt;E&gt; subList(int fromIndex, int toIndex) {
+        return new UnmodifiableRandomAccessList&lt;&gt;(list.subList(fromIndex, toIndex));
+    }
+}
+</code></pre>
+<p><strong>Algorithmic Significance:</strong>
+The <code>RandomAccess</code> interface is a marker interface. Standard algorithms (like <code>Collections.binarySearch()</code>) inspect whether a target list implements <code>RandomAccess</code>:
+- If true (e.g., <code>ArrayList</code>), the algorithm uses $O(1)$ index looping via <code>get(i)</code>.
+- If false (e.g., <code>LinkedList</code>), the algorithm falls back to iterator traversal to avoid quadratic $O(N^2)$ slowdowns.
+By preserving <code>RandomAccess</code> through <code>UnmodifiableRandomAccessList</code>, the wrapper ensures standard algorithms maintain optimal performance.</p>
+<hr />
+<h3>2. JIT Inlining &amp; Zero-Cost Delegation</h3>
+<p>At the machine-code level, invoking <code>unmodifiableList.get(i)</code> introduces almost zero execution overhead:
+- When code executes in a tight loop, the <strong>HotSpot C2 JIT Compiler</strong> performs <strong>Method Inlining</strong>.
+- Because the method is a single-statement forwarder (<code>return list.get(index)</code>), the call boundary is eliminated.
+- Monomorphic call-site profiling resolves the direct memory address of the backing array, compiling <code>unmodifiableList.get(i)</code> into a direct indexed memory read in <strong>1 CPU clock cycle</strong>.</p>
+<hr />
+<h3>3. Java 9+ Module Encapsulation vs. Legacy Reflection Bypasses</h3>
+<p>In Java 8 and earlier, untrusted code could bypass <code>unmodifiableList</code> using reflection:</p>
+<pre><code class="language-java">// Reflection bypass vulnerability (Java 8):
+Field listField = unmodifiableList.getClass().getDeclaredField(&quot;list&quot;);
+listField.setAccessible(true);
+List&lt;String&gt; rawBackingList = (List&lt;String&gt;) listField.get(unmodifiableList);
+rawBackingList.add(&quot;Hacked&quot;); // Successfully mutated the backing list!
+</code></pre>
+<p><strong>Modern Mitigation in Java 9+ (JPMS):</strong>
+The Java Platform Module System strictly encapsulates <code>java.base/java.util</code>. Attempting to invoke <code>field.setAccessible(true)</code> on internal collection fields throws an <strong><code>InaccessibleObjectException</code></strong>, preventing unauthorized access to the private <code>list</code> reference.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why did OpenJDK explicitly override <code>replaceAll()</code> and <code>sort()</code> in <code>UnmodifiableList</code> in Java 8 when default interface methods already existed?</h3>
+<p><strong>Answer:</strong>
+In Java 8, <code>List</code> introduced <code>default</code> implementations for <code>sort()</code> and <code>replaceAll()</code>. By default, <code>List.sort()</code> converts the list to an array, sorts the array, and iterates over the list setting elements via <code>listIterator.set()</code>.
+If <code>UnmodifiableList</code> had not explicitly overridden <code>sort()</code>, invoking <code>unmodList.sort()</code> would successfully perform the entire sort computation and only throw <code>UnsupportedOperationException</code> midway through when the iterator reached <code>set()</code>, leaving the list in a corrupted, partially mutated state.
+Explicitly overriding <code>sort()</code> and <code>replaceAll()</code> ensures <strong>Fail-Fast</strong> rejection before any computation or element access begins.</p>
+<hr />
+<h3>2. Why does OpenJDK implement two separate wrapper classes: <code>UnmodifiableRandomAccessList</code> and <code>UnmodifiableList</code>?</h3>
+<p><strong>Answer:</strong>
+<code>RandomAccess</code> is a marker interface.
+- If OpenJDK only provided a single class <code>UnmodifiableList</code> that implemented <code>RandomAccess</code>, wrapping a <code>LinkedList</code> would fraudulently mark it as supporting $O(1)$ random access, causing algorithms like <code>binarySearch()</code> to degrade to $O(N^2)$.
+- Conversely, if <code>UnmodifiableList</code> did <em>not</em> implement <code>RandomAccess</code>, wrapping an <code>ArrayList</code> would strip its random-access capabilities, degrading downstream algorithms to slow iterator traversals.
+Having two classes guarantees exact behavioral and algorithmic fidelity with the backing list.</p>
+<hr />
+<h3>3. Does <code>UnmodifiableList</code> inherit the serializability of the underlying list?</h3>
+<p><strong>Answer:</strong>
+<code>UnmodifiableCollection</code> implements <code>java.io.Serializable</code>. However, during serialization, Java's serialization engine recursively inspects the object graph.
+If the underlying backing list does <strong>not</strong> implement <code>Serializable</code> (for instance, a custom in-memory list implementation), attempting to serialize the <code>UnmodifiableList</code> via <code>ObjectOutputStream.writeObject()</code> will throw a runtime <strong><code>java.io.NotSerializableException</code></strong>.</p>
+<hr />
+<h3>4. How does JIT compilation optimize calls to <code>unmodifiableList.get(i)</code> in high-throughput hot paths?</h3>
+<p><strong>Answer:</strong>
+In high-throughput loops, the HotSpot C2 compiler applies <strong>Monomorphic Inlining</strong>:
+1. It detects that the call-site for <code>unmodifiableList.get(i)</code> always resolves to <code>Collections$UnmodifiableList.get()</code>.
+2. It inlines the wrapper's <code>get()</code> method body (<code>list.get(index)</code>).
+3. If the backing list is consistently an <code>ArrayList</code>, it inlines <code>ArrayList.get(index)</code> and bounds-checks directly against the backing array <code>elementData[index]</code>.
+4. As a result, the wrapper abstraction is completely eliminated at the assembly instruction level, executing with the exact same machine code performance as a raw array read.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Elevator Pitch</h3>
+<blockquote>
+<p>"<code>Collections.unmodifiableList()</code> implements the Decorator Pattern, returning a lightweight wrapper that stores a direct reference to the backing list. Read methods delegate directly to the underlying list, while mutating methods (<code>add</code>, <code>set</code>, <code>remove</code>, <code>sort</code>, <code>replaceAll</code>) unconditionally throw <code>UnsupportedOperationException</code>. The method dynamically selects <code>UnmodifiableRandomAccessList</code> if the backing list implements <code>RandomAccess</code>, preserving algorithm performance in utilities like <code>binarySearch()</code>. At runtime, HotSpot's C2 JIT compiler inlines delegation calls to achieve near-zero nanosecond overhead. It remains an $O(1)$ View; mutations to the original backing list remain visible through the wrapper."</p>
+</blockquote>
+<h3>High-Impact Architectural Facts</h3>
+<ul>
+<li><strong>Pattern:</strong> Classic Decorator pattern holding a <code>final List&lt;? extends E&gt; list</code> reference.</li>
+<li><strong>Fail-Fast Mutator Rejection:</strong> <code>sort()</code> and <code>replaceAll()</code> are explicitly overridden to throw <code>UnsupportedOperationException</code> prior to running default interface logic.</li>
+<li><strong>Marker Preservation:</strong> Implements <code>UnmodifiableRandomAccessList</code> to maintain $O(1)$ indexed search optimizations in <code>Collections.binarySearch()</code>.</li>
+<li><strong>Zero-Cost Abstraction:</strong> C2 JIT monomorphic inlining optimizes wrapper delegations into direct memory reads.</li>
+<li><strong>Module Encapsulation:</strong> Java 9 JPMS blocks reflection attacks on the internal <code>list</code> reference field via <code>InaccessibleObjectException</code>.</li>
+</ul>
+<h3>Common Pitfalls &amp; Red Flags</h3>
+<ul>
+<li>❌ <strong>Assuming <code>unmodifiableList</code> copies data into a new buffer:</strong> It is an $O(1)$ view wrapper holding a direct reference to the original list.</li>
+<li>❌ <strong>Believing <code>subList()</code> on an unmodifiable list returns a mutable sublist:</strong> <code>subList()</code> returns another nested <code>UnmodifiableList</code> wrapper.</li>
+<li>❌ <strong>Assuming <code>unmodifiableList</code> provides thread safety:</strong> Concurrent writes to the backing list cause <code>ConcurrentModificationException</code> during view iteration.</li>
+<li>❌ <strong>Calling <code>listIterator.set()</code>:</strong> The list iterator is wrapped in <code>UnmodifiableListIterator</code>, which blocks <code>set()</code>, <code>add()</code>, and <code>remove()</code>.</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>What is Collections.unmodifiableList() — High-level concepts and trade-offs</li>
+<li>What is the difference between Iterator and ListIterator — Iterator interface taxonomy</li>
+<li>How to get a synchronized collection — Synchronized decorator comparison</li>
+<li>What operations does the Collection interface support — Optional operations contract</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-the-difference-between-iterator-and-listiterator.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is the difference between Iterator and ListIterator</span><span class="lv m">INT</span></a><a href="what-are-fail-fast-and-fail-safe-iterators.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What are fail-fast and fail-safe iterators</span><span class="lv m">INT</span></a><a href="what-is-concurrentmodificationexception.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is ConcurrentModificationException</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Collections &amp; HashMap</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How to Find Out How Much Memory a String Occupies · Techno</title>
+<meta name="description" content="How to Find Out How Much Memory a String Occupies — Advanced Core Java interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-to-find-out-how-much-memory-a-string-occupies" data-track="core-java">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cup"/></svg><a href="../topics.html#core-java">Core Java</a><svg class="i sm"><use href="#i-chev"/></svg><span>String</span></div>
+<h1>How to Find Out How Much Memory a String Occupies</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">String</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p>Java lacks a native <code>sizeof</code> operator like C or C++. Consequently, determining the physical memory consumed by a string requires calculating the JVM heap layout of its constituent components.</p>
+<p>In HotSpot JVM, a <code>String</code> is <strong>not a single object, but two interconnected objects in the Java Heap</strong>:
+1. The <strong><code>java.lang.String</code> object instance</strong> (wrapper containing object headers, a reference pointer to the backing array, encoding flags, and the cached hashcode).
+2. The independent <strong>backing byte array <code>byte[] value</code></strong> (containing array headers, length metadata, actual character bytes, and 8-byte alignment padding).</p>
+<h3>In a Nutshell (30 Seconds)</h3>
+<p>On a standard 64-bit JVM with Compressed OOPs enabled (<code>-XX:+UseCompressedOops</code>, heap size up to 32 GB):
+$$\text{Total Memory} = \text{String Object (24 bytes)} + \text{byte[] Array (16 bytes header + data + 8-byte padding)}$$</p>
+<ul>
+<li>For Latin-1 characters (ASCII / Western Europe) in Java 9+: <strong>1 byte per character</strong>.</li>
+<li>For Cyrillic, Asian scripts, and emojis (UTF-16): <strong>2 bytes per character</strong>.</li>
+</ul>
+<pre><code class="language-java">// Memory calculation for &quot;Hello&quot; (5 characters Latin-1):
+// 1. String wrapper object: 24 bytes
+// 2. Backing array byte[5]: 16 bytes (header) + 5 bytes (data) = 21 bytes -&gt; padded to 24 bytes
+// TOTAL: 24 + 24 = 48 bytes in Java Heap!
+</code></pre>
+<p>For programmatic measurement, the OpenJDK <strong>JOL (Java Object Layout)</strong> library provides exact heap layout metrics:</p>
+<pre><code class="language-java">import org.openjdk.jol.info.GraphLayout;
+
+String text = &quot;Hello&quot;;
+long totalBytes = GraphLayout.parseInstance(text).totalSize(); // 48 bytes
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Shallow Size vs. Retained Size</h3>
+<ol>
+<li><strong>Shallow Size:</strong> The memory consumed <strong>solely by the <code>java.lang.String</code> wrapper object itself</strong>, excluding any referenced objects. On a 64-bit JVM with Compressed OOPs, the shallow size of a <code>String</code> is strictly <strong>24 bytes</strong>, regardless of string length.</li>
+<li><strong>Retained Size (Deep Size):</strong> The sum of the shallow size plus all objects exclusively reachable through it (i.e., <code>String</code> instance [24 bytes] + <code>byte[] value</code> array [16 bytes header + payload + padding]). This is the exact amount of memory freed when the string is garbage-collected.</li>
+</ol>
+<h3>HotSpot Memory Layout Breakdown (64-bit, Compressed OOPs)</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Field / Segment</th>
+<th>Size</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>String</code> Object</strong></td>
+<td>Mark Word</td>
+<td>8 bytes</td>
+<td>Locking state, GC age, identity hashcode</td>
+</tr>
+<tr>
+<td></td>
+<td>Compressed Klass Pointer</td>
+<td>4 bytes</td>
+<td>Compressed pointer to <code>java.lang.String.class</code></td>
+</tr>
+<tr>
+<td></td>
+<td><code>value</code> reference</td>
+<td>4 bytes</td>
+<td>Compressed OOP pointer to <code>byte[]</code></td>
+</tr>
+<tr>
+<td></td>
+<td><code>coder</code> flag</td>
+<td>1 byte</td>
+<td><code>0</code> = LATIN1, <code>1</code> = UTF16</td>
+</tr>
+<tr>
+<td></td>
+<td><code>hash</code></td>
+<td>4 bytes</td>
+<td>Cached 32-bit hash value</td>
+</tr>
+<tr>
+<td></td>
+<td><code>hashIsZero</code> (Java 13+)</td>
+<td>1 byte</td>
+<td>Flag indicating whether hash is explicitly 0</td>
+</tr>
+<tr>
+<td></td>
+<td>Alignment Padding</td>
+<td>2 bytes</td>
+<td>Padded to 8-byte boundary</td>
+</tr>
+<tr>
+<td><strong>Total Shallow Size</strong></td>
+<td></td>
+<td><strong>24 bytes</strong></td>
+<td>Fixed for every <code>String</code> instance</td>
+</tr>
+<tr>
+<td><strong><code>byte[]</code> Array</strong></td>
+<td>Mark Word</td>
+<td>8 bytes</td>
+<td>GC and locking metadata</td>
+</tr>
+<tr>
+<td></td>
+<td>Compressed Klass Pointer</td>
+<td>4 bytes</td>
+<td>Pointer to <code>[B.class</code> (byte array primitive class)</td>
+</tr>
+<tr>
+<td></td>
+<td><code>length</code></td>
+<td>4 bytes</td>
+<td>Array element count</td>
+</tr>
+<tr>
+<td></td>
+<td>Payload Data</td>
+<td>$N$ bytes</td>
+<td>$N \times 1$ byte for Latin-1, $N \times 2$ bytes for UTF-16</td>
+</tr>
+<tr>
+<td></td>
+<td>Alignment Padding</td>
+<td>0 to 7 bytes</td>
+<td>Padded to nearest multiple of 8 bytes</td>
+</tr>
+<tr>
+<td><strong>Total Array Size</strong></td>
+<td></td>
+<td><strong><code>align8(16 + N)</code></strong></td>
+<td>Variable depending on length and charset</td>
+</tr>
+</tbody>
+</table></div>
+<h3>String Memory Matrix in Java 17 / 21</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>String Example</th>
+<th>Length</th>
+<th>Encoding</th>
+<th><code>String</code> Shallow</th>
+<th><code>byte[]</code> Array</th>
+<th><strong>Total Retained Size</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>""</code> (Empty String)</td>
+<td>0</td>
+<td>Latin-1</td>
+<td>24 bytes</td>
+<td>16 bytes (0 data)</td>
+<td><strong>40 bytes</strong></td>
+</tr>
+<tr>
+<td><code>"A"</code></td>
+<td>1</td>
+<td>Latin-1</td>
+<td>24 bytes</td>
+<td>$16 + 1 \to$ 24 bytes</td>
+<td><strong>48 bytes</strong></td>
+</tr>
+<tr>
+<td><code>"Hello"</code></td>
+<td>5</td>
+<td>Latin-1</td>
+<td>24 bytes</td>
+<td>$16 + 5 \to$ 24 bytes</td>
+<td><strong>48 bytes</strong></td>
+</tr>
+<tr>
+<td><code>"Привет"</code></td>
+<td>6</td>
+<td>UTF-16</td>
+<td>24 bytes</td>
+<td>$16 + 12 \to$ 32 bytes</td>
+<td><strong>56 bytes</strong></td>
+</tr>
+<tr>
+<td>100 characters Latin-1</td>
+<td>100</td>
+<td>Latin-1</td>
+<td>24 bytes</td>
+<td>$16 + 100 \to$ 120 bytes</td>
+<td><strong>144 bytes</strong></td>
+</tr>
+<tr>
+<td>100 characters UTF-16</td>
+<td>100</td>
+<td>UTF-16</td>
+<td>24 bytes</td>
+<td>$16 + 200 \to$ 224 bytes</td>
+<td><strong>248 bytes</strong></td>
+</tr>
+</tbody>
+</table></div>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>The 32 GB Cliff: When Compressed OOPs Are Disabled</h3>
+<p>The JVM automatically enables Compressed Ordinary Object Pointers (<code>-XX:+UseCompressedOops</code>) as long as <code>-Xmx</code> does not exceed roughly 32 GB:
+- In compressed mode, 64-bit memory addresses are encoded into 32-bit pointers with a 3-bit shift ($2^{32} \times 8 = 32 \text{ GB}$).
+- <strong>What happens when setting <code>-Xmx33g</code>?</strong>
+  Compressed OOPs are <strong>disabled</strong>. All object pointers and Klass pointers expand from 4 bytes to full 64-bit <strong>8-byte pointers</strong>:
+  - <code>String</code> shallow size increases from 24 to <strong>32 bytes</strong>.
+  - <code>byte[]</code> array header increases from 16 to <strong>24 bytes</strong>.
+  - In an enterprise service holding 100 million strings, header overhead alone swells by <strong>1.6 gigabytes</strong>!
+  - <strong>The 32 GB Cliff Effect:</strong> A JVM configured with <code>-Xmx33g</code> frequently holds <em>less usable application data</em> than one configured with <code>-Xmx31g</code>.</p>
+<h3>Runtime Profiling: Instrumentation API vs. JOL</h3>
+<p>The Java platform includes the Java Agent Instrumentation API:</p>
+<pre><code class="language-java">public class ObjectSizeFetcher {
+    private static Instrumentation instrumentation;
+    public static void premain(String args, Instrumentation inst) {
+        instrumentation = inst;
+    }
+    public static long getShallowSize(Object o) {
+        return instrumentation.getObjectSize(o);
+    }
+}
+</code></pre>
+<p><strong>Critical Gotcha:</strong> <code>instrumentation.getObjectSize(str)</code> returns <strong>only Shallow Size (24 bytes)</strong>, whether the string has 5 characters or 5 million characters!
+To measure Retained Size without external dependencies like JOL, developers must implement recursive reflection graph traversals using an <code>IdentityHashMap</code> to track visited object references and prevent infinite loops.</p>
+<h3>Future JVM Evolution: Project Lilliput (Java 21+)</h3>
+<p>OpenJDK's <strong>Project Lilliput</strong> aims to compress object headers across the JVM:
+- Under experimental flags (<code>-XX:+UnlockExperimentalVMOptions -XX:+UseCompactObjectHeaders</code>), object headers are compressed from 12/16 bytes down to a <strong>single 64-bit word (8 bytes)</strong>, combining the Mark Word and a compressed class ID.
+- This shrinks <code>String</code> instance shallow size from 24 to <strong>16 bytes</strong>, and the <code>byte[]</code> array header from 16 to <strong>8 bytes</strong>, cutting the memory footprint of micro-strings by <strong>30% to 40%</strong>.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why does <code>instrumentation.getObjectSize("Text with 100,000 characters...")</code> return only 24 bytes?</h3>
+<p><strong>Answer:</strong>
+<code>Instrumentation.getObjectSize(Object obj)</code> measures strictly the <strong>Shallow Size</strong> of the supplied object reference:
+- It accounts solely for the object's direct header (Mark Word + Klass Word) and the fields declared directly within that class (primitives and 4-byte reference pointers).
+- It <strong>does not traverse object graph references</strong>.
+In <code>java.lang.String</code>, the <code>value</code> field is merely a 4-byte reference pointing to an independent <code>byte[]</code> object in the heap. The <code>String</code> wrapper is always 24 bytes under Compressed OOPs, while the backing array containing the 100,000 characters resides as a separate heap allocation ignored by <code>getObjectSize()</code>.</p>
+<h3>2. How much heap memory does an empty string literal <code>""</code> consume?</h3>
+<p><strong>Answer:</strong>
+An empty string <code>""</code> consumes exactly <strong>40 bytes</strong> (on a 64-bit JVM with Compressed OOPs):
+1. The <code>java.lang.String</code> wrapper: 12 bytes (header) + 4 bytes (<code>value</code> reference) + 1 byte (<code>coder</code>) + 4 bytes (<code>hash</code>) + 1 byte (<code>hashIsZero</code>) + 2 bytes (padding) = <strong>24 bytes</strong>.
+2. The <code>byte[0]</code> backing array: 12 bytes (header) + 4 bytes (<code>length = 0</code>) + 0 bytes (payload) = <strong>16 bytes</strong>.
+Total: $24 + 16 = \mathbf{40 \text{ bytes}}$.</p>
+<h3>3. Why can increasing a production server's heap from <code>-Xmx31g</code> to <code>-Xmx33g</code> cause it to crash with <code>OutOfMemoryError</code> sooner?</h3>
+<p><strong>Answer:</strong>
+Because passing the 32 GB threshold disables <strong>Compressed OOPs</strong> (<code>-XX:+UseCompressedOops</code> turns off):
+- Object references and class pointers expand from 32 bits (4 bytes) to 64 bits (8 bytes).
+- All object headers, array metadata, and reference fields across every collection, cache, and string expand by 30% to 50%.
+- For string- and collection-heavy applications, the increased pointer tax consumes 2 to 4 GB of additional heap space just for object overhead. The effective usable memory capacity at 33 GB is therefore <em>lower</em> than at 31 GB, causing Eden and Old Gen to saturate faster and triggering premature OutOfMemoryErrors.</p>
+<h3>4. If an application creates 100,000 variables declared as <code>String s = "admin"</code>, how much heap memory do they consume in aggregate?</h3>
+<p><strong>Answer:</strong>
+They consume exactly <strong>48 bytes</strong> across the entire application (plus stack frame pointer storage on thread stacks).
+Because <code>"admin"</code> is a string literal, the compiler and JVM canonicalize it into the <strong>String Pool</strong>. All 100,000 variables reference the <strong>exact same physical instance</strong> in the heap: one <code>String</code> object (24 bytes) and one shared <code>byte[5]</code> array (24 bytes).
+In contrast, if created via <code>new String("admin")</code>, 100,000 independent <code>String</code> instances would be allocated, consuming $100\,000 \times 24 \text{ bytes} \approx 2.4 \text{ MB}$ of heap memory.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Summary</h3>
+<blockquote>
+<p>"A Java string consists of two heap objects: the <code>String</code> wrapper (Shallow Size = 24 bytes with Compressed OOPs) and its backing <code>byte[] value</code> array (16 bytes header + payload + 8-byte alignment padding). Under Java 9+ Compact Strings, Latin-1 chars take 1 byte and UTF-16 chars take 2 bytes. An empty string consumes 40 bytes, and <code>"Hello"</code> consumes 48 bytes. To measure exact retained heap usage, use OpenJDK JOL (<code>GraphLayout.parseInstance().totalSize()</code>), as <code>Instrumentation.getObjectSize()</code> returns shallow size only."</p>
+</blockquote>
+<h3>Key Takeaways for Senior Interviews</h3>
+<ul>
+<li><strong>Shallow vs. Retained:</strong> Shallow size is always 24 bytes (with Compressed OOPs); Retained size includes the <code>byte[]</code> array.</li>
+<li><strong>Calculation Formula:</strong> $\text{Retained Size} = 24 + \text{align8}(16 + \text{len} \times (1 \ll \text{coder}))$.</li>
+<li><strong>Compressed OOPs Cliff:</strong> Exceeding 32 GB heap disables pointer compression, increasing string wrapper size to 32 bytes and array headers to 24 bytes.</li>
+<li><strong>Project Lilliput:</strong> Java 21+ compact object headers reduce object headers to 8 bytes, saving up to 40% memory on micro-strings.</li>
+<li><strong>String Pool Deduplication:</strong> A million identical literals consume the memory of only a single 48-byte instance in heap.</li>
+</ul>
+<h3>Red Flags to Avoid</h3>
+<ul>
+<li>❌ Stating that Java has a <code>sizeof</code> operator.</li>
+<li>❌ Calculating string size as simply "characters $\times$ 2 bytes" (ignoring the 40+ bytes of object and array header overhead).</li>
+<li>❌ Assuming <code>Instrumentation.getObjectSize()</code> returns the total memory of the string including its character buffer.</li>
+<li>❌ Forgetting the 8-byte memory alignment padding applied to all JVM heap allocations.</li>
+</ul>
+<h3>Related Questions</h3>
+<ul>
+<li>What are Compact Strings in Java 9+ — Latin-1 vs UTF-16 representation</li>
+<li>What is String Deduplication in G1 GC — Garbage collector string optimization</li>
+<li>How String Pool Works — Memory reuse mechanics</li>
+<li>Can You Modify String Contents via Reflection — Modifying internal fields</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="can-you-modify-string-contents-via-reflection.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Can You Modify String Contents via Reflection</span><span class="lv s">ADV</span></a><a href="what-is-string-deduplication-in-g1-gc.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is String Deduplication in G1 GC</span><span class="lv s">ADV</span></a><a href="why-string-implements-comparable-and-charsequence.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Why String implements Comparable and CharSequence</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Core Java</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

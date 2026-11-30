@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is a correlated subquery · Techno</title>
+<meta name="description" content="What is a correlated subquery — Advanced Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-a-correlated-subquery" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Databases SQL PostgreSQL</span></div>
+<h1>What is a correlated subquery</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Databases SQL PostgreSQL</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p>A <strong>correlated subquery</strong> is an inner SQL subquery that references one or more column values from the <strong>outer query block</strong>.</p>
+<p>Because of this cross-reference, the inner subquery cannot execute as an independent, standalone query. Logically, the database engine must re-evaluate the inner subquery <strong>once for every single row</strong> processed by the outer query (conceptually identical to a nested <code>for</code> loop in programming).</p>
+<h3>Simple Analogy</h3>
+<p>Imagine a teacher grading a stack of 100 student exam papers. For each student's paper, the teacher must open a separate cabinet, search through thousands of historical attendance records for that specific student, calculate a custom attendance bonus, and write it on the exam. The teacher opens and searches the cabinet 100 separate times.</p>
+<pre><code class="language-sql">-- For every customer, retrieve the amount of their most recent order
+SELECT 
+    c.name,
+    (SELECT o.total_amount 
+     FROM orders o 
+     WHERE o.customer_id = c.customer_id  -- ⚠️ References the outer row 'c.customer_id'
+     ORDER BY o.created_at DESC 
+     LIMIT 1) AS last_order_amount
+FROM customers c;
+</code></pre>
+<h3>Why It Matters</h3>
+<p>While correlated subqueries are intuitive and readable, on large tables (e.g., 1,000,000 rows) an unoptimized correlated subquery executes 1,000,000 separate sub-queries, creating severe $O(N \times M)$ database performance bottlenecks.</p>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Logical vs. Physical Execution</h3>
+<h4>The Logical Conceptual Model: $O(N \times M)$</h4>
+<pre><code class="language-python">for outer_row in outer_table:               # N rows (e.g., 1,000,000 customers)
+    result = execute_subquery(outer_row.id) # Executes 1,000,000 separate times!
+    emit(outer_row, result)
+</code></pre>
+<h4>Physical Decorrelation (Unnesting to Semi-Join)</h4>
+<p>Whenever possible, PostgreSQL's cost-based query optimizer attempts to <strong>decorrelate</strong> subqueries into set-based joins:</p>
+<pre><code class="language-sql">-- Written as a Correlated EXISTS query:
+SELECT * FROM customers c
+WHERE EXISTS (
+    SELECT 1 FROM orders o 
+    WHERE o.customer_id = c.customer_id AND o.total_amount &gt; 500
+);
+
+-- Decorrelated by PostgreSQL into:
+-- Plan: Hash Semi-Join (Executes in O(N + M) time via a single hash table pass!)
+</code></pre>
+<h3>Identifying <code>SubPlan</code> vs. <code>InitPlan</code> in Execution Plans</h3>
+<p>When inspecting queries with <code>EXPLAIN (ANALYZE, BUFFERS)</code>:</p>
+<ol>
+<li><strong><code>SubPlan</code> (The Warning Sign — Per-Row Execution):</strong> The subquery remains correlated and executes iteratively for <strong>every outer row</strong>:
+   <code>Seq Scan on customers c
+     SubPlan 1 -&gt; Aggregate -&gt; Index Scan on orders o (customer_id = c.customer_id)</code></li>
+<li><strong><code>InitPlan</code> (Optimal — Evaluates Once):</strong> The subquery is uncorrelated, evaluated <strong>exactly once</strong> before main execution, and cached as a static parameter:
+   <code>InitPlan 1 -&gt; Aggregate -&gt; Seq Scan on employees  &lt;-- Evaluates ONCE (O(1))
+   Seq Scan on customers (Filter: salary &gt; $0)</code></li>
+</ol>
+<h3>Optimized Alternatives to Correlated Subqueries</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Scenario</th>
+<th style="text-align: left;">Anti-Pattern (Correlated Subquery)</th>
+<th style="text-align: left;">Production-Grade Pattern</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Per-Row Aggregation</strong></td>
+<td style="text-align: left;">Scalar Subquery in <code>SELECT</code></td>
+<td style="text-align: left;"><code>LEFT JOIN ... GROUP BY</code> or <strong>Window Function</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Top-N Related Rows</strong></td>
+<td style="text-align: left;">Correlated Subquery with <code>LIMIT 1</code></td>
+<td style="text-align: left;"><code>LEFT JOIN LATERAL</code> or <code>ROW_NUMBER()</code> Window Function</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Existence Filtering</strong></td>
+<td style="text-align: left;"><code>WHERE id IN (correlated subquery)</code></td>
+<td style="text-align: left;"><code>WHERE EXISTS (...)</code> (Compiles to <strong>Semi-Join</strong>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Bulk Updates</strong></td>
+<td style="text-align: left;"><code>UPDATE ... WHERE col = (SELECT ...)</code></td>
+<td style="text-align: left;"><code>UPDATE ... FROM (CTE / JOIN)</code></td>
+</tr>
+</tbody>
+</table></div>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Deep Dive: PostgreSQL 14+ <code>Memoize</code> Optimization Node</h3>
+<p>In parameterized Nested Loops and <code>LATERAL</code> joins, PostgreSQL 14 introduced the <strong><code>Memoize</code></strong> execution node to cache subquery evaluation outputs in memory:</p>
+<pre><code class="language-sql">EXPLAIN (ANALYZE, BUFFERS)
+SELECT c.name, recent_order.total_amount
+FROM customers c
+LEFT JOIN LATERAL (
+    SELECT total_amount FROM orders o
+    WHERE o.customer_id = c.customer_id
+    ORDER BY created_at DESC LIMIT 1
+) recent_order ON true;
+
+-- PostgreSQL 14+ Execution Plan:
+-- Nested Loop (cost=... actual rows=1000000)
+--   -&gt; Seq Scan on customers c
+--   -&gt; Memoize (Hits: 850000, Misses: 150000, Evictions: 0, Cache Size: 12MB)
+--       -&gt; Limit
+--           -&gt; Index Scan on orders o (Index Cond: customer_id = c.customer_id)
+</code></pre>
+<h4>Diagnostic Metrics:</h4>
+<ul>
+<li><strong>Cache Hit Ratio:</strong> $\frac{\text{Hits}}{\text{Hits} + \text{Misses}} = \frac{850,000}{1,000,000} = 85\%$ (85% of queries served instantly from RAM!).</li>
+<li>If outer parameter values are near 100% unique (e.g., synthetic UUIDs), <code>Hits</code> will approach 0, adding minor hash table overhead.</li>
+</ul>
+<h3>High-Performance Correlated <code>UPDATE</code> Pattern</h3>
+<p>Running correlated subqueries inside <code>UPDATE</code> or <code>DELETE</code> statements on millions of rows is a common cause of production outages:</p>
+<pre><code class="language-sql">-- ❌ CATASTROPHIC ANTI-PATTERN: Evaluates subquery for every order (100M executions)
+UPDATE orders o 
+SET status = 'ARCHIVED'
+WHERE created_at &lt; (
+    SELECT MIN(created_at) + INTERVAL '1 year'
+    FROM customers c 
+    WHERE c.customer_id = o.customer_id
+);
+
+-- ✅ OPTIMAL: Precompute threshold once via CTE and execute via UPDATE ... FROM
+WITH customer_cutoffs AS (
+    SELECT customer_id, MIN(created_at) + INTERVAL '1 year' AS cutoff_date
+    FROM customers
+    GROUP BY customer_id
+)
+UPDATE orders o
+SET status = 'ARCHIVED'
+FROM customer_cutoffs cc
+WHERE o.customer_id = cc.customer_id
+  AND o.created_at &lt; cc.cutoff_date;
+-- Compiles to Hash Join: 2 single passes instead of 100,000,000 subqueries!
+</code></pre>
+<h3>Window Functions vs. Correlated Aggregation</h3>
+<pre><code class="language-sql">-- ❌ Correlated Subquery: O(N * M) nested scan overhead
+SELECT o.order_id, o.customer_id, o.total_amount,
+       (SELECT AVG(total_amount) FROM orders o2 WHERE o2.customer_id = o.customer_id) AS cust_avg
+FROM orders o;
+
+-- ✅ Window Function: O(N log N) single pass with in-memory WindowAgg
+SELECT 
+    o.order_id, o.customer_id, o.total_amount,
+    AVG(o.total_amount) OVER (PARTITION BY o.customer_id) AS cust_avg
+FROM orders o;
+</code></pre>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Does writing <code>SELECT 1</code> vs <code>SELECT *</code> vs <code>SELECT column_name</code> inside a correlated <code>WHERE EXISTS (...)</code> subquery have any performance impact in PostgreSQL?</h3>
+<p><strong>Answer:</strong><br />
+<strong>Zero performance difference.</strong><br />
+The PostgreSQL SQL parser and optimizer discard the <code>SELECT</code> target projection list entirely in an <code>EXISTS</code> subquery. The executor only checks whether the inner plan node emits at least <strong>one tuple</strong>; it never evaluates, retrieves, or materializes column values from heap pages. Writing <code>SELECT 1</code>, <code>SELECT *</code>, or <code>SELECT 1/0</code> produces identical compiled execution plans (even <code>SELECT 1/0</code> will not trigger a division-by-zero error if a matching row exists, because the target expression is never evaluated!). <code>SELECT 1</code> is preferred purely as a universal convention.</p>
+<h3>2. Why does a query like <code>SELECT u.id, (SELECT o.id FROM orders o WHERE o.user_id = u.id ORDER BY o.created_at DESC LIMIT 1) FROM users u</code> fail to decorrelate into a standard join, and how should it be rewritten?</h3>
+<p><strong>Answer:</strong><br />
+Because <strong><code>LIMIT 1</code> acts as an Optimization Fence</strong>.<br />
+Standard relational algebra joins (<code>INNER JOIN</code>, <code>LEFT JOIN</code>) cannot represent a per-row <code>LIMIT</code> operation in a single flat join tree. As a result, the optimizer cannot pull the subquery up into a join, forcing it to compile into a per-row <strong><code>SubPlan</code></strong> ($O(N \times M)$).<br />
+<em>To optimize it:</em> Rewrite using either:
+1. <strong><code>LEFT JOIN LATERAL</code>:</strong>
+   <code>sql
+   SELECT u.id, last_order.id
+   FROM users u
+   LEFT JOIN LATERAL (
+       SELECT o.id FROM orders o WHERE o.user_id = u.id ORDER BY o.created_at DESC LIMIT 1
+   ) last_order ON true;</code>
+2. <strong><code>ROW_NUMBER()</code> Window Function</strong> within a single-pass CTE.</p>
+<h3>3. Why is an <code>UPDATE</code> with a correlated subquery in its <code>WHERE</code> or <code>SET</code> clause often a silent production killer on tables with 10M+ rows, and how does <code>UPDATE ... FROM</code> solve it?</h3>
+<p><strong>Answer:</strong><br />
+An <code>UPDATE</code> with a correlated subquery (e.g., <code>SET balance = (SELECT SUM(...) FROM ... WHERE user_id = u.id)</code>) cannot be unnested by PostgreSQL's DML optimizer. It executes the inner subquery repeatedly for <strong>every single row visited by the UPDATE</strong>, causing millions of random index/heap reads and holding write locks for hours.<br />
+Using <strong><code>UPDATE ... FROM</code></strong> allows PostgreSQL to evaluate the update as a set-based <strong>Hash Join</strong> or <strong>Merge Join</strong>. The subquery or aggregate runs <strong>once</strong>, builds an in-memory hash table, and streams the updates to the target relation in a single linear pass.</p>
+<h3>4. What happens when the <code>Memoize</code> cache in PostgreSQL 14 runs out of memory (<code>work_mem</code> / cache limit)?</h3>
+<p><strong>Answer:</strong><br />
+When the cache reaches memory limits (bounded by <code>work_mem</code> and internal sizing heuristics), <code>Memoize</code> transitions from an unbounded cache to an <strong>LRU / Clock eviction policy</strong>.<br />
+In <code>EXPLAIN (ANALYZE, BUFFERS)</code>, you will observe the metric <code>Evictions: &lt;count&gt;</code>.<br />
+If outer parameter keys exhibit high repetition, <code>Memoize</code> remains effective. However, if the outer dataset consists of millions of unique keys with minimal duplicates, the cache experiences continuous evictions and misses, introducing hash table insertion/eviction overhead with zero read savings.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Core Concepts</h3>
+<ul>
+<li><strong>Definition:</strong> A correlated subquery references columns from the outer query block and logically executes once per outer row ($O(N \times M)$).</li>
+<li><strong>Execution Plan Nodes:</strong></li>
+<li><strong><code>SubPlan</code>:</strong> Correlated per-row execution $\rightarrow$ Performance bottleneck.</li>
+<li><strong><code>InitPlan</code>:</strong> Static evaluation executed once before main query ($O(1)$) $\rightarrow$ Fast.</li>
+<li><strong>Decorrelation:</strong> The optimizer converts correlated <code>EXISTS</code> and <code>IN</code> predicates into set-based <strong>Semi-Joins</strong> ($O(N + M)$).</li>
+</ul>
+<h3>Architectural Optimization Patterns</h3>
+<ul>
+<li><strong>Replace Scalar Subqueries:</strong> Use <code>LEFT JOIN ... GROUP BY</code> or Window Functions (<code>OVER (PARTITION BY ...)</code>).</li>
+<li><strong>Replace Correlated Top-N:</strong> Use <code>LEFT JOIN LATERAL</code> or <code>ROW_NUMBER()</code>.</li>
+<li><strong>Bulk DML Operations:</strong> Use <code>UPDATE ... FROM</code> instead of correlated subqueries in <code>SET</code> or <code>WHERE</code>.</li>
+<li><strong><code>Memoize</code> (PG 14+):</strong> Automatically caches parameterized subquery outputs in RAM to eliminate redundant index seeks.</li>
+</ul>
+<h3>Red Flags (What NOT to Say)</h3>
+<ul>
+<li>❌ <em>"Correlated subqueries in the SELECT list perform fine as long as there is an index."</em> (Executing 1,000,000 index seeks for 1M rows creates a massive disk I/O and CPU bottleneck).</li>
+<li>❌ <em>"Writing <code>SELECT *</code> inside <code>EXISTS</code> is slower than <code>SELECT 1</code> because it reads all columns."</em> (Postgres discards the projection list inside <code>EXISTS</code> entirely; performance is identical).</li>
+<li>❌ <em>"Memoize makes LATERAL joins faster in all scenarios."</em> (If outer parameter keys are distinct, cache hit rate is 0%, adding pure hash overhead).</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>What is better JOIN or subquery — Query unnesting, CTEs, and semi-join mechanics</li>
+<li>What JOIN types exist — Semi-joins, Anti-joins, and physical execution nodes</li>
+<li>What are Window Functions — Windowing as a high-performance alternative to correlated aggregation</li>
+<li>What is Explain plan — Spotting SubPlan and Memoize metrics</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="difference-between-where-and-having.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Difference between WHERE and HAVING</span><span class="lv j">BEG</span></a><a href="what-does-group-by-do.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What does GROUP BY do</span><span class="lv m">INT</span></a><a href="when-to-use-having.html"><svg class="i"><use href="#i-msg-q"/></svg><span>When to use HAVING</span><span class="lv j">BEG</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

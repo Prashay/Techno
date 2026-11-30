@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Replication, ISR, acks and min.insync.replicas · Techno</title>
+<meta name="description" content="Replication, ISR, acks and min.insync.replicas — Advanced Microservices &amp; messaging interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="replication-isr-acks-and-min-insync-replicas" data-track="microservices">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-boxes"/></svg><a href="../topics.html#microservices">Microservices &amp; messaging</a><svg class="i sm"><use href="#i-chev"/></svg><span>Apache Kafka</span></div>
+<h1>Replication, ISR, acks and min.insync.replicas</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Apache Kafka</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Each partition is copied to several brokers. <code>acks</code> says how many copies must confirm a write, and <code>min.insync.replicas</code> says the minimum safe number.</p>
+<p><strong>Story:</strong> A bank keeps your locker papers in 3 branches.
+- The bank says "deposit done" only when at least 2 branches have the copy.
+- If only 1 branch is open, the bank refuses new deposits. It does not want a deposit that lives in only one place.
+- A branch that is far behind on copying is not trusted until it catches up.</p>
+<p><strong>How it works:</strong>
+1. <strong>Replication factor 3:</strong> one leader and two followers, on three different brokers.
+2. Followers <strong>fetch</strong> from the leader, a bit like consumers do.
+3. <strong>ISR (in-sync replicas):</strong> the leader plus followers that caught up recently. "Recently" means within <code>replica.lag.time.max.ms</code> (default 30 seconds).
+4. A slow or dead follower is removed from the ISR. When it catches up, it joins again.
+5. <strong>High watermark:</strong> the last offset that all ISR copies have. Consumers can read only up to here. So they never read data that might vanish after a crash.
+6. <strong>acks</strong> on the producer:
+   - <code>acks=0</code>: do not wait. Fastest. Messages can be lost.
+   - <code>acks=1</code>: wait for the leader only. Lost if the leader dies before followers copy it.
+   - <code>acks=all</code> (or <code>-1</code>): wait for all current ISR copies. Default since Kafka 3.0.
+7. <strong>min.insync.replicas:</strong> with <code>acks=all</code>, if the ISR is smaller than this number, the write fails with <code>NotEnoughReplicasException</code>.</p>
+<p><strong>What happens when brokers fail</strong> (replication factor 3, <code>min.insync.replicas=2</code>, <code>acks=all</code>):</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Situation</th>
+<th>ISR size</th>
+<th>Writes</th>
+<th>Reads</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>All 3 brokers up</td>
+<td>3</td>
+<td>OK</td>
+<td>OK</td>
+</tr>
+<tr>
+<td>1 broker down</td>
+<td>2</td>
+<td>OK</td>
+<td>OK</td>
+</tr>
+<tr>
+<td>2 brokers down</td>
+<td>1</td>
+<td>Fail (not enough replicas)</td>
+<td>OK from the leader</td>
+</tr>
+<tr>
+<td>Leader dies, <code>acks=1</code> was used</td>
+<td>-</td>
+<td>The last messages may be lost</td>
+<td>OK after new leader</td>
+</tr>
+<tr>
+<td>Only an out-of-date copy is left, unclean election on</td>
+<td>1</td>
+<td>OK</td>
+<td>OK, but some data is lost forever</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Producer
+    participant Leader
+    participant Follower1
+    participant Follower2
+    Producer-&gt;&gt;Leader: send order-42 (acks=all)
+    Leader-&gt;&gt;Leader: append at offset 100
+    Follower1-&gt;&gt;Leader: fetch from offset 100
+    Leader--&gt;&gt;Follower1: order-42
+    Note over Follower2: Slow for 30 s, removed from ISR
+    Note over Leader: ISR is now Leader + Follower1 (2 = min ISR)
+    Leader--&gt;&gt;Producer: ack, high watermark moves to 101
+</pre></figure>
+<p><strong>Example:</strong> Create a safe topic and check health.</p>
+<pre><code class="language-bash"># 12 partitions, 3 copies, at least 2 copies must have each write
+kafka-topics.sh --bootstrap-server localhost:9092 --create --topic orders \
+  --partitions 12 --replication-factor 3 --config min.insync.replicas=2
+
+# Partitions where some copy is behind (should be empty)
+kafka-topics.sh --bootstrap-server localhost:9092 --describe --under-replicated-partitions
+</code></pre>
+<p>Set <code>broker.rack</code> on each broker (for example the cloud zone). Then Kafka puts the 3 copies in 3 different zones. One zone can go down and you lose nothing.</p>
+<p><strong>Good and bad:</strong>
+| Good | Bad |
+|---|---|
+| RF 3 + min ISR 2 + acks=all: no data loss when 1 broker dies | Each write goes over the network 2 more times |
+| High watermark stops consumers reading unsafe data | Writes stop if 2 of 3 brokers are down (on purpose) |
+| Rack awareness survives a full zone outage | 3 copies means 3x disk |</p>
+<p><strong>When to use / when not to use:</strong>
+- Use RF 3, min ISR 2, acks=all for business data (orders, payments).
+- <code>acks=1</code> or <code>acks=0</code> is fine for metrics or logs where a small loss is OK.
+- Do not use RF 3 with min ISR 3. One broker down would stop all writes.</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>Each partition has a leader and followers. The ISR is the set of copies that are caught up. With acks=all, the leader waits for every ISR copy, and min.insync.replicas sets the minimum. I use replication factor 3 and min ISR 2, so one broker can die with no loss. If two die, writes fail instead of becoming unsafe. I also set broker.rack so copies live in different zones.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Why not RF 2 with min ISR 2?</strong> Then one broker down stops all writes. RF 3 with min ISR 2 gives one spare.
+- <strong>What is the high watermark?</strong> The highest offset that all ISR copies have. Consumers see data only up to it.
+- <strong>What does "under-replicated partitions" mean?</strong> Some partition has fewer in-sync copies than its replication factor. It is the first metric to alert on.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="retention-and-log-compaction.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Retention and log compaction</span><span class="lv s">ADV</span></a><a href="consumer-rebalancing-eager-cooperative-and-the-new-protocol-kip-848.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Consumer rebalancing: eager, cooperative and the new protocol (KIP-848)</span><span class="lv s">ADV</span></a><a href="exactly-once-and-kafka-transactions.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Exactly-once and Kafka transactions</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Microservices &amp; messaging</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

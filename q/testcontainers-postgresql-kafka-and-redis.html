@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Testcontainers: PostgreSQL, Kafka and Redis · Techno</title>
+<meta name="description" content="Testcontainers: PostgreSQL, Kafka and Redis — Intermediate Spring &amp; Spring Boot interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="testcontainers-postgresql-kafka-and-redis" data-track="spring">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-leaf"/></svg><a href="../topics.html#spring">Spring &amp; Spring Boot</a><svg class="i sm"><use href="#i-chev"/></svg><span>Testing Java and Spring Boot apps</span></div>
+<h1>Testcontainers: PostgreSQL, Kafka and Redis</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Testing Java and Spring Boot apps</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Testcontainers starts real PostgreSQL, Kafka or Redis in Docker for your tests, and <code>@ServiceConnection</code> tells Spring Boot how to connect.</p>
+<p>Recap from Testcontainers and @ServiceConnection: a <code>@Container</code> field with <code>@ServiceConnection</code> replaces hand-written <code>@DynamicPropertySource</code>. Here: containers as beans, Kafka and Redis, and reuse.</p>
+<p><strong>Story:</strong> A cooking school can train students on a toy stove (H2), but the restaurant uses a real gas range.
+Testcontainers brings a real gas range into the classroom for every lesson, and takes it away afterwards.</p>
+<p><strong>How it works:</strong>
+1. Add <code>spring-boot-testcontainers</code> plus modules like <code>testcontainers-postgresql</code> and <code>testcontainers-kafka</code> (Testcontainers 2 names, used by Boot 4).
+2. Declare containers as <strong><code>@Bean</code>s</strong> in a <code>@TestConfiguration</code>. Spring starts them before other beans and stops them after other beans. This is the safest lifecycle with the context cache.
+3. <code>@ServiceConnection</code> creates <code>ConnectionDetails</code> beans (JDBC URL, Kafka bootstrap servers, Redis host), which win over <code>application.yml</code>.
+4. For a <code>GenericContainer</code> (like Redis), Boot cannot guess the type, so add <code>@ServiceConnection(name = "redis")</code>.
+5. The same config can run the app locally: <code>SpringApplication.from(App::main).with(ContainersConfig.class).run(args)</code>.</p>
+<p><strong>Example: one shared config</strong></p>
+<pre><code class="language-java">@TestConfiguration(proxyBeanMethods = false)
+public class ContainersConfig {
+
+    @Bean
+    @ServiceConnection                                  // sets JDBC URL, user, password
+    PostgreSQLContainer postgres() {
+        return new PostgreSQLContainer(&quot;postgres:17&quot;);  // same version as production
+    }
+
+    @Bean
+    @ServiceConnection                                  // sets spring.kafka bootstrap servers
+    KafkaContainer kafka() {                            // org.testcontainers.kafka.KafkaContainer
+        return new KafkaContainer(&quot;apache/kafka:4.4.0&quot;);
+    }
+
+    @Bean
+    @ServiceConnection(name = &quot;redis&quot;)                  // GenericContainer: tell Boot it is Redis
+    GenericContainer&lt;?&gt; redis() {
+        return new GenericContainer&lt;&gt;(&quot;redis:8&quot;).withExposedPorts(6379);
+    }
+}
+</code></pre>
+<p>Use it with <code>@SpringBootTest</code> + <code>@Import(ContainersConfig.class)</code>. For <code>@DataJpaTest</code>, import a smaller config with only PostgreSQL, so Kafka does not start for nothing.</p>
+<p><strong>Diagram: what happens at startup</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant JUnit
+    participant Spring
+    participant Docker
+    participant App
+    JUnit-&gt;&gt;Spring: get context (cache miss)
+    Spring-&gt;&gt;Docker: start postgres, kafka, redis on random ports
+    Docker--&gt;&gt;Spring: host and mapped ports
+    Spring-&gt;&gt;App: ConnectionDetails beans, then the rest of the beans
+    JUnit-&gt;&gt;App: run tests in all classes that share this context
+    Spring-&gt;&gt;Docker: stop containers when the context closes
+</pre></figure>
+<p><strong>Making it fast:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Trick</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>One shared <code>ContainersConfig</code> for all ITs</td>
+<td>One context, containers start once per test run</td>
+</tr>
+<tr>
+<td>Same config in every IT (see <a href="#context-caching-why-spring-tests-get-slow">context caching</a>)</td>
+<td>No second set of containers</td>
+</tr>
+<tr>
+<td>Reuse on laptops: <code>.withReuse(true)</code> + <code>testcontainers.reuse.enable=true</code> in <code>~/.testcontainers.properties</code></td>
+<td>Container survives between runs, saves 5–10 s per run. Not for CI</td>
+</tr>
+<tr>
+<td>Small images (<code>postgres:17-alpine</code>, <code>apache/kafka-native</code>)</td>
+<td>Faster pull and start</td>
+</tr>
+<tr>
+<td>Parallel test forks</td>
+<td>Each fork has its own containers: watch CPU and memory on CI</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Containers as beans, or a static singleton started once</td>
+<td>A new container per test class: 20-minute builds</td>
+</tr>
+<tr>
+<td>Pinned image tags</td>
+<td><code>postgres:latest</code>: tests change by themselves</td>
+</tr>
+<tr>
+<td><code>@ServiceConnection</code></td>
+<td>Hard-coded ports like <code>localhost:5432</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>I run integration tests against real PostgreSQL, Kafka and Redis with Testcontainers. I declare the containers as beans in one shared test configuration with <code>@ServiceConnection</code>, so Spring starts them first, connects automatically, and stops them last. Every integration test imports the same config, so the context and containers are reused. On my laptop I turn on container reuse to save startup time; on CI I start fresh.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>What does CI need?</strong> Docker (or a compatible runtime) on the agent, or a remote Docker host like Testcontainers Cloud.
+- <strong>Testcontainers 2 changes?</strong> Modules are renamed with a <code>testcontainers-</code> prefix and classes moved to per-module packages (like <code>org.testcontainers.postgresql.PostgreSQLContainer</code>). Check the release notes when you upgrade.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="testing-kafka-consumers-and-producers.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Testing Kafka consumers and producers</span><span class="lv m">INT</span></a><a href="testing-spring-security.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Testing Spring Security</span><span class="lv m">INT</span></a><a href="testing-async-code-and-scheduled-jobs.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Testing async code and @Scheduled jobs</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Spring &amp; Spring Boot</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How does B-tree index work · Techno</title>
+<meta name="description" content="How does B-tree index work — Advanced Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-does-b-tree-index-work" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Databases SQL PostgreSQL</span></div>
+<h1>How does B-tree index work</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Databases SQL PostgreSQL</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p>A <strong>B-tree (Balanced Multi-way Search Tree)</strong> is the default, general-purpose index structure in PostgreSQL (and most relational databases).</p>
+<h3>Why "Balanced"?</h3>
+<p>All leaf nodes in a B-tree reside at the exact same depth from the root. This guarantees consistent logarithmic search complexity $O(\log n)$ for every lookup, preventing pathological degeneration into an $O(n)$ linked list (a common failure mode in unbalanced binary search trees).</p>
+<h3>Simple Analogy</h3>
+<p>Think of an index in a multi-volume encyclopedia:
+- <strong>Top Level (Root):</strong> Volume dividers (A–D, E–H, I–P, Q–Z).
+- <strong>Middle Level (Internal Nodes):</strong> Section headings within each volume.
+- <strong>Bottom Level (Leaf Nodes):</strong> Specific topic keywords paired with exact page and paragraph numbers.</p>
+<p>To locate an article, you begin at the root, compare your search term, follow the single relevant pointer downward through 2–3 levels, and arrive directly at the exact page without reading the rest of the encyclopedia.</p>
+<pre><code>                   ┌──────────────┐
+                   │  Root Node   │
+                   └──────┬───────┘
+            ┌─────────────┴─────────────┐
+            ▼                           ▼
+     ┌──────────────┐            ┌──────────────┐
+     │Internal Node │            │Internal Node │
+     └──────┬───────┘            └──────┬───────┘
+       ┌────┴────┐                 ┌────┴────┐
+       ▼         ▼                 ▼         ▼
+  ┌────────┐ ┌────────┐       ┌────────┐ ┌────────┐
+  │ Leaf 1 │ │ Leaf 2 │◄─────►│ Leaf 3 │ │ Leaf 4 │  (Bidirectional Links)
+  └────────┘ └────────┘       └────────┘ └────────┘
+       │          │               │          │
+       ▼          ▼               ▼          ▼
+    [Row 1]    [Row 2]         [Row 3]    [Row 4]     (Physical Table Heap)
+</code></pre>
+<h3>Core Characteristics</h3>
+<ul>
+<li>Data is stored in a <strong>strictly sorted (lexicographical) order</strong>.</li>
+<li>Traversal is blisteringly fast: searching through 10,000,000 rows requires reading only <strong>3–4 eight-kilobyte index pages</strong> instead of scanning gigabytes of table heap.</li>
+<li>PostgreSQL automatically balances the tree during <code>INSERT</code>, <code>UPDATE</code>, and <code>DELETE</code> operations.</li>
+</ul>
+<pre><code class="language-sql">-- Creates a standard B-tree index (B-tree is used by default)
+CREATE INDEX idx_users_email ON users(email);
+
+-- Index lookup executes in O(log n) time
+SELECT * FROM users WHERE email = 'alex@example.com';
+</code></pre>
+<h3>Supported Query Patterns</h3>
+<ul>
+<li><strong>Equality lookups:</strong> <code>WHERE id = 42</code></li>
+<li><strong>Range scans:</strong> <code>WHERE price BETWEEN 100 AND 500</code> or <code>WHERE created_at &gt;= '2026-01-01'</code></li>
+<li><strong>Prefix pattern matching:</strong> <code>WHERE username LIKE 'alex%'</code></li>
+<li><strong>Sorted retrieval:</strong> <code>ORDER BY created_at DESC LIMIT 10</code> (avoids expensive in-memory sort)</li>
+<li><strong>Null checks:</strong> <code>WHERE deleted_at IS NULL</code></li>
+</ul>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Internal Physical Structure: 8 KB Pages</h3>
+<p>PostgreSQL organizes B-trees into standard <strong>8 KB pages</strong> (blocks) structured hierarchically:
+- <strong>Level 0 (Leaf Pages):</strong> Store the indexed key values paired with <strong>TID (ItemPointerData)</strong> pointers <code>(block_number, tuple_offset)</code> referencing the exact row location in the table heap.
+- <strong>Level 1+ (Internal Pages):</strong> Store routing separator keys paired with downlink block pointers directing searches to lower tree levels.
+- <strong>Root Page:</strong> The top-level entry point (cached in memory via the meta-page's <code>Fastroot</code> pointer).</p>
+<h4>Inside an 8 KB Index Page:</h4>
+<ol>
+<li><strong>Page Header (<code>PageHeaderData</code>):</strong> Contains LSN (Log Sequence Number for WAL recovery), checksums, and free space boundary offsets.</li>
+<li><strong>High Key:</strong> The strict upper boundary key stored on this page (present on all non-rightmost pages).</li>
+<li><strong>Index Tuples:</strong> The sorted payload keys and downlink pointers / TIDs.</li>
+<li><strong>Special Area (<code>BTPageOpaqueData</code>):</strong> Located at the very end of the 8 KB page, containing tree level flags, cycle detection metadata, and bidirectional sibling pointers (<strong><code>P_NEXT</code></strong> and <strong><code>P_PREV</code></strong>).</li>
+</ol>
+<pre><code>Structure of an 8 KB B-Tree Page:
+┌────────────────────────────────────────────────────────┐
+│ Page Header (LSN, Checksum, Offsets)                   │
+├────────────────────────────────────────────────────────┤
+│ Line Pointers (Index tuple directory offsets)          │
+├────────────────────────────────────────────────────────┤
+│ Free Space                                             │
+├────────────────────────────────────────────────────────┤
+│ High Key (Upper bound value for this page)             │
+├────────────────────────────────────────────────────────┤
+│ Index Tuples: [Key 1, TID 1], [Key 2, TID 2] ...       │
+├────────────────────────────────────────────────────────┤
+│ Special Area (P_NEXT, P_PREV, Flags: LEAF/ROOT)        │
+└────────────────────────────────────────────────────────┘
+</code></pre>
+<h3>Search Traversal Algorithm</h3>
+<ol>
+<li>The backend accesses the index <strong>Meta-page (Block 0)</strong> and identifies the <strong>Root Page</strong>.</li>
+<li>Inside the root page, binary search locates the highest key that is $\le$ the search key.</li>
+<li>The backend follows the downlink block pointer to the child internal page.</li>
+<li>Steps 2–3 repeat until the search lands on a <strong>Leaf Page (Level 0)</strong>.</li>
+<li>On the leaf page, binary search finds the exact key match.</li>
+<li>The engine reads the matching TID and fetches the physical row from the table heap.</li>
+<li>For range queries (<code>BETWEEN A AND B</code>), after finding key <code>A</code>, the engine does not navigate back up the tree. It simply follows the <strong><code>P_NEXT</code> sibling link</strong> sequentially across adjacent leaf pages until reaching key <code>B</code>.</li>
+</ol>
+<h3>Why B-tree Instead of a Binary Search Tree (BST)?</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Architecture Metric</th>
+<th style="text-align: left;">Binary Search Tree (BST / Red-Black)</th>
+<th style="text-align: left;">PostgreSQL B-Tree</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Branching Factor (Fan-out)</strong></td>
+<td style="text-align: left;">2 (left / right child)</td>
+<td style="text-align: left;"><strong>100–500+ child pointers per page</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Height for 10,000,000 Rows</strong></td>
+<td style="text-align: left;">~24 levels</td>
+<td style="text-align: left;"><strong>3–4 levels</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Disk I/O Reads per Query</strong></td>
+<td style="text-align: left;">~24 random disk seeks</td>
+<td style="text-align: left;"><strong>3–4 block reads</strong> (root and internal nodes reside in RAM buffer cache)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Hardware Cache Alignment</strong></td>
+<td style="text-align: left;">Poor (nodes scattered across memory)</td>
+<td style="text-align: left;">High (dense 8 KB pages perfectly match OS block I/O)</td>
+</tr>
+</tbody>
+</table></div>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Concurrency Model: Lehman &amp; Yao B-Link Tree Algorithm</h3>
+<p>PostgreSQL avoids global tree locking during concurrent modifications by implementing the <strong>Lehman &amp; Yao B-link tree algorithm</strong>:
+- <strong>No Parent Locks on Descent:</strong> A reader descends the tree taking short-term <strong>shared buffer content latches</strong> on one page at a time, releasing the parent latch before locking the child.
+- <strong>Handling Concurrent Page Splits:</strong> When an 8 KB leaf page fills up and an insert occurs, a <strong>Page Split</strong> divides the page into two 50/50 halves. 
+- <strong>Right-Link Invariant:</strong> If a concurrent reader descends to a leaf page that was split moments earlier by an in-flight writer:
+  1. The reader inspects the page's <strong>High Key</strong>.
+  2. If <code>search_key &gt; High_Key</code>, the reader realizes the target item was moved to the newly created split sibling.
+  3. Instead of aborting or backtracking to the root, the reader simply moves rightward across the <strong><code>P_NEXT</code></strong> pointer.</p>
+<h3>Modern PostgreSQL Engine Innovations</h3>
+<h4>1. B-Tree Deduplication (PostgreSQL 13+)</h4>
+<p>In older versions, indexing non-unique columns (e.g., <code>status = 'ACTIVE'</code>) stored repetitive <code>(Key, TID)</code> pairs, consuming gigabytes of redundant space.<br />
+PostgreSQL 13 introduced <strong>B-Tree Deduplication</strong> (<code>deduplicate_items = on</code>):</p>
+<pre><code class="language-sql">-- Stores 'ACTIVE' once, followed by a Posting List array of TIDs:
+-- Key: 'ACTIVE' -&gt; [TID_1, TID_2, TID_3, ..., TID_150]
+CREATE INDEX idx_orders_status ON orders(status);
+</code></pre>
+<p>This reduces index physical size by <strong>60–85%</strong> and keeps tree depth shallow.</p>
+<h4>2. Bottom-Up Index Deletion (PostgreSQL 14+)</h4>
+<p>Previously, frequent <code>UPDATE</code> statements that could not use HOT optimization caused rapid B-tree page splits.<br />
+In PostgreSQL 14+, when an insertion threatens to split an index leaf page, the engine triggers a <strong>Bottom-Up Index Deletion</strong>:
+1. It identifies index tuples pointing to dead heap tuples (<code>LP_DEAD</code>).
+2. It checks whether the dead heap versions are fully visible to all active transactions.
+3. It purges the dead index tuples in-place <em>before</em> triggering the split. This prevents runaway index bloat in heavy update workloads.</p>
+<h4>3. Asymmetric Split for Monotonic Keys</h4>
+<p>For strictly ascending keys (<code>BIGSERIAL id</code>, timestamps), standard 50/50 page splitting would leave the left half frozen at 50% density forever. PostgreSQL detects sequential right-side insertions and performs an <strong>asymmetric 90/10 split</strong>, ensuring append-only indexes maintain 90%+ page packing density.</p>
+<h3>Diagnosing B-Tree Health and Fragmentation</h3>
+<pre><code class="language-sql">-- Enable pgstattuple extension for physical index inspection
+CREATE EXTENSION IF NOT EXISTS pgstattuple;
+
+-- Analyze physical tree metrics
+SELECT 
+    tree_level,              -- Tree height (3-4 is typical for millions of rows)
+    pg_size_pretty(index_size) AS size,
+    root_blkno,
+    internal_pages,
+    leaf_pages,
+    empty_pages,
+    deleted_pages,
+    avg_leaf_density         -- Target &gt; 70-80%; &lt; 50% indicates severe bloat
+FROM pgstatindex('idx_users_email');
+
+-- Zero-downtime rebuild to eliminate page fragmentation
+REINDEX INDEX CONCURRENTLY idx_users_email;
+</code></pre>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Is PostgreSQL's B-Tree technically a B-Tree or a B+Tree? Why does this distinction matter?</h3>
+<p><strong>Answer:</strong><br />
+In academic computer science terminology, PostgreSQL implements a <strong>variant of the B+Tree (specifically, a B-link tree)</strong>, not a classical B-Tree.<br />
+- In a classical B-Tree, row data pointers are stored in both internal and leaf nodes.<br />
+- In a B+Tree, internal nodes store strictly routing keys and child downlink pointers; all data pointers (TIDs) are stored exclusively in leaf nodes.<br />
+<em>Why it matters:</em> Storing data only at the leaf level maximizes the branching factor (fan-out) of internal pages, keeping tree height extremely shallow (3–4 levels). Furthermore, connecting all leaf nodes with horizontal sibling links (<code>P_NEXT</code> / <code>P_PREV</code>) enables $O(k)$ range scans without repeatedly ascending and descending parent nodes.</p>
+<h3>2. How does PostgreSQL handle <code>NULL</code> values in a B-Tree, and how does this compare to Oracle?</h3>
+<p><strong>Answer:</strong><br />
+In PostgreSQL, <strong><code>NULL</code> values are indexed by default</strong> in standard B-Trees. They are grouped together and sorted at the extreme end of the index depending on the index definition (<code>NULLS LAST</code> by default for <code>ASC</code>, <code>NULLS FIRST</code> for <code>DESC</code>). This allows queries like <code>SELECT * FROM users WHERE deleted_at IS NULL</code> to perform an efficient B-Tree Index Scan.<br />
+In contrast, databases like Oracle do not store index entries where all indexed columns are <code>NULL</code>, requiring partial indexing or composite dummy column workarounds to index <code>NULL</code>s.</p>
+<h3>3. What is the Leftmost Prefix Rule in composite B-Trees, and can an index on <code>(a, b)</code> ever be used when querying only column <code>b</code>?</h3>
+<p><strong>Answer:</strong><br />
+The Leftmost Prefix Rule states that a multi-column B-tree sorted by <code>(a, b)</code> sorts primarily by <code>a</code>, and sorts by <code>b</code> only within ties of <code>a</code>.<br />
+Normally, a query filtering solely by <code>WHERE b = 42</code> cannot use the index because values of <code>b</code> are scattered across the entire tree.<br />
+<em>However:</em> PostgreSQL's optimizer can choose a <strong>Skip Scan</strong> emulation or an <strong>Index Scan</strong> if column <code>a</code> has near-zero cardinality (e.g., a boolean or status enum with 2 values). In such cases, the engine can conceptually evaluate <code>WHERE a = 1 AND b = 42 UNION ALL WHERE a = 2 AND b = 42</code>. Nevertheless, relying on this is an anti-pattern; queries filtering primarily on <code>b</code> should have an index starting with <code>b</code>.</p>
+<h3>4. What causes a B-Tree index to bloat, and why doesn't standard <code>VACUUM</code> shrink the file size?</h3>
+<p><strong>Answer:</strong><br />
+Index bloat is caused by out-of-order <code>INSERT</code>s and non-HOT <code>UPDATE</code>s that trigger page splits, leaving pages with low fill ratios (often 30–50% empty). When rows are deleted, standard <code>VACUUM</code> marks index slots as reusable (<code>LP_DEAD</code>), but it <strong>cannot merge underpopulated leaf pages</strong> back together nor can it truncate disk space in the middle of a file. The physical file size on disk never decreases.<br />
+To restore 80–90% leaf density and return free blocks to the operating system, you must run <code>REINDEX TABLE CONCURRENTLY &lt;table_name&gt;</code> or <code>REINDEX INDEX CONCURRENTLY &lt;index_name&gt;</code>.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Core Concepts</h3>
+<ul>
+<li><strong>Definition:</strong> Multi-way balanced search tree variant (Lehman &amp; Yao B-link tree).</li>
+<li><strong>Complexity:</strong> $O(\log n)$ for search, insertion, and deletion.</li>
+<li><strong>Fan-out:</strong> 100–500 child pointers per 8 KB page, keeping tree height to 3–4 levels for hundreds of millions of rows.</li>
+<li><strong>Structure:</strong> Root → Internal Navigation Nodes (routing keys) → Leaf Nodes (keys + TIDs + High Key + <code>P_NEXT</code>/<code>P_PREV</code>).</li>
+<li><strong>Range Scans:</strong> Once the starting key is found, the engine traverses horizontally via <code>P_NEXT</code> leaf links without visiting upper tree levels.</li>
+</ul>
+<h3>Key Internal Optimizations</h3>
+<ul>
+<li><strong>Lehman &amp; Yao B-Link:</strong> Readers never lock parent subtrees; concurrent page splits are handled seamlessly via High Key and horizontal <code>P_NEXT</code> pointer traversal.</li>
+<li><strong>Deduplication (PG 13+):</strong> Collapses duplicate keys into posting lists, saving 60–85% storage for non-unique columns.</li>
+<li><strong>Bottom-Up Deletion (PG 14+):</strong> Cleans dead index tuples in-place before executing a page split, curbing update-driven bloat.</li>
+<li><strong>Asymmetric Split:</strong> 90/10 split for monotonic serial/timestamp keys avoids 50% permanent fragmentation.</li>
+</ul>
+<h3>Red Flags (What NOT to Say)</h3>
+<ul>
+<li>❌ <em>"A B-tree is a binary search tree with two children per node."</em> (It is a multi-way balanced tree with hundreds of child pointers per 8 KB page).</li>
+<li>❌ <em>"Postgres B-trees cannot index NULL values."</em> (Postgres indexes <code>NULL</code>s by default, placed at the end or beginning via <code>NULLS FIRST/LAST</code>).</li>
+<li>❌ <em>"VACUUM FULL is the standard way to fix index bloat in production."</em> (<code>VACUUM FULL</code> acquires an <code>ACCESS EXCLUSIVE</code> table lock, bringing down production; use <code>REINDEX CONCURRENTLY</code> instead).</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>What are indexes and why are they needed — Index fundamentals and scan types</li>
+<li>What is a composite index — Multi-column layout and leftmost prefix mechanics</li>
+<li>What is index cardinality — Selectivity and B-tree deduplication impact</li>
+<li>What is VACUUM in PostgreSQL — Visibility maps and dead tuple cleanup</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-explain-plan.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Explain plan</span><span class="lv m">INT</span></a><a href="how-to-optimize-slow-queries.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How to optimize slow queries</span><span class="lv s">ADV</span></a><a href="what-is-a-composite-index.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is a composite index</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

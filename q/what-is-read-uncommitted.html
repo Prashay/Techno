@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is Read Uncommitted · Techno</title>
+<meta name="description" content="What is Read Uncommitted — Beginner Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-read-uncommitted" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Transactions</span></div>
+<h1>What is Read Uncommitted</h1>
+<div class="qmeta"><span class="lv j">BEGINNER</span><span class="tag">Transactions</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p><strong>Read Uncommitted</strong> is the lowest and least restrictive transaction isolation level defined by the ANSI/ISO SQL standard.</p>
+<p>At this level, a transaction can read changes written by other concurrent transactions <strong>before those changes have been formally committed</strong> with a <code>COMMIT</code> statement.</p>
+<h3>The Fundamental Danger: Dirty Read</h3>
+<p>If Transaction $T_2$ reads uncommitted modifications made by Transaction $T_1$, and Transaction $T_1$ subsequently cancels its work with <code>ROLLBACK</code>, the data read by $T_2$ becomes fictitious ("dirty" data) because it never officially existed in the database.</p>
+<pre><code class="language-text">Timeline  Transaction A (Debit)             Transaction B (Read Uncommitted)
+   |      ---------------------             --------------------------------
+   |  T1: BEGIN;
+   |  T2: UPDATE accounts
+   |      SET balance = 500 WHERE id = 1;
+   |  T3:                                   SELECT balance FROM accounts WHERE id = 1;
+   |                                        -- Result: 500 (DIRTY READ!)
+   |  T4: ROLLBACK; -- Reverts mutation!
+   |  T5:                                   Transaction B assumes balance is 500,
+   v                                        even though balance remains 100!
+</code></pre>
+<pre><code class="language-java">import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class AnalyticsService {
+
+    // Spring declarative configuration for Read Uncommitted:
+    @Transactional(isolation = Isolation.READ_UNCOMMITTED, readOnly = true)
+    public long getApproximateActiveUsersCount() {
+        // Acceptable strictly for background telemetry and monitoring,
+        // where a small percentage inaccuracy is acceptable.
+        return userRepository.countActiveUsers();
+    }
+}
+</code></pre>
+<blockquote>
+<p><strong>Analogy:</strong> Imagine a colleague drafting a rough proposal on a whiteboard. While they step out for lunch, you glance at an unverified preliminary budget figure on the board and present it to an executive. When your colleague returns, they erase the whiteboard number as a calculation error. You have made business decisions based on a discarded draft.</p>
+</blockquote>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Database Engine Behaviors</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Database Engine</th>
+<th style="text-align: left;">Behavior Under <code>READ UNCOMMITTED</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>PostgreSQL &amp; Oracle</strong></td>
+<td style="text-align: left;"><strong>Silent Elevation:</strong> Does not physically exist; automatically elevated to <strong><code>Read Committed</code></strong>.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>MySQL (InnoDB)</strong></td>
+<td style="text-align: left;">Supported. Reads in-flight pages directly from the <code>Buffer Pool</code> without unwinding Undo Log chains.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Microsoft SQL Server</strong></td>
+<td style="text-align: left;">Supported. Bypasses shared read locks; activated globally or via table hint <strong><code>WITH (NOLOCK)</code></strong>.</td>
+</tr>
+</tbody>
+</table></div>
+<ol>
+<li><strong>PostgreSQL &amp; Oracle Architecture:</strong>
+   In PostgreSQL, Multi-Version Concurrency Control (MVCC) checks tuple headers (<code>xmin</code>/<code>xmax</code>) against the in-memory transaction status map (<code>pg_xact</code>). Uncommitted tuples are invisible by default with zero locking overhead. Implementing dirty reads would require deliberate, counter-productive engine complexity; hence, PostgreSQL accepts the SQL command but silently executes it as <strong><code>Read Committed</code></strong>.</li>
+<li><strong>Microsoft SQL Server <code>WITH (NOLOCK)</code>:</strong>
+   <code>Read Uncommitted</code> is functionally identical to the <code>WITH (NOLOCK)</code> query hint:
+   <code>sql
+   SELECT * FROM Orders WITH (NOLOCK);</code>
+   The engine reads data pages without acquiring Shared Locks (S-locks), completely ignoring Exclusive Locks (X-locks) held by concurrent write transactions.</li>
+</ol>
+<h3>Permitted Anomalies Matrix</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Anomaly</th>
+<th style="text-align: left;">Permitted on Read Uncommitted?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Dirty Read</strong></td>
+<td style="text-align: left;">⚠️ <strong>Yes</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Non-Repeatable Read</strong></td>
+<td style="text-align: left;">⚠️ <strong>Yes</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Phantom Read</strong></td>
+<td style="text-align: left;">⚠️ <strong>Yes</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Lost Update</strong></td>
+<td style="text-align: left;">⚠️ <strong>Yes</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Dirty Write ($G_0$)</strong></td>
+<td style="text-align: left;">❌ <strong>NO (Strictly Forbidden)</strong></td>
+</tr>
+</tbody>
+</table></div>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Why Dirty Write ($G_0$) Is Strictly Forbidden Across All Engines</h3>
+<p>While ANSI SQL permits all read anomalies under <code>Read Uncommitted</code>, it <strong>strictly prohibits Dirty Writes ($G_0$)</strong>:</p>
+<p>$$\text{Dirty Write: } T_1 \text{ modifies } X \implies T_2 \text{ modifies } X \implies T_1 \text{ or } T_2 \text{ aborts}$$</p>
+<p>If an engine permitted $T_2$ to overwrite an uncommitted row modified by $T_1$, then should $T_1$ issue a <code>ROLLBACK</code>, the engine's Undo Log would not know which prior image to restore without corrupting $T_2$'s work.
+Consequently, <strong>all relational database engines</strong> (including MySQL and SQL Server) unconditionally acquire <strong>Exclusive Locks (X-Locks)</strong> on all mutating operations (<code>UPDATE</code>, <code>DELETE</code>, <code>INSERT</code>) until transaction termination. Concurrent, unsynchronized writes to the same row are physically impossible even under <code>Read Uncommitted</code>.</p>
+<h3>Storage Engine Physical Anomalies: SQL Server <code>NOLOCK</code> and Page Splits</h3>
+<p>In page-based locking storage engines like Microsoft SQL Server, querying under <code>Read Uncommitted</code> / <code>NOLOCK</code> exposes queries to <strong>physical allocation order storage anomalies</strong>:</p>
+<ol>
+<li><strong>Skipped Rows:</strong>
+   While a reader scans a B-Tree leaf page sequentially along physical disk allocation order, a concurrent writer inserts a record, triggering an index <strong>B-Tree Page Split</strong>. Half the records are relocated to a newly allocated page positioned behind the scanner's current page offset. The query completely <strong>skips existing, committed rows</strong>.</li>
+<li><strong>Duplicate Rows:</strong>
+   If a page split pushes rows forward onto a page that the scanner has not yet reached, the query visits those rows a second time, returning <strong>duplicate records</strong> in the result set.</li>
+<li><strong>Error 601 (Index Scan Abort):</strong>
+   If an index rebuild or table truncation occurs concurrently, the un-locked scan encounters deallocated memory pages, crashing the query with a transient memory access error.</li>
+</ol>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why does executing <code>SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;</code> in PostgreSQL not allow reading dirty data?</h3>
+<p><strong>Answer:</strong>
+PostgreSQL's isolation architecture is built entirely on <strong>MVCC (Multi-Version Concurrency Control)</strong>.
+Every row tuple in PostgreSQL stores header attributes <code>xmin</code> (ID of the creating transaction) and <code>xmax</code> (ID of the deleting transaction). When any query executes, PostgreSQL evaluates the visibility of each tuple by consulting the in-memory transaction status log (<code>pg_xact</code>).
+If the <code>xmin</code> transaction has a status of <code>IN_PROGRESS</code> or <code>ABORTED</code>, the tuple is recognized as invisible at the engine level. To permit dirty reads, PostgreSQL engineers would have had to add special code to bypass visibility verification for an anti-pattern. PostgreSQL accepts the syntax for ANSI compliance, but executes queries as <code>Read Committed</code>.</p>
+<hr />
+<h3>2. Does <code>READ UNCOMMITTED</code> yield noticeable performance gains in MySQL InnoDB compared to <code>READ COMMITTED</code>?</h3>
+<p><strong>Answer:</strong>
+<strong>Practically no.</strong>
+In MySQL InnoDB, <code>Read Committed</code> does not acquire shared locks; it performs non-blocking reads against memory pages in the <code>Buffer Pool</code>.
+The only distinction is that if a row is actively being modified by another transaction, <code>Read Committed</code> navigates the Undo Log chain (creating a <code>Read View</code>) to locate the latest committed image, whereas <code>Read Uncommitted</code> reads the raw bytes on the dirty page without traversing undo segments. On modern hardware, this difference amounts to sub-microsecond CPU cycles, yielding less than a 1–2% throughput difference while introducing immense risks of data inconsistency.</p>
+<hr />
+<h3>3. Does JPA / Hibernate allow <code>Read Uncommitted</code>, and what is the risk to the L1 Persistence Context?</h3>
+<p><strong>Answer:</strong>
+Yes, <code>@Transactional(isolation = Isolation.READ_UNCOMMITTED)</code> is translated by the Spring transaction manager to JDBC <code>Connection.TRANSACTION_READ_UNCOMMITTED</code>.
+However, doing so creates severe corruption risks for the <strong>Hibernate First-Level Cache (Persistence Context)</strong>.
+If Hibernate loads an entity based on uncommitted, dirty database state, that dirty object is cached in the active <code>EntityManager</code>. If the modifying transaction rolls back in the database, the <code>EntityManager</code> still holds the invalid entity. Subsequent updates or automated dirty-checking flushes during that session will write the corrupted data back into the database.</p>
+<hr />
+<h3>4. What are the rare legitimate production use cases for <code>READ UNCOMMITTED</code> / <code>NOLOCK</code>?</h3>
+<p><strong>Answer:</strong>
+There are only three legitimate scenarios:
+1. <strong>Approximate Telemetry &amp; High-Level Dashboards:</strong> Aggregating broad metrics (e.g., "approximate count of active WebSocket sessions" or "rough queue depth estimation") where a $\pm 5\%$ margin of error is acceptable and avoiding shared read locks on legacy locking databases (like SQL Server) is desirable.
+2. <strong>Emergency DBA Incident Diagnostics:</strong> When production database tables are heavily locked and queued, an administrator can execute <code>SELECT ... WITH (NOLOCK)</code> to inspect session states and running processes without getting stuck behind locked tables.
+3. <strong>Immutable Append-Only Audit Logs:</strong> Querying audit tables where records are only inserted and never updated or deleted (<code>INSERT</code>-only).</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><ul>
+<li><strong>Core Definition:</strong> Weakest isolation level; permits reading uncommitted, in-flight changes (Dirty Read).</li>
+<li><strong>Engine Support:</strong></li>
+<li><strong>PostgreSQL &amp; Oracle:</strong> Does not exist; automatically elevated to <code>Read Committed</code>.</li>
+<li><strong>MySQL InnoDB:</strong> Supported via buffer pool direct reads.</li>
+<li><strong>SQL Server:</strong> Supported via <code>WITH (NOLOCK)</code>.</li>
+<li><strong>Anomalies Allowed:</strong> Dirty Read, Non-Repeatable Read, Phantom Read, Lost Update.</li>
+<li><strong>Dirty Write ($G_0$):</strong> Strictly forbidden across all databases; exclusive locks (X-locks) on writes are always enforced.</li>
+<li><strong>SQL Server Hazard:</strong> <code>NOLOCK</code> causes physical page split anomalies, returning skipped or duplicate rows.</li>
+<li><strong>Hibernate Pitfall:</strong> Contaminates the First-Level Cache (<code>EntityManager</code>), leading to permanent database corruption upon session flush.</li>
+<li><strong>Production Stance:</strong> Never use in transactional business domains or financial processing.</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>What Transaction Isolation Levels Exist</li>
+<li>What is Dirty Read</li>
+<li>What is Read Committed</li>
+<li>Explain Each Letter of ACID</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-read-committed.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Read Committed</span><span class="lv j">BEG</span></a><a href="what-is-repeatable-read.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Repeatable Read</span><span class="lv j">BEG</span></a><a href="what-is-serializable.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Serializable</span><span class="lv j">BEG</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Beginner</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

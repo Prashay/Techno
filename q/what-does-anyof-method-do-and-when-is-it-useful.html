@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What does anyOf() method do and when is it useful · Techno</title>
+<meta name="description" content="What does anyOf() method do and when is it useful — Beginner Concurrency interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-does-anyof-method-do-and-when-is-it-useful" data-track="concurrency">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-git"/></svg><a href="../topics.html#concurrency">Concurrency</a><svg class="i sm"><use href="#i-chev"/></svg><span>CompletableFuture and Asynchrony</span></div>
+<h1>What does anyOf() method do and when is it useful</h1>
+<div class="qmeta"><span class="lv j">BEGINNER</span><span class="tag">CompletableFuture and Asynchrony</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p>The static utility method <code>CompletableFuture.anyOf(CompletableFuture&lt;?&gt;... cfs)</code> accepts a variable number of asynchronous tasks and returns a new <strong><code>CompletableFuture&lt;Object&gt;</code></strong> that completes as soon as <strong>any first</strong> of the supplied futures finishes execution (either successfully or exceptionally).</p>
+<p>The response latency of <code>anyOf</code> equals the latency of the fastest task: $\min(t_1, t_2, \dots, t_N)$.</p>
+<h3>Basic Example: Fastest Replica Wins</h3>
+<pre><code class="language-java">CompletableFuture&lt;String&gt; primaryDc = CompletableFuture.supplyAsync(() -&gt; queryDc(&quot;dc-east&quot;));
+CompletableFuture&lt;String&gt; replicaDc = CompletableFuture.supplyAsync(() -&gt; queryDc(&quot;dc-west&quot;));
+
+// Await the fastest response between the two data centers:
+CompletableFuture&lt;Object&gt; fastest = CompletableFuture.anyOf(primaryDc, replicaDc);
+
+fastest.thenAccept(result -&gt; {
+    // Note: the result is of type Object; casting is required
+    String response = (String) result;
+    System.out.println(&quot;Fastest response received: &quot; + response);
+});
+</code></pre>
+<h3>Primary Use Cases</h3>
+<ol>
+<li><strong>Hedged Requests</strong>: Dispatching identical read requests to multiple independent replicas to shave off p99 tail latency.</li>
+<li><strong>Racing Redundant Data Sources</strong>: Querying an in-memory cache and a primary database concurrently, where the cache usually responds first.</li>
+<li><strong>Async Timeout Emulation (Java 8)</strong>: Racing the target computation against a delayed scheduled future.</li>
+</ol>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Key Architectural Characteristics of <code>anyOf</code></h3>
+<h4>1. Type Erasure to <code>CompletableFuture&lt;Object&gt;</code></h4>
+<p>Because <code>anyOf</code> accepts heterogeneous futures (<code>CompletableFuture&lt;User&gt;</code>, <code>CompletableFuture&lt;Order&gt;</code>, <code>CompletableFuture&lt;Double&gt;</code>), it returns <code>CompletableFuture&lt;Object&gt;</code>.
+For homogeneous tasks returning the same type, developers typically construct a typed helper:</p>
+<pre><code class="language-java">@SuppressWarnings(&quot;unchecked&quot;)
+public static &lt;T&gt; CompletableFuture&lt;T&gt; anyOfTyped(List&lt;CompletableFuture&lt;T&gt;&gt; futures) {
+    return (CompletableFuture&lt;T&gt;) CompletableFuture.anyOf(
+        futures.toArray(new CompletableFuture[0])
+    );
+}
+</code></pre>
+<h4>2. Losing Tasks Are NOT Cancelled Automatically</h4>
+<p>When the winning future completes, all remaining futures <strong>continue executing in their worker pools</strong>, consuming CPU, memory, socket connections, and database locks. If their outcomes are obsolete, they must be cancelled explicitly:</p>
+<pre><code class="language-java">List&lt;CompletableFuture&lt;Response&gt;&gt; futures = sendToAllReplicas();
+
+CompletableFuture&lt;Object&gt; any = CompletableFuture.anyOf(futures.toArray(new CompletableFuture[0]));
+
+any.thenAccept(winner -&gt; {
+    // Cancel stragglers to prevent resource leaks:
+    for (CompletableFuture&lt;Response&gt; f : futures) {
+        if (!f.isDone()) {
+            f.cancel(true);
+        }
+    }
+});
+</code></pre>
+<h3>Comparison: <code>anyOf</code> vs <code>applyToEither</code></h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Criterion</th>
+<th style="text-align: left;"><code>applyToEither</code> / <code>acceptEither</code></th>
+<th style="text-align: left;"><code>CompletableFuture.anyOf</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Arity</strong></td>
+<td style="text-align: left;">Exactly 2 futures</td>
+<td style="text-align: left;">Arbitrary ($N$) futures</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Type Safety</strong></td>
+<td style="text-align: left;">Statically typed (<code>T</code> $\rightarrow$ <code>V</code>)</td>
+<td style="text-align: left;">Untyped (<code>Object</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Input Types</strong></td>
+<td style="text-align: left;">Must share the same type $T$</td>
+<td style="text-align: left;">Can be completely heterogeneous</td>
+</tr>
+</tbody>
+</table></div>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Internal Architecture: The <code>OrRelay</code> Binary Tree</h3>
+<p>Like <code>allOf</code>, <code>anyOf</code> builds a balanced binary tree over the input array, but replaces <code>BiRelay</code> with <strong><code>OrRelay</code></strong> nodes:</p>
+<pre><code class="language-java">// Conceptual JDK implementation:
+public static CompletableFuture&lt;Object&gt; anyOf(CompletableFuture&lt;?&gt;... cfs) {
+    int n = cfs.length;
+    if (n == 0) return new CompletableFuture&lt;Object&gt;(); // WARNING: Hangs forever!
+    if (n == 1) return (CompletableFuture&lt;Object&gt;) cfs[0].copy();
+    return orTree(cfs, 0, n - 1);
+}
+</code></pre>
+<ol>
+<li>Each <code>OrRelay</code> node registers completion listeners on both its left and right subtrees.</li>
+<li>Whichever thread completes the first child leaf node uses an atomic CAS operation to push its value into the root <code>OrRelay</code>.</li>
+<li>Subsequent completion signals from other tasks are discarded by CAS failure.</li>
+</ol>
+<h3>The Fatal Trap: <code>anyOf</code> Short-Circuits on the FIRST ERROR</h3>
+<p>The most dangerous misconception in asynchronous architecture is assuming <code>anyOf</code> returns the "first <strong>successful</strong> result".
+<strong>This is NOT true.</strong> <code>anyOf</code> returns the <strong>first terminating event</strong>, whether it is a success or an exception:
+- If 3 replicas are queried and Replica A fails with <code>Connection refused</code> in 1 ms, <strong><code>anyOf</code> immediately completes exceptionally!</strong>
+- It will not wait for Replicas B and C, even if they would have succeeded 5 ms later.</p>
+<h3>The First-Successful Pattern (True Hedging)</h3>
+<p>To implement true fault-tolerant hedged requests, custom coordination logic is required:</p>
+<pre><code class="language-java">public static &lt;T&gt; CompletableFuture&lt;T&gt; firstSuccessful(List&lt;CompletableFuture&lt;T&gt;&gt; futures) {
+    CompletableFuture&lt;T&gt; promise = new CompletableFuture&lt;&gt;();
+    AtomicInteger remaining = new AtomicInteger(futures.size());
+    List&lt;Throwable&gt; errors = new CopyOnWriteArrayList&lt;&gt;();
+
+    for (CompletableFuture&lt;T&gt; f : futures) {
+        f.whenComplete((val, ex) -&gt; {
+            if (ex == null) {
+                // First success claims the promise and cancels all competitors:
+                if (promise.complete(val)) {
+                    futures.forEach(other -&gt; other.cancel(true));
+                }
+            } else {
+                errors.add(ex);
+                // If ALL futures fail, complete exceptionally with all aggregated errors:
+                if (remaining.decrementAndGet() == 0) {
+                    CompletionException aggregate = new CompletionException(&quot;All replicas failed&quot;, errors.get(0));
+                    errors.forEach(aggregate::addSuppressed);
+                    promise.completeExceptionally(aggregate);
+                }
+            }
+        });
+    }
+    return promise;
+}
+</code></pre>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. What is returned when <code>CompletableFuture.anyOf()</code> is called with zero arguments (<code>anyOf()</code>)?</h3>
+<p><strong>Answer:</strong>
+It returns an <strong>incomplete <code>CompletableFuture&lt;Object&gt;</code> that will hang forever</strong>!
+In the JDK implementation:
+<code>if (cfs.length == 0) return new CompletableFuture&lt;Object&gt;();</code>
+This returns an uncompleted instance with no registered completion source. Calling <code>join()</code> on it blocks the caller thread indefinitely.
+By contrast, <code>CompletableFuture.allOf()</code> with zero arguments immediately returns an already completed <code>CompletableFuture&lt;Void&gt;</code> holding <code>null</code>.</p>
+<h3>2. If the first future to finish in <code>anyOf</code> throws an exception, will <code>anyOf</code> return the result of the second future if it completes successfully 1 millisecond later?</h3>
+<p><strong>Answer:</strong>
+<strong>No, it will not.</strong>
+<code>anyOf</code> transitions to a terminal state on the very first completion event. If the earliest finishing task fails, <code>anyOf</code> completes exceptionally with <code>CompletionException</code> immediately. The subsequent successful outcome of the second task is ignored.</p>
+<h3>3. If tasks passed to <code>anyOf</code> return different types (e.g., <code>String</code> and <code>Integer</code>), how should the result be safely handled without risking <code>ClassCastException</code>?</h3>
+<p><strong>Answer:</strong>
+Use pattern matching for <code>instanceof</code> or switch expressions (Java 16+ / 21+):</p>
+<pre><code class="language-java">CompletableFuture.anyOf(fetchNameAsync(), fetchCountAsync())
+    .thenAccept(obj -&gt; {
+        switch (obj) {
+            case String s  -&gt; processName(s);
+            case Integer i -&gt; processCount(i);
+            case null      -&gt; log.warn(&quot;Result was null&quot;);
+            default        -&gt; throw new IllegalStateException(&quot;Unexpected type: &quot; + obj.getClass());
+        }
+    });
+</code></pre>
+<h3>4. Which thread executes a callback registered via <code>.thenAccept(...)</code> on <code>anyOf</code>?</h3>
+<p><strong>Answer:</strong>
+The callback executes on <strong>the worker thread that finished the winning task</strong> (the one that triggered the CAS transition of <code>anyOf</code>). If one of the futures was already finished prior to attaching <code>.thenAccept(...)</code>, the callback executes <strong>synchronously on the caller thread</strong>. When isolating compute or I/O workloads, always use <code>thenAcceptAsync(..., dedicatedExecutor)</code>.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Summary in 60 Seconds</h3>
+<ul>
+<li><code>CompletableFuture.anyOf()</code> races $N$ futures; completes as soon as <strong>any first</strong> future finishes.</li>
+<li>Returns <code>CompletableFuture&lt;Object&gt;</code>. Latency = $\min(t_1, t_2, \dots, t_N)$.</li>
+<li>Reacts to the first terminal state: if the fastest task throws an exception, <code>anyOf</code> fails immediately.</li>
+<li>Does <strong>not cancel</strong> remaining tasks: stragglers continue executing in the background unless explicitly cancelled.</li>
+<li>Calling <code>anyOf()</code> with an empty array produces a future that never completes.</li>
+<li>True resilient hedging ("first successful") requires custom coordination logic.</li>
+</ul>
+<h3>Common Interview Mistakes</h3>
+<ul>
+<li>Assuming <code>anyOf</code> waits for the first <em>successful</em> response (it fails fast if the earliest task fails).</li>
+<li>Assuming <code>anyOf</code> cancels the other running tasks.</li>
+<li>Forgetting that <code>anyOf</code> returns <code>CompletableFuture&lt;Object&gt;</code> rather than a parameterized type.</li>
+</ul>
+<h3>Related Questions</h3>
+<ul>
+<li>What Does allOf() Method Do and When to Use It</li>
+<li>How to Combine Results of Multiple CompletableFutures</li>
+<li>How to cancel CompletableFuture execution</li>
+<li>How to properly execute multiple parallel requests to microservices</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-the-difference-between-thenapply-and-thenapplyasync.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is the difference between thenApply() and thenApplyAsync()</span><span class="lv j">BEG</span></a><a href="what-thread-pool-is-used-by-default-for-async-methods.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What thread pool is used by default for async methods</span><span class="lv m">INT</span></a><a href="how-to-specify-your-own-executor-for-completablefuture.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How to specify your own Executor for CompletableFuture</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Concurrency</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Beginner</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

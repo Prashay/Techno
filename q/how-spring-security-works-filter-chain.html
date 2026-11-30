@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How Spring Security works (filter chain) · Techno</title>
+<meta name="description" content="How Spring Security works (filter chain) — Intermediate Spring &amp; Spring Boot interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-spring-security-works-filter-chain" data-track="spring">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-leaf"/></svg><a href="../topics.html#spring">Spring &amp; Spring Boot</a><svg class="i sm"><use href="#i-chev"/></svg><span>Spring Security</span></div>
+<h1>How Spring Security works (filter chain)</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Spring Security</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Every HTTP request passes a chain of security filters before it reaches your controller.</p>
+<p><strong>Story:</strong> Think of a big office building with guards.
+- Guard 1 checks your ID card. Who are you?
+- Guard 2 checks if your card opens floor 5. Are you allowed?
+- Guard 3 checks your bag for anything dangerous.</p>
+<p>If any guard says no, you never reach the office desk (your controller).
+The guards stand in a fixed order. You can add, remove or re-order guards.</p>
+<p><strong>How it works:</strong>
+1. Tomcat (the web server) runs normal servlet <em>filters</em>. A filter is code that runs before the request reaches your app.
+2. Spring Boot adds one filter called <code>DelegatingFilterProxy</code>. It is a bridge. Tomcat knows it, and it hands the work to a Spring bean.
+3. That bean is <code>FilterChainProxy</code>. It holds one or more <code>SecurityFilterChain</code>s.
+4. <code>FilterChainProxy</code> picks the <strong>first</strong> chain whose URL pattern matches, for example <code>/api/**</code>.
+5. The request runs through the filters of that chain, in order. For example: CORS, CSRF, reading the token, error handling, and the access check.
+6. After a successful login, the user is stored in the <code>SecurityContext</code>. It lives in a <code>ThreadLocal</code> (a variable that belongs to one thread). Any code in that request can read it with <code>SecurityContextHolder</code>.
+7. The last filter, <code>AuthorizationFilter</code>, checks your rules. If OK, the request goes to <code>DispatcherServlet</code> and then your controller.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    C[&quot;Client&quot;] --&gt; T[&quot;Tomcat&quot;]
+    T --&gt; D[&quot;DelegatingFilterProxy&quot;]
+    D --&gt; F[&quot;FilterChainProxy&quot;]
+    F --&gt; S[&quot;SecurityFilterChain: CORS, CSRF, JWT check&quot;]
+    S --&gt; A[&quot;AuthorizationFilter&quot;]
+    A --&gt;|&quot;allowed&quot;| DS[&quot;DispatcherServlet&quot;]
+    DS --&gt; CT[&quot;Your controller&quot;]
+    A --&gt;|&quot;401 or 403&quot;| C
+</pre></figure>
+<p><strong>Example:</strong> Spring Security 6 and 7 style. You write a <code>SecurityFilterChain</code> bean with the <em>lambda DSL</em> (each part is configured inside a small lambda).</p>
+<pre><code class="language-java">@Configuration
+@EnableWebSecurity
+class SecurityConfig {
+
+    @Bean
+    SecurityFilterChain api(HttpSecurity http) throws Exception {
+        http
+            .securityMatcher(&quot;/api/**&quot;)                              // this chain is only for /api/**
+            .authorizeHttpRequests(auth -&gt; auth
+                .requestMatchers(&quot;/api/public/**&quot;).permitAll()
+                .requestMatchers(HttpMethod.DELETE, &quot;/api/**&quot;).hasRole(&quot;ADMIN&quot;)
+                .anyRequest().authenticated())                       // everything else needs login
+            .oauth2ResourceServer(o -&gt; o.jwt(Customizer.withDefaults()))
+            .sessionManagement(s -&gt; s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            .csrf(csrf -&gt; csrf.disable());                           // only OK for token APIs, see CSRF
+        return http.build();
+    }
+}
+</code></pre>
+<p><strong>What changed across versions:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Version</th>
+<th>Change</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Spring Security 5.7</td>
+<td><code>WebSecurityConfigurerAdapter</code> deprecated. Use a <code>SecurityFilterChain</code> bean</td>
+</tr>
+<tr>
+<td>Spring Security 6 (Boot 3)</td>
+<td><code>WebSecurityConfigurerAdapter</code> removed. <code>antMatchers</code> replaced by <code>requestMatchers</code></td>
+</tr>
+<tr>
+<td>Spring Security 7 (Boot 4)</td>
+<td><code>.and()</code> chaining removed, so lambda DSL only. <code>authorizeRequests</code> removed, use <code>authorizeHttpRequests</code>. Built-in multi-factor login (MFA). Spring Authorization Server is now part of Spring Security</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>One <code>SecurityFilterChain</code> bean per area (<code>/api/**</code>, <code>/admin/**</code>) with <code>@Order</code></td>
+<td>Copy-pasting an old <code>WebSecurityConfigurerAdapter</code> from a 2019 blog</td>
+</tr>
+<tr>
+<td><code>anyRequest().authenticated()</code> as the last rule (deny by default)</td>
+<td><code>anyRequest().permitAll()</code> and hoping you listed every private URL</td>
+</tr>
+<tr>
+<td>Turn on <code>TRACE</code> logs for <code>org.springframework.security</code> while debugging</td>
+<td>Guessing why you get 403</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>Spring Security is a chain of servlet filters. Tomcat calls DelegatingFilterProxy, which hands the request to FilterChainProxy. That picks the matching SecurityFilterChain and runs its filters in order: CORS, CSRF, authentication, then authorization. The logged-in user is stored in the SecurityContext, which is a ThreadLocal. Since Spring Security 6 we configure it with a SecurityFilterChain bean and the lambda DSL. In version 7, the old <code>.and()</code> style is gone.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>What is Spring Security?</strong> A Spring project for authentication (who are you), authorization (what can you do), and protection against attacks like CSRF. It works as a chain of filters.
+- <strong>How do you get the current user?</strong> Add <code>@AuthenticationPrincipal</code> to a controller parameter, or call <code>SecurityContextHolder.getContext().getAuthentication()</code>.
+- <strong>How do you add your own filter?</strong> <code>http.addFilterBefore(myFilter, UsernamePasswordAuthenticationFilter.class)</code>. Extend <code>OncePerRequestFilter</code> so it runs once per request.
+- <strong>Does the SecurityContext go to <code>@Async</code> threads?</strong> Not by default, because it is a ThreadLocal. Wrap the executor with <code>DelegatingSecurityContextAsyncTaskExecutor</code>.
+- <strong>Can I have two filter chains?</strong> Yes. For example one for <code>/api/**</code> (JWT) and one for the web pages (form login). Order them with <code>@Order</code>.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="authentication-vs-authorization.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Authentication vs authorization</span><span class="lv m">INT</span></a><a href="jwt-and-oauth2-resource-server.html"><svg class="i"><use href="#i-msg-q"/></svg><span>JWT and OAuth2 resource server</span><span class="lv m">INT</span></a><a href="oauth2-login-oidc-and-spring-authorization-server.html"><svg class="i"><use href="#i-msg-q"/></svg><span>OAuth2 login, OIDC and Spring Authorization Server</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Spring &amp; Spring Boot</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

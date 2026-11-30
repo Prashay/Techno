@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How to get a heap dump · Techno</title>
+<meta name="description" content="How to get a heap dump — Intermediate JVM, memory &amp; GC interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-to-get-a-heap-dump" data-track="jvm">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cpu"/></svg><a href="../topics.html#jvm">JVM, memory &amp; GC</a><svg class="i sm"><use href="#i-chev"/></svg><span>Memory and Garbage Collection</span></div>
+<h1>How to get a heap dump</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Memory and Garbage Collection</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p>A <strong>Heap Dump</strong> can be captured through three primary operational channels: automatically on process failure, manually on-demand via JDK command-line tools, or interactively through graphical developer environments.</p>
+<h3>The 3 Core Acquisition Methods</h3>
+<pre><code class="language-bash">java -XX:+HeapDumpOnOutOfMemoryError \
+     -XX:HeapDumpPath=/var/log/dumps/app_oom.hprof \
+     -jar microservice.jar
+
+jps -v
+jcmd &lt;PID&gt; GC.heap_dump /tmp/heap_analysis.hprof
+
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>1. Advanced CLI Parameters with <code>jcmd</code></h3>
+<p>The <code>jcmd</code> tool provides flags to control disk overhead and garbage filtering:</p>
+<pre><code class="language-bash">jcmd &lt;PID&gt; GC.heap_dump -gz=1 /tmp/dump.hprof.gz
+
+jcmd &lt;PID&gt; GC.heap_dump -all=false /tmp/live_dump.hprof
+</code></pre>
+<blockquote>
+<p>[!NOTE]
+Compressing a 32 GB heap dump with <code>-gz=1</code> reduces the file to approximately <strong>6–8 GB</strong>, significantly reducing disk I/O bottlenecks and file transfer latency across remote servers.</p>
+</blockquote>
+<hr />
+<h3>2. Programmatic Capture via <code>HotSpotDiagnosticMXBean</code></h3>
+<p>For custom operational tooling or self-diagnostic maintenance tasks, capture dumps directly within Java application code:</p>
+<pre><code class="language-java">package com.example.diagnostics;
+
+import com.sun.management.HotSpotDiagnosticMXBean;
+import java.io.IOException;
+import java.lang.management.ManagementFactory;
+
+public class HeapDumpService {
+
+    public static void dumpHeap(String destinationPath, boolean liveOnly) throws IOException {
+        HotSpotDiagnosticMXBean mxBean = ManagementFactory.newPlatformMXBeanProxy(
+                ManagementFactory.getPlatformMBeanServer(),
+                &quot;com.sun.management:type=HotSpotDiagnostic&quot;,
+                HotSpotDiagnosticMXBean.class
+        );
+        // liveOnly=true triggers a synchronous Full GC before dump serialization
+        mxBean.dumpHeap(destinationPath, liveOnly);
+    }
+}
+</code></pre>
+<hr />
+<h3>3. Spring Boot Actuator Endpoint</h3>
+<p>Spring Boot provides an out-of-the-box management endpoint:</p>
+<pre><code class="language-bash">curl -O http://localhost:8080/actuator/heapdump
+</code></pre>
+<ul>
+<li>Internally delegates to <code>HotSpotDiagnosticMXBean.dumpHeap()</code>, saves a temporary file on the host, and streams it back as <code>application/octet-stream</code>.</li>
+<li>⚠️ <strong>Critical Security Warning:</strong> This endpoint must be strictly restricted to internal networks and protected by administrative role-based access control (RBAC). Exposing it publicly leaks all plaintext memory contents (tokens, database passwords, PII).</li>
+</ul>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>1. HotSpot Attach API Mechanics &amp; Container Security Traps</h3>
+<p>When executing <code>jcmd &lt;PID&gt; GC.heap_dump</code>, the tool communicates with the target JVM via the <strong>HotSpot Attach API</strong>:</p>
+<pre><code>[jcmd Client Process]
+   │
+   ├─► 1. Creates signal file: /tmp/.attach_pid&lt;PID&gt;
+   ├─► 2. Sends OS signal: SIGQUIT (3) to target JVM process
+   │
+[Target JVM Process]
+   │
+   ├─► 3. Signal Dispatcher thread spawns Attach Listener thread
+   ├─► 4. Attach Listener opens Unix Domain Socket: /tmp/.java_pid&lt;PID&gt;
+   │
+[jcmd Client Process]
+   │
+   └─► 5. Connects to Unix Domain Socket and sends command &quot;GC.heap_dump &lt;args&gt;&quot;
+</code></pre>
+<h4>Common Container Pitfalls in Docker &amp; Kubernetes:</h4>
+<ul>
+<li><strong><code>Unable to open socket file</code>:</strong>
+  Production containers run under an unprivileged user (e.g., <code>appuser</code> with UID <code>10001</code>). If an engineer executes <code>kubectl exec</code> as <code>root</code> and runs <code>jcmd 1 ...</code>, the Linux kernel rejects the connection because the socket file <code>/tmp/.java_pid1</code> belongs to UID <code>10001</code>.
+  <em>Remedy:</em> Execute the command under the exact UID of the running application:
+  <code>bash
+  su -s /bin/sh appuser -c "jcmd 1 GC.heap_dump -gz=1 /dumps/dump.hprof.gz"</code></li>
+<li><strong>Filesystem Mount Constraints:</strong> If <code>/tmp</code> is mounted with <code>noexec</code> or <code>nosuid</code>, or if the JVM was started with <code>-XX:+DisableAttachMechanism</code>, the Attach API is completely disabled.</li>
+</ul>
+<hr />
+<h3>2. Live Kubernetes Pod Dump Workflow (Zero Downtime)</h3>
+<p>Capturing a heap dump from a live production pod without risking cascading service failures:</p>
+<pre><code class="language-bash">kubectl label pod order-service-7f8d-xkz pod-under-diag=true --overwrite
+kubectl label pod order-service-7f8d-xkz app-
+
+kubectl exec order-service-7f8d-xkz -- \
+  su -s /bin/sh appuser -c &quot;jcmd 1 GC.heap_dump -gz=1 /dumps/diag.hprof.gz&quot;
+
+kubectl cp order-service-7f8d-xkz:/dumps/diag.hprof.gz ./diag.hprof.gz
+
+kubectl exec order-service-7f8d-xkz -- rm /dumps/diag.hprof.gz
+
+kubectl delete pod order-service-7f8d-xkz
+</code></pre>
+<hr />
+<h3>3. Capturing Frozen JVMs: OS Core Dumps (<code>gcore</code>) &amp; <code>jhsdb</code></h3>
+<p>When a JVM is completely unresponsive (e.g., deadlocked in native code, frozen in uninterruptible disk sleep, or failing to respond to Attach API signals), <code>jcmd</code> hangs indefinitely. The solution is taking an OS-level core dump via the Linux kernel:</p>
+<pre><code class="language-bash">gcore -o /dumps/core.dump &lt;PID&gt;
+
+jhsdb jmap --exe $JAVA_HOME/bin/java \
+           --core /dumps/core.dump.&lt;PID&gt; \
+           --binaryheap \
+           --dumpfile /dumps/offline_converted.hprof
+</code></pre>
+<p>Because <code>gcore</code> operates at the Linux kernel level via <code>ptrace</code>, it captures the entire process memory space without requiring the JVM to reach a Safepoint.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why does running <code>jcmd 1 GC.heap_dump</code> inside a Kubernetes container as <code>root</code> frequently fail with <code>Unable to open socket file</code>?</h3>
+<p><strong>Answer:</strong>
+The HotSpot Attach API relies on Unix Domain Sockets located in the temporary directory (typically <code>/tmp/.java_pid&lt;PID&gt;</code>). The Linux virtual filesystem strictly enforces ownership and permission checks on domain sockets. </p>
+<p>When a Java process runs under an unprivileged application user (e.g., UID <code>10001</code>), the socket is owned by UID <code>10001</code> with permissions <code>0600</code>. When an operator connects via <code>kubectl exec -it &lt;pod&gt; -- sh</code>, the interactive shell defaults to <code>root</code> (UID <code>0</code>). Even though <code>root</code> possesses system-wide capabilities, the HotSpot client security validation verifies that the client process UID matches the target JVM's UID exactly to prevent arbitrary local privilege escalation. The command fails immediately with <code>Unable to open socket file</code>.</p>
+<hr />
+<h3>2. What are the severe operational and security risks of exposing Spring Boot's <code>/actuator/heapdump</code> endpoint?</h3>
+<p><strong>Answer:</strong>
+Exposing <code>/actuator/heapdump</code> presents two catastrophic risks:
+1. <strong>Denial of Service (DoS):</strong> Triggering the endpoint invokes <code>HotSpotDiagnosticMXBean.dumpHeap()</code>, forcing the JVM into a multi-second Stop-The-World pause while serializing gigabytes of data. Concurrently, streaming this data over HTTP consumes massive network bandwidth and CPU cycles. Repeated HTTP requests can easily crash the container or cause health-check failures.
+2. <strong>Critical Security Breach:</strong> A heap dump contains unencrypted plaintext copies of all in-memory application data: database credentials, private encryption keys, JWT secrets, and customer PII. Anyone with network access to the endpoint can download the entire application memory state.</p>
+<hr />
+<h3>3. How do you extract an HPROF heap dump from a JVM that is completely frozen in an uninterruptible native system call or deadlock and does not respond to <code>jcmd</code>?</h3>
+<p><strong>Answer:</strong>
+If the JVM cannot reach a Safepoint or its <code>Attach Listener</code> thread is unresponsive, all standard Java diagnostic tools (<code>jcmd</code>, <code>jmap</code>, VisualVM) will hang indefinitely waiting for the socket connection.</p>
+<p><strong>Forensic Solution:</strong>
+1. Use the Linux operating system utility <code>gcore &lt;PID&gt;</code> to force the kernel to write a standard Linux ELF core dump (<code>core.&lt;PID&gt;</code>).
+2. Alternatively, send <code>SIGABRT</code> (<code>kill -6 &lt;PID&gt;</code>) with <code>-XX:+CreateCoredumpOnCrash</code> enabled to force the OS to terminate the process and write a core dump.
+3. Use the HotSpot Serviceability Agent utility <strong><code>jhsdb</code></strong> offline to convert the native core dump into an HPROF file:
+   <code>bash
+   jhsdb jmap --exe $JAVA_HOME/bin/java --core core.&lt;PID&gt; --binaryheap --dumpfile crash.hprof</code></p>
+<hr />
+<h3>4. What happens inside the JVM if the disk fills up to 100% capacity (<code>ENOSPC</code>) while writing an HPROF dump?</h3>
+<p><strong>Answer:</strong>
+During heap dump serialization, the JVM executes buffered <code>write()</code> system calls to stream data to the file descriptor. If the target disk runs out of space, the OS returns the <code>ENOSPC</code> (<em>No space left on device</em>) error code.</p>
+<p>The JVM catches the underlying <code>IOException</code>:
+1. It immediately aborts the dumping procedure and closes the file descriptor.
+2. It logs an error to standard error / GC log: <code>Unable to create &lt;path&gt;: No space left on device</code>.
+3. It <strong>resumes application mutator threads</strong>, exiting the Safepoint STW state so the application can attempt to continue running.
+4. The <code>.hprof</code> file remaining on disk is incomplete and corrupted (missing terminal records and footer indices). Most GUI tools will reject it unless repaired with specialized binary truncation recovery scripts.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Summary</h3>
+<blockquote>
+<p>"Heap dumps are captured automatically during fatal failures using <code>-XX:+HeapDumpOnOutOfMemoryError</code> and <code>-XX:HeapDumpPath</code>, or manually on demand via <code>jcmd &lt;PID&gt; GC.heap_dump [-gz=1] &lt;path&gt;</code>. Streaming compression (<code>-gz=1</code>) is recommended to reduce file size by up to 75%. In containerized environments, dumps must be written to external Persistent Volumes rather than ephemeral container disks, and <code>jcmd</code> must be executed under the application's exact UID. When JVMs are completely frozen, offline recovery using <code>gcore</code> and <code>jhsdb jmap</code> provides a kernel-level fallback."</p>
+</blockquote>
+<h3>Common Follow-up Questions</h3>
+<ul>
+<li><em>"How do you find the PID of a Java application in Linux?"</em> → Use <code>jps -v</code> or <code>pgrep -a java</code>. Inside containers, Java is almost always <code>PID 1</code>.</li>
+<li><em>"What is the difference between <code>-gz=1</code> and <code>-gz=9</code> in <code>jcmd</code>?"</em> → <code>-gz=1</code> uses minimal deflate compression, providing the highest throughput with minimal CPU overhead; <code>-gz=9</code> achieves the smallest file size but consumes significantly more CPU cycles and takes longer.</li>
+<li><em>"Can you trigger a heap dump via JMX?"</em> → Yes, using <code>com.sun.management.HotSpotDiagnosticMXBean.dumpHeap(path, live)</code>.</li>
+</ul>
+<h3>Red Flags (DO NOT Say)</h3>
+<ul>
+<li>❌ <em>"I use <code>jmap</code> because <code>jcmd</code> is deprecated."</em> (<code>jmap</code> is legacy; <code>jcmd</code> is the official modern standard).</li>
+<li>❌ <em>"It is fine to expose <code>/actuator/heapdump</code> on public internet endpoints."</em> (Severe security vulnerability; leaks plaintext secrets and customer PII).</li>
+<li>❌ <em>"Taking a heap dump in a Docker container never has permissions issues."</em> (UID/GID mismatch between <code>root</code> exec and the unprivileged container user triggers <code>Unable to open socket file</code>).</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>What is a heap dump — HPROF structure and contents</li>
+<li>What tools help analyze memory — Tooling overview (MAT, JMC, VisualVM)</li>
+<li>What is a memory leak and how to detect it — Analysis workflows</li>
+<li>What happens on OutOfMemoryError — Automatic crash dump dynamics</li>
+<li>What is stop-the-world — STW pause mechanics during dump generation</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-are-gc-roots.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What are GC roots</span><span class="lv m">INT</span></a><a href="what-is-reachability-in-the-context-of-gc.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is reachability in the context of GC</span><span class="lv s">ADV</span></a><a href="can-you-manually-invoke-gc.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Can you manually invoke GC</span><span class="lv j">BEG</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>JVM, memory &amp; GC</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

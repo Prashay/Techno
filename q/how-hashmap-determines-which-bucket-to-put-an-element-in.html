@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How HashMap Determines Which Bucket to Put an Element In · Techno</title>
+<meta name="description" content="How HashMap Determines Which Bucket to Put an Element In — Intermediate Collections &amp; HashMap interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-hashmap-determines-which-bucket-to-put-an-element-in" data-track="collections">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layers"/></svg><a href="../topics.html#collections">Collections &amp; HashMap</a><svg class="i sm"><use href="#i-chev"/></svg><span>HashMap equals hashCode</span></div>
+<h1>How HashMap Determines Which Bucket to Put an Element In</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">HashMap equals hashCode</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>Short Interview Answer (30 Seconds)</h3>
+<p><code>HashMap</code> determines the target bucket index for storing or locating an entry through a strict <strong>three-stage pipeline</strong>:</p>
+<ol>
+<li><strong>Obtaining the key's <code>hashCode()</code>:</strong> The JVM invokes <code>int h = key.hashCode()</code> to obtain a 32-bit integer signature. For a <code>null</code> key, the hash is always defined as <code>0</code>.</li>
+<li><strong>Bitwise Perturbation (Hash Spread Function):</strong> The upper 16 bits of the raw hash are XOR-ed with the lower 16 bits: <code>hash = h ^ (h &gt;&gt;&gt; 16)</code>. This spreads high-bit entropy to the lower bits, preventing collision clusters in small tables.</li>
+<li><strong>Applying the Bitwise Mask:</strong> The bucket index is computed using bitwise AND with the table capacity minus one: <code>index = (table.length - 1) &amp; hash</code>. Because capacity is always a power of two ($2^n$), this operation is mathematically identical to modulo arithmetic ($hash \pmod{table.length}$), but executes in <strong>1 CPU clock cycle</strong>.</li>
+</ol>
+<hr />
+<h3>Comparison Table: Bucket Addressing Mechanisms</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Indexing Mechanism</th>
+<th>Formula</th>
+<th>CPU Cycles</th>
+<th>Negative Hash Handling</th>
+<th>Practical Usage</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Bitwise AND</strong></td>
+<td><code>(n - 1) &amp; hash</code></td>
+<td><strong>1 cycle</strong></td>
+<td>Guarantees non-negative index $[0, n-1]$</td>
+<td>Java <code>HashMap</code> standard (requires $n = 2^k$)</td>
+</tr>
+<tr>
+<td><strong>Modulo Division</strong></td>
+<td><code>hash % n</code></td>
+<td><strong>20–40 cycles</strong> (<code>idiv</code>)</td>
+<td>Produces negative indices!</td>
+<td>Legacy approach; requires <code>Math.abs</code></td>
+</tr>
+<tr>
+<td><strong>Universal Hashing</strong></td>
+<td>Murmur3 / CityHash</td>
+<td><strong>5–15 cycles</strong></td>
+<td>Handled by hash generator</td>
+<td>Removed in Java 8 in favor of Treeification</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>Step-by-Step Index Calculation in Java 21</h3>
+<pre><code class="language-java">public class BucketCalculationDemo {
+    public static void main(String[] args) {
+        String key = &quot;interview&quot;;
+        int capacity = 16; // Default initial table capacity
+
+        // Step 1: Raw 32-bit hashCode
+        int h = key.hashCode(); // 1421060965 (binary: 01010100 10110001 01100111 01100101)
+
+        // Step 2: Perturbation spread function
+        int hash = (key == null) ? 0 : h ^ (h &gt;&gt;&gt; 16);
+
+        // Step 3: Power-of-two bitwise masking (n - 1 = 15 = 0000 1111)
+        int index = (capacity - 1) &amp; hash;
+
+        System.out.println(&quot;Raw hashCode: &quot; + h);
+        System.out.println(&quot;Perturbed hash: &quot; + hash);
+        System.out.println(&quot;Final bucket index (0..15): &quot; + index);
+
+        // Special case: null key always maps to bucket index 0
+        int nullIndex = (capacity - 1) &amp; 0;
+        System.out.println(&quot;Bucket index for null key: &quot; + nullIndex);
+    }
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>The Perturbation Function: Why the 16-Bit Shift is Essential</h3>
+<p>In OpenJDK HotSpot, <code>HashMap.hash()</code> is implemented as follows:</p>
+<pre><code class="language-java">static final int hash(Object key) {
+    int h;
+    return (key == null) ? 0 : (h = key.hashCode()) ^ (h &gt;&gt;&gt; 16);
+}
+</code></pre>
+<h4>The Problem Without Perturbation:</h4>
+<p>Consider a table with default capacity $n = 16$. The index bitmask <code>(n - 1)</code> is $15$ (<code>0000 0000 0000 0000 0000 0000 0000 1111_b</code>).<br />
+Calculating the index via <code>(n - 1) &amp; hash</code> utilizes <strong>only the lowest 4 bits</strong>. The upper 28 bits of the hash code are completely discarded.</p>
+<p>If keys differ only in higher-order or middle bits (e.g., memory pointers, integer multiples of 16 or 32, formatted string identifiers):</p>
+<pre><code>Key 1: 00110000 00000000 00000000 00000001 -&gt; index = 1
+Key 2: 01010000 00000000 00000000 00000001 -&gt; index = 1
+Key 3: 11110000 00000000 00000000 00000001 -&gt; index = 1
+</code></pre>
+<p>All these entries map to bucket index 1, producing an artificial collision disaster.</p>
+<h4>How <code>h ^ (h &gt;&gt;&gt; 16)</code> Resolves This:</h4>
+<p>A Java <code>int</code> is 32 bits wide. The unsigned right shift <code>h &gt;&gt;&gt; 16</code> shifts the upper 16 bits into the lower 16-bit positions. The bitwise <code>XOR</code> combines the upper 16 bits with the lower 16 bits. Any variation in the high-order bits will change the lower bits, distributing entries uniformly across buckets even when keys produce sequential or clustered hash codes.</p>
+<hr />
+<h3>Hash Caching in the Node Structure (<code>Node.hash</code>)</h3>
+<p>Every allocated node stores the calculated perturbed hash in an immutable field:</p>
+<pre><code class="language-java">static class Node&lt;K,V&gt; implements Map.Entry&lt;K,V&gt; {
+    final int hash; // Cached perturbed hash value
+    final K key;
+    V value;
+    Node&lt;K,V&gt; next;
+    // ...
+}
+</code></pre>
+<h4>Why Hash Caching is Vital:</h4>
+<ol>
+<li><strong>Short-Circuit Rejection During Lookups:</strong> When traversing a collision chain during <code>get(key)</code>, HotSpot checks:
+   <code>java
+   if (p.hash == hash &amp;&amp; ((k = p.key) == key || (key != null &amp;&amp; key.equals(k))))</code>
+   Comparing integer primitives (<code>p.hash == hash</code>) executes in sub-nanosecond time in CPU registers. If hashes do not match, the expensive <code>key.equals(k)</code> method (which for strings requires byte-by-byte array iteration) is <strong>never invoked</strong>!</li>
+<li><strong>Instant Resizing:</strong> When table capacity doubles, <code>key.hashCode()</code> does not need to be recomputed; HotSpot directly reads the cached <code>p.hash</code>.</li>
+</ol>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>The Sign Bit Problem and Negative <code>hashCode()</code> Values</h3>
+<p>In Java, <code>int</code> is a signed two's complement integer (ranging from $-2^{31}$ to $2^{31} - 1$). Any object's <code>hashCode()</code> can return a negative integer:</p>
+<pre><code class="language-java">&quot;polygenelubricants&quot;.hashCode(); // -1257093246
+Integer.valueOf(-42).hashCode(); // -42
+Integer.MIN_VALUE;               // -2147483648
+</code></pre>
+<h4>Why Modulo Division (<code>%</code>) is Dangerous:</h4>
+<p>If an implementation uses modulo division:</p>
+<pre><code class="language-java">int index = hash % table.length; // -42 % 16 = -10 (NEGATIVE INDEX!)
+</code></pre>
+<p>Accessing <code>table[-10]</code> throws an <code>ArrayIndexOutOfBoundsException</code>.<br />
+Attempting to fix this using <code>Math.abs(hash) % table.length</code> contains a subtle trap: <code>Math.abs(Integer.MIN_VALUE)</code> still returns a negative number (<code>Integer.MIN_VALUE</code>) because its positive counterpart cannot be represented in a 32-bit signed integer!</p>
+<h4>Bitwise Masking as an Invariant Solution:</h4>
+<p>With the formula <code>(n - 1) &amp; hash</code>:
+When $n = 16$, the mask $(n - 1) = 15$ has binary representation:
+<code>00000000 00000000 00000000 00001111</code><br />
+The most significant bit (the sign bit) of the mask is <strong>always 0</strong>. Bitwise <code>AND</code> inherently forces the sign bit to 0, guaranteeing a strictly non-negative index within $[0, n - 1]$.</p>
+<hr />
+<h3>Evolution of Hash DoS Defense: Why MurmurHash Was Abandoned</h3>
+<p>In Java 7u6, to combat web server Denial-of-Service attacks (where attackers sent crafted HTTP form parameters with colliding hash codes), Oracle introduced Alternative String Hashing based on MurmurHash3 with a randomized per-JVM seed (<code>hashSeed</code>), activated via <code>jdk.map.althashing.threshold</code>.</p>
+<h4>Why Alternative Hashing Was Removed in Java 8:</h4>
+<ol>
+<li><strong>Non-Deterministic Iteration Order:</strong> The random <code>hashSeed</code> caused <code>HashMap</code> iteration order to vary between JVM restarts, breaking serialization formats and customer unit tests that relied on stable iteration.</li>
+<li><strong>Computational Overhead:</strong> MurmurHash3 added substantial CPU cycle overhead to every map operation.</li>
+<li><strong>Treeification (<code>TreeNode</code>):</strong> Java 8 adopted a structural solution: keep the fast deterministic perturbation function <code>h ^ (h &gt;&gt;&gt; 16)</code>, but convert collision lists into balanced Red-Black Trees when depth reaches 8. This caps worst-case search complexity at $O(\log n)$ without breaking iteration determinism.</li>
+</ol>
+<hr />
+<h3>Micro-Optimization Analysis of HotSpot Key Matching</h3>
+<p>The key lookup expression in HotSpot's <code>HashMap.getNode()</code>:</p>
+<pre><code class="language-java">if (p.hash == hash &amp;&amp; ((k = p.key) == key || (key != null &amp;&amp; key.equals(k))))
+</code></pre>
+<p>is ordered strictly by computational cost:</p>
+<ol>
+<li><strong><code>p.hash == hash</code> (Cheapest):</strong> Single-cycle register comparison. Filters out $&gt;99.99\%$ of non-matching nodes in a collision chain.</li>
+<li><strong><code>(k = p.key) == key</code> (Reference Equality):</strong> Compares heap addresses. If identical instances (e.g., interned strings or cached objects) are looked up, the costly <code>equals()</code> method is bypassed entirely.</li>
+<li><strong><code>key != null &amp;&amp; key.equals(k)</code> (Most Expensive):</strong> Invokes the virtual <code>equals()</code> method only when hashes match and object references differ, minimizing overhead on deep business object comparisons.</li>
+</ol>
+<hr /></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>1. 30-Second Elevator Pitch</h3>
+<p><code>HashMap</code> calculates the target bucket in three steps: it calls <code>key.hashCode()</code>, perturbs it via <code>h ^ (h &gt;&gt;&gt; 16)</code> to blend higher-order entropy into the lower bits, and applies the bitwise mask <code>(table.length - 1) &amp; hash</code>. Using bitwise AND instead of modulo division accelerates indexing by 20–40x and automatically eliminates negative indices without <code>Math.abs()</code>. The perturbed hash is permanently cached in <code>Node.hash</code>, enabling instant equality short-circuiting before invoking <code>equals()</code>.</p>
+<hr />
+<h3>2. 4 Tricky Questions with Deep Answers</h3>
+<h4>Question 1: What happens if <code>key.hashCode()</code> returns <code>Integer.MIN_VALUE</code>, and why is <code>(n - 1) &amp; hash</code> safe against exceptions?</h4>
+<p><strong>Answer:</strong>
+<code>Integer.MIN_VALUE</code> is <code>0x80000000</code> (binary <code>10000000 00000000 00000000 00000000</code>). Modulo division <code>MIN_VALUE % 16</code> or <code>Math.abs(Integer.MIN_VALUE) % 16</code> produces <code>-0</code> or a negative index, causing <code>ArrayIndexOutOfBoundsException</code>.<br />
+The formula <code>(n - 1) &amp; hash</code> applies a bitmask whose sign bit is always 0. The bitwise <code>AND</code> between <code>15</code> (<code>0x0000000F</code>) and <code>0x80000000</code> evaluates cleanly to <code>0</code>. It is mathematically impossible for <code>(n - 1) &amp; hash</code> to return a negative number or an index outside $[0, n - 1]$.</p>
+<h4>Question 2: Why does <code>HashMap</code> store <code>final int hash</code> inside each <code>Node</code>, rather than re-calling <code>key.hashCode()</code> when needed?</h4>
+<p><strong>Answer:</strong>
+1. <strong>Search Performance:</strong> <code>key.hashCode()</code> is a virtual method invocation. In a bucket collision chain, calling <code>hashCode()</code> repeatedly wastes CPU cycles. Comparing the cached primitive <code>p.hash == hash</code> takes 1 CPU cycle.
+2. <strong>Mutable Key Defense:</strong> If a key object is mutated after insertion and its hash changes, <code>key.hashCode()</code> would return a new value. Storing the original hash allows the table to still perform consistent bitwise splitting during resizing.
+3. <strong>Resize Efficiency:</strong> During table doubling, splitting chains via <code>(e.hash &amp; oldCap) == 0</code> uses the cached hash directly without re-executing key hashing logic.</p>
+<h4>Question 3: Why was the randomized MurmurHash3 Alternative Hashing feature in Java 7 removed in Java 8?</h4>
+<p><strong>Answer:</strong>
+Alternative Hashing generated a random salt (<code>hashSeed</code>) at JVM startup. Consequently, <code>HashMap</code> iteration order differed on every run, breaking applications, distributed protocols, and unit tests that inadvertently relied on predictable iteration sequences. Furthermore, computing MurmurHash3 incurred noticeable CPU penalties. In Java 8, Oracle solved Hash DoS attacks structurally: linked lists treeify into Red-Black Trees when bucket length reaches 8, capping worst-case performance at $O(\log n)$ deterministically.</p>
+<h4>Question 4: How does the short-circuit expression <code>p.hash == hash &amp;&amp; ((k = p.key) == key || (key != null &amp;&amp; key.equals(k)))</code> optimize lookups?</h4>
+<p><strong>Answer:</strong>
+It executes an escalating three-tier evaluation:
+1. <code>p.hash == hash</code>: Fast CPU register comparison. If hashes differ, it immediately aborts without reading object memory.
+2. <code>(k = p.key) == key</code>: Pointer equality. If looking up the same instance in heap, <code>equals()</code> is skipped.
+3. <code>key != null &amp;&amp; key.equals(k)</code>: Deep object comparison. Executed only as a last resort when hashes match and references differ.</p>
+<hr />
+<h3>3. Common Pitfalls and Red Flags</h3>
+<p>❌ <strong>"Bucket index is calculated via <code>hashCode % capacity</code>."</strong><br />
+<em>Correction:</em> It is calculated via bitwise AND: <code>(capacity - 1) &amp; hash</code>, where <code>hash</code> is perturbed via <code>h ^ (h &gt;&gt;&gt; 16)</code>.</p>
+<p>❌ <strong>"<code>null.hashCode()</code> is called when putting a null key."</strong><br />
+<em>Correction:</em> <code>null</code> is checked explicitly: <code>key == null ? 0 : ...</code>. A <code>null</code> key always maps to bucket 0.</p>
+<p>❌ <strong>"A perfect <code>hashCode()</code> guarantees no bucket collisions."</strong><br />
+<em>Correction:</em> Even if all 32-bit hash codes are unique, projecting them onto 16 buckets via a 4-bit mask guarantees collisions by the Pigeonhole Principle.</p>
+<hr />
+<h3>4. Related Questions</h3>
+<ul>
+<li>How HashMap Works Internally</li>
+<li>What is a Bucket in HashMap</li>
+<li>What is a Collision in HashMap</li>
+<li>What is the equals() and hashCode() Contract</li>
+<li>Why String Is Often Used as a Key in HashMap</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-a-collision-in-hashmap.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is a Collision in HashMap</span><span class="lv m">INT</span></a><a href="how-hashmap-handles-collisions.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How HashMap Handles Collisions</span><span class="lv m">INT</span></a><a href="what-happens-when-8-elements-are-reached-in-one-bucket.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What Happens When 8 Elements Are Reached in One Bucket</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Collections &amp; HashMap</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

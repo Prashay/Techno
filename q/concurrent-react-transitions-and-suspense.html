@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Concurrent React: transitions and Suspense · Techno</title>
+<meta name="description" content="Concurrent React: transitions and Suspense — Intermediate Frontend interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="concurrent-react-transitions-and-suspense" data-track="frontend">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layout"/></svg><a href="../topics.html#frontend">Frontend</a><svg class="i sm"><use href="#i-chev"/></svg><span>React for senior engineers</span></div>
+<h1>Concurrent React: transitions and Suspense</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">React for senior engineers</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Concurrent React lets urgent updates like typing interrupt slow rendering, and Suspense shows a fallback while part of the UI waits.</p>
+<p><strong>Story:</strong> A bank has one cashier. A customer is counting a big bag of coins (slow, not urgent). Someone comes with a quick urgent question. A good cashier pauses the coins, answers the question, then continues counting. If the coin customer changes his mind, the cashier drops the old count and starts the new one.</p>
+<p><strong>How it works:</strong>
+1. Normal <code>setState</code> is <strong>urgent</strong>. React renders it at once and does not stop.
+2. A <strong>transition</strong> marks an update as <strong>non-urgent</strong>. React renders it in the background and can pause or drop it if an urgent update comes.
+3. During a transition, React keeps showing the <strong>old UI</strong> instead of a loading spinner. <code>isPending</code> tells you it is working.
+4. <strong><code>useTransition</code></strong> when you own the <code>setState</code> call.
+5. <strong><code>useDeferredValue</code></strong> when you only receive the value (for example a prop or the input text). React renders with the old value first, then tries the new value in the background.
+6. Transitions do not make the work smaller. They make the page responsive while the work happens.
+7. Do not put the input's own state in a transition. The input must update urgently, or typing feels broken.</p>
+<pre><code class="language-tsx">function Tabs() {
+  const [tab, setTab] = useState(&quot;home&quot;);
+  const [isPending, startTransition] = useTransition();
+  function select(next: string) {
+    startTransition(() =&gt; setTab(next)); // slow tab render can be interrupted by another click
+  }
+  return (&lt;&gt;
+    &lt;TabButtons onSelect={select} dim={isPending} /&gt;
+    &lt;Suspense fallback={&lt;Spinner /&gt;}&gt;
+      {tab === &quot;reports&quot; ? &lt;Reports /&gt; : &lt;Home /&gt;} {/* Reports may suspend while loading */}
+    &lt;/Suspense&gt;
+  &lt;/&gt;);
+}
+</code></pre>
+<p><strong>Suspense:</strong>
+- <code>&lt;Suspense fallback={...}&gt;</code> shows the fallback while a child is not ready.
+- A child "suspends" when it waits for:
+  - lazy code (<code>React.lazy</code>),
+  - data read with <code>use(promise)</code>,
+  - a Suspense-enabled library (<code>useSuspenseQuery</code> in TanStack Query),
+  - a framework (Next.js Server Components).
+- Plain <code>useEffect</code> + <code>fetch</code> does <strong>not</strong> trigger Suspense.
+- Put boundaries where a loading state makes sense to the user: one per widget or section, not one per tiny component.
+- Nested boundaries reveal parts step by step: page shell first, then sidebar, then the slow table.
+- If the update that suspended was a transition, React keeps the old content visible instead of falling back to the spinner again.</p>
+<p><strong>Streaming SSR:</strong>
+- On the server, React sends the HTML shell first. Each Suspense boundary that is still loading sends its fallback.
+- When a boundary's data is ready, the server sends its HTML in the same response. A small script puts it in place.
+- <em>Hydration</em> means React attaches event handlers to the server HTML so it becomes interactive.
+- <em>Selective hydration:</em> React makes parts interactive in the order the user needs them. A part the user clicks gets hydrated first.
+- In Next.js this comes with Server Components and <code>loading.tsx</code>. See Next.js architecture and Server Components.</p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Browser
+    participant Server
+    Browser-&gt;&gt;Server: GET /dashboard
+    Server--&gt;&gt;Browser: HTML shell + spinner for slow widget
+    Note over Browser: user sees the page fast
+    Server--&gt;&gt;Browser: HTML for slow widget (same response)
+    Note over Browser: React swaps spinner for widget and hydrates
+</pre></figure>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Transition for navigation, tab switch, filters</td>
+<td>Wrapping the input value update in a transition</td>
+</tr>
+<tr>
+<td>Suspense boundaries at meaningful sections</td>
+<td>One boundary around the whole app (whole page flashes a spinner)</td>
+</tr>
+<tr>
+<td><code>useDeferredValue</code> for slow lists driven by input</td>
+<td>Expecting transitions to reduce CPU work</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"Concurrent rendering lets React pause non-urgent work. I mark slow updates like tab switches with useTransition, or use useDeferredValue when I only get the value. The input stays fast and the heavy part catches up. Suspense shows a fallback while a part waits for code or data, and on the server it lets React stream HTML part by part. In Next.js that comes with Server Components."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Can I put an async function in <code>startTransition</code>?</strong> Yes, since React 19. It is called an Action. <code>isPending</code> stays true until it finishes.
+- <strong>What does <code>useDeferredValue(value, initialValue)</code> do?</strong> Since React 19, the optional second argument is used for the first render, which helps with SSR.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="react-19-features.html"><svg class="i"><use href="#i-msg-q"/></svg><span>React 19 features</span><span class="lv m">INT</span></a><a href="error-boundaries-and-error-handling.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Error boundaries and error handling</span><span class="lv m">INT</span></a><a href="context-api-in-depth.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Context API in depth</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Frontend</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

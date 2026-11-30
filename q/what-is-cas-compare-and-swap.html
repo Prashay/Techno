@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is CAS (Compare-And-Swap) · Techno</title>
+<meta name="description" content="What is CAS (Compare-And-Swap) — Advanced Concurrency interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-cas-compare-and-swap" data-track="concurrency">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-git"/></svg><a href="../topics.html#concurrency">Concurrency</a><svg class="i sm"><use href="#i-chev"/></svg><span>Multithreading</span></div>
+<h1>What is CAS (Compare-And-Swap)</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Multithreading</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>30-Second Summary</h3>
+<p><strong>CAS (Compare-And-Swap)</strong> is a fundamental atomic hardware instruction supported by modern CPUs that forms the foundation of all <strong>lock-free</strong> data structures and concurrency algorithms in Java.</p>
+<p>The instruction accepts three operands:
+1. <strong>Memory location ($V$):</strong> The memory address or variable offset being updated.
+2. <strong>Expected old value ($A$):</strong> The value the thread believes is currently at $V$.
+3. <strong>New value ($B$):</strong> The value to be written to $V$ if the comparison holds true.</p>
+<p><strong>Operational Principle:</strong> The processor atomically compares the actual value at memory address $V$ against the expected value $A$. If they match, it overwrites $V$ with $B$ and returns <code>true</code>. If another thread has modified the memory location ($V \neq A$), the write is aborted, and the CPU returns <code>false</code>.</p>
+<p>CAS embodies <strong>Optimistic Concurrency Control (OCC)</strong>: instead of pessimistically locking a shared resource before doing work, a thread optimistically computes a new state and attempts an atomic swap. If a concurrent conflict occurs, the thread spins in an optimistic <strong>CAS retry loop</strong>.</p>
+<hr />
+<h3>Optimistic vs. Pessimistic Concurrency</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Characteristic</th>
+<th style="text-align: left;">Pessimistic Locking (<code>synchronized</code>, <code>ReentrantLock</code>)</th>
+<th style="text-align: left;">Optimistic Concurrency (CAS, <code>Atomic*</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Strategy</strong></td>
+<td style="text-align: left;">Acquire an exclusive monitor lock before modifying state</td>
+<td style="text-align: left;">Compute optimistically; verify and swap atomically at the end</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Contention Behavior</strong></td>
+<td style="text-align: left;">Threads are suspended by the OS into <code>BLOCKED</code> / <code>WAITING</code> states</td>
+<td style="text-align: left;">Threads remain active on CPU cores, spinning in retry loops</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Low-Contention Cost</strong></td>
+<td style="text-align: left;">Moderate (monitor acquisition, thread state bookkeeping)</td>
+<td style="text-align: left;">Minimal (single atomic CPU hardware instruction)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Extreme Contention</strong></td>
+<td style="text-align: left;">Predictable (suspended threads burn zero CPU cycles)</td>
+<td style="text-align: left;">Catastrophic (100% CPU saturation on wasted spin loops)</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>Idiomatic Java 21 Example: Non-Blocking Treiber Stack</h3>
+<p>A classic lock-free stack implemented with <code>AtomicReference</code> and CAS loops:</p>
+<pre><code class="language-java">import java.util.concurrent.atomic.AtomicReference;
+
+public class LockFreeStack&lt;E&gt; {
+    private record Node&lt;E&gt;(E item, Node&lt;E&gt; next) {}
+
+    private final AtomicReference&lt;Node&lt;E&gt;&gt; head = new AtomicReference&lt;&gt;(null);
+
+    public void push(E item) {
+        Node&lt;E&gt; newHead;
+        Node&lt;E&gt; currentHead;
+        do {
+            currentHead = head.get();
+            newHead = new Node&lt;&gt;(item, currentHead);
+            // Atomically swing head to newHead if head has not been changed by another thread
+        } while (!head.compareAndSet(currentHead, newHead));
+    }
+
+    public E pop() {
+        Node&lt;E&gt; currentHead;
+        Node&lt;E&gt; nextHead;
+        do {
+            currentHead = head.get();
+            if (currentHead == null) {
+                return null; // Stack is empty
+            }
+            nextHead = currentHead.next();
+        } while (!head.compareAndSet(currentHead, nextHead));
+        return currentHead.item();
+    }
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Hardware Implementation Across CPU Architectures</h3>
+<p>At the physical silicon layer, atomic CAS execution relies on architecture-specific microcode:</p>
+<h4>1. CISC Architectures (x86-64 / Intel &amp; AMD)</h4>
+<p>x86-64 provides a monolithic hardware instruction: <strong><code>LOCK CMPXCHG</code></strong>:</p>
+<pre><code class="language-assembly">; rax = expected value (A)
+; rbx = new value (B)
+; [rdi] = target memory address (V)
+lock cmpxchg [rdi], rbx
+</code></pre>
+<ul>
+<li>The <code>LOCK</code> prefix forces the processor's memory bus/cache controller into an exclusive <strong>Cache Line Lock</strong> via cache coherency protocols (<strong>MESI / MOESI</strong>).</li>
+<li>During instruction execution, no other CPU core can read or write to that 64-byte cache line.</li>
+<li>If <code>[rdi] == rax</code>, the CPU Zero Flag (<code>ZF</code>) is set to <code>1</code> and <code>rbx</code> is written to memory. If they do not match, <code>ZF = 0</code> and the current memory value is loaded into <code>rax</code>.</li>
+</ul>
+<h4>2. RISC Architectures (ARM64, Apple Silicon, RISC-V)</h4>
+<p>RISC designs do not offer a monolithic CAS instruction. Instead, they implement <strong>LL/SC (Load-Linked / Store-Conditional)</strong> instruction pairs:
+- <strong><code>LDXR</code> (Load Exclusive):</strong> Loads the memory value and registers a hardware exclusivity monitor on the cache line.
+- <strong><code>STXR</code> (Store Exclusive):</strong> Attempts to store the new value. The store succeeds only if no other processor core has performed a write to the monitored cache line since <code>LDXR</code>.</p>
+<hr />
+<h3>Hierarchy of Progress Guarantees</h3>
+<p>In concurrent algorithm theory, non-blocking algorithms are categorized by the strength of their system-wide liveness guarantees:</p>
+<pre><code>┌─────────────────────────────────────────────────────────────┐
+│ 1. Wait-Free (Strongest Guarantee)                          │
+│ Every thread completes its operation in a bounded number    │
+│ of steps regardless of the execution speed of other threads.│
+│ (Example: LongAdder.add(), ConcurrentLinkedQueue.size())    │
+└──────────────────────────────┬──────────────────────────────┘
+                               │
+┌──────────────────────────────▼──────────────────────────────┐
+│ 2. Lock-Free (Medium Guarantee)                             │
+│ The system as a whole guarantees forward progress: at least │
+│ one thread completes its operation in bounded steps.        │
+│ (Example: AtomicInteger.incrementAndGet(), Treiber Stack)   │
+└──────────────────────────────┬──────────────────────────────┘
+                               │
+┌──────────────────────────────▼──────────────────────────────┐
+│ 3. Obstruction-Free (Weakest Guarantee)                     │
+│ A thread makes forward progress if all other competing      │
+│ threads are suspended or execution is completely isolated.  │
+└─────────────────────────────────────────────────────────────┘
+</code></pre>
+<hr />
+<h3>CPU Spin Optimization: <code>Thread.onSpinWait()</code> (Java 9+)</h3>
+<p>In a naive spin loop (<code>while (!compareAndSet(...))</code>), CPU cores churn at maximum frequency, causing core overheating, wasteful power consumption, and severe pipeline flush penalties upon loop exit.</p>
+<p>Java 9 introduced <strong><code>Thread.onSpinWait()</code></strong>:</p>
+<pre><code class="language-java">public void executeSpinWait(int expected, int update) {
+    while (!atomicVar.compareAndSet(expected, update)) {
+        // Compiler and CPU hint: thread is spinning waiting for state change
+        Thread.onSpinWait();
+    }
+}
+</code></pre>
+<h4>Microarchitectural Mechanics:</h4>
+<p>On x86 processors, HotSpot translates <code>Thread.onSpinWait()</code> directly into the assembly instruction <strong><code>PAUSE</code></strong>:
+1. Introduces a hardware delay of ~10–40 CPU cycles in the core pipeline.
+2. Prevents speculative execution branch prediction failures (<strong>Pipeline Clear Penalty</strong>) when the loop condition evaluates to true.
+3. Significantly lowers CPU thermal output and power consumption.</p>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>The ABA Problem &amp; GC Realities in the JVM</h3>
+<p>The <strong>ABA Problem</strong> describes a scenario where a memory location transitions from $A \to B \to A$:
+1. Thread 1 reads state $V = A$.
+2. Thread 1 is preempted by the OS scheduler.
+3. Thread 2 modifies $V$ from $A \to B$.
+4. Thread 3 modifies $V$ from $B \to A$.
+5. Thread 1 resumes and invokes <code>CAS(address, A, NewValue)</code>.
+6. Since the current value matches $A$, CAS succeeds with <code>true</code>—even though structural mutations occurred in between.</p>
+<pre><code>Time       Thread 1              Thread 2 / 3           Memory Cell V
+ │            │                        │                      │
+t1     Reads V (sees A)                │                      A
+t2     (Preempted/Sleeping)            │                      │
+t3            │                  Writes B                     B
+t4            │                  Writes A                     A
+t5     Resumes                         │                      │
+t6     CAS(A, C) -&gt; SUCCESS!           │                      C (ABA occurred!)
+</code></pre>
+<h4>Why Garbage Collection Does Not Eliminate ABA in Java</h4>
+<p>A common misconception is: <em>"Java GC eliminates ABA because memory addresses are never reused while live references exist."</em><br />
+This is dangerous and false in two major production scenarios:
+1. <strong>Object Pooling / Node Reuse:</strong> Performance-critical systems (e.g., Netty buffer pools, object allocators) intentionally recycle pooled node instances to avoid GC allocations. A recycled node at address $A$ can be reused under an entirely different lifecycle state.
+2. <strong>Semantic State Mutation:</strong> An object's reference pointer remains identical, but its internal mutable fields (e.g., an internal <code>isDeleted</code> flag or link pointer) changed and were reset back.</p>
+<h4>The Solution: <code>AtomicStampedReference</code></h4>
+<pre><code class="language-java">// Encapsulates an object reference and a monotonically increasing revision stamp
+AtomicStampedReference&lt;Node&gt; head = new AtomicStampedReference&lt;&gt;(initialNode, 0);
+
+int[] stampHolder = new int[1];
+Node current = head.get(stampHolder);
+int currentStamp = stampHolder[0];
+
+// Update succeeds ONLY if BOTH the reference AND the version stamp match:
+boolean success = head.compareAndSet(current, newHead, currentStamp, currentStamp + 1);
+</code></pre>
+<hr />
+<h3>Bus Degradation: Cache Bouncing &amp; Live-Lock</h3>
+<p>When hundreds of threads concurrently attempt CAS operations on a single variable across multi-socket NUMA servers, hardware performance collapses due to <strong>Cache Bouncing (Cache Line Ping-Pong)</strong>:</p>
+<pre><code>┌────────────┐       QPI / UPI / Infinity Fabric Interconnect       ┌────────────┐
+│ CPU Socket 0│ &lt;=================================================&gt; │ CPU Socket 1│
+│ Core 1..64 │              Bus Invalidate Storm                   │ Core 1..64 │
+└─────┬──────┘                                                     └─────┬──────┘
+      │                                                                   │
+      ▼                                                                   ▼
+[ L1/L2 Cache ] &lt;────────── [ Cache Line: Variable ] ───────────&gt; [ L1/L2 Cache ]
+ (Invalidated)                                                    (Invalidated)
+</code></pre>
+<ol>
+<li>Every <code>LOCK CMPXCHG</code> instruction asserts exclusive cache line ownership, broadcasting a hardware <strong>Invalidate</strong> message across the interconnect bus (Intel UPI / AMD Infinity Fabric).</li>
+<li>The 64-byte cache line is repeatedly ejected from L1/L2 caches of one socket and pulled across the physical bus into the cache of another socket.</li>
+<li>Interconnect bus bandwidth becomes 100% saturated with cache coherency traffic.</li>
+<li><strong>Live-Lock ensues:</strong> All CPU cores operate at 100% utilization, but forward progress grinds to a halt as threads constantly fail their CAS operations.</li>
+</ol>
+<p><strong>Architectural Remediation:</strong> Replace scalar CAS with striped structures like <code>LongAdder</code> or <code>ConcurrentHashMap</code> to partition updates across separate cache lines.</p>
+<hr />
+<h3>Weak CAS Operations: <code>weakCompareAndSet</code></h3>
+<p>Java <code>VarHandle</code> and atomic classes provide <code>weakCompareAndSet()</code> alongside standard <code>compareAndSet()</code>:</p>
+<h4>Behavioral Characteristics:</h4>
+<ol>
+<li><strong>Spurious Failures:</strong> May return <code>false</code> even if the memory value currently equals the expected value (common on ARM LL/SC when context switches or hardware interrupts clear exclusive monitors).</li>
+<li><strong>Relaxed Memory Ordering:</strong> Does not emit full bidirectional memory barriers (omits <code>StoreLoad</code> fences), allowing the CPU out-of-order execution engine to reorder surrounding instructions.</li>
+<li><strong>Primary Use Case:</strong> Tight retry loops where spurious failures simply trigger another quick spin without incurring expensive memory fence pipeline stalls.</li>
+</ol>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why can <code>weakCompareAndSet()</code> return <code>false</code> even when the memory value matches the expected value?</h3>
+<p><strong>Answer:</strong>
+<code>weakCompareAndSet()</code> is designed to directly mirror RISC architectures (such as ARM64 and PowerPC) that implement atomic updates via <strong>LL/SC (Load-Linked / Store-Conditional)</strong> pairs rather than monolithic atomic instructions. In these architectures, if a thread switch, hardware interrupt, or memory write to an adjacent byte in the same cache line occurs between <code>LDXR</code> and <code>STXR</code>, the CPU hardware monitor clears its exclusivity flag. Consequently, the <code>STXR</code> instruction fails and returns a failure status. The JVM surfaces this directly as <code>false</code> rather than burning CPU cycles executing an internal recovery loop, allowing the caller's spin loop to retry naturally.</p>
+<hr />
+<h3>2. What specific CPU microarchitectural issue does <code>Thread.onSpinWait()</code> solve inside a spin loop?</h3>
+<p><strong>Answer:</strong>
+When a thread spins in a tight loop checking a condition, the CPU branch predictor speculates that the loop will continue looping and fills the execution pipeline with speculative instructions. When another thread finally updates the variable and the loop condition breaks, the CPU experiences a <strong>Branch Misprediction / Pipeline Flush</strong>. It must discard dozens of speculative instructions, stalling the core for 30–50 clock cycles.<br />
+<code>Thread.onSpinWait()</code> compiles down to the x86 <code>PAUSE</code> instruction, which signals to the CPU pipeline that a spin-wait loop is executing. The CPU inserts a slight delay (~10–40 cycles), suppresses aggressive speculative branching, eliminates the pipeline flush penalty upon exit, and dramatically reduces processor core power dissipation.</p>
+<hr />
+<h3>3. Can the ABA problem corrupt application logic in Java even though the garbage collector prevents dangling pointer reuse?</h3>
+<p><strong>Answer:</strong>
+<strong>Yes.</strong> While Java GC prevents raw dangling pointers (memory is not reclaimed while referenced), the ABA problem still corrupts applications in two critical scenarios:
+1. <strong>Object Pooling / Node Reuse:</strong> In low-latency frameworks (e.g., Netty or internal high-performance ring buffers), objects are recycled to avoid GC pressure. A node $A$ can be popped from a queue, returned to a pool, and re-allocated at the exact same heap address for a new request. A concurrent thread executing a CAS on node $A$ will erroneously conclude that no intermediate state mutation took place.
+2. <strong>Semantic Invariant Invalidation:</strong> The object identity reference remains unchanged, but its internal state has undergone a cyclic mutation (e.g., a status transitioning from <code>PENDING</code> $\to$ <code>PROCESSED</code> $\to$ <code>PENDING</code>). A reference-level CAS cannot detect this transition without an explicit version stamp like <code>AtomicStampedReference</code>.</p>
+<hr />
+<h3>4. In what specific scenario does CAS performance drop significantly below traditional heavyweight <code>synchronized</code>?</h3>
+<p><strong>Answer:</strong>
+Under <strong>extreme write contention across hundreds of threads competing for a single variable</strong> (e.g., a shared scalar counter).<br />
+In this scenario:
+- With CAS, all threads spin continuously, failing CAS calls and driving all CPU cores to 100% utilization while saturating the interconnect bus with cache invalidation traffic (Cache Bouncing).
+- With <code>synchronized</code>, after a brief adaptive spinning phase, contending threads are parked into the operating system's <code>BLOCKED</code> state. Parked threads consume <strong>0% CPU and generate zero memory bus traffic</strong>. The single thread holding the lock executes its critical section at full hardware speed without bus contention, resulting in significantly higher overall system throughput.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Core Concepts Matrix</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Dimension</th>
+<th style="text-align: left;">CAS (<code>compareAndSet</code>)</th>
+<th style="text-align: left;">Weak CAS (<code>weakCompareAndSet</code>)</th>
+<th style="text-align: left;">Mutex Lock (<code>synchronized</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Progress Model</strong></td>
+<td style="text-align: left;">Lock-Free</td>
+<td style="text-align: left;">Lock-Free (allows spurious failure)</td>
+<td style="text-align: left;">Blocking</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Hardware Primitive</strong></td>
+<td style="text-align: left;"><code>LOCK CMPXCHG</code> (x86) / LL-SC (ARM)</td>
+<td style="text-align: left;">LL-SC directly mapped</td>
+<td style="text-align: left;">OS Monitor / Futex</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Memory Barrier</strong></td>
+<td style="text-align: left;">Full Fence (StoreLoad + Acquire/Release)</td>
+<td style="text-align: left;">Relaxed / Architecture-dependent</td>
+<td style="text-align: left;">Full Monitor Acquire / Release</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>CPU Cost under High Contention</strong></td>
+<td style="text-align: left;">100% CPU burn (spin loop)</td>
+<td style="text-align: left;">100% CPU burn</td>
+<td style="text-align: left;">Minimal (threads parked in OS)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>ABA Susceptibility</strong></td>
+<td style="text-align: left;">High (in node/pool reuse)</td>
+<td style="text-align: left;">High</td>
+<td style="text-align: left;">Immune (locks synchronize access)</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>Key Takeaways</h3>
+<ul>
+<li><strong>Hardware-driven atomicity:</strong> CAS is a CPU-level atomic instruction that powers all lock-free algorithms in Java by verifying that memory has not changed before applying a new value.</li>
+<li><strong>Optimistic Concurrency:</strong> Assumes collisions are rare; retries on conflict rather than blocking.</li>
+<li><strong>Spin Loop Etiquette:</strong> Always include <code>Thread.onSpinWait()</code> inside CAS spin loops to prevent CPU pipeline stalling and reduce core power consumption.</li>
+<li><strong>ABA Remedy:</strong> Use <code>AtomicStampedReference</code> to guard against ABA issues when recycling node instances or pooled objects.</li>
+</ul>
+<hr />
+<h3>Red Flags &amp; Anti-Patterns to Avoid</h3>
+<ul>
+<li>❌ <strong>Assuming CAS is always faster than locks:</strong> Under high write contention, CAS causes cache line bouncing and live-locks; mutexes or <code>LongAdder</code> must be used instead.</li>
+<li>❌ <strong>Believing Java GC makes ABA impossible:</strong> GC prevents dangling pointers, but does not prevent semantic state recycling or object pool reuse issues.</li>
+<li>❌ <strong>Omitting the retry loop:</strong> Calling <code>compareAndSet()</code> once without checking its return value or handling a <code>false</code> result causes silent data loss.</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>What is the difference between synchronized and volatile</li>
+<li>What is happens-before relationship</li>
+<li>What are Atomic classes</li>
+<li>How do AtomicInteger, AtomicLong work</li>
+<li>What is the advantage of Atomic classes over synchronized</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="how-do-atomicinteger-atomiclong-work.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How do AtomicInteger, AtomicLong work</span><span class="lv m">INT</span></a><a href="what-is-the-advantage-of-atomic-classes-over-synchronized.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is the advantage of Atomic classes over synchronized</span><span class="lv m">INT</span></a><a href="what-is-thread-pool.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Thread Pool</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Concurrency</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

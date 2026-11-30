@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is ZGC · Techno</title>
+<meta name="description" content="What is ZGC — Advanced JVM, memory &amp; GC interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-zgc" data-track="jvm">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cpu"/></svg><a href="../topics.html#jvm">JVM, memory &amp; GC</a><svg class="i sm"><use href="#i-chev"/></svg><span>Memory and Garbage Collection</span></div>
+<h1>What is ZGC</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Memory and Garbage Collection</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p>The <strong>Z Garbage Collector (ZGC)</strong> is a scalable, ultra-low latency Garbage Collector designed to manage heaps ranging from a few megabytes to <strong>16 Terabytes</strong> while guaranteeing <strong>sub-millisecond ($&lt; 1.0\text{ ms}$) Stop-The-World (STW) pause times</strong>, regardless of total heap size.</p>
+<hr />
+<h3>Real-World Analogy</h3>
+<p>Think of road repairs in a <strong>bustling metropolitan city</strong>:
+- Traditional road maintenance (<strong>G1 or Parallel GC</strong>) requires shutting down entire multi-lane highways during rush hour (STW pauses) so bulldozers can repave and relocate lanes.
+- ZGC operates like an <strong>automated nighttime conveyor system</strong>: traffic continues flowing across all lanes at 60 mph while automated robotic crews repave and relocate lanes beneath moving vehicles (<strong>Concurrent Evacuation</strong>). If a driver approaches a lane segment that was just moved, automated digital signs instantaneously redirect the car to the new lane in a fraction of a microsecond (<strong>Load Barrier &amp; Self-Healing</strong>).</p>
+<hr />
+<h3>Why ZGC Pause Times Do Not Scale With Heap Size</h3>
+<p>In traditional collectors (Parallel GC, CMS, and even G1), pause times scale with the volume of live data that must be evacuated and compacted.</p>
+<p>ZGC eliminates this dependency:
+- <strong>Only Root Scanning Pauses:</strong> The only operations executed inside a Stop-The-World pause are initial thread-stack scanning and safepoint handshakes, which depend strictly on the number of active threads, <strong>not on heap size</strong>.
+- <strong>All Heavy Phases Are Concurrent:</strong> Object marking, reference verification, memory evacuation (relocation), and pointer updating occur concurrently on background threads while application code runs unimpeded.</p>
+<pre><code>┌────────────────────────────────────────────────────────┐
+│                 G1 GC vs. ZGC Latency                  │
+├────────────────────────────────────────────────────────┤
+│ G1 GC Pause:  [ 20ms ................. 200ms ] (STW)   │
+│ ZGC Pause:    [ &lt; 1ms ] (Constant across 16 TB Heaps!) │
+└────────────────────────────────────────────────────────┘
+</code></pre>
+<p><strong>The Trade-off:</strong> To achieve $&lt;1\text{ ms}$ pauses, ZGC introduces JIT-compiled <strong>Load Barriers</strong> on object reference reads, sacrificing <strong>5%–15% of raw application throughput</strong> compared to Parallel GC or G1.</p>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>The Three Architectural Pillars of ZGC</h3>
+<pre><code>┌─────────────────────────────────────────────────────────────────────────────────────────┐
+│ 1. Colored Pointers                                                                     │
+│    Encodes GC metadata directly into the upper bits (42–45) of 64-bit reference pointers│
+├─────────────────────────────────────────────────────────────────────────────────────────┤
+│ 2. Load Barriers &amp; Self-Healing                                                         │
+│    Intercepts reference reads; if an object was relocated, automatically heals pointer  │
+├─────────────────────────────────────────────────────────────────────────────────────────┤
+│ 3. Concurrent Evacuation (Relocation)                                                   │
+│    Copies live objects to clean pages in parallel while application threads execute     │
+└─────────────────────────────────────────────────────────────────────────────────────────┘
+</code></pre>
+<hr />
+<h3>1. Colored Pointers &amp; The Compressed OOPs Limitation</h3>
+<p>On 64-bit hardware, ZGC utilizes the reference pointer's upper bits as metadata tags:</p>
+<pre><code>64-Bit Reference Pointer in ZGC:
++-------------------+-------------+-----------------------------------------------+
+| 16 Unused Bits    | 4 Color Bits| 44 Address Bits (Addresses up to 16 Terabytes)|
++-------------------+-------------+-----------------------------------------------+
+                    | | | |
+                    | | | +-- Finalizable
+                    | | +---- Remapped (Pointer is clean and points to new address)
+                    | +------ Marked1
+                    +-------- Marked0
+</code></pre>
+<ul>
+<li><strong>In-Pointer Metadata:</strong> ZGC checks whether an object is alive or relocated directly from the pointer itself, without performing costly cache-line dereferences into heap memory.</li>
+<li><strong>No Compressed OOPs:</strong> Because ZGC requires 64-bit pointers to store color bits, <strong>it cannot use Compressed OOPs (<code>-XX:+UseCompressedOops</code>)</strong>. On heaps $&lt; 32\text{ GB}$, every object reference in ZGC consumes 8 bytes rather than 4 bytes, increasing overall heap footprint.</li>
+</ul>
+<hr />
+<h3>2. Load Barriers &amp; Self-Healing</h3>
+<p>Unlike G1 (which intercepts reference writes), ZGC intercepts <strong>reference reads</strong> (<code>Ref r = container.field</code>):</p>
+<pre><code>Application Thread reads reference: `Person ceo = company.getCeo();`
+                              │
+                              ▼
+           JIT Load Barrier checks `Remapped` color bit
+                              │
+               ┌──────────────┴──────────────┐
+               ▼ (Bit is set)                ▼ (Bit is NOT set)
+      [ Pointer is valid! ]        [ Object has moved to new page! ]
+      (Returns in zero cycles)                │
+                                              ▼
+                                 Lookup new address in Forwarding Table
+                                              │
+                                              ▼
+                                 Update `company.ceo` via atomic CAS
+                                              │
+                                              ▼
+                                 Return updated address (Self-Healed!)
+</code></pre>
+<p>The thread that encounters an un-remapped pointer updates the reference in place (<strong>Self-Healing</strong>). All subsequent reads to that field by any thread execute instantaneously with zero overhead.</p>
+<hr />
+<h3>Architectural Comparison: G1 GC vs. ZGC</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>G1 GC</th>
+<th>ZGC (Generational)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Typical STW Pause</strong></td>
+<td>20 ms – 200 ms (Soft target)</td>
+<td><strong>$&lt; 1.0\text{ ms}$ (Guaranteed)</strong></td>
+</tr>
+<tr>
+<td><strong>Heap Size Scaling</strong></td>
+<td>Pauses increase with heap size</td>
+<td><strong>Pauses independent of heap size</strong></td>
+</tr>
+<tr>
+<td><strong>Supported Heap Size</strong></td>
+<td>2 GB to 64 GB typical</td>
+<td>Up to <strong>16 Terabytes</strong></td>
+</tr>
+<tr>
+<td><strong>JIT Barriers</strong></td>
+<td>Write Barriers (Pointer mutations)</td>
+<td><strong>Load Barriers</strong> (Pointer reads)</td>
+</tr>
+<tr>
+<td><strong>Throughput Tax</strong></td>
+<td>Low (~1–3%)</td>
+<td>Medium (~5–15% CPU)</td>
+</tr>
+<tr>
+<td><strong>Compressed OOPs</strong></td>
+<td>Supported ($&lt; 32\text{ GB}$)</td>
+<td><strong>Not Supported</strong> (Strictly 64-bit)</td>
+</tr>
+</tbody>
+</table></div>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Generational ZGC (Java 21+ JEP 439)</h3>
+<p>From Java 11 through Java 17, ZGC was <strong>single-generational</strong>:
+- Background GC threads were forced to scan the entire 16 TB heap uniformly on every cycle.
+- Under high allocation rates, single-generational ZGC could not reclaim memory fast enough, resulting in <strong>Allocation Stalls</strong>: application mutator threads attempting to allocate objects were blocked in emergency wait loops.</p>
+<h4>The Java 21 Revolution: Generational ZGC</h4>
+<p>Introduced in Java 21 (<code>-XX:+UseZGC -XX:+ZGenerational</code>), ZGC partitions the heap into Young and Old generations:
+- The Young Generation is collected concurrently at high frequency, recycling ephemeral objects before they ever reach Old Gen.
+- Delivers a <strong>4x reduction in CPU allocation stalls</strong> and slashes GC background CPU usage by up to <strong>50%</strong>.</p>
+<hr />
+<h3>Virtual Memory Multi-Mapping</h3>
+<p>Because colored pointers manipulate bits 42–45, passing these modified addresses directly to CPU memory controllers would cause hardware faults if the bits pointed to unmapped address ranges.</p>
+<p>To resolve this without requiring expensive CPU bitmask instructions on every memory access, ZGC uses <strong>OS Page Multi-Mapping</strong> (<code>mmap</code> on Linux):
+- The JVM maps the exact same physical memory frame into <strong>three distinct virtual address spaces</strong> (corresponding to <code>Marked0</code>, <code>Marked1</code>, and <code>Remapped</code>).
+- Whether a colored pointer has the <code>Marked0</code> bit or the <code>Remapped</code> bit enabled, the hardware memory management unit (MMU) resolves the virtual address to the exact same physical RAM cell!</p>
+<pre><code>Virtual Space (Marked0)  ──┐
+Virtual Space (Marked1)  ──┼──&gt; Same Physical RAM Page in Hardware
+Virtual Space (Remapped) ──┘
+</code></pre>
+<hr />
+<h3>Production Tuning &amp; Profiling for ZGC</h3>
+<pre><code class="language-bash">-XX:+UseZGC -XX:+ZGenerational
+
+-XX:ConcGCThreads=4
+
+-XX:SoftMaxHeapSize=12g -Xmx16g
+
+-Xlog:gc*,gc+phases=debug:file=/var/log/zgc.log:time,uptime,pid:filecount=5,filesize=100M
+</code></pre>
+<blockquote>
+<p>[!TIP]
+<strong>When NOT to use ZGC:</strong>
+1. <strong>CPU-Bound Workloads:</strong> If your application runs at 85–95% CPU utilization, ZGC's Load Barriers will compete for CPU cycles and degrade throughput.
+2. <strong>Small Memory Heaps ($&lt; 4\text{ GB}$):</strong> G1 GC uses memory more efficiently due to Compressed OOPs.
+3. <strong>Non-Interactive Batch Pipelines:</strong> Parallel GC completes large data processing jobs 15–20% faster by omitting runtime barrier overhead.</p>
+</blockquote>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. How does ZGC maintain sub-millisecond Stop-The-World pause times regardless of whether the heap is 10 GB or 16 TB?</h3>
+<p><strong>Answer:</strong> In traditional collectors, the longest STW pause occurs during object evacuation and memory compaction, where surviving objects are physically relocated and their pointer references updated across the heap. ZGC executes both object evacuation and pointer updating <strong>concurrently</strong> in the background while application threads continue executing. The only phases executed during ZGC's STW pauses are initial thread stack scanning (scanning local variable roots) and safepoint transitions. Because thread stack depth depends on application concurrency rather than total heap memory, ZGC pauses remain constant at $&lt;1\text{ ms}$ whether running on a 10 GB or 16 TB heap.</p>
+<hr />
+<h3>2. What are Colored Pointers in ZGC, and why does ZGC not support Compressed OOPs?</h3>
+<p><strong>Answer:</strong> Colored Pointers are 64-bit reference addresses that embed GC tracking metadata directly into the upper 4 bits (bits 42 to 45: <code>Marked0</code>, <code>Marked1</code>, <code>Remapped</code>, <code>Finalizable</code>) of the memory pointer. This design enables the Garbage Collector and Load Barriers to determine an object's GC state and relocation status simply by inspecting the reference address, without dereferencing the object in heap memory. Because ZGC requires a full 64-bit address space to manipulate these metadata bits, it is physically impossible to compress pointers into 32-bit representations. Consequently, ZGC does not support Compressed OOPs, meaning object references consume 8 bytes on all heap sizes.</p>
+<hr />
+<h3>3. How does the Self-Healing mechanism in ZGC's Load Barriers work during concurrent object evacuation?</h3>
+<p><strong>Answer:</strong> When ZGC evacuates an object concurrently, it copies the object to a new memory page and registers its old and new addresses in a Forwarding Table. When an application mutator thread reads a reference to that object (<code>ref = container.field</code>), the JIT-compiled <strong>Load Barrier</strong> checks the pointer's <code>Remapped</code> color bit. If the bit is not set, the thread intercepts the read, queries the Forwarding Table to obtain the object's new memory location, and performs an atomic CAS operation to overwrite the reference stored in <code>container.field</code> with the new address. This is called <strong>Self-Healing</strong>: the first thread to read the un-evacuated pointer repairs it in-memory so that subsequent reads bypass the barrier in zero cycles.</p>
+<hr />
+<h3>4. Why did Oracle introduce Generational ZGC in Java 21, and what critical flaw of single-generational ZGC did it resolve?</h3>
+<p><strong>Answer:</strong> Single-generational ZGC (Java 11–17) had to scan the entire heap uniformly on every cycle, violating the Weak Generational Hypothesis (that most objects die young). In applications with high allocation rates, background GC threads could not mark and evacuate the whole multi-terabyte heap fast enough before free memory ran out. This triggered <strong>Allocation Stalls</strong>, where allocating threads were forcibly suspended until the concurrent cycle finished, causing severe latency spikes. Generational ZGC (Java 21 JEP 439) partitions the heap into Young and Old generations, collecting the Young Generation frequently and cheaply. This reduced background CPU consumption by up to 50% and virtually eliminated Allocation Stalls under high allocation churn.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Elevator Pitch</h3>
+<blockquote>
+<p>"<strong>ZGC</strong> is an ultra-low latency, scalable garbage collector that delivers <strong>sub-millisecond ($&lt; 1\text{ ms}$) Stop-The-World pauses</strong> across heaps up to <strong>16 Terabytes</strong>. Its architecture rests on three pillars: <strong>Colored Pointers</strong> (storing GC metadata in the upper bits of 64-bit addresses), <strong>Load Barriers</strong> with <strong>Self-Healing</strong> (transparently updating relocated object references on read), and <strong>Concurrent Evacuation</strong>. In Java 21, <strong>Generational ZGC</strong> solved the allocation stall problem of early versions, halving CPU consumption. ZGC trades 5–15% CPU throughput and disables Compressed OOPs to achieve unparalleled latency consistency for financial trading, gaming, and strict SLA services."</p>
+</blockquote>
+<hr />
+<h3>Key Architectural Takeaways</h3>
+<ul>
+<li><strong>Guaranteed Latency:</strong> Pauses remain $&lt; 1.0\text{ ms}$ regardless of heap scale (from 16 MB to 16 TB).</li>
+<li><strong>Colored Pointers:</strong> Bits 42–45 store GC metadata (<code>Marked0</code>, <code>Marked1</code>, <code>Remapped</code>); requires 64-bit architecture.</li>
+<li><strong>No Compressed OOPs:</strong> Object references always consume 8 bytes, even on heaps $&lt; 32\text{ GB}$.</li>
+<li><strong>Load Barriers &amp; Self-Healing:</strong> Operates on pointer reads; mutators automatically update stale references in place.</li>
+<li><strong>Generational ZGC (Java 21):</strong> Adds generational separation to ZGC, halving CPU overhead and eliminating allocation stalls.</li>
+<li><strong>Virtual Memory Multi-Mapping:</strong> Maps the same physical RAM page across three virtual address ranges to prevent MMU faults.</li>
+</ul>
+<hr />
+<h3>Red Flags &amp; Anti-Patterns</h3>
+<ul>
+<li>🚩 <strong>Claiming "ZGC uses Write Barriers like G1":</strong> ZGC's core innovation is JIT-compiled Load Barriers on pointer reads.</li>
+<li>🚩 <strong>Assuming ZGC supports Compressed OOPs:</strong> Colored Pointers strictly require full 64-bit reference pointers.</li>
+<li>🚩 <strong>Using ZGC for CPU-bound batch workloads:</strong> The 5–15% Load Barrier tax reduces batch computation throughput compared to Parallel GC.</li>
+<li>🚩 <strong>Believing ZGC pause times grow with heap size:</strong> Only thread stacks are scanned during pauses; pause duration is independent of heap capacity.</li>
+<li>🚩 <strong>Deploying single-generational ZGC on high-churn Java 17 systems:</strong> Risks catastrophic Allocation Stalls; upgrade to Java 21 Generational ZGC.</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>What GC algorithms exist — Algorithmic strategies and collector taxonomy</li>
+<li>What is G1 GC — Region-based collection comparison</li>
+<li>What is Shenandoah GC — Alternative low-latency collector using Brooks pointers</li>
+<li>Which GCs minimize stop-the-world pauses — Comprehensive low-latency benchmark analysis</li>
+<li>What is stop-the-world — Safepoints and thread suspension mechanics</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-shenandoah-gc.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Shenandoah GC</span><span class="lv s">ADV</span></a><a href="what-is-stop-the-world.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is stop-the-world</span><span class="lv m">INT</span></a><a href="which-gcs-minimize-stop-the-world-pauses.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Which GCs minimize stop-the-world pauses</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>JVM, memory &amp; GC</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

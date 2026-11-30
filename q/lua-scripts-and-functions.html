@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lua scripts and Functions · Techno</title>
+<meta name="description" content="Lua scripts and Functions — Intermediate Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="lua-scripts-and-functions" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Pipelining, transactions and Lua scripts</span></div>
+<h1>Lua scripts and Functions</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Pipelining, transactions and Lua scripts</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><ul>
+<li><code>EVAL script numkeys key... arg...</code> runs a Lua script. The whole script is atomic.</li>
+<li><code>EVALSHA sha1</code> runs a script already cached by Redis, to avoid sending the text each time.</li>
+<li>Pass every key in <code>KEYS</code>, never build key names inside the script. Redis Cluster needs them to route the call, and all keys must be in one slot.</li>
+<li>A long script blocks everyone. After 5 s (<code>busy-reply-threshold</code>) Redis answers other clients with <code>BUSY</code>. <code>SCRIPT KILL</code> works only if the script has not written anything yet.</li>
+<li><strong>Functions (Redis 7+):</strong> <code>FUNCTION LOAD</code> a named library once, then <code>FCALL name</code>. Functions are saved with the data and copied to replicas, so they survive restarts. Scripts loaded with <code>SCRIPT LOAD</code> are only a cache.</li>
+</ul>
+<p><strong>Example (sell only if stock is enough, in one step):</strong></p>
+<pre><code class="language-lua">-- KEYS[1] = stock:42, ARGV[1] = quantity
+local stock = tonumber(redis.call('GET', KEYS[1]) or '0')
+local qty = tonumber(ARGV[1])
+if stock &gt;= qty then
+  return redis.call('DECRBY', KEYS[1], qty)   -- new stock
+end
+return -1                                     -- not enough, nothing changed
+</code></pre>
+<p>This is the core trick in flash sale designs: Redis gates the rush, and the DB records the real order.</p>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pipeline bulk loads and many small reads</td>
+<td>One network call per command in a loop of 10,000</td>
+</tr>
+<tr>
+<td>Lua for "check then write" logic</td>
+<td><code>GET</code> in Java, decide, then <code>SET</code>: a race between pods</td>
+</tr>
+<tr>
+<td>Short scripts (microseconds)</td>
+<td>Lua that loops over 1 million items</td>
+</tr>
+<tr>
+<td>Expecting no rollback, and designing for it</td>
+<td>Treating <code>MULTI</code> like a SQL transaction</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>Pipelining sends many commands in one round trip, but it is not atomic.
+<code>MULTI</code>/<code>EXEC</code> runs a group without anything in between, but there is no rollback, and <code>WATCH</code> adds optimistic locking.
+When I need "read, decide, write" atomically, I use a Lua script, and I keep it short because it blocks Redis while it runs.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Is a transaction in Redis ACID?</strong> Atomic and isolated, yes. Consistent only in the Redis sense. Durable only as much as your persistence setting. No rollback.
+- <strong>Pipeline in a cluster?</strong> Clients like Lettuce split a pipeline by node. Commands to different slots go to different nodes, so it is not one atomic unit.</p>
+<hr /></div></div>
+
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Leaderless replication deep dive · Techno</title>
+<meta name="description" content="Leaderless replication deep dive — Advanced System design interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="leaderless-replication-deep-dive" data-track="system-design">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-network"/></svg><a href="../topics.html#system-design">System design</a><svg class="i sm"><use href="#i-chev"/></svg><span>Distributed systems fundamentals</span></div>
+<h1>Leaderless replication deep dive</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Distributed systems fundamentals</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> In Dynamo-style systems a write waits for W of N replicas and a read asks R of them. If W + R &gt; N, the two sets overlap, so the read sees the latest write.</p>
+<p><strong>Story:</strong> A teacher gives homework marks to 3 class monitors (N = 3).
+She tells at least 2 of them (W = 2). When you ask your mark, you ask 2 monitors (R = 2).
+At least one of the 2 you ask was told, so you get the right mark. If they disagree, you take the newer one and correct the other monitor.</p>
+<p><strong>How it works:</strong>
+1. <strong>N</strong> = number of copies of each key. <strong>W</strong> = acks needed for a write. <strong>R</strong> = replies needed for a read.
+2. <strong>W + R &gt; N</strong> → overlap. Common: N=3, W=2, R=2 (Cassandra <code>QUORUM</code>).
+3. Faster but weaker: W=1, R=1. Fast reads: W=3, R=1 (but writes fail if one node is down).
+4. <strong>Read repair:</strong> the coordinator sees an old version on one replica and writes the new one back.
+5. <strong>Anti-entropy with Merkle trees:</strong> a background job compares replicas. Each replica builds a tree of hashes over key ranges. Compare the roots; if they differ, walk down only the branches that differ. This finds a few bad keys without sending all data. Cassandra's <code>nodetool repair</code> works this way.
+6. <strong>Hinted handoff:</strong> if a replica is down, another node keeps a "hint" (the missed write) and delivers it when the replica returns.
+7. <strong>Sloppy quorum</strong> (from the Dynamo paper): if home replicas are down, accept the write on other healthy nodes and count them toward W. Writes stay available, but W + R &gt; N no longer guarantees a fresh read. Cassandra keeps hints but, apart from <code>ANY</code>, does not count them toward the consistency level.
+8. Even with W + R &gt; N, it is <strong>not linearizable</strong>. Edge cases break it: concurrent writes, or a write that failed on some nodes but was not rolled back.</p>
+<p><strong>Diagram (quorum write and read):</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant C as Client
+    participant R1 as Replica1
+    participant R2 as Replica2
+    participant R3 as Replica3
+    C-&gt;&gt;R1: write x=5 v7
+    C-&gt;&gt;R2: write x=5 v7
+    C-&gt;&gt;R3: write x=5 v7 (lost, node slow)
+    R1--&gt;&gt;C: ack
+    R2--&gt;&gt;C: ack, W=2 reached
+    C-&gt;&gt;R2: read x
+    C-&gt;&gt;R3: read x
+    R2--&gt;&gt;C: x=5 v7
+    R3--&gt;&gt;C: x=4 v6
+    C-&gt;&gt;R3: read repair, x=5 v7
+</pre></figure>
+<p><strong>Diagram (Merkle tree compare):</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart TD
+    RA[&quot;Replica A root hash 9f3&quot;] --- RB[&quot;Replica B root hash 7c1: different&quot;]
+    RB --&gt; L1[&quot;Left half: same hash, skip&quot;]
+    RB --&gt; R1[&quot;Right half: different&quot;]
+    R1 --&gt; K1[&quot;Range 750-875: same, skip&quot;]
+    R1 --&gt; K2[&quot;Range 875-1000: different, sync these keys only&quot;]
+</pre></figure>
+<p><strong>Example (Cassandra consistency per query):</strong></p>
+<pre><code class="language-sql">-- replication factor 3 per data centre
+CONSISTENCY LOCAL_QUORUM;   -- 2 of 3 replicas in this DC must reply
+INSERT INTO orders (id, status) VALUES (42, 'PAID');
+SELECT status FROM orders WHERE id = 42;   -- also 2 of 3: overlaps the write
+</code></pre>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>LOCAL_QUORUM</code> reads and writes for important data</td>
+<td><code>ONE</code> everywhere, then surprise at stale reads</td>
+</tr>
+<tr>
+<td>Regular repair runs (inside <code>gc_grace_seconds</code>)</td>
+<td>Never running repair: deleted data can come back</td>
+</tr>
+<tr>
+<td>Idempotent writes</td>
+<td>Counters and read-modify-write in leaderless stores</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>Leaderless stores write to W replicas and read from R out of N; if W + R &gt; N, a read overlaps the latest write.
+Read repair fixes stale replicas on reads, and Merkle-tree anti-entropy fixes the rest in the background.
+Hinted handoff and sloppy quorums keep writes available when nodes are down, at the cost of fresh reads.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Why must Cassandra repair run within <code>gc_grace_seconds</code>?</strong> A delete is a tombstone. If a replica missed it and repair does not run before the tombstone is purged, the old value comes back ("zombie data").</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="replication-lag-anomalies.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Replication lag anomalies</span><span class="lv s">ADV</span></a><a href="consistency-models-ladder.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Consistency models ladder</span><span class="lv s">ADV</span></a><a href="pacelc-beyond-cap.html"><svg class="i"><use href="#i-msg-q"/></svg><span>PACELC beyond CAP</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>System design</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

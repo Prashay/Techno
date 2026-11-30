@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How Does Circuit Breaker Work and What States Does It Have · Techno</title>
+<meta name="description" content="How Does Circuit Breaker Work and What States Does It Have — Intermediate Microservices &amp; messaging interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-does-circuit-breaker-work-and-what-states-does-it-have" data-track="microservices">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-boxes"/></svg><a href="../topics.html#microservices">Microservices &amp; messaging</a><svg class="i sm"><use href="#i-chev"/></svg><span>Microservices</span></div>
+<h1>How Does Circuit Breaker Work and What States Does It Have</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Microservices</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p>A <strong>Circuit Breaker</strong> functions as a Finite State Machine (FSM) positioned between a client application and a remote downstream microservice. It monitors the outcome and latency of all outbound requests, automatically cutting off traffic to a struggling or degraded service to protect system resources.</p>
+<pre><code>                    ┌────────────────────────┐
+                    │         CLOSED         │◄──────────────┐
+                    │  (Traffic passes,      │               │
+                    │   metrics recorded)    │               │
+                    └───────────┬────────────┘               │
+       failureRate &gt;= threshold │                            │ All permitted
+       OR slowCalls &gt;= threshold│                            │ probe calls succeed
+                                ▼                            │
+                    ┌────────────────────────┐               │
+                    │          OPEN          │               │
+                    │  (Zero network calls,  │               │
+                    │   instant Fail-Fast)   │               │
+                    └───────────┬────────────┘               │
+                                │ waitDuration expires       │
+                                ▼                            │
+                    ┌────────────────────────┐               │
+                    │       HALF-OPEN        │               │
+                    │  (Trial probe calls)   ├───────────────┘
+                    └───────────┬────────────┘
+                                │ Any probe call fails
+                                └──► (Return to OPEN)
+</code></pre>
+<h3>The Three Core States</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">State</th>
+<th style="text-align: left;">Traffic Flow</th>
+<th style="text-align: left;">Behavior on Request</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>CLOSED</code></strong></td>
+<td style="text-align: left;">🟢 100% Permitted</td>
+<td style="text-align: left;">Requests execute against the remote service. Every call (success, failure, latency) is recorded in a sliding window buffer.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>OPEN</code></strong></td>
+<td style="text-align: left;">🔴 0% Permitted</td>
+<td style="text-align: left;">Outbound network calls are completely blocked. Calls fail fast immediately ($0\text{ ms}$) throwing <code>CallNotPermittedException</code> or executing a fallback.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>HALF-OPEN</code></strong></td>
+<td style="text-align: left;">🟡 Limited Probe Batch</td>
+<td style="text-align: left;">A fixed number of trial requests are sent to evaluate if the remote service has recovered. Other concurrent calls are rejected immediately.</td>
+</tr>
+</tbody>
+</table></div>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>1. State Transition Rules</h3>
+<h4>Rule 1: <code>CLOSED</code> $\to$ <code>OPEN</code></h4>
+<p>The transition from <code>CLOSED</code> to <code>OPEN</code> occurs only when <strong>both</strong> conditions are met:
+1. Total calls evaluated in the sliding window $\ge$ <code>minimumNumberOfCalls</code>.
+2. The percentage of failed calls $\ge$ <code>failureRateThreshold</code> (e.g., $50\%$) <strong>OR</strong> the percentage of slow calls $\ge$ <code>slowCallRateThreshold</code> (e.g., $60\%$).</p>
+<h4>Rule 2: <code>OPEN</code> $\to$ <code>HALF-OPEN</code></h4>
+<p>When the circuit breaker trips to <code>OPEN</code>, an internal timer starts. Once the configured <code>waitDurationInOpenState</code> (e.g., $15\text{ seconds}$) expires, the breaker transitions to <code>HALF-OPEN</code> to test downstream service health.</p>
+<h4>Rule 3: <code>HALF-OPEN</code> $\to$ <code>CLOSED</code> (Recovery)</h4>
+<p>In <code>HALF-OPEN</code>, the breaker permits exactly <code>permittedNumberOfCallsInHalfOpenState</code> (e.g., $5\text{ to }10$) test requests:
+- If the error rate and slow call rate among these probe requests are <strong>below</strong> the configured thresholds, the circuit resets to <code>CLOSED</code>, the sliding window is cleared, and normal traffic resumes.</p>
+<h4>Rule 4: <code>HALF-OPEN</code> $\to$ <code>OPEN</code> (Relapse)</h4>
+<p>If the error rate among the trial probe calls reaches or exceeds the threshold, the circuit trips immediately back to <code>OPEN</code>, restarting the cooldown timer.</p>
+<h3>2. Sliding Window Mechanics: Count-Based vs Time-Based</h3>
+<p>Resilience4j calculates failure and latency rates using two distinct sliding window models:</p>
+<pre><code>1. COUNT_BASED (Fixed Request Buffer):
+   Window Size = 10:  [ ✓,  ✓,  ✗,  ✓,  ✗,  ✗,  ✓,  ✓,  ✓,  ✗ ]  ──► 4 failures / 10 calls = 40%
+
+2. TIME_BASED (Aggregated Time Buckets):
+   |  Second 1  |  Second 2  |  Second 3  | ... |  Second 60 |
+   |  12 calls  |  20 calls  |   0 calls  | ... |  15 calls  |  ──► Aggregated metrics over 60s
+</code></pre>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Dimension</th>
+<th style="text-align: left;"><code>COUNT_BASED</code></th>
+<th style="text-align: left;"><code>TIME_BASED</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Evaluation Unit</strong></td>
+<td style="text-align: left;">Fixed number of consecutive calls (e.g., last 100 requests)</td>
+<td style="text-align: left;">Fixed time duration (e.g., last 60 seconds)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Memory Buffer</strong></td>
+<td style="text-align: left;">Circular ring buffer / Bitset</td>
+<td style="text-align: left;">Array of time-bucketed aggregates</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Low-Traffic Impact</strong></td>
+<td style="text-align: left;"><strong>Risk:</strong> Old errors from hours ago remain in memory until new calls arrive</td>
+<td style="text-align: left;"><strong>Safe:</strong> Old errors naturally expire and age out as time passes</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Best Used For</strong></td>
+<td style="text-align: left;">High-throughput, consistent request streams</td>
+<td style="text-align: left;">Irregular, bursty, or low-frequency traffic</td>
+</tr>
+</tbody>
+</table></div>
+<h3>3. Production Configuration (<code>application.yml</code>)</h3>
+<pre><code class="language-yaml">resilience4j:
+  circuitbreaker:
+    instances:
+      paymentGateway:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 50
+        minimum-number-of-calls: 20
+        failure-rate-threshold: 50
+        slow-call-rate-threshold: 70
+        slow-call-duration-threshold: 2000ms
+        wait-duration-in-open-state: 15s
+        permitted-number-of-calls-in-half-open-state: 10
+        automatic-transition-from-open-to-half-open-enabled: true
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>1. Administrative Special States in Resilience4j</h3>
+<p>Beyond the three canonical states, production environments require operational control states:</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Special State</th>
+<th style="text-align: left;">System Behavior</th>
+<th style="text-align: left;">Operational Use Case</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>DISABLED</code></strong></td>
+<td style="text-align: left;">Breaker is deactivated; 100% of calls pass through, no metrics tracked.</td>
+<td style="text-align: left;">High-volume stress testing and performance benchmarking.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>METRICS_ONLY</code></strong></td>
+<td style="text-align: left;">Breaker never blocks calls, but records all metrics to Micrometer/Prometheus.</td>
+<td style="text-align: left;">Testing and tuning threshold parameters in production without risk of outages.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>FORCED_OPEN</code></strong></td>
+<td style="text-align: left;">Breaker is manually locked open; 100% of calls fail fast to fallback.</td>
+<td style="text-align: left;">Scheduled maintenance windows, zero-day mitigation, Chaos Engineering drills.</td>
+</tr>
+</tbody>
+</table></div>
+<h3>2. Lock-Free High-Throughput Internals</h3>
+<p>To handle millions of requests per second without becoming a CPU bottleneck, Resilience4j avoids global <code>synchronized</code> locks:</p>
+<ul>
+<li><strong>State Management:</strong> The current state is held in an <code>AtomicReference&lt;State&gt;</code>. State transitions occur via lock-free <code>compareAndSet()</code>.</li>
+<li><strong>Ring Buffer Bitset:</strong> <code>COUNT_BASED</code> windows use a circular bitset backed by primitive arrays and atomic pointers. A success is recorded as <code>0</code> and a failure as <code>1</code>.</li>
+<li><strong>Performance Characteristics:</strong> Recording an execution result is an $O(1)$ time and $O(1)$ space operation with zero GC allocations in the hot path.</li>
+</ul>
+<h3>3. Concurrency in the <code>HALF-OPEN</code> State (The Thundering Herd Guard)</h3>
+<p>A common design pitfall is mishandling sudden concurrency when transitioning to <code>HALF-OPEN</code>:</p>
+<p><strong>Scenario:</strong>
+- Configured: <code>permittedNumberOfCallsInHalfOpenState = 10</code>.
+- At $T = 15\text{s}$, the timer expires and 200 concurrent client requests hit the service simultaneously.</p>
+<pre><code>Incoming 200 Parallel Requests in HALF-OPEN:
+  ├── First 10 threads acquire probe permits ──► Executed against downstream service
+  └── Remaining 190 threads REJECTED instantly ──► Throws CallNotPermittedException / Fallback
+</code></pre>
+<p>The remaining 190 threads <strong>do not wait</strong> for the 10 probe calls to complete. They fail fast immediately. This prevents a "Thundering Herd" shockwave from overwhelming a downstream service that is just beginning to restart.</p>
+<h3>4. Exception Classification: Ignored vs Recorded Errors</h3>
+<p>Not all exceptions indicate that a downstream microservice is unhealthy. Business validation errors (e.g., HTTP 400 Bad Request, HTTP 404 Not Found) represent normal operational logic:</p>
+<pre><code class="language-yaml">resilience4j:
+  circuitbreaker:
+    instances:
+      orderService:
+        recordExceptions:
+          - java.io.IOException
+          - java.util.concurrent.TimeoutException
+          - org.springframework.web.client.HttpServerErrorException # HTTP 5xx errors
+        ignoreExceptions:
+          - com.example.exceptions.InvalidInputException           # HTTP 400
+          - com.example.exceptions.EntityNotFoundException         # HTTP 404
+</code></pre>
+<blockquote>
+<p>[!CAUTION]
+If client-side 4xx errors are not added to <code>ignoreExceptions</code>, a malicious user or buggy frontend sending invalid requests will artificially inflate the failure rate and trip the circuit breaker, taking down the backend for all legitimate users!</p>
+</blockquote>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. What happens if in <code>HALF_OPEN</code> state 5 requests are permitted, 4 succeed, and the 5th hangs for 60 seconds on a network timeout?</h3>
+<p><strong>Answer:</strong>
+The Circuit Breaker cannot transition back to <code>CLOSED</code> until <strong>all</strong> permitted calls (<code>permittedNumberOfCallsInHalfOpenState</code>) have terminated and reported their results. During the entire 60 seconds that the 5th call is hanging, all incoming client traffic will be immediately rejected with <code>CallNotPermittedException</code> (or routed to fallback). 
+To prevent this operational gridlock, you must pair the Circuit Breaker with a strict HTTP client timeout (<code>ReadTimeout</code>) or Resilience4j's <strong><code>@TimeLimiter</code></strong> (e.g., 2 seconds). This ensures the hanging request terminates quickly with a <code>TimeoutException</code>, causing the breaker to transition cleanly (either tripping to <code>OPEN</code> or completing the probe evaluation).</p>
+<h3>2. Why might a Circuit Breaker never trip to <code>OPEN</code> under low traffic even if 100% of requests are failing?</h3>
+<p><strong>Answer:</strong>
+This is caused by the <code>minimumNumberOfCalls</code> guard. If <code>minimumNumberOfCalls = 50</code>, but the service receives only 40 requests in a day, the circuit breaker refuses to evaluate the failure rate, even if all 40 calls returned HTTP 500. It remains in <code>CLOSED</code> state indefinitely. 
+On low-traffic endpoints, architects must lower <code>minimumNumberOfCalls</code> (e.g., to 5–10) or switch to a <code>TIME_BASED</code> sliding window with a small bucket duration.</p>
+<h3>3. How does a <code>TIME_BASED</code> sliding window differ fundamentally from <code>COUNT_BASED</code> during a sudden post-incident traffic drop?</h3>
+<p><strong>Answer:</strong>
+- In a <strong><code>COUNT_BASED</code></strong> window (e.g., size 100), if an incident produces 70 errors and traffic suddenly plummets to near zero, those 70 errors remain locked in the ring buffer. Hours later, the breaker will still calculate a high failure rate and trip to <code>OPEN</code> on the next few requests.
+- In a <strong><code>TIME_BASED</code></strong> window (e.g., 60 seconds), metrics are partitioned into time buckets. Once the 60-second window expires, historical error buckets are pruned from memory. When traffic resumes after the outage, the breaker evaluates downstream health with a fresh slate.</p>
+<h3>4. What is the fundamental difference between <code>slowCallDurationThreshold</code> and network <code>SocketTimeout</code> / <code>ReadTimeout</code>?</h3>
+<p><strong>Answer:</strong>
+- <strong><code>SocketTimeout</code> / <code>ReadTimeout</code>:</strong> Implemented at the OS/TCP socket level. When the timer expires, the socket is forcibly closed, throwing a <code>SocketTimeoutException</code>. The caller aborts and does not receive any partial payload.
+- <strong><code>slowCallDurationThreshold</code>:</strong> A passive metric measurement within Resilience4j. The connection is <strong>never terminated</strong>; the request is allowed to complete successfully and deliver its payload to the client. However, Resilience4j marks the call as "slow" in its sliding window. If the proportion of slow calls exceeds <code>slowCallRateThreshold</code>, future calls are prevented by tripping the breaker to <code>OPEN</code>.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Must Know</h3>
+<ul>
+<li><strong>State Machine Model:</strong> Operates across three primary states: <code>CLOSED</code> (pass), <code>OPEN</code> (block), and <code>HALF-OPEN</code> (probe).</li>
+<li><strong>CLOSED $\to$ OPEN:</strong> Requires reaching <code>minimumNumberOfCalls</code> AND exceeding <code>failureRateThreshold</code> or <code>slowCallRateThreshold</code>.</li>
+<li><strong>OPEN $\to$ HALF-OPEN:</strong> Automatic transition after <code>waitDurationInOpenState</code> elapses.</li>
+<li><strong>HALF-OPEN Mechanics:</strong> Evaluates a strict, small quota of test calls (<code>permittedNumberOfCallsInHalfOpenState</code>). Remaining concurrent traffic is rejected immediately (no Thundering Herd).</li>
+<li><strong>Two Window Types:</strong> <code>COUNT_BASED</code> (last $N$ requests) and <code>TIME_BASED</code> (requests over last $T$ seconds).</li>
+<li><strong>Exception Filtering:</strong> Always place HTTP 4xx / business exceptions into <code>ignoreExceptions</code> to prevent clients from tripping backend breakers.</li>
+</ul>
+<h3>Key Resilience4j Parameters</h3>
+<ul>
+<li><code>sliding-window-type</code> (<code>COUNT_BASED</code> vs <code>TIME_BASED</code>)</li>
+<li><code>sliding-window-size</code></li>
+<li><code>minimum-number-of-calls</code></li>
+<li><code>failure-rate-threshold</code> (default 50%)</li>
+<li><code>slow-call-duration-threshold</code> &amp; <code>slow-call-rate-threshold</code></li>
+<li><code>wait-duration-in-open-state</code></li>
+<li><code>permitted-number-of-calls-in-half-open-state</code></li>
+</ul>
+<h3>Common Follow-up Questions</h3>
+<ul>
+<li><em>"Does OPEN state wait for server responses?"</em> $\to$ No, it fails fast in 0ms without opening network sockets.</li>
+<li><em>"Does HALF-OPEN allow 50% of traffic through?"</em> $\to$ No, it allows only a small fixed number of probe requests (e.g. 5–10); the rest are rejected instantly.</li>
+<li><em>"Why is lock-free concurrency important here?"</em> $\to$ Outbound calls run on every request; lock contention in the circuit breaker would degrade throughput.</li>
+</ul>
+<h3>Red Flags (DO NOT Say)</h3>
+<ul>
+<li>❌ <em>"When the breaker is OPEN, requests are queued up in memory until it closes."</em> (Incoming requests fail fast or execute fallbacks; queueing would exhaust memory).</li>
+<li>❌ <em>"Circuit Breaker automatically closes connections that exceed <code>slowCallDurationThreshold</code>."</em> (It does not close connections; only <code>SocketTimeout</code> or <code>TimeLimiter</code> does that).</li>
+<li>❌ <em>"Every Java exception should trip the circuit breaker."</em> (Business errors like <code>UserNotFoundException</code> must be explicitly ignored).</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>What is Circuit Breaker Pattern — Architectural overview and problem statement</li>
+<li>What is Bulkhead Pattern — Thread pool and resource isolation</li>
+<li>What is Retry Pattern and How to Use It Correctly — Safe retry mechanisms</li>
+<li>What is Exponential Backoff — Backoff algorithms for retrying probes</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-service-discovery-and-why-is-it-needed.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Service Discovery and Why is It Needed</span><span class="lv j">BEG</span></a><a href="what-is-the-difference-between-client-side-and-server-side-discovery.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is the Difference Between Client-Side and Server-Side Discovery</span><span class="lv m">INT</span></a><a href="what-is-api-gateway-and-what-problems-does-it-solve.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is API Gateway and What Problems Does It Solve</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Microservices &amp; messaging</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

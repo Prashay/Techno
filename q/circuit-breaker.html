@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Circuit breaker · Techno</title>
+<meta name="description" content="Circuit breaker — Advanced Microservices &amp; messaging interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="circuit-breaker" data-track="microservices">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-boxes"/></svg><a href="../topics.html#microservices">Microservices &amp; messaging</a><svg class="i sm"><use href="#i-chev"/></svg><span>Microservices patterns</span></div>
+<h1>Circuit breaker</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Microservices patterns</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> A circuit breaker watches calls to a service. When too many fail, it stops sending calls for a while and fails fast instead.</p>
+<p><strong>Story:</strong> The electric fuse (MCB) at home.
+- Normal: power flows. This is <strong>closed</strong>.
+- A short circuit happens. The MCB trips and cuts the power. This is <strong>open</strong>. It protects the wires from burning.
+- After some time, you push it up and test carefully. This is <strong>half-open</strong>. If it holds, power is back. If it trips again, you wait more.</p>
+<p><strong>How it works:</strong>
+1. <strong>Closed:</strong> all calls go through. The breaker counts failures and slow calls in a sliding window (for example, the last 20 calls).
+2. If the failure rate goes over a threshold (for example 50%), it goes <strong>open</strong>.
+3. <strong>Open:</strong> no calls go to the service. Every call fails at once, or goes to a <strong>fallback</strong> (a backup answer).
+4. After a wait (for example 30 s), it goes <strong>half-open</strong>.
+5. <strong>Half-open:</strong> a few test calls (for example 3) go through. If they work, back to <strong>closed</strong>. If they fail, back to <strong>open</strong>.</p>
+<p>Why it helps:
+- The sick service gets rest and can recover.
+- Callers do not waste threads waiting for timeouts.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">stateDiagram-v2
+    [*] --&gt; Closed
+    Closed --&gt; Open: failure rate over 50 percent
+    Open --&gt; HalfOpen: after 30 seconds
+    HalfOpen --&gt; Closed: test calls succeed
+    HalfOpen --&gt; Open: test calls fail
+</pre></figure>
+<p><strong>Example:</strong> Order Service calls Payment Service with Resilience4j and Spring Boot 3 (<code>resilience4j-spring-boot3</code> plus the Spring AOP starter for annotations).</p>
+<pre><code class="language-yaml">resilience4j:
+  circuitbreaker:
+    instances:
+      payment:
+        slidingWindowType: COUNT_BASED
+        slidingWindowSize: 20               # look at the last 20 calls
+        minimumNumberOfCalls: 10            # do not judge on 2 calls
+        failureRateThreshold: 50            # 50% failed -&gt; open
+        slowCallDurationThreshold: 2s       # slower than 2s counts as &quot;slow&quot;
+        slowCallRateThreshold: 80           # 80% slow -&gt; open
+        waitDurationInOpenState: 30s
+        permittedNumberOfCallsInHalfOpenState: 3
+        automaticTransitionFromOpenToHalfOpenEnabled: true
+</code></pre>
+<pre><code class="language-java">@Service
+public class PaymentClient {
+    private final RestClient restClient;
+
+    PaymentClient(RestClient.Builder builder) {
+        this.restClient = builder.baseUrl(&quot;http://payment-service&quot;).build();
+    }
+
+    @CircuitBreaker(name = &quot;payment&quot;, fallbackMethod = &quot;payLater&quot;)
+    public PaymentStatus charge(PaymentRequest req) {
+        return restClient.post().uri(&quot;/payments&quot;).body(req).retrieve().body(PaymentStatus.class);
+    }
+
+    private PaymentStatus payLater(PaymentRequest req, Throwable t) {
+        return PaymentStatus.PENDING; // fallback: accept order now, charge later by a job
+    }
+}
+</code></pre>
+<p><strong>Good fallbacks:</strong> cached data, a default value ("no recommendations"), "accept now, process later", or a clear error message. <strong>Bad fallback:</strong> pretending the payment succeeded.</p>
+<p><strong>Architecture:</strong> The breaker sits inside Order Service, in front of the Payment client; when it is open, calls go to the fallback.</p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    subgraph orderBox[&quot;Order Service&quot;]
+        CODE[&quot;Checkout code&quot;] --&gt; CB{&quot;Circuit breaker for Payment&quot;}
+        CB --&gt;|&quot;closed or half-open&quot;| PC[&quot;Payment client (timeout 800 ms)&quot;]
+        CB --&gt;|&quot;open: fail fast&quot;| FB[&quot;Fallback: order PAYMENT_PENDING&quot;]
+        JOB[&quot;Charge-later job&quot;]
+    end
+    PC --&gt; PAY[&quot;Payment Service&quot;]
+    FB --&gt; ODB[&quot;Order DB&quot;]
+    JOB --&gt;|&quot;read PENDING orders&quot;| ODB
+    JOB --&gt;|&quot;charge when breaker is closed again&quot;| CB
+</pre></figure>
+<p><strong>Good and bad:</strong>
+| Good | Bad |
+|---|---|
+| Stops cascading failures | Wrong thresholds: opens too often, or never |
+| Fails in milliseconds, not after a 2 s timeout | Fallback logic must be tested too, or it fails on the bad day |
+| Gives the sick service time to recover | Each pod has its own breaker state, so pods can disagree for a short time |</p>
+<p><strong>When to use / when not to use:</strong>
+- Use on calls to other services and third-party APIs (payment gateway, SMS provider).
+- Not useful for in-memory calls. Not a fix for business errors like "card declined"; do not count those as failures.</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"A circuit breaker works like a house fuse. When too many calls fail or are slow, it opens and fails fast. We stop wasting threads on a sick service. After a wait it goes half-open and sends a few test calls. I use Resilience4j with a fallback, like returning cached data or accepting the order and charging later."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Which errors should count as failures?</strong> Timeouts, connection errors and 5xx. Not 4xx and not business errors. Use <code>ignoreExceptions</code> or <code>recordExceptions</code>.
+- <strong>Count-based or time-based window?</strong> Count-based (last N calls) is simple. Time-based (last N seconds) is better when traffic changes a lot during the day.
+- <strong>What replaced Hystrix?</strong> Netflix put Hystrix in maintenance mode in 2018. Resilience4j is the standard now. Spring Cloud CircuitBreaker can sit on top of it.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="bulkhead.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Bulkhead</span><span class="lv s">ADV</span></a><a href="api-gateway-and-bff.html"><svg class="i"><use href="#i-msg-q"/></svg><span>API gateway and BFF</span><span class="lv m">INT</span></a><a href="the-12-factor-app-2.html"><svg class="i"><use href="#i-msg-q"/></svg><span>The 12-factor app</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Microservices &amp; messaging</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

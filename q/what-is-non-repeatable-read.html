@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is Non-Repeatable Read · Techno</title>
+<meta name="description" content="What is Non-Repeatable Read — Beginner Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-non-repeatable-read" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Transactions</span></div>
+<h1>What is Non-Repeatable Read</h1>
+<div class="qmeta"><span class="lv j">BEGINNER</span><span class="tag">Transactions</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p>A <strong>Non-Repeatable Read (also known as a Fuzzy Read)</strong> is a concurrency anomaly where a transaction reads the exact same row twice during its execution but receives <strong>different column values</strong>, because another concurrent transaction updated (<code>UPDATE</code>) or deleted (<code>DELETE</code>) that row and successfully executed a <code>COMMIT</code> in the interim.</p>
+<p>Unlike a "Dirty Read", the data read during a Non-Repeatable Read is authentic and permanently committed. However, it compromises the internal consistency of multi-step business transactions.</p>
+<h3>Execution Timeline</h3>
+<pre><code class="language-text">Timeline  Transaction A (Discount Calculation)          Transaction B (Price Update)
+   |      ------------------------------------          ----------------------------
+   |  T1: BEGIN;
+   |  T2: SELECT price FROM products WHERE id = 1;      -- Price: $1,000
+   |  T3:                                               BEGIN;
+   |  T4:                                               UPDATE products SET price = 1500 WHERE id = 1;
+   |                                                    COMMIT; -- Formally committed!
+   |  T5: SELECT price FROM products WHERE id = 1;      -- Price: $1,500! (VALUE CHANGED)
+   v  T6: -- Receipt issued at $1,000, but payment charged at $1,500!
+</code></pre>
+<h3>Isolation Level Vulnerability</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Isolation Level</th>
+<th style="text-align: left;">Non-Repeatable Read Permitted?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Read Uncommitted</strong></td>
+<td style="text-align: left;">⚠️ <strong>Permitted</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Read Committed</strong></td>
+<td style="text-align: left;">⚠️ <strong>Permitted</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Repeatable Read</strong></td>
+<td style="text-align: left;">❌ <strong>Prevented</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Serializable</strong></td>
+<td style="text-align: left;">❌ <strong>Prevented</strong></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>Analogy:</strong> Imagine viewing an online flight booking page where a seat is listed at $200. You add it to your cart and enter your payment details. In the two minutes it takes you to type your credit card number, an airline manager updates the seat price to $300. When you click "Confirm Purchase", your bank account is debited $300 instead of the expected $200.</p>
+</blockquote>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Formalization ($A_2$ under ANSI SQL-92)</h3>
+<p>In transaction theory, the $A_2$ phenomenon is formalized as the following interleaved sequence:</p>
+<p>$$r_1[x] \dots w_2[x] \dots c_2 \dots r_1[x] \dots c_1$$</p>
+<ol>
+<li>Transaction $T_1$ reads row $x$ ($r_1[x]$).</li>
+<li>Transaction $T_2$ mutates row $x$ ($w_2[x]$) and commits ($c_2$).</li>
+<li>Transaction $T_1$ re-reads row $x$ ($r_1[x]$) and observes the modified value committed by $T_2$.</li>
+</ol>
+<h3>Non-Repeatable Read vs. Phantom Read</h3>
+<p>This distinction is a cornerstone of technical database interviews:</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Criterion</th>
+<th style="text-align: left;">Non-Repeatable Read (Fuzzy Read)</th>
+<th style="text-align: left;">Phantom Read</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Target Rows</strong></td>
+<td style="text-align: left;">Modifications to an <strong>existing single row</strong></td>
+<td style="text-align: left;">Appearance or disappearance of <strong>new rows</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Triggering SQL</strong></td>
+<td style="text-align: left;"><code>UPDATE</code> or <code>DELETE</code> on a specific primary key</td>
+<td style="text-align: left;"><code>INSERT</code> or <code>DELETE</code> matching a range predicate</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Query Pattern</strong></td>
+<td style="text-align: left;">Specific row lookup: <code>WHERE id = 10</code></td>
+<td style="text-align: left;">Range query: <code>WHERE age &gt; 18</code> or <code>WHERE department = 'IT'</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Core Vulnerability</strong></td>
+<td style="text-align: left;">Corrupts Read-Modify-Write calculations</td>
+<td style="text-align: left;">Corrupts aggregate calculations (<code>COUNT</code>, <code>SUM</code>, <code>AVG</code>)</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Production Remediation Strategies</h3>
+<h4>Strategy 1: Elevate Isolation to <code>Repeatable Read</code></h4>
+<p>Under <code>Repeatable Read</code>, the database freezes a single visibility snapshot for the entire transaction. Repeated <code>SELECT</code> queries continue to read the initial version from the snapshot:</p>
+<pre><code class="language-java">@Transactional(isolation = Isolation.REPEATABLE_READ)
+public void generateInvoice(Long orderId) {
+    Order order1 = orderRepo.findById(orderId).orElseThrow();
+    // Subsequent reads will observe identical data throughout this method
+}
+</code></pre>
+<h4>Strategy 2: Pessimistic Row Locking (<code>SELECT FOR UPDATE</code>)</h4>
+<p>When elevating the isolation level for the whole transaction is undesirable (due to serialization aborts or lock scope), lock the specific row explicitly under <code>Read Committed</code>:</p>
+<pre><code class="language-java">public interface OrderRepository extends JpaRepository&lt;Order, Long&gt; {
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query(&quot;SELECT o FROM Order o WHERE o.id = :id&quot;)
+    Optional&lt;Order&gt; findByIdForUpdate(@Param(&quot;id&quot;) Long id);
+}
+</code></pre>
+<p>This issues a <code>SELECT ... FOR UPDATE</code>, acquiring an exclusive row lock (<code>X-Lock</code>) that blocks other transactions from modifying the price until the transaction completes.</p>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Engine Internals: Snapshot Scope in PostgreSQL</h3>
+<p>In PostgreSQL under <code>Read Committed</code>, the internal kernel routine <code>GetTransactionSnapshot()</code> executes prior to <strong>each individual SQL statement</strong>:</p>
+<pre><code class="language-text">Transaction T1 (Read Committed):
+[Step 1] SELECT price FROM products WHERE id = 1;
+         ├── Allocates Snapshot A (sees commits up to T1.1)
+         └── Returns price = 100
+
+[Concurrent Transaction T2 executes UPDATE and COMMIT]
+
+[Step 2] SELECT price FROM products WHERE id = 1;
+         ├── Allocates Snapshot B (sees all commits up to T1.2, INCLUDING T2!)
+         └── Returns price = 150 (Non-Repeatable Read)
+</code></pre>
+<p>Under <code>Repeatable Read</code>, <code>GetTransactionSnapshot()</code> is invoked <strong>only once</strong> upon the first read query. The snapshot reference is cached in <code>CurrentSnapshot</code>, ensuring immutable visibility.</p>
+<h3>Hibernate / JPA First-Level Cache Trap</h3>
+<p>A crucial architectural nuance occurs when interacting with Spring Data JPA:</p>
+<pre><code class="language-java">@Transactional // Defaults to Read Committed
+public void processOrder(Long id) {
+    Product p1 = productRepo.findById(id).get(); // Price: 100 (SELECT sent to DB; cached in L1)
+
+    // A concurrent transaction updates price to 200 and commits in DB!
+
+    Product p2 = productRepo.findById(id).get(); // WHAT HAPPENS HERE?
+    // Hibernate DOES NOT query the database! It returns the existing reference from L1 cache!
+    // p1 == p2 is true; p2.getPrice() remains 100!
+
+    // HOWEVER, if a custom JPQL or native query is executed:
+    BigDecimal currentPrice = productRepo.findPriceNative(id); // Sent directly to DB!
+    // currentPrice == 200!
+}
+</code></pre>
+<p><strong>Architectural Takeaway:</strong>
+Hibernate's First-Level Cache (<strong>Persistence Context</strong>) automatically masks Non-Repeatable Reads for entity lookups by primary key by caching entity instances in JVM heap memory. However, if application code interleaves <code>findById()</code> with native queries or JPQL aggregations, an internal data desynchronization state occurs within the same method.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. If a transaction reads a row, and a concurrent transaction completely deletes that row (<code>DELETE</code>) and commits, is that a Non-Repeatable Read or a Phantom Read?</h3>
+<p><strong>Answer:</strong>
+<strong>It is a Non-Repeatable Read.</strong>
+Even though the row physically vanished, the mutation targeted an <strong>identifiable existing row</strong> specified by its primary key. A subsequent <code>SELECT WHERE id = 1</code> returns nothing (<code>null</code>), representing an altered state of a previously known single record.
+A Phantom Read is strictly defined as an operation where the set of rows returned by a <strong>predicate range query</strong> (such as <code>WHERE category = 'Books'</code>) changes because new rows were inserted or removed from the matching range.</p>
+<hr />
+<h3>2. Does <code>@Transactional(readOnly = true)</code> prevent Non-Repeatable Reads in PostgreSQL by default?</h3>
+<p><strong>Answer:</strong>
+<strong>No.</strong>
+In Spring, <code>@Transactional(readOnly = true)</code> translates to the database statement <code>SET TRANSACTION READ ONLY</code>, but preserves the database's default isolation level (<strong>Read Committed</strong> in PostgreSQL).
+Under <code>Read Committed</code>, marking a transaction <code>READ ONLY</code> simply forbids mutating operations (<code>INSERT</code>, <code>UPDATE</code>, <code>DELETE</code>). It does <strong>not</strong> change the snapshot allocation mechanics: each query continues to generate a fresh statement-level snapshot. Two successive reads of the same record can still yield different values. To ensure repeatable reads, you must explicitly set <code>isolation = Isolation.REPEATABLE_READ</code>.</p>
+<hr />
+<h3>3. Why do enterprise banking systems prefer <code>SELECT FOR UPDATE</code> over elevating transactions to <code>Repeatable Read</code>?</h3>
+<p><strong>Answer:</strong>
+For two primary reasons:
+1. <strong>Avoiding Serialization Aborts:</strong> In PostgreSQL, if two concurrent <code>Repeatable Read</code> transactions attempt to update the same row, the second transaction is forcibly aborted with <code>ERROR: could not serialize access (40001)</code>. The application must handle this by rolling back and retrying. With <code>SELECT FOR UPDATE</code> under <code>Read Committed</code>, the second transaction simply pauses on the row lock and resumes smoothly once the first commits.
+2. <strong>Minimal Lock Footprint:</strong> Locks are scoped strictly to individual target account rows rather than expanding snapshot and version tracking across broad tables.</p>
+<hr />
+<h3>4. What happens to physical row versions in PostgreSQL when a Non-Repeatable Read occurs?</h3>
+<p><strong>Answer:</strong>
+In PostgreSQL, an <code>UPDATE</code> is physically implemented as an append-only operation:
+1. During the initial read, $T_1$ inspects tuple version $v_1$ (where <code>xmin</code> is committed and <code>xmax</code> is unset).
+2. Transaction $T_2$ executes an <code>UPDATE</code>: it sets <code>xmax = T_2</code> on tuple $v_1$, appends a new tuple version $v_2$ with <code>xmin = T_2</code>, and commits.
+3. When $T_1$ executes its second read under <code>Read Committed</code>, it generates a new snapshot where $T_2$ is committed.
+4. $T_1$ evaluates tuple $v_1$: because $v_1$'s <code>xmax</code> ($T_2$) is now committed, $v_1$ is considered dead. Tuple $v_2$ is evaluated: its <code>xmin</code> ($T_2$) is committed, and its <code>xmax</code> is unset. $T_1$ reads $v_2$, observing the modified values.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><ul>
+<li><strong>Core Definition:</strong> A repeated <code>SELECT</code> of the exact same row returns different values because a concurrent transaction executed an <code>UPDATE</code>/<code>DELETE</code> and committed.</li>
+<li><strong>Isolation Scope:</strong> Occurs in <code>Read Uncommitted</code> and <code>Read Committed</code>; prevented in <code>Repeatable Read</code> and <code>Serializable</code>.</li>
+<li><strong>Non-Repeatable vs. Phantom:</strong></li>
+<li>Non-Repeatable Read: Changes in column values of an <strong>existing row</strong> (<code>WHERE id = ?</code>).</li>
+<li>Phantom Read: Changes in the set of <strong>rows returned by a range predicate</strong> (<code>WHERE age &gt; ?</code>).</li>
+<li><strong>Engine Mechanics:</strong> Caused by per-statement MVCC snapshots (<code>GetTransactionSnapshot()</code> per query in PostgreSQL Read Committed).</li>
+<li><strong>Hibernate L1 Cache Trap:</strong> <code>findById()</code> returns cached JVM entity references, masking Non-Repeatable Reads unless native or JPQL queries bypass the persistence context.</li>
+<li><strong>Production Defenses:</strong> Use <code>@Transactional(isolation = Isolation.REPEATABLE_READ)</code> or pessimistic row locking via <code>SELECT ... FOR UPDATE</code>.</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>What is Read Committed</li>
+<li>What is Repeatable Read</li>
+<li>What is Phantom Read</li>
+<li>What is Lost Update</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-phantom-read.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Phantom Read</span><span class="lv s">ADV</span></a><a href="what-is-lost-update.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Lost Update</span><span class="lv j">BEG</span></a><a href="what-is-the-default-isolation-level-in-postgresql.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is the Default Isolation Level in PostgreSQL</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Beginner</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

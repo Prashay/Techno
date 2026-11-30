@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>React.memo, useMemo and useCallback: when they help · Techno</title>
+<meta name="description" content="React.memo, useMemo and useCallback: when they help — Intermediate Frontend interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="react-memo-usememo-and-usecallback-when-they-help" data-track="frontend">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layout"/></svg><a href="../topics.html#frontend">Frontend</a><svg class="i sm"><use href="#i-chev"/></svg><span>React for senior engineers</span></div>
+<h1>React.memo, useMemo and useCallback: when they help</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">React for senior engineers</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Memoization skips work when inputs are the same, but it has a cost, so it helps only for expensive work with stable inputs.</p>
+<p><strong>Story:</strong> A tailor keeps your measurements on a card. Next time, if your size is the same, he skips measuring. That saves time for a full suit. For a handkerchief, finding your card takes longer than measuring again.</p>
+<p><strong>How it works:</strong>
+- <code>React.memo(Component)</code> skips a child's render when every prop is equal to last time. This is a <em>shallow compare</em>: each prop is checked with <code>Object.is</code>, one level deep.
+- It <strong>helps</strong> when:
+  1. The child is expensive to render (big list, chart, heavy table), and
+  2. The parent re-renders often, and
+  3. The child's props really stay the same.
+- It <strong>does not help</strong> when:
+  - A prop is a new object, array or function each render (<code>style={{}}</code>, <code>onClick={() =&gt; ...}</code>, <code>items={list.filter(...)}</code>).
+  - The child gets <code>children</code> JSX. JSX creates new objects every render, so the props always differ.
+  - The child reads a context that changed. Context bypasses <code>memo</code>.
+  - The child is cheap. The compare costs about the same as the render.
+- <code>useMemo</code> and <code>useCallback</code> exist mostly to make those props stable.</p>
+<p><strong>Can useMemo make the app slower? Yes.</strong>
+- Every render, React still compares the dependency array.
+- The first render does extra work: run the function and store the result.
+- The cached value stays in memory.
+- For cheap work (<code>a + b</code>, <code>items.length</code>, a filter of 50 items), this costs more than it saves.
+- Wrong dependencies give <strong>stale data bugs</strong>, which are worse than slow code.
+- It adds code noise and makes reviews harder.
+- react.dev's rule of thumb: measure the calculation with <code>console.time</code>. If it takes about 1 ms or more on a slow device, memoizing can make sense.</p>
+<p><strong>Fix the structure first. These often remove the need for memo:</strong></p>
+<pre><code class="language-tsx">// Before: typing in the box re-renders &lt;SlowChart /&gt; on every key.
+function Page() {
+  const [text, setText] = useState(&quot;&quot;);
+  return &lt;&gt;&lt;input value={text} onChange={e =&gt; setText(e.target.value)} /&gt;&lt;SlowChart /&gt;&lt;/&gt;;
+}
+
+// After, option 1: move state down. Only SearchInput re-renders.
+function Page() {
+  return &lt;&gt;&lt;SearchInput /&gt;&lt;SlowChart /&gt;&lt;/&gt;;
+}
+
+// After, option 2: lift content up. children was created by the parent, so it is not re-rendered.
+function Layout({ children }: { children: React.ReactNode }) {
+  const [text, setText] = useState(&quot;&quot;);
+  return &lt;&gt;&lt;input value={text} onChange={e =&gt; setText(e.target.value)} /&gt;{children}&lt;/&gt;;
+}
+// &lt;Layout&gt;&lt;SlowChart /&gt;&lt;/Layout&gt;
+</code></pre>
+<p><strong>When memo is right, make props stable too:</strong></p>
+<pre><code class="language-tsx">const Row = memo(function Row({ user, onSelect }: { user: User; onSelect: (id: string) =&gt; void }) {
+  return &lt;li onClick={() =&gt; onSelect(user.id)}&gt;{user.name}&lt;/li&gt;;
+});
+
+function Users({ users }: { users: User[] }) {
+  const [selected, setSelected] = useState&lt;string | null&gt;(null);
+  const onSelect = useCallback((id: string) =&gt; setSelected(id), []); // same function every render
+  return &lt;ul&gt;{users.map(u =&gt; &lt;Row key={u.id} user={u} onSelect={onSelect} /&gt;)}&lt;/ul&gt;;
+}
+</code></pre>
+<p><strong>React Compiler:</strong>
+- <strong>Status:</strong> React Compiler 1.0 is stable since October 7, 2025. The npm package <code>babel-plugin-react-compiler</code> is at 1.0.0 (checked Nov 2026).
+- <strong>What it is:</strong> a build-time tool (mainly a Babel plugin, also used by Vite, Metro, Rsbuild and Next.js). It reads your components and adds memoization for you, at a finer level than you would by hand.
+- <strong>What it changes:</strong>
+  - Most manual <code>memo</code>, <code>useMemo</code> and <code>useCallback</code> become unnecessary in new code.
+  - It even handles cases that are hard by hand, like <code>() =&gt; handleClick(item)</code> inside a list.
+  - Keep <code>useMemo</code>/<code>useCallback</code> as an escape hatch, for example a value used as an effect dependency.
+  - Keep existing manual memoization in old code. Removing it can change the output, so test before you remove it.
+- <strong>What it needs:</strong> code that follows the <em>Rules of React</em> (pure render, no mutation of props or state, hooks at top level). It skips components that break the rules. The lint rules in <code>eslint-plugin-react-hooks</code> v6+ (the <code>recommended</code> preset) report those problems.
+- <strong>Opt out:</strong> the <code>"use no memo"</code> directive at the top of a component or file.
+- <strong>Versions:</strong> works best with React 19. React 17 and 18 are supported with an extra runtime package.
+- <strong>Next.js 16:</strong> compiler support is stable, but <strong>not on by default</strong>. You enable it with <code>reactCompiler: true</code>.
+- <strong>What it does not fix:</strong> slow algorithms, rendering 50,000 DOM nodes, too many API calls, large bundles. You still need virtualization and good state design.</p>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Move state down or pass <code>children</code> before reaching for memo</td>
+<td><code>memo</code> on every component</td>
+</tr>
+<tr>
+<td><code>memo</code> + stable props for expensive, often re-rendered children</td>
+<td><code>memo</code> on a child that gets a new inline object every render</td>
+</tr>
+<tr>
+<td>Let the React Compiler memoize new code</td>
+<td>Removing old <code>useMemo</code> calls without tests after turning on the compiler</td>
+</tr>
+<tr>
+<td><code>useMemo</code> for calculations that measure 1 ms or more</td>
+<td><code>useMemo(() =&gt; a + b, [a, b])</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"React.memo helps only when a child is expensive, the parent re-renders often, and the props really stay the same. Inline objects, inline functions and children JSX break it. useMemo can make things slower, because it costs a compare and memory every render, and wrong deps cause stale bugs. I first try moving state down or passing children. In new projects I turn on the React Compiler, which is stable since October 2025, and it does most of the memoization for me."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Does <code>memo</code> do a deep compare?</strong> No. Shallow, one level, with <code>Object.is</code>. You can pass a custom compare function, but it is easy to get wrong.
+- <strong>With the compiler on, should I still know these hooks?</strong> Yes. You debug compiled code, read old code, and some cases still need manual control.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="debugging-50-000-users-and-slow-typing.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Debugging: 50,000 users and slow typing</span><span class="lv m">INT</span></a><a href="concurrent-react-transitions-and-suspense.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Concurrent React: transitions and Suspense</span><span class="lv m">INT</span></a><a href="react-19-features.html"><svg class="i"><use href="#i-msg-q"/></svg><span>React 19 features</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Frontend</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

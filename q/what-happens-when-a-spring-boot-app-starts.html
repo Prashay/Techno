@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What happens when a Spring Boot app starts · Techno</title>
+<meta name="description" content="What happens when a Spring Boot app starts — Intermediate Spring &amp; Spring Boot interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-happens-when-a-spring-boot-app-starts" data-track="spring">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-leaf"/></svg><a href="../topics.html#spring">Spring &amp; Spring Boot</a><svg class="i sm"><use href="#i-chev"/></svg><span>How Spring Boot works</span></div>
+<h1>What happens when a Spring Boot app starts</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">How Spring Boot works</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> <code>SpringApplication.run()</code> reads the settings, creates the container, loads your beans and the auto-configured beans, starts the web server, runs your startup code and then says "ready".</p>
+<p><strong>Story:</strong> Opening a restaurant every morning.
+- Read today's notice: which branch, which menu (properties and profiles).
+- Unlock the building (create the container).
+- Read the staff list, plus the franchise's standard kit list (component scan and auto-configuration).
+- Staff arrive and get their tools (beans created and wired).
+- Switch on the stove (start Tomcat).
+- Do the morning prep jobs (runners).
+- Turn the board to "Open" (<code>ApplicationReadyEvent</code>). Customers can come in.</p>
+<p><strong>How it works:</strong>
+1. <code>main()</code> calls <code>SpringApplication.run(ShopApp.class, args)</code>.
+2. <code>SpringApplication</code> decides the app type: <strong>servlet</strong> (Spring MVC is on the classpath), <strong>reactive</strong> (only WebFlux) or <strong>none</strong>. It loads initializers and listeners from <code>META-INF/spring.factories</code> files.
+3. <strong>Prepare the Environment:</strong> read command-line args, env vars, <code>application.yml</code> and profile files. Fires <code>ApplicationEnvironmentPreparedEvent</code>.
+4. Print the banner.
+5. <strong>Create the ApplicationContext</strong> of the right type, for example a servlet web server context.
+6. <strong>Prepare the context:</strong> run initializers and register your main class as a bean definition.
+7. <strong><code>refresh()</code></strong>, the big step:
+   - <code>BeanFactoryPostProcessor</code>s run. <code>ConfigurationClassPostProcessor</code> reads <code>@SpringBootApplication</code>: component scan, <code>@Import</code>, <code>@Bean</code> methods. Then auto-configuration classes are added <strong>after</strong> your own config.
+   - <code>BeanPostProcessor</code>s are registered.
+   - The embedded web server (Tomcat) is created.
+   - All non-lazy singletons are created. Each one goes through the <a href="#bean-lifecycle">bean lifecycle</a>.
+   - The web server starts listening on the port. <code>ContextRefreshedEvent</code> is fired.
+8. <code>ApplicationStartedEvent</code> is fired.
+9. <code>CommandLineRunner</code> and <code>ApplicationRunner</code> beans run.
+10. <code>ApplicationReadyEvent</code> is fired. The readiness state becomes "accepting traffic", so Kubernetes can send requests.
+11. If anything fails: <code>ApplicationFailedEvent</code>. A <em>failure analyzer</em> prints a friendly "APPLICATION FAILED TO START" message, and the context is closed.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart TD
+    A[&quot;main calls SpringApplication.run&quot;] --&gt; B[&quot;Detect app type: servlet, reactive, none&quot;]
+    B --&gt; C[&quot;Prepare Environment: args, env vars, YAML, profiles&quot;]
+    C --&gt; D[&quot;Create ApplicationContext&quot;]
+    D --&gt; E[&quot;Read config: component scan, @Bean, then auto-config&quot;]
+    E --&gt; F[&quot;Create embedded web server&quot;]
+    F --&gt; G[&quot;Create all singleton beans&quot;]
+    G --&gt; H[&quot;Start web server on port 8080&quot;]
+    H --&gt; I[&quot;Run CommandLineRunner and ApplicationRunner&quot;]
+    I --&gt; J[&quot;ApplicationReadyEvent: ready for traffic&quot;]
+</pre></figure>
+<p><strong>Diagram:</strong> The startup events, in order.</p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Main as main
+    participant App as SpringApplication
+    participant Ctx as ApplicationContext
+    participant L as Listeners
+    Main-&gt;&gt;App: run(ShopApp, args)
+    App-&gt;&gt;L: ApplicationStartingEvent
+    App-&gt;&gt;L: ApplicationEnvironmentPreparedEvent
+    App-&gt;&gt;Ctx: create and prepare
+    App-&gt;&gt;L: ApplicationPreparedEvent
+    App-&gt;&gt;Ctx: refresh (beans, web server)
+    Ctx-&gt;&gt;L: ContextRefreshedEvent
+    App-&gt;&gt;L: ApplicationStartedEvent
+    App-&gt;&gt;App: call runners
+    App-&gt;&gt;L: ApplicationReadyEvent
+</pre></figure>
+<p><strong>Example:</strong></p>
+<pre><code class="language-java">@SpringBootApplication
+public class ShopApp {
+    public static void main(String[] args) {
+        SpringApplication app = new SpringApplication(ShopApp.class);
+        app.setBannerMode(Banner.Mode.OFF);
+        app.setApplicationStartup(new BufferingApplicationStartup(2048));  // feeds /actuator/startup
+        app.run(args);
+    }
+}
+
+@Component
+class LoadCountries implements ApplicationRunner {
+    @Override
+    public void run(ApplicationArguments args) {
+        // runs after all beans exist, before ApplicationReadyEvent
+    }
+}
+</code></pre>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Startup jobs in <code>ApplicationRunner</code> or on <code>ApplicationReadyEvent</code></td>
+<td>Long remote calls in constructors or <code>@PostConstruct</code></td>
+</tr>
+<tr>
+<td>Check slow startup with <code>/actuator/startup</code></td>
+<td>Guessing why startup takes 40 seconds</td>
+</tr>
+<tr>
+<td>Fail fast on bad config</td>
+<td>Catching startup errors and running half-broken</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"<code>SpringApplication.run</code> detects the app type, prepares the Environment from properties and profiles, and creates the ApplicationContext. In <code>refresh()</code> it processes my configuration and component scan, then auto-configuration, creates all singletons and starts the embedded server. Then it calls the runners and fires <code>ApplicationReadyEvent</code>, which is when the app is ready for traffic."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Where do I put code that must run once at startup?</strong> An <code>ApplicationRunner</code>, or a listener for <code>ApplicationReadyEvent</code>.
+- <strong>How do I find slow beans at startup?</strong> Use <code>BufferingApplicationStartup</code> and <code>/actuator/startup</code>. See Slow startup.
+- <strong>How do I make startup faster?</strong> Lazy init, fewer starters, AOT, CDS or native images. See Faster startup.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="auto-configuration-and-conditional.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Auto-configuration and @Conditional</span><span class="lv m">INT</span></a><a href="starters-embedded-server-and-executable-jar.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Starters, embedded server and executable jar</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Spring &amp; Spring Boot</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

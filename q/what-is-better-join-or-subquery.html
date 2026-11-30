@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is better JOIN or subquery · Techno</title>
+<meta name="description" content="What is better JOIN or subquery — Advanced Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-better-join-or-subquery" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Databases SQL PostgreSQL</span></div>
+<h1>What is better JOIN or subquery</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Databases SQL PostgreSQL</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p><strong>There is no single universal answer:</strong> the optimal choice depends on query intent, data cardinality, and relational semantics. In modern database engines like PostgreSQL, the cost-based query optimizer frequently rewrites (unnests) subqueries into physical joins behind the scenes, yielding identical execution plans.</p>
+<h3>Simple Rule of Thumb</h3>
+<ul>
+<li>Use a <strong><code>JOIN</code></strong> when you need to project or manipulate columns from <strong>both</strong> tables in the final <code>SELECT</code> list.</li>
+<li>Use a <strong>Subquery (<code>EXISTS</code> / <code>IN</code>)</strong> when you only need to filter or check for the <strong>existence</strong> of related records without projecting any columns from the referenced table.</li>
+</ul>
+<pre><code class="language-sql">-- 1. JOIN: Retrieve customer name AND order total
+SELECT c.name, o.total_amount
+FROM customers c
+INNER JOIN orders o ON c.customer_id = o.customer_id;
+
+-- 2. Subquery (EXISTS): Filter for customers who have placed at least one order
+SELECT * FROM customers c
+WHERE EXISTS (
+    SELECT 1 FROM orders o WHERE o.customer_id = c.customer_id
+);
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Subquery Unnesting &amp; Decorrelation</h3>
+<p>In PostgreSQL, the query planner actively performs <strong>Subquery Unnesting (Pull-up)</strong>. A query written with an <code>IN</code> or <code>EXISTS</code> subquery is systematically rewritten into a physical <strong>Semi-Join</strong>:</p>
+<pre><code class="language-sql">-- Written by the Developer:
+SELECT * FROM customers
+WHERE customer_id IN (
+    SELECT customer_id FROM orders WHERE total_amount &gt; 200
+);
+
+-- How the Optimizer Executes It:
+-- Converts directly to a single-pass Hash Semi-Join (O(N + M) complexity)!
+</code></pre>
+<h3>Why <code>EXISTS</code> Outperforms <code>JOIN + DISTINCT</code> (Join Amplification)</h3>
+<p>A very common developer anti-pattern is using an <code>INNER JOIN</code> paired with <code>DISTINCT</code> to check for existence:</p>
+<pre><code class="language-sql">-- ❌ ANTI-PATTERN: Joining a 1-to-many relationship duplicates customer rows,
+-- forcing an expensive in-memory/disk Sort/Unique deduplication pass:
+SELECT DISTINCT c.* 
+FROM customers c
+INNER JOIN orders o ON c.customer_id = o.customer_id;
+
+-- ✅ OPTIMAL: EXISTS compiles directly into an optimized Semi-Join:
+SELECT c.* 
+FROM customers c
+WHERE EXISTS (
+    SELECT 1 FROM orders o WHERE o.customer_id = c.customer_id
+);
+-- Short-circuit evaluation: Stops scanning 'orders' for a given customer 
+-- immediately upon finding the FIRST matching record!
+</code></pre>
+<h3>Optimization Fences: When Unnesting Fails</h3>
+<p>Certain SQL constructs act as <strong>Optimization Fences</strong>, preventing PostgreSQL from flattening a subquery into a join and forcing row-by-row execution:</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Construct Inside Subquery</th>
+<th style="text-align: left;">Optimizer Reaction</th>
+<th style="text-align: left;">Architectural Alternative</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>LIMIT</code> / <code>OFFSET</code></strong></td>
+<td style="text-align: left;">Cannot be pulled up into a standard join</td>
+<td style="text-align: left;">Use <code>LEFT JOIN LATERAL</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>DISTINCT</code> in correlated subquery</strong></td>
+<td style="text-align: left;">Must execute as an independent subquery</td>
+<td style="text-align: left;">Rewrite using Window Functions or <code>GROUP BY</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>GROUP BY</code> / Aggregates</strong></td>
+<td style="text-align: left;">Forces per-row correlated execution</td>
+<td style="text-align: left;">Use <code>LEFT JOIN (SELECT ... GROUP BY)</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>UNION</code> / <code>INTERSECT</code></strong></td>
+<td style="text-align: left;">Evaluated as an independent subplan</td>
+<td style="text-align: left;">Rewrite using <code>OR</code> or separate CTEs</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Scalar Subqueries in <code>SELECT</code> (The $O(N \times M)$ Trap)</h3>
+<pre><code class="language-sql">-- ❌ SEVERE BOTTLENECK: Executes 1,000,000 separate index seeks for 1,000,000 customers!
+SELECT 
+    c.name, 
+    (SELECT SUM(total_amount) FROM orders o WHERE o.customer_id = c.customer_id) AS total_spent
+FROM customers c;
+-- Execution Plan: SubPlan (O(N * M))
+
+-- ✅ OPTIMAL: Single Hash Join + HashAggregate pass!
+SELECT 
+    c.name, 
+    COALESCE(SUM(o.total_amount), 0) AS total_spent
+FROM customers c
+LEFT JOIN orders o ON c.customer_id = o.customer_id
+GROUP BY c.customer_id, c.name;
+-- Execution Plan: Hash Join + HashAggregate (O(N + M))
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Execution Nodes: <code>SubPlan</code> vs <code>InitPlan</code></h3>
+<p>In <code>EXPLAIN</code> query plans, identifying whether a subquery is an <strong><code>InitPlan</code></strong> or a <strong><code>SubPlan</code></strong> reveals its computational cost:</p>
+<h4>1. <code>InitPlan</code> (Static Evaluation — $O(1)$)</h4>
+<p>Evaluated <strong>exactly once</strong> before the main query begins. Its computed scalar value is passed as a constant parameter into the outer query:</p>
+<pre><code class="language-sql">EXPLAIN SELECT * FROM orders WHERE total_amount &gt; (SELECT AVG(total_amount) FROM orders);
+-- InitPlan 1 -&gt; Aggregate -&gt; Seq Scan on orders
+-- Seq Scan on orders (Filter: total_amount &gt; $0)
+</code></pre>
+<h4>2. <code>SubPlan</code> (Correlated Execution Penalty — $O(N \times M)$)</h4>
+<p>Evaluated repeatedly for <strong>every single row</strong> processed by the outer query:</p>
+<pre><code class="language-sql">EXPLAIN SELECT c.name, (SELECT COUNT(*) FROM orders o WHERE o.customer_id = c.customer_id) 
+FROM customers c;
+-- Seq Scan on customers
+--   SubPlan 1 -&gt; Aggregate -&gt; Index Scan on orders (customer_id = c.customer_id)
+</code></pre>
+<h3>The <code>Memoize</code> Node (PostgreSQL 14+)</h3>
+<p>In PostgreSQL 14+, the engine introduced the <strong><code>Memoize</code></strong> execution node to optimize parameterized Nested Loops and <code>LATERAL</code> subqueries by caching results in memory:</p>
+<pre><code class="language-sql">EXPLAIN (ANALYZE, BUFFERS)
+SELECT c.name, recent_order.total_amount
+FROM customers c
+LEFT JOIN LATERAL (
+    SELECT total_amount FROM orders o
+    WHERE o.customer_id = c.customer_id
+    ORDER BY created_at DESC LIMIT 1
+) recent_order ON true;
+
+-- PostgreSQL 14+ Plan:
+-- Nested Loop
+--   -&gt; Seq Scan on customers
+--   -&gt; Memoize (Hits: 850000, Misses: 150000, Evictions: 0)  &lt;-- IN-MEMORY RESULT CACHING!
+--       -&gt; Limit
+--           -&gt; Index Scan on orders
+</code></pre>
+<p>When duplicate parameter values occur in the outer table, <code>Memoize</code> serves up to 80–90% of requests directly from in-memory cache, reducing query execution time by orders of magnitude.</p>
+<h3>CTE Inlining Evolution (PostgreSQL 12+)</h3>
+<ul>
+<li><strong>Prior to PostgreSQL 12:</strong> Common Table Expressions (<code>WITH ... AS</code>) acted as strict <strong>optimization barriers</strong>. PostgreSQL was forced to materialize every CTE into a temporary data buffer before proceeding, preventing predicate pushdown.</li>
+<li><strong>PostgreSQL 12+:</strong> CTEs are <strong>inlined by default</strong> (<code>AS NOT MATERIALIZED</code>), allowing the planner to push predicates down into the CTE just like standard subqueries.</li>
+</ul>
+<pre><code class="language-sql">-- Explicitly force materialization when a costly calculation is referenced multiple times:
+WITH costly_calc AS MATERIALIZED (
+    SELECT customer_id, SUM(total_amount) AS total 
+    FROM orders 
+    GROUP BY customer_id
+)
+SELECT * FROM active_customers a JOIN costly_calc c ON a.id = c.customer_id
+UNION ALL
+SELECT * FROM vip_customers v JOIN costly_calc c ON v.id = c.customer_id;
+</code></pre>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. In <code>EXPLAIN</code> output, what is the critical difference between an <code>InitPlan</code> node and a <code>SubPlan</code> node?</h3>
+<p><strong>Answer:</strong><br />
+- <strong><code>InitPlan</code>:</strong> An independent, uncorrelated subquery that executes <strong>only once</strong> before the outer plan begins. Its result is stored in a temporary memory slot and treated as a constant scalar value throughout the execution of the main query (incurring $O(1)$ overhead relative to outer rows).
+- <strong><code>SubPlan</code>:</strong> A correlated subquery that cannot be unnested into a join. It is executed repeatedly for <strong>every single row</strong> emitted by the outer query plan node. If the outer plan processes 1,000,000 rows, the <code>SubPlan</code> runs 1,000,000 separate times, producing an $O(N \times M)$ operational bottleneck.</p>
+<h3>2. Why does <code>SELECT * FROM users u WHERE EXISTS (...)</code> outperform <code>SELECT DISTINCT u.* FROM users u INNER JOIN orders o ...</code>?</h3>
+<p><strong>Answer:</strong><br />
+Because of <strong>Join Amplification</strong> and deduplication overhead:
+- When a user has 500 orders, an <code>INNER JOIN</code> produces 500 duplicate user rows in intermediate memory. To satisfy <code>SELECT DISTINCT</code>, the database must execute an expensive <code>HashAggregate</code> or disk-spilling <code>Sort (Unique)</code> to collapse those 500 rows back down to 1.
+- <code>EXISTS</code> compiles into a <strong>Semi-Join</strong>. The execution engine employs short-circuit logic: the moment it encounters the <strong>first matching order</strong> for a user, it immediately emits the user row and advances to the next user without scanning the remaining 499 orders.</p>
+<h3>3. How did PostgreSQL 12 change the optimization of Common Table Expressions (CTEs), and when should you still use <code>AS MATERIALIZED</code>?</h3>
+<p><strong>Answer:</strong><br />
+Before PostgreSQL 12, CTEs were always materialized as temporary relations, acting as optimization fences that blocked predicate pushdown and join reordering.<br />
+In PostgreSQL 12+, CTEs are <strong>inlined by default</strong> (<code>NOT MATERIALIZED</code>) if they are side-effect-free (<code>SELECT</code> only) and referenced without optimization barriers.<br />
+You should explicitly specify <code>WITH ... AS MATERIALIZED</code> in two primary cases:
+1. When an expensive subquery is referenced <strong>two or more times</strong> in different branches of a query (e.g., in <code>UNION ALL</code> or multiple joins) to ensure it executes only once.
+2. When you deliberately want to enforce an optimization barrier to prevent the planner from choosing a bad join order or pushing down a volatile function.</p>
+<h3>4. What is the <code>Memoize</code> node introduced in PostgreSQL 14, and how does it optimize parameterized <code>LATERAL</code> joins?</h3>
+<p><strong>Answer:</strong><br />
+<code>Memoize</code> is an in-memory execution cache node placed directly above the inner plan node of a parameterized <code>Nested Loop</code> join.<br />
+When an outer relation feeds parameters into an inner <code>LATERAL</code> subquery (e.g., <code>WHERE o.customer_id = c.customer_id</code>), <code>Memoize</code> hashes the incoming parameter. If the parameter has been seen before (a Cache Hit), <code>Memoize</code> immediately returns the cached inner tuples without accessing the table heap or B-tree index. If it is a Cache Miss, the inner query executes and the result is stored in the cache. This transforms repetitive inner index seeks from $O(N \log M)$ into near-$O(1)$ memory lookups.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Core Guidelines</h3>
+<ul>
+<li><strong>Use <code>JOIN</code>:</strong> When projecting columns from both relations.</li>
+<li><strong>Use Subquery (<code>EXISTS</code>):</strong> When checking for existence without projecting child data (avoids <code>JOIN + DISTINCT</code> row duplication).</li>
+<li><strong>Avoid Scalar Subqueries in <code>SELECT</code>:</strong> Replace <code>(SELECT COUNT(*) FROM child WHERE parent_id = ...)</code> with <code>LEFT JOIN ... GROUP BY</code> to avoid $O(N \times M)$ <code>SubPlan</code> execution.</li>
+<li><strong><code>NOT IN</code> Hazard:</strong> Never use <code>NOT IN</code> with subqueries; a single <code>NULL</code> causes the entire predicate to evaluate to <code>UNKNOWN</code> (returning 0 rows). Always use <code>NOT EXISTS</code>.</li>
+</ul>
+<h3>Execution Plan Identifiers</h3>
+<ul>
+<li><strong><code>InitPlan</code>:</strong> Runs once prior to query execution ($O(1)$) $\rightarrow$ Fast.</li>
+<li><strong><code>SubPlan</code>:</strong> Correlated subquery executing per outer row ($O(N \times M)$) $\rightarrow$ Dangerous bottleneck.</li>
+<li><strong><code>Memoize</code> (PG 14+):</strong> Caches parameterized nested loop lookups in memory.</li>
+<li><strong><code>CTE Inlining</code> (PG 12+):</strong> Inlined by default; use <code>MATERIALIZED</code> only when reusing an expensive subquery across multiple joins.</li>
+</ul>
+<h3>Red Flags (What NOT to Say)</h3>
+<ul>
+<li>❌ <em>"Subqueries are always slower than joins."</em> (Modern optimizers unnest correlated subqueries into identical semi-joins).</li>
+<li>❌ <em>"CTEs are always materialized into temporary tables on disk."</em> (In PostgreSQL 12+, CTEs are inlined by default).</li>
+<li>❌ <em>"NOT IN is faster than NOT EXISTS."</em> (NOT IN cannot optimize easily and breaks when <code>NULL</code> values exist).</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>What JOIN types exist — Semi-joins, Anti-joins, and physical join strategies</li>
+<li>Difference between INNER JOIN and LEFT JOIN — Join Amplification and NULL handling</li>
+<li>What is a correlated subquery — Correlation mechanics and decorrelation tuning</li>
+<li>What is Explain plan — Detecting SubPlan nodes and Memoize statistics</li>
+</ul></div></div>
+
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

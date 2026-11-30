@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hotstar live streaming (IPL scale): Delivering ~75 Tbps: CDN, origin shield, multi-CDN · Techno</title>
+<meta name="description" content="Hotstar live streaming (IPL scale): Delivering ~75 Tbps: CDN, origin shield, multi-CDN — Advanced System design interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="hotstar-live-streaming-ipl-scale-delivering-75-tbps-cdn-origin-shield-multi-cdn" data-track="system-design">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-network"/></svg><a href="../topics.html#system-design">System design</a><svg class="i sm"><use href="#i-chev"/></svg><span>HLD case studies</span></div>
+<h1>Hotstar live streaming (IPL scale): Delivering ~75 Tbps: CDN, origin shield, multi-CDN</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">HLD case studies</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>The live video path:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    P[&quot;Packager writes seg_48211 every 4 s&quot;] --&gt; O[&quot;Origin&quot;]
+    O --&gt; S[&quot;Origin shield&quot;]
+    S --&gt; A[&quot;CDN A edges&quot;]
+    S --&gt; B[&quot;CDN B edges&quot;]
+    A --&gt; V1[&quot;Viewers&quot;]
+    B --&gt; V2[&quot;Viewers&quot;]
+</pre></figure>
+<p><strong>Request collapsing (very important for live):</strong></p>
+<ul>
+<li>A new segment appears every 4 seconds. Millions of players ask for it in the same second.</li>
+<li>The edge must send <strong>one</strong> request upstream and make the others wait for that answer.</li>
+<li>Without it, the shield or origin gets a storm every 4 seconds.</li>
+</ul>
+<p><strong>Cache times:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>File</th>
+<th>TTL</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Segment</td>
+<td>Long (minutes to hours)</td>
+<td>It never changes once written</td>
+</tr>
+<tr>
+<td>Live playlist (<code>.m3u8</code>)</td>
+<td>~1–2 s (half a segment)</td>
+<td>It changes every 4 s; must not be stale</td>
+</tr>
+<tr>
+<td>Master playlist</td>
+<td>Minutes</td>
+<td>Lists qualities; rarely changes</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Multi-CDN:</strong></p>
+<ul>
+<li>No single CDN has enough capacity in India for 50M viewers. We split users, for example 50/30/20 across 3 CDNs.</li>
+<li>A <strong>steering</strong> service chooses the CDN in the playback response. It uses CDN health, cost and capacity.</li>
+<li>The player gets a backup URL. If one CDN fails for a segment, it retries on another.</li>
+</ul>
+<p><strong>Delay vs scale:</strong> the player keeps about 3 segments in its buffer.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>Segment size</th>
+<th>Delay behind live</th>
+<th>Cost</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Normal HLS</td>
+<td>4–6 s</td>
+<td>~15–30 s</td>
+<td>Fewest requests, most buffer, fewest stalls</td>
+</tr>
+<tr>
+<td>Short segments</td>
+<td>2 s</td>
+<td>~8–12 s</td>
+<td>2× more requests</td>
+</tr>
+<tr>
+<td>Low-Latency HLS / CMAF chunks</td>
+<td>parts of ~0.5–1 s</td>
+<td>~2–5 s</td>
+<td>Many more requests, small buffer, more stalls on weak mobile networks</td>
+</tr>
+</tbody>
+</table></div>
+<p>For 50M mostly-mobile viewers, we pick normal HLS. Few stalls matter more than a few seconds of delay.
+One catch: score push notifications can arrive <em>before</em> the video shows the wicket. Delay score pushes to match the video delay.
+See Video streaming basics and CDN.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="hotstar-live-streaming-ipl-scale-graceful-degradation-panic-mode.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Hotstar live streaming (IPL scale): Graceful degradation (panic mode)</span><span class="lv s">ADV</span></a><a href="hotstar-live-streaming-ipl-scale-concurrency-counter-and-ads-simple-version.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Hotstar live streaming (IPL scale): Concurrency counter and ads (simple version)</span><span class="lv s">ADV</span></a><a href="design-distributed-job-scheduler.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Design Distributed job scheduler</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>System design</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

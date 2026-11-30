@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is happens-before relationship · Techno</title>
+<meta name="description" content="What is happens-before relationship — Advanced Concurrency interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-happens-before-relationship" data-track="concurrency">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-git"/></svg><a href="../topics.html#concurrency">Concurrency</a><svg class="i sm"><use href="#i-chev"/></svg><span>Multithreading</span></div>
+<h1>What is happens-before relationship</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Multithreading</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>30-Second Summary</h3>
+<p>The <strong>Happens-Before</strong> relationship is the foundational partial-order relation defined in the Java Memory Model (JMM / JSR-133) that specifies <strong>memory visibility guarantees</strong> across multiple threads.</p>
+<p>If action $A$ happens-before action $B$ ($A \to B$), then the memory updates produced by action $A$ are <strong>guaranteed to be visible</strong> to action $B$, and action $B$ will observe the state left by action $A$.</p>
+<blockquote>
+<p>[!IMPORTANT]
+<strong>Happens-Before does NOT dictate physical wall-clock execution time.</strong>
+It does not require action $A$ to complete before action $B$ on the CPU clock. The JIT compiler and CPU hardware remain free to reorder instructions for performance optimization, provided the observable outcome for all threads is consistent with the order established by the happens-before relationship.</p>
+</blockquote>
+<hr />
+<h3>Java 21 Code Examples</h3>
+<pre><code class="language-java">public class HappensBeforeBasicsDemo {
+
+    private int data = 0;
+    private volatile boolean ready = false;
+
+    // Executed by Thread 1:
+    public void writer() {
+        data = 42;    // Action A (Ordinary store)
+        ready = true; // Action B (Volatile store)
+    }
+
+    // Executed by Thread 2:
+    public void reader() {
+        if (ready) {  // Action C (Volatile load)
+            // Action D: data is guaranteed to evaluate to 42!
+            System.out.println(&quot;Data: &quot; + data);
+        }
+    }
+}
+</code></pre>
+<h4>Why This Works Under JMM:</h4>
+<ol>
+<li><strong>$A \to B$ (Program Order Rule):</strong> In Thread 1, writing <code>data = 42</code> happens-before writing <code>ready = true</code>.</li>
+<li><strong>$B \to C$ (Volatile Variable Rule):</strong> Writing to a <code>volatile</code> field happens-before every subsequent read of that same field.</li>
+<li><strong>$A \to C$ (Transitivity Rule):</strong> Because $A \to B$ and $B \to C$, action $A$ happens-before action $C$. Thread 2 is mathematically guaranteed to observe <code>data == 42</code>.</li>
+</ol>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>The 8 Fundamental Happens-Before Rules (JSR-133)</h3>
+<p>The Java Memory Model formalizes concurrency around eight specific rules:</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">#</th>
+<th style="text-align: left;">Rule Name</th>
+<th style="text-align: left;">Specification Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">1</td>
+<td style="text-align: left;"><strong>Program Order</strong></td>
+<td style="text-align: left;">In a single thread, each action happens-before every action that follows it in program code order.</td>
+</tr>
+<tr>
+<td style="text-align: left;">2</td>
+<td style="text-align: left;"><strong>Monitor Lock</strong></td>
+<td style="text-align: left;">An unlock on an intrinsic monitor (<code>monitorexit</code> / exiting <code>synchronized</code>) happens-before every subsequent lock (<code>monitorenter</code>) on the <strong>same</strong> monitor.</td>
+</tr>
+<tr>
+<td style="text-align: left;">3</td>
+<td style="text-align: left;"><strong>Volatile Variable</strong></td>
+<td style="text-align: left;">A write to a <code>volatile</code> field happens-before every subsequent read of the <strong>same</strong> volatile field.</td>
+</tr>
+<tr>
+<td style="text-align: left;">4</td>
+<td style="text-align: left;"><strong>Thread Start</strong></td>
+<td style="text-align: left;">A call to <code>Thread.start()</code> on a thread instance happens-before any action in the started thread's <code>run()</code> method.</td>
+</tr>
+<tr>
+<td style="text-align: left;">5</td>
+<td style="text-align: left;"><strong>Thread Termination (Join)</strong></td>
+<td style="text-align: left;">Any action in a thread happens-before any other thread successfully returns from a <code>Thread.join()</code> on that thread or observes <code>false</code> from <code>isAlive()</code>.</td>
+</tr>
+<tr>
+<td style="text-align: left;">6</td>
+<td style="text-align: left;"><strong>Interruption</strong></td>
+<td style="text-align: left;">A thread calling <code>targetThread.interrupt()</code> happens-before the target thread discovers the interruption (via <code>isInterrupted()</code>, <code>Thread.interrupted()</code>, or throwing <code>InterruptedException</code>).</td>
+</tr>
+<tr>
+<td style="text-align: left;">7</td>
+<td style="text-align: left;"><strong>Finalizer</strong></td>
+<td style="text-align: left;">The end of an object's constructor happens-before the execution of that object's <code>finalize()</code> method starts.</td>
+</tr>
+<tr>
+<td style="text-align: left;">8</td>
+<td style="text-align: left;"><strong>Transitivity</strong></td>
+<td style="text-align: left;">If action $A$ happens-before action $B$ ($A \to B$), and action $B$ happens-before action $C$ ($B \to C$), then action $A$ happens-before action $C$ ($A \to C$).</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>The Piggybacking Technique</h3>
+<p>Thanks to the <strong>Transitivity Rule</strong>, developers can establish memory visibility for an entire group of normal (non-volatile) fields by publishing a single <code>volatile</code> guard variable:</p>
+<pre><code class="language-java">public class PiggybackingDemo {
+    private int field1;
+    private String field2;
+    private double field3;
+    private volatile boolean published = false;
+
+    public void publishData() {
+        field1 = 100;
+        field2 = &quot;Java 21&quot;;
+        field3 = 3.14;
+        published = true; // Volatile write flushes all preceding non-volatile writes via StoreStore barrier
+    }
+
+    public void consumeData() {
+        if (published) { // Volatile read pulls fresh CPU caches via LoadLoad/LoadStore barriers
+            System.out.printf(&quot;%d, %s, %.2f%n&quot;, field1, field2, field3); // Guaranteed to print fresh values!
+        }
+    }
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3><code>final</code> Field Semantics &amp; Final Field Freeze</h3>
+<p>The JMM defines a dedicated safety guarantee for <code>final</code> fields to prevent other threads from observing partially constructed state:</p>
+<blockquote>
+<p><em>The values of an object's <code>final</code> fields initialized in its constructor are considered </em><em>frozen</em><em> at the moment the constructor completes. Any thread obtaining a reference to that object after constructor termination is guaranteed to observe the finalized values without explicit synchronization.</em></p>
+</blockquote>
+<pre><code class="language-java">public class ImmutableState {
+    private final int id;
+    private final String payload;
+
+    public ImmutableState(int id, String payload) {
+        this.id = id;
+        this.payload = payload;
+        // At the end of the constructor, the JIT inserts an implicit Freeze Action (StoreStore barrier)
+    }
+}
+</code></pre>
+<h4>The Fatal Exception: Escaping <code>this</code> Reference</h4>
+<p>If a reference to the constructing object escapes to another thread before the constructor exits:</p>
+<pre><code class="language-java">public class BrokenEscape {
+    private final int value;
+    public static BrokenEscape instance;
+
+    public BrokenEscape() {
+        this.value = 42;
+        instance = this; // ❌ ESCAPING REFERENCE! Breaks the JMM final freeze guarantee!
+    }
+}
+</code></pre>
+<p>Another thread accessing <code>instance</code> concurrently may read the reference before the constructor's freeze action has executed, observing default uninitialized field state (<code>value == 0</code>).</p>
+<hr />
+<h3>Hardware Architectures: x86 TSO vs. ARM Weak Memory</h3>
+<p>The concrete machine instructions emitted to satisfy happens-before guarantees depend heavily on the underlying CPU memory model:</p>
+<ol>
+<li><strong>x86 / x86-64 (Total Store Order — TSO):</strong>
+   - Hardware enforces order for <code>LoadLoad</code>, <code>StoreStore</code>, and <code>LoadStore</code> natively.
+   - The only hardware-permitted reordering is that loads may be reordered before older stores to different locations (<code>StoreLoad</code>).
+   - Consequently, on x86, <code>LoadLoad</code>, <code>StoreStore</code>, and <code>LoadStore</code> barriers are <strong>zero-cost no-ops</strong> (compiled into regular <code>MOV</code> instructions). Only the <code>StoreLoad</code> barrier requires an expensive <code>LOCK ADD</code> or <code>MFENCE</code> instruction.</li>
+<li><strong>ARM / Apple Silicon / POWER (Weakly Ordered):</strong>
+   - The hardware permits aggressive reordering of virtually all memory read and write sequences.
+   - To enforce happens-before, the JIT compiler must insert explicit hardware memory barriers: <code>dmb ishld</code> (for load fences) and <code>dmb ish</code> (for store fences), making volatile and synchronized coordination architecturally more expensive than on x86.</li>
+</ol>
+<hr />
+<h3>Empirical Validation with JCStress</h3>
+<p>Unit tests cannot reliably detect happens-before violations because cache timing discrepancies and race conditions on modern multi-core CPUs are notoriously hard to trigger deterministically.</p>
+<p>Production concurrency frameworks (e.g. Netty, Caffeine, OpenJDK) validate JMM compliance using <strong>JCStress (Java Concurrency Stress Kit)</strong>:</p>
+<pre><code class="language-java">import org.openjdk.jcstress.annotations.*;
+import org.openjdk.jcstress.infra.results.II_Result;
+
+@JCStressTest
+@Outcome(id = &quot;1, 1&quot;, expect = Expect.ACCEPTABLE, desc = &quot;Both stores visible&quot;)
+@Outcome(id = &quot;0, 1&quot;, expect = Expect.ACCEPTABLE, desc = &quot;Partial update&quot;)
+@Outcome(id = &quot;1, 0&quot;, expect = Expect.ACCEPTABLE, desc = &quot;Reordered read observed&quot;)
+@Outcome(id = &quot;0, 0&quot;, expect = Expect.ACCEPTABLE_INTERESTING, desc = &quot;Race condition violation&quot;)
+@State
+public class MemoryReorderingStressTest {
+    int x, y;
+
+    @Actor
+    public void actor1() {
+        x = 1;
+        y = 1;
+    }
+
+    @Actor
+    public void actor2(II_Result r) {
+        r.r1 = y;
+        r.r2 = x;
+    }
+}
+</code></pre>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Does $A \text{ happens-before } B$ imply that action $A$ must physically execute before action $B$ in wall-clock time?</h3>
+<p><strong>Answer:</strong>
+No. Happens-Before is strictly a formal <strong>memory visibility guarantee</strong>, not an instruction execution scheduler.</p>
+<p>If action $A$ and action $B$ do not depend on each other and their reordering produces an identical observable state across all threads, the JIT compiler and CPU out-of-order execution engine are permitted to execute action $B$ prior to action $A$. Happens-before merely guarantees that when action $B$ reads state written by action $A$, the effects of $A$ are fully visible to $B$.</p>
+<hr />
+<h3>2. What is "Piggybacking" on a happens-before relationship, and how does it work?</h3>
+<p><strong>Answer:</strong>
+Piggybacking is the practice of leveraging the <strong>Transitivity Rule</strong> and the <strong>Program Order Rule</strong> to safely publish a collection of ordinary, non-volatile variables using a single synchronization operation.</p>
+<p>A thread modifies multiple non-volatile fields first, and as its final step writes to a <code>volatile</code> variable. Due to program order, all non-volatile stores happen-before the volatile write. When another thread reads that same <code>volatile</code> variable, volatile semantics ensure that all preceding stores are made visible to the reader through transitivity.</p>
+<hr />
+<h3>3. What is the Final Field Freeze rule, and how can leaking the <code>this</code> reference violate it?</h3>
+<p><strong>Answer:</strong>
+Under JSR-133, the JIT compiler inserts an implicit memory barrier (freeze action) at the end of every constructor, guaranteeing that all <code>final</code> fields are committed to memory before the newly constructed object reference is published.</p>
+<p>However, if the <code>this</code> pointer escapes the constructor prematurely (such as by assigning <code>this</code> to a static field, publishing to an event listener, or starting a thread within the constructor), other threads can obtain a reference to the uncompleted object before the freeze action executes. Those threads may then observe uninitialized default values (<code>0</code> or <code>null</code>) in fields declared as <code>final</code>.</p>
+<hr />
+<h3>4. Why do memory barriers cost significantly more on ARM processors than on x86 architectures?</h3>
+<p><strong>Answer:</strong>
+x86 processors implement a hardware memory model called Total Store Order (TSO), which guarantees in hardware that loads and stores are not reordered against each other (except for StoreLoad reordering). As a result, three of the four standard JMM memory barriers (<code>LoadLoad</code>, <code>StoreStore</code>, and <code>LoadStore</code>) are completely free on x86 and require no special hardware instructions.</p>
+<p>In contrast, ARM processors use a Weak Memory Model where hardware is free to reorder almost any independent load and store instructions. Enforcing happens-before ordering on ARM requires the JIT compiler to emit explicit data memory barrier instructions (<code>dmb ishld</code>, <code>dmb ish</code>), which stall execution pipelines and flush hardware queues.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>8 Rules Summary Matrix</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Rule Name</th>
+<th style="text-align: left;">Source Event ($A$)</th>
+<th style="text-align: left;">Destination Event ($B$)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Program Order</strong></td>
+<td style="text-align: left;">Earlier statement in thread</td>
+<td style="text-align: left;">Later statement in same thread</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Monitor Lock</strong></td>
+<td style="text-align: left;">Unlock monitor (<code>monitorexit</code>)</td>
+<td style="text-align: left;">Subsequent lock on <strong>same</strong> monitor (<code>monitorenter</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Volatile</strong></td>
+<td style="text-align: left;">Store to <code>volatile V</code></td>
+<td style="text-align: left;">Subsequent load from <strong>same</strong> <code>volatile V</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Thread Start</strong></td>
+<td style="text-align: left;">Call to <code>t.start()</code></td>
+<td style="text-align: left;">First instruction in <code>t.run()</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Thread Termination</strong></td>
+<td style="text-align: left;">Last instruction in <code>t</code></td>
+<td style="text-align: left;">Return from <code>t.join()</code> or <code>isAlive() == false</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Interruption</strong></td>
+<td style="text-align: left;">Call to <code>t.interrupt()</code></td>
+<td style="text-align: left;">Target thread observes interruption status</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Finalizer</strong></td>
+<td style="text-align: left;">End of constructor execution</td>
+<td style="text-align: left;">Invocation of <code>finalize()</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Transitivity</strong></td>
+<td style="text-align: left;">If $A \to B$ and $B \to C$</td>
+<td style="text-align: left;">Then $A \to C$ is guaranteed</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>Key Takeaways</h3>
+<ul>
+<li><strong>Visibility Contract:</strong> Happens-before guarantees memory visibility, not physical execution timing.</li>
+<li><strong>Transitivity Power:</strong> Chains of happens-before edges allow piggybacking non-volatile state onto a single volatile write.</li>
+<li><strong>Final Field Safety:</strong> <code>final</code> fields are guaranteed safe publication via the constructor freeze action, provided <code>this</code> does not escape.</li>
+<li><strong>Hardware Variation:</strong> x86 TSO makes most memory barriers free; ARM requires explicit <code>DMB</code> instructions.</li>
+</ul>
+<hr />
+<h3>Red Flags &amp; Anti-Patterns to Avoid</h3>
+<ul>
+<li>❌ <strong>Equating happens-before with wall-clock execution time:</strong> Misunderstands compiler reordering and JMM specs.</li>
+<li>❌ <strong>Leaking <code>this</code> from constructors:</strong> Destroys <code>final</code> field freeze guarantees, leading to partial object observation.</li>
+<li>❌ <strong>Assuming plain fields are visible across threads without an HB edge:</strong> Causes catastrophic visibility bugs in multi-core production systems.</li>
+<li>❌ <strong>Relying on <code>Thread.sleep()</code> to synchronize memory:</strong> Sleep creates a time delay, but establishes <strong>zero</strong> happens-before edges.</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>What is the difference between synchronized and volatile</li>
+<li>What is visibility problem</li>
+<li>What is monitor in Java</li>
+<li>How does synchronized work at monitor level</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-visibility-problem.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is visibility problem</span><span class="lv m">INT</span></a><a href="what-is-monitor-in-java.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is monitor in Java</span><span class="lv m">INT</span></a><a href="how-does-synchronized-work-at-monitor-level.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How does synchronized work at monitor level</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Concurrency</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

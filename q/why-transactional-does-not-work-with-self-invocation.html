@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Why Transactional does not work with self-invocation · Techno</title>
+<meta name="description" content="Why Transactional does not work with self-invocation — Advanced Spring &amp; Spring Boot interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="why-transactional-does-not-work-with-self-invocation" data-track="spring">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-leaf"/></svg><a href="../topics.html#spring">Spring &amp; Spring Boot</a><svg class="i sm"><use href="#i-chev"/></svg><span>Spring Spring Boot</span></div>
+<h1>Why Transactional does not work with self-invocation</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Spring Spring Boot</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p><strong>Self-invocation</strong> occurs when a method within a Spring bean calls another method <strong>belonging to the exact same class</strong> using the implicit or explicit <code>this</code> reference.</p>
+<p>When this happens, the <code>@Transactional</code> annotation (as well as <code>@Async</code>, <code>@Cacheable</code>, <code>@PreAuthorize</code>, etc.) on the invoked method is <strong>completely ignored</strong>, and no transaction is opened.</p>
+<h3>Code Example of the Defect</h3>
+<pre><code class="language-java">package com.example.service;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class OrderService {
+
+    // Outer non-transactional method
+    public void processOrder(Long orderId) {
+        System.out.println(&quot;Step 1: Preparing order...&quot;);
+
+        // ❌ SELF-INVOCATION BUG: Calling another method on 'this' directly!
+        saveToDatabase(orderId); 
+    }
+
+    // Target method requiring a database transaction
+    @Transactional
+    public void saveToDatabase(Long orderId) {
+        System.out.println(&quot;Step 2: Executing database updates WITHOUT a transaction!&quot;);
+        // SQL updates execute in standard autocommit=true JDBC mode
+    }
+}
+</code></pre>
+<h3>The Receptionist Analogy</h3>
+<p>Imagine the Spring transactional proxy is a <strong>receptionist</strong> guarding the entrance to a corporate executive's office, checking visitor credentials and issuing security badges before anyone enters. 
+- When an outside client (e.g. a Controller) calls <code>OrderService</code>, the request passes through the receptionist (the proxy), who initiates the database transaction.
+- But when the executive inside the office picks up a pen from their own desk (an internal method call within the class), the receptionist is never involved. The call executes directly on the raw instance without any security checks or transaction boundaries.</p>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Architectural Root Cause: JVM <code>invokevirtual</code> Bypasses the Proxy</h3>
+<p>Spring AOP is strictly <strong>proxy-based</strong>. When Spring injects <code>OrderService</code> into a controller or another service, it does not inject the raw Java instance; it injects a dynamically generated proxy object (<code>OrderService$$SpringCGLIB$$0</code> or <code>$Proxy42</code>).</p>
+<pre><code>EXTERNAL CALL (Works Normally):
+[ Client ] ──&gt; [ OrderService Proxy ] ──&gt; [ TransactionInterceptor ] ──&gt; [ Target OrderService Instance ]
+                     (Opens DB Transaction)                                     (saveToDatabase)
+
+INTERNAL SELF-INVOCATION (FAILS SILENTLY):
+[ Client ] ──&gt; [ OrderService Proxy ]
+                     │
+                     ▼
+               [ Target OrderService Instance ]
+                     │
+                     └──&gt; processOrder()
+                              │
+                              └── (this.saveToDatabase()) ──► Bypasses Proxy &amp; Interceptors!
+</code></pre>
+<h4>Step-by-Step Invocation Breakdown:</h4>
+<ol>
+<li>An external client calls <code>orderService.processOrder()</code>.</li>
+<li>The proxy intercepts the call. Since <code>processOrder()</code> has no transactional annotations, the proxy simply delegates the call directly to the target object.</li>
+<li>Inside <code>processOrder()</code>, the code calls <code>saveToDatabase()</code>.</li>
+<li>At the JVM bytecode level, this compiles into an <code>invokevirtual</code> instruction targeted at the <code>this</code> pointer.</li>
+<li>The <code>this</code> pointer references the <strong>raw target instance in heap memory</strong>, not the proxy wrapper!</li>
+<li>The invocation dispatches directly to the target instance's virtual method table (vtable), completely bypassing <code>TransactionInterceptor</code>. The database operation executes without a transaction.</li>
+</ol>
+<h3>Why CGLIB Subclassing Does Not Solve Self-Invocation</h3>
+<p>A frequent interview misconception is believing that because CGLIB generates a subclass, it must override all methods and intercept internal calls.</p>
+<p><strong>Why this is false:</strong>
+- CGLIB generates a subclass: <code>OrderService$$SpringCGLIB$$0 extends OrderService</code>.
+- The proxy subclass overrides <code>saveToDatabase()</code> to invoke the <code>MethodInterceptor</code> chain.
+- However, business logic inside <code>processOrder()</code> executes within the <strong>original target instance</strong>.
+- When <code>processOrder()</code> executes <code>this.saveToDatabase()</code>, the <code>this</code> reference inside that execution frame refers to the target object itself, not the CGLIB proxy subclass. The call never reaches the overridden proxy method!</p>
+<h3>All AOP Annotations Broken by Self-Invocation</h3>
+<p>The self-invocation limitation affects <strong>every single proxy-based AOP feature in Spring</strong>:</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Annotation</th>
+<th style="text-align: left;">Silent Failure Consequence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>@Transactional</code></strong></td>
+<td style="text-align: left;">Executes in standard autocommit mode; <code>REQUIRES_NEW</code> or <code>NESTED</code> rules are completely ignored</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>@Async</code></strong></td>
+<td style="text-align: left;">Executes <strong>synchronously</strong> on the caller's thread instead of offloading to a thread pool</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>@Cacheable</code> / <code>@CacheEvict</code></strong></td>
+<td style="text-align: left;">Cache lookup is bypassed; queries the database on every invocation</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>@PreAuthorize</code> / <code>@Secured</code></strong></td>
+<td style="text-align: left;">Security role checks are skipped (<strong>Critical Security Vulnerability</strong>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>@Retryable</code></strong></td>
+<td style="text-align: left;">Retries are not attempted when exceptions occur</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>@Validated</code></strong></td>
+<td style="text-align: left;">Method argument validation is bypassed</td>
+</tr>
+</tbody>
+</table></div>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Distortion of Propagation Semantics in Self-Invocation</h3>
+<p>A severe production bug occurs when an outer method <strong>is already transactional</strong>, and it invokes an internal method marked with a specialized propagation policy like <code>REQUIRES_NEW</code>:</p>
+<pre><code class="language-java">@Service
+public class PaymentProcessingService {
+
+    @Transactional // Outer Transaction 1 (REQUIRED)
+    public void processPayment(Payment payment) {
+        chargeCustomerCard(payment);
+
+        try {
+            // Self-invocation: Attempting to log audit trail in an independent transaction
+            recordAuditLog(payment); 
+        } catch (Exception ex) {
+            // Attempting to swallow audit log failure so the payment still completes
+            log.warn(&quot;Audit logging failed, but continuing payment flow&quot;, ex);
+        }
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void recordAuditLog(Payment payment) {
+        // ❌ CRITICAL DEFECT: REQUIRES_NEW IS COMPLETELY IGNORED!
+        // Executes within the existing Outer Transaction 1!
+        auditRepository.save(new AuditRecord(payment));
+    }
+}
+</code></pre>
+<h4>Production Catastrophe:</h4>
+<ol>
+<li>The developer expects <code>recordAuditLog()</code> to run in an isolated transaction so that if audit logging throws an exception, the payment itself can still succeed.</li>
+<li>Because of self-invocation, <code>recordAuditLog()</code> runs directly inside <strong>Outer Transaction 1</strong>.</li>
+<li>When <code>auditRepository.save()</code> throws an exception, the underlying Hibernate <code>Session</code> is marked as <strong>Rollback-Only</strong>.</li>
+<li>Even though <code>processPayment()</code> caught the exception in a <code>try-catch</code> block, when <code>processPayment()</code> exits, the transaction manager attempts to commit and crashes with:
+   <code>org.springframework.transaction.UnexpectedRollbackException: Transaction silently rolled back because it has been marked as rollback-only</code></li>
+<li>The entire payment transaction is rolled back, corrupting business workflow!</li>
+</ol>
+<h3>Runtime Verification Using <code>TransactionSynchronizationManager</code></h3>
+<p>You can programmatically verify whether an active transaction is physically bound to the executing thread:</p>
+<pre><code class="language-java">import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+public void verifyTransactionState() {
+    boolean isTxActive = TransactionSynchronizationManager.isActualTransactionActive();
+    String currentTxName = TransactionSynchronizationManager.getCurrentTransactionName();
+    boolean isReadOnly = TransactionSynchronizationManager.isCurrentTransactionReadOnly();
+
+    System.out.println(&quot;Active Transaction: &quot; + isTxActive);       // false if self-invoked
+    System.out.println(&quot;Transaction Name:   &quot; + currentTxName);
+    System.out.println(&quot;Is Read-Only:       &quot; + isReadOnly);
+}
+</code></pre>
+<h3>Why AspectJ Does NOT Suffer From Self-Invocation</h3>
+<p>Unlike Spring AOP's runtime proxies, full <strong>AspectJ</strong> relies on <strong>Bytecode Weaving</strong> (Compile-Time Weaving with <code>ajc</code> or Load-Time Weaving via <code>-javaagent:aspectjweaver.jar</code>):
+- AspectJ injects advice bytecode directly into the <code>.class</code> file or loads modified bytecode into the JVM.
+- When <code>processOrder()</code> calls <code>saveToDatabase()</code>, the cross-cutting instructions are already compiled into the method body or call site.
+- Because AspectJ does not rely on outer proxy wrappers, internal <code>this</code> calls are intercepted seamlessly.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. What happens if a non-transactional method calls a <code>@Transactional(propagation = Propagation.REQUIRES_NEW)</code> method within the same class?</h3>
+<p><strong>Answer:</strong>
+<strong>No transaction will be opened at all.</strong> The call executes via direct JVM <code>invokevirtual</code> on the <code>this</code> reference, completely bypassing the Spring AOP dynamic proxy. The method will execute without any transactional context, running each database statement in standard JDBC autocommit mode. The <code>REQUIRES_NEW</code> instruction is completely ignored.</p>
+<h3>2. Why does CGLIB proxying fail to intercept self-invocation even though the proxy extends the target class?</h3>
+<p><strong>Answer:</strong>
+While CGLIB generates a subclass (<code>MyService$$SpringCGLIB$$0</code>) that overrides methods with interceptor callbacks, the outer caller executes code inside an actual instance of the target class. </p>
+<p>Inside the body of the calling method, the JVM executes calls using the <code>this</code> pointer. The <code>this</code> pointer points to the target object instance itself, not the CGLIB proxy wrapper. Therefore, the invocation resolves to the target class's own virtual method table (vtable) and never reaches the overridden methods in the generated CGLIB subclass.</p>
+<h3>3. What happens if a method annotated with <code>@Async</code> is called via self-invocation? What are the thread execution implications?</h3>
+<p><strong>Answer:</strong>
+The method will execute <strong>synchronously on the caller's thread</strong>, completely defeating the purpose of <code>@Async</code>. </p>
+<p>Spring's <code>AsyncExecutionInterceptor</code> is only triggered when calls pass through the proxy wrapper. Because self-invocation bypasses the proxy, the task is never submitted to the configured <code>TaskExecutor</code> thread pool. If the method takes 5 seconds to complete, the calling HTTP request thread will block for 5 seconds.</p>
+<h3>4. How does Spring behave when an outer <code>@Transactional</code> method catches an exception thrown by an inner self-invoked <code>@Transactional(REQUIRES_NEW)</code> method?</h3>
+<p><strong>Answer:</strong>
+Because of self-invocation, the inner method does not open a new transaction; it executes within the outer transaction's physical connection.</p>
+<p>When the inner method throws a <code>RuntimeException</code>, the transactional interceptor does not catch it, but the underlying JPA/Hibernate <code>Session</code> marks the shared transaction as <strong>Rollback-Only</strong>. When the outer method catches the exception and attempts to commit, Spring detects the rollback-only flag and throws <code>UnexpectedRollbackException</code>. The outer transaction fails and rolls back completely despite the <code>try-catch</code> block.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Elevator Pitch</h3>
+<blockquote>
+<p><strong>Self-invocation</strong> occurs when a method in a Spring bean calls another method within the same class via <code>this</code>. 
+Because Spring AOP relies on <strong>runtime dynamic proxies</strong> (CGLIB / JDK Proxy), cross-cutting concerns (<code>@Transactional</code>, <code>@Async</code>, <code>@Cacheable</code>, <code>@PreAuthorize</code>) are only intercepted when calls originate <strong>from outside the bean through the proxy</strong>. Internal <code>this</code> calls invoke the target method directly via JVM bytecode, completely bypassing the interceptor chain.
+This results in silent failures: transactions are not started, propagation rules (<code>REQUIRES_NEW</code>) are ignored, and async methods run synchronously. CGLIB does not fix this because <code>this</code> points to the target instance, not the proxy subclass.</p>
+</blockquote>
+<h3>Self-Invocation Impact Summary</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">AOP Feature</th>
+<th style="text-align: left;">Normal (External Proxy Call)</th>
+<th style="text-align: left;">Self-Invocation (<code>this.method()</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>@Transactional</code></strong></td>
+<td style="text-align: left;">Opens DB transaction, commits/rolls back</td>
+<td style="text-align: left;"><strong>Runs in autocommit mode without transaction</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>REQUIRES_NEW</code></strong></td>
+<td style="text-align: left;">Suspends parent; opens independent new Tx</td>
+<td style="text-align: left;"><strong>Runs inside parent Tx or no Tx</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>@Async</code></strong></td>
+<td style="text-align: left;">Offloaded to background thread pool</td>
+<td style="text-align: left;"><strong>Runs synchronously on caller thread</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>@Cacheable</code></strong></td>
+<td style="text-align: left;">Checks cache; avoids database query</td>
+<td style="text-align: left;"><strong>Bypasses cache; executes query every time</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>@PreAuthorize</code></strong></td>
+<td style="text-align: left;">Evaluates security rules / roles</td>
+<td style="text-align: left;"><strong>Bypasses security check completely</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3>Red Flags (DO NOT Say)</h3>
+<ul>
+<li>❌ <em>"CGLIB solves the self-invocation problem because it creates a subclass."</em> (Both JDK Proxy and CGLIB suffer identically from self-invocation because <code>this</code> resolves to the target instance).</li>
+<li>❌ <em>"Annotating the class with <code>@Transactional</code> allows internal self-invocation to work."</em> (Class-level annotations only advise public methods invoked through the proxy from outside).</li>
+<li>❌ <em>"Self-invocation throws an exception like <code>TransactionRequiredException</code>."</em> (It fails silently without throwing any errors, leading to insidious production data bugs).</li>
+<li>❌ <em>"This problem is unique to <code>@Transactional</code>."</em> (It breaks all proxy-based AOP: <code>@Async</code>, <code>@Cacheable</code>, <code>@Secured</code>, <code>@Retryable</code>).</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>How to solve the self-invocation problem</li>
+<li>What does the Transactional annotation do</li>
+<li>What is a proxy in Spring</li>
+<li>When does Spring create a proxy</li>
+<li>What is AOP Aspect-Oriented Programming</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="how-to-solve-the-self-invocation-problem.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How to solve the self-invocation problem</span><span class="lv s">ADV</span></a><a href="what-is-auto-configuration-in-spring-boot.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is auto-configuration in Spring Boot</span><span class="lv s">ADV</span></a><a href="how-springbootapplication-works.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How SpringBootApplication works</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Spring &amp; Spring Boot</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

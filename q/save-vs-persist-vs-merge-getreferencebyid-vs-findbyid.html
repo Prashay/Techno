@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>save vs persist vs merge, getReferenceById vs findById · Techno</title>
+<meta name="description" content="save vs persist vs merge, getReferenceById vs findById — Intermediate Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="save-vs-persist-vs-merge-getreferencebyid-vs-findbyid" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Hibernate and JPA deep dive</span></div>
+<h1>save vs persist vs merge, getReferenceById vs findById</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Hibernate and JPA deep dive</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> <code>persist</code> saves a new object, <code>merge</code> copies a detached one into a managed one, and Spring Data <code>save</code> picks one.</p>
+<p><strong>Story:</strong> At a hotel desk.
+- <strong>persist:</strong> a new guest. Make a new room card.
+- <strong>merge:</strong> a returning guest with an old card. The desk finds the real record and copies the new details onto it. You get a fresh card back.
+- <strong>save:</strong> the desk looks at you and guesses which one you are. If it guesses wrong, it does extra work.</p>
+<p><strong>How Spring Data <code>save()</code> decides:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart TD
+    A[&quot;repo.save with an entity&quot;] --&gt; B{&quot;Is the entity new?&quot;}
+    B --&gt;|&quot;yes&quot;| C[&quot;em.persist&quot;]
+    B --&gt;|&quot;no&quot;| D[&quot;em.merge&quot;]
+    D --&gt; E[&quot;SELECT by id to load the row&quot;]
+    E --&gt; F[&quot;copy values, return managed copy&quot;]
+    C --&gt; G[&quot;INSERT at flush (IDENTITY: right now)&quot;]
+</pre></figure>
+<p><strong><code>isNew()</code> rules (Spring Data JPA):</strong>
+1. If it implements <code>Persistable&lt;ID&gt;</code>: your own <code>isNew()</code> method decides. This wins over the rules below.
+2. If the entity has a <code>@Version</code> field of a wrapper type (<code>Long</code>, <code>Integer</code>): new when the version is <code>null</code>.
+3. Else, new when the ID is <code>null</code> (or <code>0</code> for a primitive ID).</p>
+<p><strong>The assigned-ID trap:</strong> you set the ID yourself (a UUID created in the constructor) and call <code>save()</code>.
+The ID is not <code>null</code>, so Spring Data thinks the entity is old and calls <code>merge()</code>. Merge first runs a <code>SELECT</code> to find the row. One extra query per insert.
+Fixes: add a <code>@Version Long version</code> field, implement <code>Persistable</code>, or let Hibernate generate the ID.</p>
+<p><strong>Hibernate 6.6+ change:</strong> merging a detached entity whose row is gone used to <code>INSERT</code> it again silently.
+Now, if the entity has a generated ID or a <code>@Version</code>, Hibernate throws <code>OptimisticLockException</code> instead.</p>
+<p><strong><code>getReferenceById</code> vs <code>findById</code>:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th></th>
+<th><code>findById(id)</code></th>
+<th><code>getReferenceById(id)</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>JPA method</td>
+<td><code>em.find()</code></td>
+<td><code>em.getReference()</code></td>
+</tr>
+<tr>
+<td>SQL</td>
+<td>Runs <code>SELECT</code> now (unless already in the context)</td>
+<td>No SQL. Returns a lazy <em>proxy</em> (a stand-in object)</td>
+</tr>
+<tr>
+<td>Row missing</td>
+<td><code>Optional.empty()</code></td>
+<td><code>EntityNotFoundException</code> later, on first use of a field</td>
+</tr>
+<tr>
+<td>Use for</td>
+<td>You need the data</td>
+<td>You only need it as a foreign key</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Example:</strong></p>
+<pre><code class="language-java">@Transactional
+public void addItem(long orderId, long productId, int qty) {
+    Order order = orderRepo.getReferenceById(orderId);       // proxy, no SELECT
+    Product product = productRepo.getReferenceById(productId);
+    itemRepo.save(new OrderItem(order, product, qty));       // only the INSERT runs
+}
+</code></pre>
+<ul>
+<li><code>getOne()</code> and <code>getById()</code> are old names. They are deprecated (still there, but deprecated, in Spring Data JPA 4). Use <code>getReferenceById()</code>.</li>
+<li>Hibernate 7 removed the old native <code>Session</code> methods <code>save()</code>, <code>update()</code>, <code>saveOrUpdate()</code>, <code>delete()</code> and <code>load()</code>. Use <code>persist()</code>, <code>merge()</code>, <code>remove()</code> and <code>getReference()</code>. <code>get()</code> is deprecated; use <code>find()</code>.</li>
+</ul>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>persist makes a new entity managed and merge returns a managed copy of a detached one.
+Spring Data save calls persist when the entity looks new, and merge otherwise.
+With assigned IDs I add a version field or implement Persistable, to avoid an extra SELECT.
+I use getReferenceById when I only need a foreign key, because it returns a proxy without a query.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Do I need to call <code>save()</code> after changing a managed entity?</strong> No. Dirty checking writes it. Calling <code>save()</code> does no harm, but it hides that you do not understand the lifecycle.
+- <strong>What does <code>saveAndFlush()</code> add?</strong> It calls <code>flush()</code> right away, so constraint errors show up at that line, not at commit.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="id-generation-identity-sequence-and-uuid-v7.html"><svg class="i"><use href="#i-msg-q"/></svg><span>ID generation: IDENTITY, SEQUENCE and UUID v7</span><span class="lv m">INT</span></a><a href="fetch-types-lazy-vs-eager.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Fetch types: LAZY vs EAGER</span><span class="lv m">INT</span></a><a href="n-1-recap-and-all-the-fixes.html"><svg class="i"><use href="#i-msg-q"/></svg><span>N+1: recap and all the fixes</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

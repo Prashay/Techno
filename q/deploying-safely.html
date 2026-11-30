@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Deploying safely · Techno</title>
+<meta name="description" content="Deploying safely — Intermediate DevOps &amp; cloud interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="deploying-safely" data-track="devops">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cloud"/></svg><a href="../topics.html#devops">DevOps &amp; cloud</a><svg class="i sm"><use href="#i-chev"/></svg><span>Production-ready apps: backend and frontend</span></div>
+<h1>Deploying safely</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Production-ready apps: backend and frontend</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Every change goes through the same automatic pipeline (build, test, scan, deploy a little, watch metrics, then deploy all), and rolling back is one click.</p>
+<p><strong>Story:</strong> A new dish in a restaurant. You do not change the whole menu at once. First, the chef tastes it (tests). Then one table gets it free (canary). If they like it, all tables get it. If not, take it off the menu (rollback).</p>
+<p><strong>CI/CD pipeline:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    A[&quot;Git push / PR&quot;] --&gt; B[&quot;Build and unit tests&quot;]
+    B --&gt; C[&quot;Integration tests (Testcontainers)&quot;]
+    C --&gt; D[&quot;Security scans: code, deps, image&quot;]
+    D --&gt; E[&quot;Build image, SBOM, sign&quot;]
+    E --&gt; F[&quot;Deploy to staging + smoke tests&quot;]
+    F --&gt; G[&quot;Canary 5% in prod&quot;]
+    G --&gt;|&quot;metrics OK&quot;| H[&quot;Roll out to 100%&quot;]
+    G --&gt;|&quot;errors up&quot;| R[&quot;Automatic rollback&quot;]
+</pre></figure>
+<p><strong>Stages:</strong>
+1. <strong>Tests:</strong> unit, integration with real DB/Kafka in containers, contract tests between services, a few end-to-end tests (Playwright) for key flows.
+2. <strong>Security scans:</strong>
+   - SAST (scan your code): CodeQL, Semgrep, SonarQube.
+   - SCA (scan dependencies for known CVEs): Dependabot, Renovate, Snyk, OWASP Dependency-Check.
+   - Image scan: Trivy, Grype. Secret scan: gitleaks.
+3. <strong>Container image best practices:</strong>
+   - Small base image (distroless, Alpine, or a slim JDK/JRE image). Fewer packages = fewer CVEs.
+   - Run as a non-root user. Read-only root filesystem where possible.
+   - Pin versions (image digest), no <code>latest</code> tag.
+   - Build with layers that cache well (Jib or Spring Boot buildpacks for Java; multi-stage Docker builds for Node).
+   - Produce an <strong>SBOM</strong> (Software Bill of Materials: list of everything inside) with Syft or CycloneDX, and sign images (cosign).
+4. <strong>Release strategies:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Strategy</th>
+<th>How</th>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Rolling</strong></td>
+<td>Replace pods a few at a time (Kubernetes default)</td>
+<td>Simple, no extra cost</td>
+<td>Old and new versions run together; slow rollback</td>
+</tr>
+<tr>
+<td><strong>Blue-green</strong></td>
+<td>Run full new stack (green), switch traffic at once</td>
+<td>Instant switch and rollback</td>
+<td>Double resources during switch</td>
+</tr>
+<tr>
+<td><strong>Canary</strong></td>
+<td>Send 5% → 25% → 100% to the new version, check metrics at each step</td>
+<td>Small blast radius, data-driven</td>
+<td>Needs good metrics and tooling</td>
+</tr>
+</tbody>
+</table></div>
+<p>Tools for automatic canary analysis: Argo Rollouts, Flagger (with Prometheus queries: "error rate &lt; 1% and p99 &lt; 500 ms, else roll back"). GitOps tools (Argo CD, Flux) deploy what is in Git.
+5. <strong>Feature flags:</strong> deploy code dark (turned off), then release to 1% of users. Deploy ≠ release.
+6. <strong>Database migrations with expand-and-contract:</strong> old and new app versions run at the same time, so the schema must work with both.
+   - <strong>Expand:</strong> add the new column <code>full_name</code> (nullable). Deploy code that writes both old and new columns.
+   - <strong>Migrate:</strong> backfill old rows in small batches.
+   - <strong>Switch:</strong> deploy code that reads the new column.
+   - <strong>Contract:</strong> in a later release, drop the old column.
+   - Never rename or drop a column in the same release as the code change. See Flyway or Liquibase.
+7. <strong>Config and secrets:</strong>
+   - Config per environment in Git (ConfigMaps, Helm values). Validate config at startup and fail fast.
+   - Secrets in a secrets manager: HashiCorp Vault, AWS Secrets Manager, GCP Secret Manager, Azure Key Vault. Sync into Kubernetes with External Secrets Operator or the CSI driver.
+   - Kubernetes Secrets are only base64 encoded by default. Turn on encryption at rest and limit who can read them.
+   - Never put secrets in Git, images, or <code>NEXT_PUBLIC_*</code> env vars (those are sent to the browser).</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"Every change goes through one pipeline: tests, code and dependency scans, an image scan, a signed image, then staging. In production I use canary releases with automatic analysis on error rate and latency, so a bad version rolls back by itself. Features ship dark behind flags, and database changes follow expand-and-contract so old and new versions work at the same time."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>How do you roll back a DB migration?</strong> Usually you don't; you roll forward. Expand-and-contract keeps the old code working, so rolling back the app is safe.
+- <strong>Canary vs blue-green?</strong> Canary moves traffic slowly and checks metrics; blue-green switches all at once but lets you switch back instantly.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="security-checklist-for-production.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Security checklist for production</span><span class="lv m">INT</span></a><a href="data-backups-and-disaster-recovery.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Data, backups and disaster recovery</span><span class="lv m">INT</span></a><a href="performance-and-load-testing.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Performance and load testing</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>DevOps &amp; cloud</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

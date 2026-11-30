@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How to organize rolling update in Kubernetes · Techno</title>
+<meta name="description" content="How to organize rolling update in Kubernetes — Intermediate DevOps &amp; cloud interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-to-organize-rolling-update-in-kubernetes" data-track="devops">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cloud"/></svg><a href="../topics.html#devops">DevOps &amp; cloud</a><svg class="i sm"><use href="#i-chev"/></svg><span>Docker Kubernetes</span></div>
+<h1>How to organize rolling update in Kubernetes</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Docker Kubernetes</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>30-Second Summary</h3>
+<p>A <strong>Rolling Update</strong> is the default deployment strategy for Kubernetes <code>Deployment</code> workloads. It incrementally replaces old Pod instances with new ones <strong>progressively in small batches, ensuring continuous service availability with Zero Downtime</strong>.</p>
+<ul>
+<li>Instead of terminating all running containers simultaneously (the destructive <code>Recreate</code> strategy), Kubernetes spins up one or more new pods.</li>
+<li>It waits until the new pods pass their <strong><code>readinessProbe</code></strong>.</li>
+<li>Only after new replicas are verified ready does Kubernetes begin gracefully terminating older pods.</li>
+<li>Throughout the entire process, client traffic is continuously served without disruption.</li>
+</ul>
+<hr />
+<h3>Real-World Analogy</h3>
+<p>A Rolling Update is like <strong>changing tires on a moving multi-axle freight truck or train</strong>:
+- The truck has 8 wheels.
+- Mechanics elevate one axle, unbolt the old wheel, mount the new tire, verify torque wrench tension (<code>readinessProbe</code>), and lower it back onto the highway.
+- Then they proceed to the next axle.
+- The truck never stops moving and continues delivering cargo. The alternative (<code>Recreate</code>) is cutting the engine, removing all 8 wheels at once, and leaving the truck propped on cinder blocks (total business outage).</p>
+<hr />
+<h3>Basic Deployment Manifest</h3>
+<pre><code class="language-yaml">apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payment-service
+spec:
+  replicas: 4
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1        # Allow at most 1 temporary extra pod (up to 4 + 1 = 5 pods)
+      maxUnavailable: 0  # Zero pods allowed unavailable (at least 4 healthy pods at all times)
+  selector:
+    matchLabels:
+      app: payment
+  template:
+    metadata:
+      labels:
+        app: payment
+    spec:
+      containers:
+      - name: payment-app
+        image: payment-service:2.1.0 # Specific semantic version tag (NEVER :latest!)
+        readinessProbe:
+          httpGet:
+            path: /actuator/health/readiness
+            port: 8080
+          periodSeconds: 5
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>The Mathematics of <code>maxSurge</code> and <code>maxUnavailable</code></h3>
+<p>Workload rollout behavior is governed by two parameters expressed as integers or percentages:</p>
+<pre><code>Baseline Replicas: spec.replicas = 4
+maxSurge: 1       -&gt; Peak allowed pods during rollout: 4 + 1 = 5 pods
+maxUnavailable: 0 -&gt; Minimum required responsive pods: 4 - 0 = 4 pods
+</code></pre>
+<h4>Step-by-Step Rollout Progression:</h4>
+<ol>
+<li><strong>Step 1:</strong> Kubernetes spawns 1 new Pod running version <code>v2</code>. Total cluster pods = 5 (4 <code>v1</code> + 1 <code>v2</code>).</li>
+<li><strong>Step 2:</strong> The <code>v2</code> Pod passes its <code>readinessProbe</code>. The Service adds it to <code>Endpoints</code>, routing live traffic to it.</li>
+<li><strong>Step 3:</strong> The controller terminates 1 old <code>v1</code> Pod. Total cluster pods return to 4 (3 <code>v1</code> + 1 <code>v2</code>).</li>
+<li><strong>Step 4:</strong> This batch cycle repeats iteratively until all 4 pods run <code>v2</code>, leaving 0 pods on <code>v1</code>.</li>
+</ol>
+<hr />
+<h3>Lifecycle Management via <code>kubectl rollout</code></h3>
+<p>Kubernetes provides built-in commands to monitor, pause, and revert deployments:</p>
+<pre><code class="language-bash">kubectl set image deployment/payment-service payment-app=payment-service:2.2.0
+
+kubectl rollout status deployment/payment-service
+
+kubectl rollout pause deployment/payment-service
+
+kubectl rollout resume deployment/payment-service
+
+kubectl rollout history deployment/payment-service
+
+kubectl rollout undo deployment/payment-service
+</code></pre>
+<hr />
+<h3>Under the Hood: The Role of ReplicaSets</h3>
+<p>A <code>Deployment</code> does not manage individual Pods directly; it orchestrates underlying <strong><code>ReplicaSet</code></strong> objects:
+- When the <code>spec.template</code> changes, the Deployment controller creates a <strong>new ReplicaSet</strong> (e.g., <code>payment-78d4f8</code>).
+- It progressively increments <code>replicas</code> in the new ReplicaSet while decrementing <code>replicas</code> in the old ReplicaSet (<code>payment-59c6b8</code>).
+- Once finished, the previous ReplicaSet remains preserved at <code>replicas: 0</code>. This enables <code>kubectl rollout undo</code> to revert traffic in less than a second simply by re-scaling the preserved ReplicaSet!</p>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Version Coexistence &amp; The "Expand / Contract" Pattern</h3>
+<p>During a rolling update, <strong>Version 1 (old) and Version 2 (new) execute concurrently against the database for several minutes</strong>:
+- Request A may hit <code>v1</code>, while Request B hits <code>v2</code>.
+- If a developer drops a table column or renames a JSON property in <code>v2</code>, remaining <code>v1</code> pods will immediately throw runtime exceptions and crash.</p>
+<h4>Database Evolution: The Expand and Contract Pattern:</h4>
+<ol>
+<li><strong>Phase 1 (Expand):</strong> Execute a Liquibase/Flyway migration: <strong>ADD the new column as NULLABLE</strong>. Version <code>v1</code> continues running normally, ignoring the new column.</li>
+<li><strong>Phase 2 (Rollout):</strong> Execute the Rolling Update for <code>v2</code>. Version <code>v2</code> dual-writes to both the old and new columns.</li>
+<li><strong>Phase 3 (Contract):</strong> After 100% rollout verification, execute a cleanup migration to drop the obsolete column.</li>
+</ol>
+<hr />
+<h3>Production Stalling Pitfalls: Quotas and PDBs</h3>
+<h4>1. Deadlock via ResourceQuota Limits</h4>
+<p>If a Namespace has a hard quota of 10 pods, and <code>replicas: 10</code> is active:
+- Deploying with <code>maxSurge: 2</code> instructs Kubernetes to spawn an 11th and 12th pod.
+- The admission controller rejects pod creation with <code>exceeded quota</code>.
+- New pods sit permanently in <code>Pending</code>, freezing the rollout until <code>progressDeadlineSeconds</code> expires.
+- <strong>Solution:</strong> In quota-constrained namespaces, configure <code>maxSurge: 0</code>, <code>maxUnavailable: 1</code> (evicts an old pod first to free quota before creating a new one).</p>
+<h4>2. Deadlock via PodDisruptionBudget (PDB)</h4>
+<p>If a PDB requires <code>minAvailable: 100%</code> on a 4-replica deployment while <code>maxUnavailable: 25%</code> is declared:
+- The Deployment controller cannot terminate an old pod because doing so violates the PDB constraint. The rollout deadlocks completely.</p>
+<hr />
+<h3>The 4-Pillar Zero-Downtime Architecture for Java/Spring Boot</h3>
+<p>To guarantee zero <code>502 Bad Gateway</code> errors during rollouts:
+1. <strong><code>maxUnavailable: 0</code>:</strong> Never terminate an old pod until a replacement replica is confirmed operational.
+2. <strong>Robust <code>readinessProbe</code>:</strong> Route traffic to Spring Boot only after bean wiring and cache priming are complete.
+3. <strong><code>preStop: sleep 10</code>:</strong> Delays <code>SIGTERM</code> by 10 seconds to allow cluster-wide <code>kube-proxy</code> iptables propagation to drain.
+4. <strong>Spring Boot Graceful Shutdown:</strong> Enable <code>server.shutdown: graceful</code> and configure <code>spring.lifecycle.timeout-per-shutdown-phase: 20s</code> so Tomcat completes active transactions before container death.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why does using the Docker image tag <code>:latest</code> (e.g., <code>image: my-app:latest</code>) completely break Kubernetes automated Rolling Updates?</h3>
+<p><strong>Answer:</strong>
+The Deployment controller detects updates by hashing the <code>spec.template</code> (generating the <code>pod-template-hash</code> label):
+- If you push a new image build to your registry using the existing tag <code>my-app:latest</code> and run <code>kubectl apply -f deployment.yaml</code>, the text content of the manifest remains byte-for-byte identical.
+- Because the pod template hash has not changed, the Deployment controller determines that no configuration change occurred and <strong>does not trigger a Rolling Update</strong>.
+- Active pods continue running the stale code. To trigger automated rollouts reliably, always specify unique semantic version tags (<code>:2.1.0</code>) or immutable container digest hashes (<code>@sha256:...</code>).</p>
+<hr />
+<h3>2. What happens to <code>ConfigMap</code> and <code>Secret</code> resources when you run <code>kubectl rollout undo</code>?</h3>
+<p><strong>Answer:</strong>
+<strong>They do NOT roll back!</strong>
+This is a major operational trap:
+- Kubernetes Deployment revision history tracks changes made <strong>exclusively to the Pod template specification</strong> (<code>spec.template</code>).
+- External resources like <code>ConfigMap</code> and <code>Secret</code> are independent objects without native revision linkage to the Deployment.
+- Running <code>kubectl rollout undo</code> rolls the container image back to the previous revision, but the container will mount the <strong>CURRENT, modified <code>ConfigMap</code></strong>! If the old application binary is incompatible with the new configuration schema, it will crash immediately.
+- <strong>Mitigation:</strong> Use GitOps tooling (Helm, ArgoCD) or append content hashes to ConfigMap names (e.g., <code>app-config-a8f3d1</code>), updating the Deployment's volume reference on each change (<em>Immutable ConfigMaps</em>).</p>
+<hr />
+<h3>3. What is the purpose of <code>spec.progressDeadlineSeconds</code>, and what happens if a deployment exceeds it during a failed rollout?</h3>
+<p><strong>Answer:</strong>
+- <strong><code>progressDeadlineSeconds</code></strong> (default: <strong>600 seconds / 10 minutes</strong>) specifies the maximum time Kubernetes waits for an update to demonstrate verifiable progress (pods launching, passing readiness checks).
+- If new pods become trapped in <code>CrashLoopBackOff</code> or <code>ImagePullBackOff</code> for longer than this duration:
+  - The Deployment controller updates its status condition <code>Progressing</code> to <code>False</code> with the reason <code>ProgressDeadlineExceeded</code>.
+  - <strong>Kubernetes DOES NOT perform an automated rollback!</strong> The rollout halts in its current intermediate state (retaining healthy old pods and broken new pods), signaling alerts to Prometheus or CI/CD pipelines to initiate manual or scripted intervention.</p>
+<hr />
+<h3>4. How does the <code>RollingUpdate</code> strategy differ between a <code>Deployment</code> and a <code>StatefulSet</code>?</h3>
+<p><strong>Answer:</strong>
+- <strong>In a <code>Deployment</code>:</strong> Pods are stateless and interchangeable. The controller can create extra pods beyond the baseline using <code>maxSurge</code>, updating them in parallel without order constraints.
+- <strong>In a <code>StatefulSet</code>:</strong>
+  - <code>maxSurge</code> is <strong>not supported</strong>; replica counts can never exceed the declared number because each Pod is bound to a dedicated, non-shareable <code>PersistentVolume</code>.
+  - Updates execute in <strong>strict reverse ordinal order</strong> (from $N-1$ down to 0). In a 3-replica set (<code>pod-0</code>, <code>pod-1</code>, <code>pod-2</code>), <code>pod-2</code> is terminated, updated, and verified <code>Ready</code> before <code>pod-1</code> is touched.
+  - The replacement pod preserves its exact ordinal number, stable network hostname, and storage volume.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Core Rolling Update Architecture</h3>
+<ul>
+<li><strong>Default Strategy:</strong> Zero-downtime progressive replacement of old pods with new ones.</li>
+<li><strong><code>maxSurge</code>:</strong> Extra pods allowed above <code>replicas</code> during deployment (headroom).</li>
+<li><strong><code>maxUnavailable</code>:</strong> Maximum number of pods permitted unavailable during deployment.</li>
+<li><strong>Zero-Downtime Rule:</strong> <code>maxUnavailable: 0</code> + <code>readinessProbe</code> + <code>preStop: sleep 10</code> + Spring Boot Graceful Shutdown.</li>
+<li><strong>ReplicaSet Mechanism:</strong> Creates a new ReplicaSet, scales it up, scales old ReplicaSet down to 0 for instant <code>rollout undo</code>.</li>
+<li><strong>Database Compatibility:</strong> Always employ the <strong>Expand/Contract pattern</strong>; both versions run concurrently during rollouts.</li>
+<li><strong>Tag Anti-Pattern:</strong> Never deploy with <code>:latest</code>; unchanging YAML hashes prevent rollouts from triggering.</li>
+</ul>
+<h3>Kubernetes Deployment Strategies Comparison</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Strategy</th>
+<th style="text-align: center;">Downtime</th>
+<th style="text-align: center;">Resource Overhead</th>
+<th style="text-align: center;">Rollback Speed</th>
+<th style="text-align: left;">Concurrency</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>RollingUpdate</code></strong></td>
+<td style="text-align: center;">🟢 <strong>Zero</strong></td>
+<td style="text-align: center;">Within <code>maxSurge</code> limit</td>
+<td style="text-align: center;">Fast (<code>rollout undo</code>)</td>
+<td style="text-align: left;"><strong>Old and new versions run concurrently</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>Recreate</code></strong></td>
+<td style="text-align: center;">🔴 Incurred</td>
+<td style="text-align: center;">None (terminates all first)</td>
+<td style="text-align: center;">Slow (full restart)</td>
+<td style="text-align: left;">Single version at a time</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>Blue-Green</code></strong></td>
+<td style="text-align: center;">🟢 <strong>Zero</strong></td>
+<td style="text-align: center;"><strong>+100% capacity duplication</strong></td>
+<td style="text-align: center;">Instant (Service switch)</td>
+<td style="text-align: left;">Completely isolated environments</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>Canary</code></strong></td>
+<td style="text-align: center;">🟢 <strong>Zero</strong></td>
+<td style="text-align: center;">Small canary allocation</td>
+<td style="text-align: center;">Instant</td>
+<td style="text-align: left;">Small percentage of live users on new version</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Red Flags (What NOT to Say)</h3>
+<ul>
+<li>❌ <em>"We trigger deployments by pushing new code to the :latest image tag."</em> — Kubernetes detects no manifest diff and ignores the update.</li>
+<li>❌ <em>"Running <code>kubectl rollout undo</code> automatically reverts database migrations and Secret changes."</em> — Only the pod spec is rolled back; configs and DB remain forward.</li>
+<li>❌ <em>"Rolling updates guarantee that v1 and v2 never execute at the same time."</em> — They run concurrently by design throughout the rollout window.</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>What is readiness probe — Rollout health verification</li>
+<li>What is ReplicaSet — Pod replica management</li>
+<li>What is StatefulSet and when to use it — Ordered stateful rollouts</li>
+<li>What is Pod in Kubernetes — Pod lifecycle and graceful termination</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-statefulset-and-when-to-use-it.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is StatefulSet and when to use it</span><span class="lv s">ADV</span></a><a href="how-to-monitor-applications-in-kubernetes.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How to monitor applications in Kubernetes</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>DevOps &amp; cloud</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

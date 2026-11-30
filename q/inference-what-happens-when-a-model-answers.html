@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Inference: what happens when a model answers · Techno</title>
+<meta name="description" content="Inference: what happens when a model answers — Intermediate AI &amp; LLMs interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="inference-what-happens-when-a-model-answers" data-track="ai">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-spark"/></svg><a href="../topics.html#ai">AI &amp; LLMs</a><svg class="i sm"><use href="#i-chev"/></svg><span>AI inference, fine-tuning and running models locally</span></div>
+<h1>Inference: what happens when a model answers</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">AI inference, fine-tuning and running models locally</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> The model reads the whole prompt in one go (prefill), then writes the answer one token at a time (decode).</p>
+<p><strong>Story:</strong> A chef in a restaurant.
+- <strong>Prefill</strong> is reading the whole order slip. The chef reads all lines at once. This is fast.
+- <strong>Decode</strong> is cooking dish after dish. Each dish waits for the one before. This is the slow part.
+- The <strong>KV cache</strong> is the chef's notepad. The chef writes notes about the order, so they do not re-read the whole slip before each dish.</p>
+<p><strong>How it works:</strong>
+1. Your text is split into <strong>tokens</strong> and turned into numbers.
+2. <strong>Prefill:</strong> the model processes all input tokens together. The GPU does lots of maths in parallel. This is <em>compute-bound</em> (limited by GPU maths speed).
+3. While reading, the model saves notes about each token in the <strong>KV cache</strong>.
+   - <strong>Attention</strong> is how each token looks back at earlier tokens to decide what matters.
+   - KV means "key" and "value": two lists of numbers per token that attention uses.
+4. <strong>Decode:</strong> the model predicts one next token. It adds that token to the text and to the KV cache. Then it predicts the next one. Repeat until it stops.
+5. For each new token, the GPU must read <strong>all model weights</strong> from memory. So decode is <em>memory-bandwidth-bound</em> (limited by how fast memory can be read).</p>
+<p><strong>The numbers people measure:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Meaning</th>
+<th>Typical target for chat</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>TTFT</strong> (time to first token)</td>
+<td>Wait time + prefill time. How long until the first word appears</td>
+<td>Under 1 second</td>
+</tr>
+<tr>
+<td><strong>Tokens per second (per user)</strong></td>
+<td>Decode speed for one answer</td>
+<td>20+ tokens/s feels smooth (people read about 5–10 tokens/s)</td>
+</tr>
+<tr>
+<td><strong>ITL / TPOT</strong> (inter-token latency, time per output token)</td>
+<td>Time between two output tokens</td>
+<td>Under 50 ms</td>
+</tr>
+<tr>
+<td><strong>Throughput</strong></td>
+<td>Total tokens per second for all users on one GPU</td>
+<td>As high as possible, for cost</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant User
+    participant Server
+    participant GPU
+    User-&gt;&gt;Server: Prompt (2,000 tokens)
+    Server-&gt;&gt;GPU: Prefill all 2,000 tokens at once
+    GPU--&gt;&gt;Server: KV cache filled, first token
+    Server--&gt;&gt;User: First token (TTFT about 0.3 s)
+    loop Each new token
+        Server-&gt;&gt;GPU: Decode one token using KV cache
+        GPU--&gt;&gt;Server: Next token
+        Server--&gt;&gt;User: Stream token
+    end
+    Server--&gt;&gt;User: Done (500 tokens in about 10 s at 50 tokens/s)
+</pre></figure>
+<p><strong>Example: a small calculation.</strong>
+- Prompt: 2,000 tokens. Answer: 500 tokens.
+- Prefill on one modern GPU for an 8B model: a few hundred milliseconds.
+- Decode at 50 tokens/s: 500 / 50 = <strong>10 seconds</strong>.
+- So the answer length, not the prompt length, decides most of the wait. This is why we <strong>stream</strong> the answer.</p>
+<p><strong>Why output tokens are slower and cost more than input tokens:</strong>
+- Input tokens are processed <strong>together</strong> in one big parallel step.
+- Output tokens come <strong>one by one</strong>. Each one reads all the weights again.
+- So hosted APIs usually charge several times more per output token than per input token. Check your provider's current price list.
+- <strong>Tip:</strong> ask for short answers and set <code>max_tokens</code>. It saves both time and money.</p>
+<p><strong>KV cache in simple words:</strong>
+- Without it, the model would re-read the full conversation for every new token. That is very slow.
+- With it, the model keeps notes for old tokens and only does work for the newest token.
+- The cost: the KV cache uses GPU memory. It grows with <strong>every token of every active user</strong>. Long chats and many users fill memory fast.
+- <strong>Prefix caching:</strong> if many requests start with the same system prompt, the server can reuse that part of the KV cache. vLLM, SGLang and llama.cpp support this.</p>
+<p><strong>Good and bad:</strong>
+| Good | Bad |
+|---|---|
+| Streaming hides most of the decode wait | Long answers are always slow; no trick removes decode time fully |
+| KV cache makes decode fast | KV cache memory limits how many users fit on one GPU |
+| Prefix caching makes repeated system prompts cheap | Long contexts (100k tokens) make TTFT seconds long |</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"Inference has two phases. Prefill reads the whole prompt in parallel and is limited by GPU compute. Decode writes one token at a time and is limited by memory bandwidth, because each token reads all the weights. The KV cache stores notes for earlier tokens so we don't redo work, but it uses GPU memory per user. I track time to first token, tokens per second and throughput."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Why is my chatbot fast to start but slow to finish?</strong> Prefill is fast and parallel. Decode is one token at a time. Ask for shorter answers or use a smaller or quantized model.
+- <strong>What makes TTFT high?</strong> A long prompt, a busy server queue, or a cold model that is still loading.
+- <strong>How do you make decode faster?</strong> Smaller or quantized model, faster memory (better GPU), batching for throughput, and <em>speculative decoding</em> (a small model guesses several tokens, the big model checks them in one step).</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="gpu-and-memory-math.html"><svg class="i"><use href="#i-msg-q"/></svg><span>GPU and memory math</span><span class="lv m">INT</span></a><a href="quantization.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Quantization</span><span class="lv m">INT</span></a><a href="serving-models-ollama-llama-cpp-vllm-and-others.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Serving models: Ollama, llama.cpp, vLLM and others</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>AI &amp; LLMs</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

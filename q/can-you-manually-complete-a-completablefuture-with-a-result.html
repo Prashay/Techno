@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Can you manually complete a CompletableFuture with a result · Techno</title>
+<meta name="description" content="Can you manually complete a CompletableFuture with a result — Beginner Concurrency interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="can-you-manually-complete-a-completablefuture-with-a-result" data-track="concurrency">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-git"/></svg><a href="../topics.html#concurrency">Concurrency</a><svg class="i sm"><use href="#i-chev"/></svg><span>CompletableFuture and Asynchrony</span></div>
+<h1>Can you manually complete a CompletableFuture with a result</h1>
+<div class="qmeta"><span class="lv j">BEGINNER</span><span class="tag">CompletableFuture and Asynchrony</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p><strong>Yes, you can.</strong> Unlike the legacy <code>java.util.concurrent.Future</code>, which served merely as a passive handle on an already running task, <code>CompletableFuture</code> implements the <strong>Promise</strong> design pattern: you can instantiate an empty instance and manually resolve it with a value or an error from any thread at any time.</p>
+<p>The primary methods are:
+- <strong><code>complete(T value)</code></strong> — Transitions the <code>CompletableFuture</code> into a normally completed state with the specified value.
+- <strong><code>completeExceptionally(Throwable ex)</code></strong> — Transitions the <code>CompletableFuture</code> into an exceptionally completed state with the given throwable.</p>
+<pre><code class="language-java">// 1. Create an uncompleted promise (no computation attached yet)
+CompletableFuture&lt;String&gt; promise = new CompletableFuture&lt;&gt;();
+
+// 2. Resolve it manually from a background thread or asynchronous event listener:
+new Thread(() -&gt; {
+    try {
+        String data = loadDataFromSocket();
+        promise.complete(data); // Manually complete with result
+    } catch (Exception ex) {
+        promise.completeExceptionally(ex); // Manually propagate failure
+    }
+}).start();
+
+// 3. Downstream code subscribes to or awaits the result:
+promise.thenAccept(data -&gt; System.out.println(&quot;Received: &quot; + data));
+</code></pre>
+<h3>Core Invariant: First Call Wins</h3>
+<p>The <code>complete(value)</code> method transitions the future <strong>exactly once</strong>. If the <code>CompletableFuture</code> has already resolved (via a prior <code>complete()</code>, failure, cancellation, or background completion), subsequent invocations of <code>complete()</code> or <code>completeExceptionally()</code> are simply ignored and return <code>false</code>.</p>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>1. Return Value and Thread Safety of <code>complete()</code></h3>
+<p>The <code>complete(T value)</code> method returns a <code>boolean</code>:
+- <code>true</code> — If this specific method call transitioned the <code>CompletableFuture</code> from uncompleted to completed.
+- <code>false</code> — If the <code>CompletableFuture</code> had already resolved prior to this invocation.</p>
+<pre><code class="language-java">CompletableFuture&lt;String&gt; cf = new CompletableFuture&lt;&gt;();
+
+boolean first = cf.complete(&quot;Success&quot;);      // returns true (winner)
+boolean second = cf.complete(&quot;Another one&quot;); // returns false (ignored)
+
+System.out.println(cf.join()); // Prints &quot;Success&quot;
+</code></pre>
+<p>The state transition is <strong>strictly thread-safe</strong> and atomic, relying on internal low-level compare-and-swap (CAS) operations. Data races are eliminated: exactly one thread succeeds in transitioning the state, while all concurrent or subsequent attempts cleanly fail.</p>
+<h3>2. Manual Exceptional Completion: <code>completeExceptionally()</code></h3>
+<p>When an asynchronous external operation fails (socket timeout, payload validation failure, broker error):</p>
+<pre><code class="language-java">CompletableFuture&lt;User&gt; userFuture = new CompletableFuture&lt;&gt;();
+
+// Complete exceptionally:
+userFuture.completeExceptionally(new UserNotFoundException(&quot;User 42 not found&quot;));
+
+// Subsequent attempts to access the result yield CompletionException:
+userFuture.exceptionally(ex -&gt; {
+    log.error(&quot;Failed to load user: {}&quot;, ex.getMessage());
+    return User.ANONYMOUS;
+});
+</code></pre>
+<h3>3. Java 9: <code>completeAsync()</code></h3>
+<p>Java 9 introduced <strong><code>completeAsync(Supplier&lt;? extends T&gt; supplier, Executor executor)</code></strong>, allowing lazy asynchronous resolution of a future on a designated thread pool:</p>
+<pre><code class="language-java">CompletableFuture&lt;String&gt; cf = new CompletableFuture&lt;&gt;();
+// Completes cf asynchronously with supplier's result on customExecutor:
+cf.completeAsync(() -&gt; heavyCalculation(), customExecutor);
+</code></pre>
+<h3>4. High-Risk Methods: <code>obtrudeValue()</code> and <code>obtrudeException()</code></h3>
+<p>The API includes <code>obtrudeValue(T value)</code> and <code>obtrudeException(Throwable ex)</code>. These methods <strong>forcefully overwrite</strong> the completed state of a <code>CompletableFuture</code>, even if it had already resolved:</p>
+<pre><code class="language-java">CompletableFuture&lt;String&gt; cf = CompletableFuture.completedFuture(&quot;Original&quot;);
+cf.obtrudeValue(&quot;Overwritten&quot;);
+
+System.out.println(cf.join()); // &quot;Overwritten&quot;
+</code></pre>
+<blockquote>
+<p>[!CAUTION]
+<strong>Why <code>obtrudeValue</code> is strongly discouraged in production:</strong>
+It breaks the immutability invariant of completed stages. Downstream stages (<code>thenApply</code>, <code>thenAccept</code>) that already executed against <code>"Original"</code> <strong>will not re-execute</strong>. Only subsequent calls to <code>join()</code> or newly attached callbacks observe <code>"Overwritten"</code>. This causes state divergence and concurrency bugs. Use it strictly for disaster-recovery utilities or testing harnesses.</p>
+</blockquote>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Under the Hood: Treiber Stack and <code>postComplete()</code></h3>
+<p>What physically happens inside OpenJDK when calling <code>cf.complete(value)</code>?</p>
+<pre><code class="language-java">public boolean complete(T value) {
+    boolean triggered = RESULT.compareAndSet(this, null, (value == null) ? NIL : value);
+    if (triggered)
+        postComplete(); // Unpacks dependent callback stack!
+    return triggered;
+}
+</code></pre>
+<ol>
+<li><strong>Atomic CAS</strong>: The <code>volatile Object result</code> field transitions from <code>null</code> to the result value (or <code>NIL</code> if <code>value == null</code>, or <code>AltResult</code> if an exception occurred).</li>
+<li><strong><code>postComplete()</code></strong>: The thread that successfully commits the CAS takes responsibility for popping and firing all registered dependent completion stages (<code>Completion</code>) from the lock-free Treiber stack.</li>
+</ol>
+<h4>Critical Trap: In Which Thread Do Dependent Callbacks Execute?</h4>
+<p>If synchronous stages (such as <code>.thenApply()</code> or <code>.thenAccept()</code>) were attached to the future <strong>before</strong> <code>cf.complete("data")</code> is called, those stages <strong>execute synchronously on the thread that invoked <code>complete()</code>!</strong></p>
+<pre><code class="language-java">// Netty EventLoop thread handling inbound network frame:
+void onChannelRead(ByteBuf buf) {
+    String message = parse(buf);
+    // CRITICAL HAZARD: if a heavy synchronous computation is chained to `future`:
+    future.complete(message); 
+    // ALL synchronous callbacks execute RIGHT HERE on the Netty I/O worker thread!
+    // The network event loop is now frozen by business logic processing!
+}
+</code></pre>
+<p><strong>Remedy</strong>: Always decouple thread execution by attaching asynchronous callback variants with a dedicated pool: <code>thenApplyAsync(func, businessExecutor)</code>.</p>
+<h3>Encapsulation: Preventing Unauthorized External Completion</h3>
+<p>If an internal domain service exposes a raw <code>CompletableFuture&lt;Data&gt;</code>, malicious or poorly implemented client code can invoke <code>.complete(...)</code> externally, usurping internal business state:</p>
+<pre><code class="language-java">public CompletableFuture&lt;Data&gt; fetchData() { ... }
+
+// Problematic client usage:
+CompletableFuture&lt;Data&gt; f = service.fetchData();
+f.complete(new FakeData()); // Client maliciously completes the future prematurely!
+</code></pre>
+<h4>Safe API Defense Patterns:</h4>
+<ol>
+<li><strong>Return <code>CompletionStage</code></strong>:
+   <code>java
+   public CompletionStage&lt;Data&gt; fetchData() {
+       return internalFuture; // CompletionStage lacks complete() methods!
+   }</code>
+   <em>Caveat:</em> Callers can still cast or invoke <code>stage.toCompletableFuture().complete(...)</code>.</li>
+<li><strong>Return <code>minimalCompletionStage()</code> (Java 9+)</strong>:
+   <code>java
+   public CompletionStage&lt;Data&gt; fetchData() {
+       return internalFuture.minimalCompletionStage();
+   }</code>
+   Calling <code>.toCompletableFuture()</code> on a <code>MinimalStage</code> throws <code>UnsupportedOperationException</code>, preventing external tampering completely.</li>
+<li><strong>Return a Defensive Copy via <code>copy()</code> (Java 9+)</strong>:
+   <code>java
+   public CompletableFuture&lt;Data&gt; fetchData() {
+       return internalFuture.copy(); // Completing the copy does not affect internalFuture!
+   }</code></li>
+</ol>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. In which thread do callbacks execute when <code>cf.complete("done")</code> is called manually?</h3>
+<p><strong>Answer:</strong>
+If dependent stages (<code>thenApply</code>, <code>thenAccept</code>) were registered <strong>before</strong> <code>complete()</code> was invoked, they execute <strong>directly on the thread that calls <code>complete()</code></strong> (within <code>postComplete()</code>).
+If the future was already complete before the callback was attached, the callback executes immediately on the thread registering it. To ensure execution runs on an isolated thread pool regardless of timing, always register callbacks using asynchronous variants: <code>thenApplyAsync(..., dedicatedExecutor)</code>.</p>
+<h3>2. What happens if two threads concurrently invoke <code>cf.complete("A")</code> and <code>cf.completeExceptionally(new RuntimeException("B"))</code>?</h3>
+<p><strong>Answer:</strong>
+A lock-free CAS race occurs on the internal <code>result</code> field.
+- Exactly one thread succeeds in changing <code>result</code> from <code>null</code> to its payload (<code>"A"</code> or <code>AltResult(ex)</code>). That winning thread receives <code>true</code>.
+- The losing thread observes <code>result != null</code>, its CAS fails, the method returns <code>false</code>, and its supplied value or exception is discarded with zero side effects. No exception is thrown.</p>
+<h3>3. If <code>cf.obtrudeValue("new")</code> is invoked after <code>cf.complete("old")</code> has already executed, do earlier attached stages re-run?</h3>
+<p><strong>Answer:</strong>
+<strong>No, previously attached stages never re-run.</strong>
+When <code>complete("old")</code> fired, <code>postComplete()</code> drained and unlinked the internal Treiber stack of completion dependencies. Calling <code>obtrudeValue("new")</code> modifies the <code>result</code> field, but the dependency stack is already empty. Consequently, existing downstream stages retain <code>"old"</code>, while direct calls to <code>cf.join()</code> or newly attached stages observe <code>"new"</code>, leading to architectural desynchronization.</p>
+<h3>4. How can you expose an asynchronous return type from a library without allowing callers to manually complete it?</h3>
+<p><strong>Answer:</strong>
+In Java 9+, the best approach is returning <code>CompletableFuture.minimalCompletionStage()</code>:</p>
+<pre><code class="language-java">public CompletionStage&lt;Order&gt; createOrderAsync(...) {
+    CompletableFuture&lt;Order&gt; internalPromise = new CompletableFuture&lt;&gt;();
+    // initialize background task...
+    return internalPromise.minimalCompletionStage();
+}
+</code></pre>
+<p>The <code>CompletionStage</code> interface contains no completion methods (<code>complete</code>, <code>obtrudeValue</code>). Additionally, the <code>MinimalStage</code> implementation guarantees that calling <code>.toCompletableFuture()</code> throws <code>UnsupportedOperationException</code>, preventing callers from bypassing the encapsulation. Alternatively, return <code>internalPromise.copy()</code>, ensuring any external completion affects only the client's copy.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Summary in 60 Seconds</h3>
+<ul>
+<li><code>CompletableFuture</code> can be manually completed from any thread using <code>complete(value)</code> or <code>completeExceptionally(ex)</code>.</li>
+<li>It implements the <strong>Promise pattern</strong>, ideal for bridging asynchronous event loops (Netty, Kafka, NIO) to Java pipelines.</li>
+<li>First completion wins atomically via CAS; subsequent calls return <code>false</code> and are ignored.</li>
+<li><strong>Critical Threading Trap</strong>: Synchronous callbacks run inside the thread calling <code>complete()</code>. Never invoke <code>complete()</code> on I/O threads if heavy callbacks are attached.</li>
+<li>Never use <code>obtrudeValue()</code> in production (breaks immutable completion invariants).</li>
+<li>Encapsulate internal futures by returning <code>minimalCompletionStage()</code> or <code>copy()</code> to prevent client tampering.</li>
+</ul>
+<h3>Common Interview Traps</h3>
+<ul>
+<li>Assuming <code>complete()</code> re-triggers already finished futures on subsequent calls.</li>
+<li>Calling <code>complete()</code> inside a high-throughput Netty I/O thread when synchronous downstream stages perform blocking operations.</li>
+<li>Using <code>obtrudeValue()</code> as a state reset mechanism.</li>
+</ul>
+<h3>Related Questions</h3>
+<ul>
+<li>How to create a CompletableFuture that is already completed with result</li>
+<li>How to cancel CompletableFuture execution</li>
+<li>What happens if an exception occurs in CompletableFuture chain</li>
+<li>Can you reuse a single CompletableFuture in multiple chains</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="how-to-implement-retry-logic-with-completablefuture.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How to implement retry logic with CompletableFuture</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Concurrency</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Beginner</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is Shenandoah GC · Techno</title>
+<meta name="description" content="What is Shenandoah GC — Advanced JVM, memory &amp; GC interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-shenandoah-gc" data-track="jvm">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cpu"/></svg><a href="../topics.html#jvm">JVM, memory &amp; GC</a><svg class="i sm"><use href="#i-chev"/></svg><span>Memory and Garbage Collection</span></div>
+<h1>What is Shenandoah GC</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Memory and Garbage Collection</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p><strong>Shenandoah GC</strong> is an open-source, ultra-low latency Garbage Collector originally developed by Red Hat and integrated into OpenJDK. It is designed to achieve <strong>sub-millisecond to low single-digit millisecond (1–10 ms) Stop-The-World (STW) pause times</strong> across heaps ranging from a few gigabytes to multiple terabytes.</p>
+<hr />
+<h3>Real-World Analogy</h3>
+<p>Think of <strong>relocating an entire corporate department to a new office building</strong>:
+- Under <strong>G1 GC</strong>, moving day requires declaring a mandatory company-wide holiday (a Stop-The-World pause). All employees must stop working while movers pack desks, load trucks, and set up the new office before employees can log back in.
+- Under <strong>Shenandoah GC</strong>, movers pack and relocate desks <strong>concurrently while employees continue typing on their laptops</strong>. If an employee reaches for their desk phone while it is on the elevator, a receptionist transparently redirects the call to their mobile phone (<strong>Load-Reference Barrier</strong>). The only interruptions are two brief 30-second standup meetings to announce moving start and completion.</p>
+<hr />
+<h3>Key Architectural Innovation: Concurrent Evacuation</h3>
+<p>The fundamental difference between G1 GC and Shenandoah lies in the <strong>Evacuation (Compaction) Phase</strong>:
+- <strong>G1 GC:</strong> Executes concurrent marking, but <strong>evacuation is strictly Stop-The-World</strong>. If G1 needs to evacuate 2 GB of surviving live objects, all application mutator threads are frozen for 50–200 ms.
+- <strong>Shenandoah GC:</strong> Executes <strong>both marking and evacuation concurrently</strong> alongside application threads. Live objects are copied to clean regions while the application processes incoming HTTP requests, keeping STW pauses consistently below 10 ms regardless of heap size.</p>
+<pre><code>┌────────────────────────────────────────────────────────┐
+│           G1 GC vs. Shenandoah Pause Mechanics         │
+├────────────────────────────────────────────────────────┤
+│ G1 GC:       [ Marking (Conc) ] ──&gt; [ Evacuation (STW Pause: 50-200ms) ]
+│ Shenandoah:  [ Marking (Conc) ] ──&gt; [ Evacuation (CONCURRENT: 0ms STW) ]
+└────────────────────────────────────────────────────────┘
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Evolution of Barriers: Brooks Pointers vs. Load-Reference Barriers (LRB)</h3>
+<p>Shenandoah's ability to move objects concurrently without thread synchronization conflicts evolved through two distinct generations:</p>
+<pre><code>┌────────────────────────────────────────────────────────┬────────────────────────────────────────────────────────┐
+│            Legacy Brooks Pointers (Java 12–13)         │          Modern Load-Reference Barriers (Java 14+)     │
+├────────────────────────────────────────────────────────┼────────────────────────────────────────────────────────┤
+│ • Added an 8-byte forwarding pointer to EVERY header   │ • Completely eliminated the extra 8-byte header field  │
+│ • Pointed to itself (`obj.forwardee = obj`)            │ • Forwarding pointer is encoded temporarily directly   │
+│ • Relocation updated pointer via atomic CAS            │   into the existing Mark Word during evacuation        │
+│ • Fatal Flaw: 10%–20% heap memory overhead bloat!      │ • Zero object header bloat; uses JIT LRB on reads      │
+└────────────────────────────────────────────────────────┴────────────────────────────────────────────────────────┘
+</code></pre>
+<h4>How Modern Load-Reference Barriers (LRB) Work:</h4>
+<p>When an application thread dereferences an object pointer (<code>obj.field</code>), the JIT-compiled Load-Reference Barrier checks whether the object resides in a region currently undergoing evacuation (in the Collection Set):
+- If the object has already been copied, the barrier fetches the updated address from the Mark Word's forwarding entry and returns the new copy.
+- If the object has not yet been evacuated, the thread assists the GC by copying the object itself using an atomic CAS operation, ensuring live mutators never observe stale object states.</p>
+<hr />
+<h3>Shenandoah Operational Lifecycle</h3>
+<p>Shenandoah alternates through 8 coordinated phases, of which <strong>only 4 are brief STW pauses</strong> (lasting ~0.5 ms to 1 ms each):</p>
+<pre><code>1. Init Mark (STW, ~0.5ms) ──────────&gt; Scans initial GC Roots
+2. Concurrent Marking ───────────────&gt; Traces live object graph (SATB)
+3. Final Mark (STW, ~1.0ms) ─────────&gt; Drains SATB buffers; selects Collection Set (CSet)
+4. Concurrent Evacuation ────────────&gt; Copies live objects to clean regions concurrently
+5. Init Update Refs (STW, ~0.5ms) ───&gt; Prepares memory for reference updates
+6. Concurrent Update References ─────&gt; Rewires pointers across the heap concurrently
+7. Final Update Refs (STW, ~0.5ms) ──&gt; Rewires pointers in GC Roots
+8. Concurrent Cleanup ───────────────&gt; Reclaims completely empty regions in background
+</code></pre>
+<hr />
+<h3>Shenandoah vs. ZGC: Architectural Comparison</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Dimension</th>
+<th>Shenandoah GC</th>
+<th>ZGC</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Primary Developer</strong></td>
+<td>Red Hat / OpenJDK Community</td>
+<td>Oracle</td>
+</tr>
+<tr>
+<td><strong>Barrier Mechanism</strong></td>
+<td><strong>Load-Reference Barriers (LRB)</strong></td>
+<td>Colored Pointers + Load Barriers</td>
+</tr>
+<tr>
+<td><strong>Compressed OOPs</strong></td>
+<td><strong>Fully Supported</strong> (<code>-XX:+UseCompressedOops</code>)</td>
+<td><strong>Not Supported</strong> (Strictly 64-bit pointers)</td>
+</tr>
+<tr>
+<td><strong>Pointer Size (&lt;32 GB)</strong></td>
+<td><strong>4 bytes</strong> per reference</td>
+<td><strong>8 bytes</strong> per reference</td>
+</tr>
+<tr>
+<td><strong>Virtual Memory Engine</strong></td>
+<td>Standard OS memory pages</td>
+<td><strong>Multi-Mapping</strong> (3 virtual pages per physical page)</td>
+</tr>
+<tr>
+<td><strong>OS &amp; Container Portability</strong></td>
+<td>Exceptional (Linux, <strong>Alpine musl</strong>, Windows, macOS)</td>
+<td>Tailored primarily for glibc/Linux x64/AArch64</td>
+</tr>
+</tbody>
+</table></div>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>The Graceful Degradation Model: Pacing, Degenerated GC, and Full GC</h3>
+<p>When application allocation rates outpace background GC evacuation speed, Shenandoah does not immediately crash or freeze into a multi-second Full GC. It transitions through three progressive defense tiers:</p>
+<pre><code>[ 1. Normal Concurrent Mode ] ──(&lt;10ms Pauses)──&gt; Optimal low-latency operation
+              │ (Allocation rate begins outpacing concurrent evacuation)
+              ▼
+[ 2. Pacing (Allocation Stalling) ] ──&gt; Threads slowed down by a few milliseconds
+              │ (Free memory runs out midway through a concurrent phase)
+              ▼
+[ 3. Degenerated GC Mode ] ──(STW: 50-150ms)──&gt; Pauses mutators to finish phase
+              │ (Allocation fails completely during degenerated phase)
+              ▼
+[ 4. Full GC Mode ] ──(Multi-Second STW)──&gt; Emergency multi-threaded Mark-Compact
+</code></pre>
+<ol>
+<li><strong>Pacing:</strong> Shenandoah dynamically throttles runaway allocating threads for a few milliseconds, granting concurrent worker threads time to reclaim memory without pausing the JVM.</li>
+<li><strong>Degenerated GC:</strong> If free memory is completely exhausted during a concurrent phase (e.g., during Concurrent Evacuation), Shenandoah <strong>does not discard its progress</strong>. Instead, it triggers a brief Stop-The-World pause and finishes <em>only the remaining portion</em> of the active phase using all CPU cores in parallel. A Degenerated GC typically completes in <strong>50–150 ms</strong>, completely avoiding a catastrophic Full GC.</li>
+<li><strong>Full GC:</strong> The final safety net. If Degenerated GC fails to free sufficient headroom, Shenandoah executes a full parallel Mark-Compact sweep across the entire heap.</li>
+</ol>
+<hr />
+<h3>Generational Shenandoah (Java 21+)</h3>
+<p>Historically, Shenandoah was single-generational, requiring whole-heap scans.</p>
+<p>Introduced experimentally in Java 21, <strong>Generational Shenandoah</strong> splits the heap into Young and Old generations:
+- Ephemeral objects are collected frequently in lightweight Young cycles.
+- Slashes background GC CPU overhead by up to <strong>50%</strong>.
+- Virtually eliminates Degenerated GC and allocation pacing events under high allocation churn.</p>
+<hr />
+<h3>Production Tuning Blueprint for Shenandoah</h3>
+<pre><code class="language-bash">-XX:+UseShenandoahGC
+
+-XX:ShenandoahGCHeuristics=adaptive
+
+-XX:ShenandoahUncommitDelay=10000
+
+-Xlog:gc*,gc+phases=debug:file=/var/log/shenandoah.log:time,uptime,pid:filecount=5,filesize=100M
+</code></pre>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. How does Shenandoah GC achieve sub-millisecond pause times compared to G1 GC?</h3>
+<p><strong>Answer:</strong> The primary reason G1 GC pause times scale with the volume of live data is that G1 performs object evacuation (copying surviving objects to clean regions) while all application mutator threads are stopped in a Stop-The-World pause. In contrast, Shenandoah GC moves live objects and updates their reference pointers <strong>concurrently</strong> in the background while application threads continue executing. Shenandoah's STW pauses are restricted to scanning thread stack roots and phase handshakes, each taking less than 1 millisecond regardless of whether the heap is 4 GB or 100 GB.</p>
+<hr />
+<h3>2. What were Brooks Pointers, and why did modern Shenandoah replace them with Load-Reference Barriers (LRB)?</h3>
+<p><strong>Answer:</strong> In early versions of Shenandoah (Java 12–13), every object header was modified to include an additional 8-byte reference field called a <strong>Brooks Pointer</strong> that initially pointed to the object itself. When an object was relocated, the collector used an atomic CAS operation to update this forwarding pointer to the new copy. While conceptually simple, adding 8 bytes to every single object inflated total heap memory consumption by 10% to 20%. In Java 14, Shenandoah replaced Brooks Pointers with modern <strong>Load-Reference Barriers (LRB)</strong>: the forwarding address is written temporarily into the existing 64-bit <strong>Mark Word</strong> only during the evacuation window, completely eliminating object header memory overhead.</p>
+<hr />
+<h3>3. What is a Degenerated GC in Shenandoah, and how does it save the application from a multi-second Full GC?</h3>
+<p><strong>Answer:</strong> A Degenerated GC is a graceful degradation fallback triggered when available heap memory is exhausted in the middle of a concurrent collection phase (e.g., during Concurrent Evacuation). Rather than discarding all completed work and restarting an expensive multi-second Full GC from scratch, Shenandoah halts application mutator threads in a Stop-The-World pause and uses all available CPU cores to finish <em>only the unfinished remainder of that specific phase</em>. Once the phase completes, application threads immediately resume. A Degenerated GC typically resolves in 50 to 150 ms, shielding the application from multi-second Full GC freezes.</p>
+<hr />
+<h3>4. What key architectural advantage does Shenandoah hold over ZGC on heaps between 4 GB and 32 GB?</h3>
+<p><strong>Answer:</strong> On heaps below 32 GB, Shenandoah fully supports <strong>Compressed OOPs</strong> (<code>-XX:+UseCompressedOops</code>), allowing all object reference pointers to remain 32 bits (4 bytes) wide. In contrast, ZGC uses <strong>Colored Pointers</strong>, which mandate 64-bit pointers to store GC color metadata bits in bits 42–45, making Compressed OOPs impossible. Consequently, on heaps under 32 GB, object references in ZGC consume 8 bytes each, resulting in 20–30% higher memory density overhead and higher L1/L2/L3 CPU cache miss rates compared to Shenandoah. Furthermore, Shenandoah works on standard OS pages without virtual memory multi-mapping, providing superior compatibility with minimal container runtimes like Alpine Linux (<code>musl libc</code>).</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Elevator Pitch</h3>
+<blockquote>
+<p>"<strong>Shenandoah GC</strong> is an open-source, ultra-low-latency collector developed by Red Hat that delivers <strong>1–10 ms Stop-The-World pauses</strong> across multi-gigabyte heaps by performing <strong>Concurrent Evacuation</strong>. Unlike G1 GC, which pauses mutators during object copying, Shenandoah evacuates objects concurrently using JIT-compiled <strong>Load-Reference Barriers (LRB)</strong>. Unlike ZGC, Shenandoah <strong>supports Compressed OOPs</strong> below 32 GB (halving pointer footprint to 4 bytes) and runs seamlessly on minimal containers like Alpine Linux (<code>musl libc</code>). If allocation bursts outpace concurrent evacuation, Shenandoah gracefully falls back to a <strong>Degenerated GC</strong> (50–150 ms STW pause) rather than an emergency Full GC."</p>
+</blockquote>
+<hr />
+<h3>Key Architectural Takeaways</h3>
+<ul>
+<li><strong>Concurrent Evacuation:</strong> Copies live objects and rewires reference pointers without halting application mutator threads.</li>
+<li><strong>Load-Reference Barriers (LRB):</strong> Replaced legacy Brooks Pointers in Java 14; encodes forwarding pointers in the Mark Word with zero header bloat.</li>
+<li><strong>Compressed OOPs Supported:</strong> Retains 4-byte references below 32 GB, providing superior memory density and cache hit rates over ZGC.</li>
+<li><strong>Degenerated GC:</strong> Graceful fallback that pauses mutators to finish the active phase in 50–150 ms, avoiding monolithic Full GCs.</li>
+<li><strong>Alpine / Musl Portability:</strong> Compatible across diverse operating systems and minimal C-runtime container images.</li>
+<li><strong>Generational Shenandoah (Java 21+):</strong> Partitions Young and Old generations, halving CPU consumption.</li>
+</ul>
+<hr />
+<h3>Red Flags &amp; Anti-Patterns</h3>
+<ul>
+<li>🚩 <strong>Claiming "Shenandoah uses Colored Pointers like ZGC":</strong> Shenandoah uses standard references with Load-Reference Barriers; only ZGC uses Colored Pointers.</li>
+<li>🚩 <strong>Assuming Shenandoah has zero Stop-The-World pauses:</strong> Shenandoah relies on 4 micro-pauses (Init Mark, Final Mark, Init Update Refs, Final Update Refs), each lasting $&lt;1\text{ ms}$.</li>
+<li>🚩 <strong>Asserting that Shenandoah does not support Compressed OOPs:</strong> Shenandoah fully supports Compressed OOPs on heaps $&lt; 32\text{ GB}$.</li>
+<li>🚩 <strong>Treating Degenerated GC as an emergency crash:</strong> Degenerated GC is a design feature that prevents Full GCs by finishing an evacuation in ~100 ms.</li>
+<li>🚩 <strong>Confusing Brooks Pointers with modern LRBs:</strong> Brooks Pointers were deprecated and eliminated in Java 14.</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>What is ZGC — Oracle's ultra-low latency colored-pointer collector</li>
+<li>What is G1 GC — Region-based collection comparison</li>
+<li>Which GCs minimize stop-the-world pauses — Comparative latency analysis of ZGC, Shenandoah, and G1</li>
+<li>What is stop-the-world — Safepoints and thread suspension mechanics</li>
+<li>What GC algorithms exist — Complete GC algorithmic taxonomy</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-stop-the-world.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is stop-the-world</span><span class="lv m">INT</span></a><a href="which-gcs-minimize-stop-the-world-pauses.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Which GCs minimize stop-the-world pauses</span><span class="lv s">ADV</span></a><a href="what-are-xms-and-xmx-parameters.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What are -Xms and -Xmx parameters</span><span class="lv j">BEG</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>JVM, memory &amp; GC</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

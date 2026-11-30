@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What GC algorithms exist · Techno</title>
+<meta name="description" content="What GC algorithms exist — Advanced JVM, memory &amp; GC interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-gc-algorithms-exist" data-track="jvm">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cpu"/></svg><a href="../topics.html#jvm">JVM, memory &amp; GC</a><svg class="i sm"><use href="#i-chev"/></svg><span>Memory and Garbage Collection</span></div>
+<h1>What GC algorithms exist</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Memory and Garbage Collection</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p>When discussing Garbage Collection in Java, engineers must distinguish between <strong>theoretical algorithmic strategies</strong> (the mathematical mechanics of memory reclamation) and <strong>concrete production collectors</strong> (the software implementations provided by the JVM).</p>
+<hr />
+<h3>Real-World Analogy</h3>
+<p>Think of cleaning a <strong>large convention center</strong>:
+- <strong>Copying (Evacuation):</strong> The banquet hall has hundreds of banquet tables. Instead of scrubbing all 500 messy tables, the crew moves the 10 VIP attendees into a brand new clean banquet room (<strong>Survivor Space</strong>) and hoses down the old room completely in five minutes.
+- <strong>Mark-Sweep:</strong> Custodians walk through the exhibition floor, place red "Free Space" stickers on empty booths, and log their coordinates in an availability ledger (<strong>Free List</strong>). Booths stay where they are, but the floor plan becomes fragmented.
+- <strong>Mark-Compact:</strong> Custodians push all active exhibition booths physically shoulder-to-shoulder toward the front entrance, leaving one large, contiguous empty open space at the back of the hall.</p>
+<hr />
+<h3>The Three Foundational Algorithmic Building Blocks</h3>
+<pre><code>1. COPYING (EVACUATION):
+From:   [Live A][Dead][Live B][Dead]
+To:     [Live A][Live B]                 &lt;-- Instantaneous pointer reset; 0% fragmentation
+
+2. MARK-SWEEP:
+Before: [Live A][Dead][Live B][Dead]
+Sweep:  [Live A][Free][Live B][Free]     &lt;-- Leaves Swiss-cheese holes (Fragmentation!)
+
+3. MARK-COMPACT:
+Before: [Live A][Dead][Live B][Dead]
+Compact:[Live A][Live B][          ]     &lt;-- Eliminates fragmentation via sliding
+</code></pre>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Strategy</th>
+<th>How It Operates</th>
+<th>Primary Strengths</th>
+<th>Critical Weaknesses</th>
+<th>Typical Role in HotSpot</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Copying (Evacuation)</strong></td>
+<td>Evacuates reachable objects to an empty buffer; resets source space in one operation</td>
+<td>Zero memory fragmentation; blistering $O(\text{live})$ speed</td>
+<td>Requires spare buffer memory (50% overhead)</td>
+<td><strong>Young Generation</strong> (Eden $\to$ Survivor)</td>
+</tr>
+<tr>
+<td><strong>Mark-Sweep</strong></td>
+<td>Marks live objects; places dead slots into a Free List for future allocations</td>
+<td>Fast collection; avoids expensive object relocation</td>
+<td>Severe heap fragmentation; slower subsequent allocation</td>
+<td>Legacy CMS Old Gen</td>
+</tr>
+<tr>
+<td><strong>Mark-Compact</strong></td>
+<td>Marks live objects, then slides all surviving objects contiguously to heap start</td>
+<td>Eliminates fragmentation; restores fast bump-the-pointer</td>
+<td>High Stop-The-World (STW) pause times; updates all moved pointers</td>
+<td><strong>Full GC</strong> emergency fallback</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>The Garbage Collection Trilemma</h3>
+<p>No collector can maximize all three dimensions simultaneously; optimizing for one inevitably compromises another:</p>
+<pre><code>                      [ Latency ] (Pause times)
+                         / \
+                        /   \
+                       /     \
+    [ Throughput ] ───────────── [ Footprint ] (RAM overhead)
+    (CPU time for app)            (Extra memory metadata)
+</code></pre>
+<ul>
+<li><strong>Parallel GC:</strong> Sacrifices Latency (multi-second pauses) to maximize <strong>Throughput</strong> (near 100% CPU dedicated to business logic).</li>
+<li><strong>ZGC / Shenandoah:</strong> Sacrifices Throughput (5–15% CPU lost to Load Barriers) to deliver ultra-low <strong>Latency</strong> ($&lt; 1\text{ ms}$ pauses).</li>
+<li><strong>G1 GC:</strong> Strikes an engineered <strong>Balance</strong> for enterprise web applications.</li>
+</ul>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Production Garbage Collector Comparison Matrix</h3>
+<p>HotSpot provides several production-grade garbage collectors designed for different workload profiles:</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Collector</th>
+<th>JVM Activation Flag</th>
+<th>Optimization Target</th>
+<th>Typical Pause SLA</th>
+<th>Heap Overhead</th>
+<th>Best Suited For</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Serial GC</strong></td>
+<td><code>-XX:+UseSerialGC</code></td>
+<td>Minimal footprint</td>
+<td>100 ms – 1,000 ms</td>
+<td>Lowest</td>
+<td>Single-core VMs, CLI utilities, embedded micro-containers ($&lt;512\text{ MB}$)</td>
+</tr>
+<tr>
+<td><strong>Parallel GC</strong></td>
+<td><code>-XX:+UseParallelGC</code></td>
+<td>Maximum <strong>Throughput</strong></td>
+<td>200 ms – 5,000 ms</td>
+<td>Low</td>
+<td>Batch data crunching, ETL pipelines, non-interactive big data</td>
+</tr>
+<tr>
+<td><strong>G1 GC</strong> (Default Java 9+)</td>
+<td><code>-XX:+UseG1GC</code></td>
+<td><strong>Balanced</strong> Throughput &amp; Latency</td>
+<td><strong>20 ms – 200 ms</strong></td>
+<td>Medium (~5–10%)</td>
+<td>Enterprise microservices, Spring Boot, high-concurrency APIs</td>
+</tr>
+<tr>
+<td><strong>ZGC</strong> / GenZGC (Java 21+)</td>
+<td><code>-XX:+UseZGC -XX:+ZGenerational</code></td>
+<td>Ultra-low <strong>Latency</strong></td>
+<td><strong>$&lt; 1.0\text{ ms}$</strong></td>
+<td>Medium (~10–15%)</td>
+<td>Financial trading, real-time gaming, massive heaps (16 GB to 16 TB)</td>
+</tr>
+<tr>
+<td><strong>Shenandoah</strong></td>
+<td><code>-XX:+UseShenandoahGC</code></td>
+<td>Ultra-low <strong>Latency</strong></td>
+<td><strong>$&lt; 10.0\text{ ms}$</strong></td>
+<td>Medium (~10–15%)</td>
+<td>Low-latency response requirements on OpenJDK runtimes</td>
+</tr>
+<tr>
+<td><strong>Epsilon GC</strong></td>
+<td><code>-XX:+UseEpsilonGC</code></td>
+<td>No-Op (Zero GC)</td>
+<td><strong>0 ms</strong> (Never pauses)</td>
+<td>None</td>
+<td>JMH performance microbenchmarks, ephemeral AWS Lambda functions</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>The Allocation Stall Hazard in Concurrent Collectors</h3>
+<p>In concurrent collectors (G1, ZGC, Shenandoah), background worker threads mark and evacuate memory while application threads (<strong>Mutators</strong>) continue running.</p>
+<p>If the application's <strong>allocation rate</strong> outpaces the reclamation rate of the background GC threads:
+1. Available free heap memory is completely depleted.
+2. An application thread attempting to allocate an object (<code>new</code>) is forced into an <strong>Allocation Stall</strong>: it freezes and blocks until background GC threads reclaim sufficient headroom.
+3. If concurrent collection cannot keep up, the JVM aborts concurrent mode and falls back to an emergency <strong>Stop-The-World Full GC</strong>, causing severe latency spikes.</p>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Tri-Color Marking &amp; The Lost Object Problem</h3>
+<p>All modern concurrent garbage collectors trace object reachability using the <strong>Tri-Color Marking</strong> abstraction:</p>
+<pre><code>┌────────────────────────────────────────────────────────────────────────┐
+│                        TRI-COLOR MARKING SYSTEM                        │
+├────────────────────────────────────────────────────────────────────────┤
+│ ⚪ WHITE:   Unvisited objects. At the end of the marking phase, all     │
+│             remaining White objects are deemed DEAD and swept.         │
+├────────────────────────────────────────────────────────────────────────┤
+│ 🔘 GREY:    Visited objects, but their outgoing field references have  │
+│             not yet been scanned by the collector.                     │
+├────────────────────────────────────────────────────────────────────────┤
+│ ⚫ BLACK:    Confirmed LIVE objects. All their outgoing field references │
+│             have been fully scanned. Black objects are never rescanned.│
+└────────────────────────────────────────────────────────────────────────┘
+</code></pre>
+<h4>The "Lost Object" Concurrency Hazard:</h4>
+<p>While the GC is traversing the graph concurrently, an application thread executes two rapid pointer mutations:
+1. The mutator severs a pointer from <strong>Grey Object $B$</strong> to <strong>White Object $C$</strong> (<code>B.c = null</code>).
+2. The mutator immediately attaches a reference to <strong>White Object $C$</strong> from an already scanned <strong>Black Object $A$</strong> (<code>A.c = C</code>).</p>
+<pre><code>Initial State:          Mutator Action:                Catastrophic Outcome:
+[ Black A ]             [ Black A ] ──&gt; [ White C ]    Collector ignores Black A.
+     │                                                 White C is never visited.
+[ Grey B ] ──&gt; [ White C ]   (B.c severed!)            --&gt; C IS ERRONEOUSLY SWEPT!
+</code></pre>
+<p>Because Object $A$ is Black, the collector will never visit it again. Because Object $B$ no longer points to $C$, the collector cannot reach $C$ through $B$. Object $C$ remains White and is <strong>erroneously destroyed</strong>, causing catastrophic memory corruption!</p>
+<hr />
+<h3>Solving the Lost Object Problem: SATB vs. Load Barriers</h3>
+<p>To guarantee that live objects are never lost during concurrent marking, collectors deploy hardware-level barriers:</p>
+<h4>1. Snapshot-At-The-Beginning (SATB) — G1 GC:</h4>
+<ul>
+<li>G1 utilizes a <strong>Write Barrier</strong> on reference overwrites (<code>obj.field = newRef</code>).</li>
+<li>Before a reference is destroyed or replaced, the Write Barrier intercepts the old reference and pushes it into an SATB thread buffer.</li>
+<li>This preserves the object graph exactly as it existed at the start of the marking cycle.</li>
+<li><em>Trade-off:</em> Produces <strong>Floating Garbage</strong> (objects that die mid-cycle survive until the <em>next</em> GC run), but ensures deterministic marking termination.</li>
+</ul>
+<h4>2. Load Barriers &amp; Colored Pointers — ZGC:</h4>
+<ul>
+<li>ZGC operates on <strong>reference reads</strong> (<code>ref = obj.field</code>) rather than reference writes.</li>
+<li>64-bit reference pointers store metadata color bits (<code>Marked0</code>, <code>Marked1</code>, <code>Remapped</code>).</li>
+<li>When a thread reads a reference, the JIT-compiled <strong>Load Barrier</strong> inspects its color bits:</li>
+<li>If the object has been relocated to a new region, the Load Barrier intercepts the read, updates the pointer in place (<strong>Self-Healing</strong>), and returns the new valid address.</li>
+<li>Guarantees application threads always observe valid memory addresses without Stop-The-World pauses.</li>
+</ul>
+<hr />
+<h3>Epsilon GC: The No-Op Collector (JEP 318)</h3>
+<p>Activated via <code>-XX:+UseEpsilonGC</code>, Epsilon implements the JVM Garbage Collector interface but <strong>never reclaims a single byte of memory</strong>:
+- When code invokes <code>new</code>, Epsilon simply increments a pointer (<strong>Bump-the-Pointer</strong>) in contiguous heap memory.
+- When the heap fills up, the JVM immediately terminates with <code>java.lang.OutOfMemoryError: Java heap space</code>.</p>
+<h4>Legitimate Production Use Cases:</h4>
+<ol>
+<li><strong>JMH Microbenchmarking:</strong> Measures the true computational overhead of application logic by completely eliminating GC background threads, safepoints, and memory barriers.</li>
+<li><strong>Serverless Ephemeral Tasks (AWS Lambda / Knative):</strong> Functions that run for a few hundred milliseconds, allocate 50 MB out of a 512 MB heap, and terminate upon completion do not need GC overhead.</li>
+<li><strong>Ultra-Low Latency Systems:</strong> High-frequency trading applications where garbage collection is completely eliminated by design (zero-allocation architecture), relying on process restart during market close.</li>
+</ol>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. What is the fundamental difference between a theoretical GC algorithm and a concrete HotSpot GC collector?</h3>
+<p><strong>Answer:</strong> A theoretical GC algorithm is an abstract mathematical strategy for memory identification and reclamation—specifically <strong>Copying (Evacuation)</strong>, <strong>Mark-Sweep</strong>, and <strong>Mark-Compact</strong>. A concrete HotSpot collector (such as <strong>Parallel GC</strong>, <strong>G1 GC</strong>, or <strong>ZGC</strong>) is an engineering system that combines multiple algorithmic strategies across different heap regions. For example, G1 GC uses a Copying algorithm for Young Gen regions, incremental concurrent Mark-Sweep for Old Gen regions, and falls back to Mark-Compact for Full GCs, while managing thread synchronization, JIT memory barriers, and pause-time heuristics.</p>
+<hr />
+<h3>2. How does the Tri-Color Marking algorithm work, and what is the "Lost Object Problem" in concurrent collectors?</h3>
+<p><strong>Answer:</strong> Tri-Color Marking partitions objects into three conceptual colors during concurrent marking: <strong>White</strong> (unvisited / candidates for reclamation), <strong>Grey</strong> (visited, but child references are pending scan), and <strong>Black</strong> (confirmed live, all child references fully scanned). The <strong>Lost Object Problem</strong> occurs when an application mutator thread concurrently breaks an existing reference from a Grey object to a White object and attaches that White object to an already scanned Black object. Because the Black object has already completed its scan and will not be revisited, the collector fails to discover the White object, mistakenly classifying a live object as garbage and collecting it.</p>
+<hr />
+<h3>3. How do Write Barriers in G1 GC fundamentally differ from Load Barriers in ZGC?</h3>
+<p><strong>Answer:</strong> 
+- <strong>G1 Write Barriers:</strong> Intercept <strong>pointer writes</strong> (<code>obj.field = newRef</code>). They update the Card Table to track cross-region references and intercept overwritten references to preserve the Snapshot-At-The-Beginning (SATB) invariant. Write barriers impose a minor CPU cost on object mutation.
+- <strong>ZGC Load Barriers:</strong> Intercept <strong>pointer reads</strong> (<code>Ref r = obj.field</code>). When an application thread dereferences an object pointer, the Load Barrier checks the pointer's metadata color bits. If the object is currently being relocated, the Load Barrier redirects the reference to the new address and self-heals the pointer in memory. Load barriers enable concurrent compaction with sub-millisecond pauses at the cost of a 5–15% throughput penalty on reference reads.</p>
+<hr />
+<h3>4. In what enterprise scenarios is Parallel GC superior to modern ultra-low latency collectors like ZGC or G1?</h3>
+<p><strong>Answer:</strong> Parallel GC is superior in <strong>batch data processing, analytical crunching, scientific computing, and ETL pipelines</strong> (e.g., Apache Spark, Hadoop, large report generation) where the primary metric is total throughput (jobs completed per hour) rather than interactive request latency. Collectors like ZGC and G1 pay a CPU throughput tax (5–15%) to maintain concurrent background threads, JIT load barriers, write barriers, and Card Table maintenance. Parallel GC dedicates nearly 100% of CPU time exclusively to business logic, stopping application threads entirely when GC is required. For non-interactive workloads where multi-second pauses do not degrade user experience, Parallel GC finishes batch jobs significantly faster.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Elevator Pitch</h3>
+<blockquote>
+<p>"Garbage Collection relies on three foundational algorithms: <strong>Copying</strong> (fast, zero fragmentation, used in Young Gen), <strong>Mark-Sweep</strong> (in-place free lists, prone to fragmentation), and <strong>Mark-Compact</strong> (sliding compaction used in Full GCs). HotSpot implements these via collectors balancing the <strong>Throughput-Latency-Footprint Trilemma</strong>: <strong>Parallel GC</strong> maximizes batch throughput; <strong>G1 GC</strong> provides balanced, predictable pauses (20–200 ms); and modern <strong>ZGC</strong> delivers sub-millisecond pauses ($&lt;1\text{ ms}$) via <strong>Colored Pointers</strong> and <strong>Load Barriers</strong>. To handle concurrent marking without losing live objects, G1 uses <strong>SATB Write Barriers</strong>, whereas ZGC uses self-healing <strong>Load Barriers</strong>."</p>
+</blockquote>
+<hr />
+<h3>Key Architectural Takeaways</h3>
+<ul>
+<li><strong>The Core Three:</strong> Copying (Young Gen evacuation), Mark-Sweep (in-place free list reclamation), Mark-Compact (defragmentation via sliding).</li>
+<li><strong>The Trilemma:</strong> You cannot maximize Throughput, Latency, and Footprint at the same time.</li>
+<li><strong>Tri-Color Marking:</strong> Objects are classified as White (unvisited), Grey (scanned, unvisited children), and Black (fully scanned).</li>
+<li><strong>Lost Object Defense:</strong> G1 uses <strong>SATB Write Barriers</strong> on pointer writes; ZGC uses <strong>Load Barriers</strong> on pointer reads.</li>
+<li><strong>ZGC vs Parallel:</strong> Parallel GC wins on batch job throughput; ZGC wins on API latency SLAs ($&lt; 1\text{ ms}$).</li>
+<li><strong>Epsilon GC:</strong> No-Op collector that allocates via bump-the-pointer and never reclaims; designed for JMH benchmarks and serverless lambdas.</li>
+</ul>
+<hr />
+<h3>Red Flags &amp; Anti-Patterns</h3>
+<ul>
+<li>🚩 <strong>Claiming "ZGC is always superior to Parallel GC":</strong> Ignores the 5–15% CPU throughput penalty imposed by Load Barriers on batch processing engines.</li>
+<li>🚩 <strong>Confusing theoretical algorithms with concrete collectors:</strong> Calling G1 a "Mark-Sweep collector" ignores its copying Young Gen and region evacuation mechanics.</li>
+<li>🚩 <strong>Using Epsilon GC in long-running production web services:</strong> Guarantees a fatal <code>OutOfMemoryError</code> crash.</li>
+<li>🚩 <strong>Assuming Mark-Sweep is faster than Copying for Young Gen:</strong> When 95%+ of objects are dead, Copying is dramatically faster ($O(\text{live})$ vs $O(\text{heap})$).</li>
+<li>🚩 <strong>Ignoring Allocation Stalls:</strong> Underestimating the risk of allocating faster than a concurrent collector can reclaim memory.</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>What is Garbage Collection — Foundations of tracing GC and reachability</li>
+<li>What is G1 GC — Regional collection, IHOP, and SATB mechanics</li>
+<li>What is ZGC — Sub-millisecond pauses, Colored Pointers, and Load Barriers</li>
+<li>What is Shenandoah GC — Ultra-low latency alternative using Brooks pointers</li>
+<li>Which GCs minimize stop-the-world pauses — Comparative latency analysis</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-g1-gc.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is G1 GC</span><span class="lv s">ADV</span></a><a href="what-is-zgc.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is ZGC</span><span class="lv s">ADV</span></a><a href="what-is-shenandoah-gc.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Shenandoah GC</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>JVM, memory &amp; GC</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

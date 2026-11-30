@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Keeping search in sync with the database · Techno</title>
+<meta name="description" content="Keeping search in sync with the database — Intermediate System design interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="keeping-search-in-sync-with-the-database" data-track="system-design">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-network"/></svg><a href="../topics.html#system-design">System design</a><svg class="i sm"><use href="#i-chev"/></svg><span>Distributed systems fundamentals</span></div>
+<h1>Keeping search in sync with the database</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Distributed systems fundamentals</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> The database is the source of truth. Elasticsearch is a copy built for search, kept in sync by events (outbox or CDC), not by writing to both in the request.</p>
+<p><strong>Story:</strong> A shop keeps the main stock register in the office (the database). The display board outside (search) is updated by a helper who reads the register's change log.
+If the shopkeeper tries to update both himself, one day he forgets the board, and customers see wrong prices.</p>
+<p><strong>How it works:</strong>
+1. <strong>Dual write (avoid):</strong> the service writes to Postgres and then to Elasticsearch. If the second call fails, they disagree for ever. Races can also write an old version last.
+2. <strong>Transactional outbox:</strong> write the row and an event in one DB transaction. A relay publishes the event; an indexer updates Elasticsearch. See outbox.
+3. <strong>CDC (change data capture):</strong> Debezium reads the Postgres WAL (or MySQL binlog) and sends every change to Kafka. An indexer consumes and writes to Elasticsearch. No app code change.
+4. <strong>Ordering and duplicates:</strong>
+   - Use the DB row id as the Elasticsearch <code>_id</code>, so repeated events overwrite instead of duplicating.
+   - Use <strong>external versioning</strong> (<code>version_type=external</code> with the row version or LSN). Elasticsearch rejects an older version, so out-of-order events do not win.
+5. <strong>Full rebuild:</strong> keep a job that reindexes everything into a new index and swaps the alias. You will need it after mapping changes or bugs.
+6. Accept a small delay (often under a few seconds). Read-after-write pages can read from the DB.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    API[&quot;Product service&quot;] --&gt;|&quot;one transaction&quot;| DB[&quot;Postgres: products + outbox&quot;]
+    DB --&gt;|&quot;WAL&quot;| DZ[&quot;Debezium CDC&quot;]
+    DZ --&gt; K[&quot;Kafka topic&quot;]
+    K --&gt; IX[&quot;Indexer service&quot;]
+    IX --&gt;|&quot;_id = row id, external version&quot;| ES[&quot;Elasticsearch&quot;]
+    U[&quot;Search API&quot;] --&gt; ES
+</pre></figure>
+<p><strong>Example (index with external version):</strong></p>
+<pre><code class="language-java">IndexRequest&lt;ProductDoc&gt; req = IndexRequest.of(b -&gt; b
+    .index(&quot;products&quot;)
+    .id(String.valueOf(event.productId()))     // same id = overwrite, not duplicate
+    .version(event.rowVersion())               // older version is rejected
+    .versionType(VersionType.External)
+    .document(ProductDoc.from(event)));
+esClient.index(req);
+</code></pre>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Outbox or CDC, idempotent indexer</td>
+<td>Write to DB and Elasticsearch in the same request</td>
+</tr>
+<tr>
+<td>Row id as <code>_id</code>, external version</td>
+<td>Auto-generated ids for synced data</td>
+</tr>
+<tr>
+<td>Alias + full reindex job</td>
+<td>No way to rebuild the index</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>The database is the source of truth and Elasticsearch is a derived copy.
+I sync it with the outbox or with CDC through Kafka. I use the row id as the document id, and external versioning so older events cannot overwrite newer ones.
+I keep a full reindex job behind an alias for mapping changes and repairs.</p>
+</blockquote>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="mapping-explosions-and-other-elasticsearch-traps.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Mapping explosions and other Elasticsearch traps</span><span class="lv m">INT</span></a><a href="postgres-full-text-search-vs-elasticsearch.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Postgres full-text search vs Elasticsearch</span><span class="lv m">INT</span></a><a href="rabbitmq-model-exchanges-queues-bindings.html"><svg class="i"><use href="#i-msg-q"/></svg><span>RabbitMQ model: exchanges, queues, bindings</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>System design</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CTEs and recursive CTEs · Techno</title>
+<meta name="description" content="CTEs and recursive CTEs — Intermediate Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="ctes-and-recursive-ctes" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>SQL and relational databases</span></div>
+<h1>CTEs and recursive CTEs</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">SQL and relational databases</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> A CTE (common table expression) is a named subquery written with <code>WITH</code>, and a recursive CTE calls itself to walk trees like an org chart.</p>
+<p><strong>Story:</strong> A recipe first says "Make the masala." Then "Add the masala to the dal." Naming the masala step makes the recipe easy to read. A CTE names a step in your query.
+For the recursive part: in a family tree, you start with the grandfather, then find his children, then their children, until no one is left.</p>
+<p><strong>How it works:</strong>
+1. <code>WITH name AS (SELECT ...)</code> then use <code>name</code> like a table in the main query.
+2. You can chain many CTEs. Each one can use the ones before it.
+3. <strong>PostgreSQL 12+</strong> inlines a simple CTE into the main query, so it is optimized like a subquery. Before 12, every CTE was computed separately (an "optimization fence"). You can force either with <code>MATERIALIZED</code> or <code>NOT MATERIALIZED</code>.
+4. <strong>Recursive CTE:</strong> an anchor query (the start) <code>UNION ALL</code> a recursive query (the next level). It repeats until the recursive part returns no rows.
+5. MySQL supports CTEs and recursive CTEs from 8.0.</p>
+<p><strong>Example: simple CTE:</strong></p>
+<pre><code class="language-sql">WITH dept_totals AS (
+  SELECT dept_id, SUM(salary) AS total
+  FROM employees
+  GROUP BY dept_id
+)
+SELECT d.name, t.total
+FROM dept_totals t
+JOIN departments d ON d.id = t.dept_id
+WHERE t.total &gt; 10000;
+</code></pre>
+<p><strong>Example: recursive CTE for an org chart:</strong></p>
+<pre><code class="language-sql">WITH RECURSIVE org AS (
+  SELECT id, name, 0 AS level, CAST(name AS TEXT) AS path   -- anchor: the CEO
+  FROM employees
+  WHERE manager_id IS NULL
+  UNION ALL
+  SELECT e.id, e.name, o.level + 1, o.path || ' &gt; ' || e.name -- next level down
+  FROM employees e
+  JOIN org o ON e.manager_id = o.id
+)
+SELECT level, name, path FROM org ORDER BY path;
+</code></pre>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>level</th>
+<th>name</th>
+<th>path</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>Asha</td>
+<td>Asha</td>
+</tr>
+<tr>
+<td>1</td>
+<td>Meera</td>
+<td>Asha &gt; Meera</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Dev</td>
+<td>Asha &gt; Meera &gt; Dev</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Kiran</td>
+<td>Asha &gt; Meera &gt; Kiran</td>
+</tr>
+<tr>
+<td>1</td>
+<td>Nina</td>
+<td>Asha &gt; Nina</td>
+</tr>
+<tr>
+<td>1</td>
+<td>Ravi</td>
+<td>Asha &gt; Ravi</td>
+</tr>
+<tr>
+<td>2</td>
+<td>John</td>
+<td>Asha &gt; Ravi &gt; John</td>
+</tr>
+<tr>
+<td>1</td>
+<td>Sara</td>
+<td>Asha &gt; Sara</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><code>CAST(name AS TEXT)</code>: PostgreSQL needs the anchor and recursive column types to match. Without it, a <code>varchar</code> column fails with a type error.</li>
+<li>MySQL: use <code>CONCAT(o.path, ' &gt; ', e.name)</code> instead of <code>||</code>.</li>
+<li><strong>Cycles:</strong> if data has a loop (A manages B, B manages A), recursion never ends. Add a depth limit (<code>WHERE o.level &lt; 20</code>) or PostgreSQL 14+ <code>CYCLE</code> clause.</li>
+</ul>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart TD
+    A[&quot;Anchor: Asha (manager_id IS NULL)&quot;] --&gt; L1[&quot;Round 1: Ravi, Sara, Meera, Nina&quot;]
+    L1 --&gt; L2[&quot;Round 2: John, Kiran, Dev&quot;]
+    L2 --&gt; L3[&quot;Round 3: no rows, stop&quot;]
+</pre></figure>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>A CTE is a named subquery that makes long queries readable. In PostgreSQL 12 and later it is usually inlined, so it costs nothing extra. A recursive CTE has an anchor part and a recursive part joined with UNION ALL. I use it for trees like org charts, category trees and bill of materials, with a depth limit to stop cycles.</p>
+</blockquote>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="group-by-and-having.html"><svg class="i"><use href="#i-msg-q"/></svg><span>GROUP BY and HAVING</span><span class="lv m">INT</span></a><a href="union-vs-union-all.html"><svg class="i"><use href="#i-msg-q"/></svg><span>UNION vs UNION ALL</span><span class="lv m">INT</span></a><a href="delete-vs-truncate-vs-drop.html"><svg class="i"><use href="#i-msg-q"/></svg><span>DELETE vs TRUNCATE vs DROP</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

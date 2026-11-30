@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>explain(): COLLSCAN vs IXSCAN · Techno</title>
+<meta name="description" content="explain(): COLLSCAN vs IXSCAN — Intermediate Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="explain-collscan-vs-ixscan" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>MongoDB for backend engineers</span></div>
+<h1>explain(): COLLSCAN vs IXSCAN</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">MongoDB for backend engineers</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> <code>explain()</code> shows the chosen plan and the work done: COLLSCAN reads every document, IXSCAN uses an index.</p>
+<p><strong>Story:</strong> Two ways to find a guest at a wedding. COLLSCAN: walk through the whole hall and look at every face. IXSCAN: check the seating chart, then walk to table 12.</p>
+<p><strong>How it works:</strong>
+1. Run <code>.explain("executionStats")</code> on the query.
+2. Read <code>winningPlan</code> stages, from the inside out:
+   - <code>COLLSCAN</code>: full collection scan. Bad on big collections.
+   - <code>IXSCAN</code>: index scan. Good.
+   - <code>FETCH</code>: load the full documents after the index scan.
+   - <code>SORT</code>: in-memory sort. Usually means the index order is wrong.
+   - <code>PROJECTION_COVERED</code>: the index alone answered the query (a <em>covered query</em>).
+3. Compare three numbers: <code>nReturned</code>, <code>totalKeysExamined</code>, <code>totalDocsExamined</code>.
+   - Ideal: all three are close to each other.
+   - <code>docsExamined</code> = 1,000,000 and <code>nReturned</code> = 20 means a missing or weak index.
+4. The planner tries candidate plans and caches the winner for that <em>query shape</em> (the same filter, sort and projection fields).</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart TD
+    Q[&quot;find status PAID, sort createdAt&quot;] --&gt; Plan{&quot;Index on status, createdAt?&quot;}
+    Plan --&gt;|&quot;no&quot;| C[&quot;COLLSCAN 1,000,000 docs&quot;]
+    C --&gt; S[&quot;SORT in memory&quot;]
+    S --&gt; R1[&quot;20 results, 1.8 s&quot;]
+    Plan --&gt;|&quot;yes&quot;| I[&quot;IXSCAN 20 keys&quot;]
+    I --&gt; F[&quot;FETCH 20 docs&quot;]
+    F --&gt; R2[&quot;20 results, 3 ms&quot;]
+</pre></figure>
+<p><strong>Example:</strong></p>
+<pre><code class="language-javascript">db.orders.find({ status: &quot;PAID&quot; }).sort({ createdAt: -1 }).limit(20)
+  .explain(&quot;executionStats&quot;);
+// Look for:
+//   winningPlan.stage: &quot;LIMIT&quot; -&gt; &quot;FETCH&quot; -&gt; &quot;IXSCAN&quot;   (good)
+//   executionStats.totalKeysExamined: 20
+//   executionStats.totalDocsExamined: 20               (equal to nReturned: good)
+
+// Covered query: filter and projection only use indexed fields, _id excluded
+db.orders.find({ status: &quot;PAID&quot; }, { _id: 0, status: 1, createdAt: 1 });
+</code></pre>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Run <code>explain</code> on real-size data before release</td>
+<td>Test on 100 documents and trust it</td>
+</tr>
+<tr>
+<td>Watch <code>docsExamined / nReturned</code> ratio</td>
+<td>Look only at "it used an index"</td>
+</tr>
+<tr>
+<td>Use <code>hint()</code> only as a short-term fix</td>
+<td><code>hint()</code> everywhere, forcing old plans forever</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>I run explain with executionStats. I want IXSCAN, not COLLSCAN, and no in-memory SORT stage. Then I compare keys examined, docs examined and docs returned. If MongoDB reads a million documents to return 20, the index is missing or in the wrong order. For the hottest reads I try a covered query, where the index alone answers.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>How do you find slow queries in production?</strong> The database profiler and the slow query log. Operations slower than <code>slowms</code> (100 ms by default) are logged. Managed services also show a query profiler.
+- <strong>What is a covered query?</strong> All filter and returned fields are in one index, and <code>_id</code> is excluded. MongoDB never loads the documents.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="aggregation-pipeline.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Aggregation pipeline</span><span class="lv m">INT</span></a><a href="replica-sets-primary-secondaries-elections-and-oplog.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Replica sets: primary, secondaries, elections and oplog</span><span class="lv m">INT</span></a><a href="write-concern-read-concern-and-read-preference.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Write concern, read concern and read preference</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Serverless trade-offs: cold starts, SnapStart and native images · Techno</title>
+<meta name="description" content="Serverless trade-offs: cold starts, SnapStart and native images — Advanced DevOps &amp; cloud interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="serverless-trade-offs-cold-starts-snapstart-and-native-images" data-track="devops">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cloud"/></svg><a href="../topics.html#devops">DevOps &amp; cloud</a><svg class="i sm"><use href="#i-chev"/></svg><span>Cloud services for backend engineers (AWS, GCP, Azure)</span></div>
+<h1>Serverless trade-offs: cold starts, SnapStart and native images</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Cloud services for backend engineers (AWS, GCP, Azure)</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Serverless means no servers, pay per use and scale to zero; the price is cold starts and limits, which Java fixes with SnapStart, native images or warm instances.</p>
+<p><strong>Story:</strong> A tea stall that closes when there are no customers. When the first customer comes in the morning, the owner must light the stove and boil water: 5 minutes of waiting (a <strong>cold start</strong>). The next customers get tea fast (<strong>warm</strong>). SnapStart is like keeping a flask of ready, hot tea: open it and pour.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Client
+    participant Platform
+    participant Instance
+    Client-&gt;&gt;Platform: first request
+    Platform-&gt;&gt;Instance: create sandbox, start JVM, load Spring context
+    Note over Instance: cold start: seconds for plain Spring Boot
+    Instance--&gt;&gt;Client: response (slow)
+    Client-&gt;&gt;Platform: next request
+    Platform-&gt;&gt;Instance: reuse warm instance
+    Instance--&gt;&gt;Client: response (fast, milliseconds)
+</pre></figure>
+<p><strong>How it works:</strong>
+- <strong>Cold start:</strong> the platform creates a new instance, starts the runtime, and runs your init code. For a Spring Boot app on the JVM this can be several seconds. Node.js and Go start much faster.
+- <strong>When it happens:</strong> first request after idle, and every scale-out (a spike creates many new instances at once).
+- <strong>Limits:</strong> Lambda runs at most 15 minutes per call and has memory and payload limits. Cloud Run and Container Apps allow long requests and normal containers.
+- <strong>Connections:</strong> 1,000 Lambdas can open 1,000 DB connections. Use RDS Proxy, or a serverless-friendly DB (DynamoDB, Aurora Data API).</p>
+<p><strong>Fixes for Java cold starts:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Fix</th>
+<th>What it does</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Lambda SnapStart</strong></td>
+<td>Takes a snapshot of the initialized function at publish time and restores it on cold start</td>
+<td>Lambda Java 11+ (including Java 25), also Python and .NET</td>
+</tr>
+<tr>
+<td><strong>GraalVM native image</strong></td>
+<td>Compiles the Spring Boot app to a native binary: starts in well under a second, less memory</td>
+<td>Any platform; slow build, reflection needs hints</td>
+</tr>
+<tr>
+<td><strong>Minimum instances / provisioned concurrency</strong></td>
+<td>Keep N instances warm all the time</td>
+<td>Cloud Run min instances, Container Apps min replicas, Lambda provisioned concurrency</td>
+</tr>
+<tr>
+<td><strong>Startup CPU boost</strong></td>
+<td>Extra CPU only while the container starts</td>
+<td>Cloud Run</td>
+</tr>
+<tr>
+<td><strong>Smaller app</strong></td>
+<td>Fewer beans, lazy init, Spring Cloud Function instead of full web stack</td>
+<td>Everywhere</td>
+</tr>
+<tr>
+<td><strong>JVM AOT cache / CRaC</strong></td>
+<td>Faster JVM start from a training run or a checkpoint</td>
+<td>Containers you control</td>
+</tr>
+</tbody>
+</table></div>
+<p>Details of native images, AOT cache and CRaC: spring-ecosystem.md.</p>
+<p><strong>SnapStart warnings:</strong> anything created during init is in the snapshot. Unique values (random seeds, UUIDs made at startup), open network connections and secrets may be stale or duplicated after restore. Use runtime hooks (CRaC <code>beforeCheckpoint</code> / <code>afterRestore</code>) to refresh them.</p>
+<p><strong>Good and bad:</strong>
+| Good | Bad |
+|---|---|
+| Functions for spiky event jobs (S3 upload → thumbnail) | A 40-endpoint Spring Boot monolith squeezed into one Lambda |
+| Cloud Run with min instances = 1 for a user-facing API | Scale-to-zero for a login API: first user each morning waits 6 seconds |
+| SnapStart or native image for Java functions | Ignoring DB connection count with 500 concurrent functions |</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"Serverless gives me no servers, pay per use and scale to zero. The costs are cold starts, time limits and connection storms. For Java I fix cold starts with Lambda SnapStart, a GraalVM native image, or a few always-warm instances. For a normal Spring Boot API I prefer serverless containers like Cloud Run or Fargate over functions, and I put RDS Proxy in front of the database when concurrency is high."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Is serverless always cheaper?</strong> No. For steady high traffic, containers or VMs with reserved pricing are often cheaper. Serverless wins for spiky or low traffic.
+- <strong>How do you test Lambdas locally?</strong> AWS SAM CLI or plain unit tests of the handler; Testcontainers with LocalStack for AWS services.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="autoscaling.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Autoscaling</span><span class="lv s">ADV</span></a><a href="high-availability-and-disaster-recovery.html"><svg class="i"><use href="#i-msg-q"/></svg><span>High availability and disaster recovery</span><span class="lv m">INT</span></a><a href="cost-basics.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Cost basics</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>DevOps &amp; cloud</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

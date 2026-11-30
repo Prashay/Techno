@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Where consensus is used: etcd, ZooKeeper, KRaft, Consul · Techno</title>
+<meta name="description" content="Where consensus is used: etcd, ZooKeeper, KRaft, Consul — Advanced System design interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="where-consensus-is-used-etcd-zookeeper-kraft-consul" data-track="system-design">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-network"/></svg><a href="../topics.html#system-design">System design</a><svg class="i sm"><use href="#i-chev"/></svg><span>Distributed systems fundamentals</span></div>
+<h1>Where consensus is used: etcd, ZooKeeper, KRaft, Consul</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Distributed systems fundamentals</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> We almost never call Raft directly; we use a small coordination service built on it for leader election, locks, config and cluster metadata.</p>
+<p><strong>Story:</strong> A company does not let every team keep its own copy of the org chart. HR keeps one official register. Anyone can read it, and changes go through HR's approval process.</p>
+<p><strong>How it works:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>System</th>
+<th>Algorithm</th>
+<th>Used for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>etcd</strong></td>
+<td>Raft</td>
+<td>All Kubernetes cluster state (pods, services, configs). Leases and watches.</td>
+</tr>
+<tr>
+<td><strong>ZooKeeper</strong></td>
+<td>Zab (similar idea to Paxos and Raft)</td>
+<td>Old Kafka metadata, HBase, Hadoop, Solr. Ephemeral and sequential nodes for locks and elections.</td>
+</tr>
+<tr>
+<td><strong>Kafka KRaft</strong></td>
+<td>Raft-based protocol</td>
+<td>Kafka's own metadata quorum. ZooKeeper was removed in Kafka 4.0. See Kafka architecture.</td>
+</tr>
+<tr>
+<td><strong>Consul</strong></td>
+<td>Raft (servers) + gossip (membership)</td>
+<td>Service discovery, health checks, key-value config.</td>
+</tr>
+<tr>
+<td><strong>RabbitMQ</strong></td>
+<td>Raft (its Ra library)</td>
+<td>Quorum queues and the Khepri metadata store. Streams use their own log replication, with a Raft-based stream coordinator.</td>
+</tr>
+<tr>
+<td><strong>CockroachDB, YugabyteDB, TiDB</strong></td>
+<td>Raft per data range</td>
+<td>Each small range of rows is its own Raft group.</td>
+</tr>
+<tr>
+<td><strong>MongoDB</strong></td>
+<td>Raft-like election protocol</td>
+<td>Replica set elections. See MongoDB replica sets.</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Diagram:</strong> Kubernetes and etcd.</p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    U[&quot;kubectl&quot;] --&gt; API[&quot;API server&quot;]
+    CTRL[&quot;Controllers and scheduler&quot;] --&gt; API
+    API --&gt; E1[&quot;etcd 1 (leader)&quot;]
+    E1 --&gt; E2[&quot;etcd 2&quot;]
+    E1 --&gt; E3[&quot;etcd 3&quot;]
+    API --&gt;|&quot;watch&quot;| K[&quot;Kubelets on nodes&quot;]
+</pre></figure>
+<ul>
+<li>Only the API server talks to etcd. Everything else talks to the API server.</li>
+<li>etcd runs as 3 or 5 members. If etcd loses its majority, the API server cannot make changes. Running pods keep running.</li>
+</ul>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>etcd, ZooKeeper or Consul for coordination data (KB to MB)</td>
+<td>Using them as a general database</td>
+</tr>
+<tr>
+<td>3 nodes in 3 zones</td>
+<td>3 nodes in one zone (one zone outage kills the quorum)</td>
+</tr>
+<tr>
+<td>Watch for changes</td>
+<td>Polling the key every 100 ms</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>Kubernetes stores all cluster state in etcd, which uses Raft. Kafka moved its metadata to KRaft, a Raft-based quorum, and removed ZooKeeper in 4.0.
+ZooKeeper uses Zab, and Consul uses Raft for its servers plus gossip for membership.
+I use these for small coordination data: leaders, locks, config and service lists.</p>
+</blockquote>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="split-brain-and-quorum-math.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Split brain and quorum math</span><span class="lv s">ADV</span></a><a href="leader-election-and-leases.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Leader election and leases</span><span class="lv s">ADV</span></a><a href="distributed-locks-and-why-a-lock-service-needs-fencing.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Distributed locks and why a lock service needs fencing</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>System design</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

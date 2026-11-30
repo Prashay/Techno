@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Real-time: WebSockets and Server-Sent Events · Techno</title>
+<meta name="description" content="Real-time: WebSockets and Server-Sent Events — Intermediate Frontend interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="real-time-websockets-and-server-sent-events" data-track="frontend">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layout"/></svg><a href="../topics.html#frontend">Frontend</a><svg class="i sm"><use href="#i-chev"/></svg><span>Node.js for backend engineers</span></div>
+<h1>Real-time: WebSockets and Server-Sent Events</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Node.js for backend engineers</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> SSE for server-to-client updates, WebSockets for two-way traffic, and Redis pub/sub so messages reach users on every pod.</p>
+<p>The general comparison (polling vs long polling vs WebSockets vs SSE) is in system-design.md.</p>
+<p><strong>Story:</strong> A cricket stadium.
+- <strong>SSE</strong> is the stadium loudspeaker: it talks, you listen. Cheap and simple.
+- <strong>WebSocket</strong> is a walkie-talkie: both sides talk any time.
+- <strong>Many pods</strong> are many stands with their own loudspeaker. When a wicket falls, the control room (Redis pub/sub) tells <strong>every</strong> stand's speaker, not only one.</p>
+<p><strong>How it works:</strong>
+1. <strong>SSE:</strong> a normal HTTP response with <code>Content-Type: text/event-stream</code> that never ends. The server writes <code>data: ...\n\n</code> blocks. The browser's <code>EventSource</code> reconnects by itself and sends <code>Last-Event-ID</code>. One direction only. Works through most proxies. No extra library needed in Node.
+2. <strong>WebSocket:</strong> starts as HTTP, then <em>upgrades</em> to a two-way TCP channel. In Node: <strong><code>ws</code></strong> (8.x, low-level, fast) or <strong>Socket.IO</strong> (4.x: rooms, auto-reconnect, acknowledgements, fallback to HTTP long-polling; it has its own protocol, so you need its client).
+3. <strong>Node is good at this:</strong> each open connection is a small object, not a thread. One process can hold tens of thousands of idle connections if memory and file descriptor limits allow (<code>ulimit -n</code>).
+4. <strong>Heartbeats:</strong> send ping/pong every 20-30 s. It detects dead clients and keeps load balancers from closing idle connections.
+5. <strong>Scaling to many pods:</strong>
+   - A user on pod 1 sends a message to a room. Users of that room on pod 2 must get it.
+   - <strong>Socket.IO Redis adapter</strong> (<code>@socket.io/redis-adapter</code>, Redis pub/sub) or the <strong>Redis Streams adapter</strong> (survives short Redis disconnects) forwards messages between pods.
+   - With plain <code>ws</code>, you publish to Redis pub/sub (or NATS, Kafka) yourself and each pod sends to its local sockets.
+   - <strong>Sticky sessions</strong> are needed for Socket.IO when HTTP long-polling is on (several HTTP requests must hit the same pod). With WebSocket-only transport you can skip them.
+6. <strong>Auth:</strong> check the token during the HTTP upgrade (or the first message). Re-check permissions when joining a room.
+7. <strong>Backpressure:</strong> a slow client fills <code>socket.bufferedAmount</code>. Drop or disconnect slow clients instead of buffering forever.
+8. <strong>Deploys:</strong> every deploy disconnects everyone. Clients must reconnect with jittered backoff, or 100,000 clients reconnect in the same second.</p>
+<p><strong>Diagram: WebSockets across pods.</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    U1[&quot;User A (room: match-42)&quot;] --&gt;|&quot;WebSocket&quot;| P1[&quot;Pod 1: Socket.IO&quot;]
+    U2[&quot;User B (room: match-42)&quot;] --&gt;|&quot;WebSocket&quot;| P2[&quot;Pod 2: Socket.IO&quot;]
+    LB[&quot;Load balancer (sticky if long-polling)&quot;] --&gt; P1
+    LB --&gt; P2
+    P1 --&gt;|&quot;publish room message&quot;| R[&quot;Redis pub/sub (adapter)&quot;]
+    R --&gt;|&quot;deliver&quot;| P2
+    R --&gt;|&quot;deliver&quot;| P1
+    K[&quot;Kafka: score events&quot;] --&gt; P1
+    K --&gt; P2
+</pre></figure>
+<p><strong>Example 1: SSE with only <code>node:http</code> (run with Node 24).</strong></p>
+<pre><code class="language-javascript">const http = require('node:http');
+
+http.createServer((req, res) =&gt; {
+  if (req.url !== '/orders/7/status') return res.writeHead(404).end();
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',          // this makes it SSE
+    'Cache-Control': 'no-cache',
+    Connection: 'keep-alive',
+  });
+  const steps = ['PAID', 'PACKED', 'SHIPPED'];
+  let i = 0;
+  const timer = setInterval(() =&gt; {
+    res.write(`id: ${i}\nevent: status\ndata: ${JSON.stringify({ status: steps[i] })}\n\n`); // blank line ends one event
+    if (++i === steps.length) { clearInterval(timer); res.end(); }
+  }, 100);
+  req.on('close', () =&gt; clearInterval(timer));     // client left: stop work, no leak
+}).listen(3703);
+</code></pre>
+<p>Real output from <code>fetch</code> reading the stream: three events, <code>id: 0 ... PAID</code>, <code>id: 1 ... PACKED</code>, <code>id: 2 ... SHIPPED</code>.</p>
+<p><strong>Example 2: WebSocket server with <code>ws</code>, broadcast and heartbeat (run with Node 24, ws 8).</strong></p>
+<pre><code class="language-javascript">import { WebSocketServer, WebSocket } from 'ws';
+
+const wss = new WebSocketServer({ port: 3704 });
+wss.on('connection', (socket) =&gt; {
+  socket.isAlive = true;
+  socket.on('pong', () =&gt; { socket.isAlive = true; });  // heartbeat answer
+  socket.on('message', (data) =&gt; {
+    for (const client of wss.clients) {                 // broadcast to everyone on THIS pod only
+      if (client.readyState === WebSocket.OPEN) client.send(`echo: ${data}`);
+    }
+  });
+});
+setInterval(() =&gt; {                                     // drop dead connections every 30 s
+  for (const s of wss.clients) { if (!s.isAlive) s.terminate(); else { s.isAlive = false; s.ping(); } }
+}, 30_000).unref();
+</code></pre>
+<p>A test client sent <code>hello</code> and got <code>echo: hello</code>. With more pods, publish to Redis instead of looping over local clients only.</p>
+<p><strong>SSE vs WebSocket:</strong>
+| | SSE | WebSocket |
+|---|---|---|
+| Direction | Server to client | Both ways |
+| Protocol | Plain HTTP; works with HTTP/2 | Upgrade to <code>ws://</code> / <code>wss://</code> |
+| Reconnect | Built into <code>EventSource</code> | You (or Socket.IO) build it |
+| Data | Text (UTF-8) | Text and binary |
+| Good for | Notifications, order status, live dashboards, LLM token streaming | Chat, games, collaborative editing |</p>
+<p><strong>Good and bad:</strong>
+| Good | Bad |
+|---|---|
+| Node holds many idle connections cheaply | Long-lived connections make deploys and graceful shutdown harder |
+| SSE needs no library and passes most proxies | With HTTP/1.1, browsers allow only about 6 connections per domain (HTTP/2 fixes this) |
+| Socket.IO gives rooms, acks and reconnect | Socket.IO clients must use the Socket.IO protocol; not plain WebSocket |</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"If only the server pushes, like order status or notifications, I use Server-Sent Events: plain HTTP, built-in reconnect, no library. For two-way traffic like chat I use WebSockets, with ws or Socket.IO. Node is a good fit because each connection is a small object, not a thread. To scale to many pods, I add the Socket.IO Redis adapter or publish to Redis myself, so a message reaches users on every pod. I add heartbeats, check auth on connect, and make clients reconnect with jitter after deploys."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Why sticky sessions?</strong> Socket.IO's long-polling sends several HTTP requests for one session; they must reach the same pod. WebSocket-only connections stay on one pod anyway.
+- <strong>How many connections per pod?</strong> Measure. Limits are memory per socket, file descriptors, and CPU for broadcasts. Tens of thousands per pod is common for mostly idle connections.
+- <strong>How do you close them on shutdown?</strong> Stop accepting, send a close frame (code 1001 "going away"), let clients reconnect elsewhere, then exit. See <a href="#graceful-shutdown">Graceful shutdown</a>.
+- <strong>Design a chat app?</strong> See system design: WhatsApp.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="logging-and-observability-in-node.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Logging and observability in Node</span><span class="lv m">INT</span></a><a href="microservices-with-node.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Microservices with Node</span><span class="lv m">INT</span></a><a href="scaling-node-js.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Scaling Node.js</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Frontend</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

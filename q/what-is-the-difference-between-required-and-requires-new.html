@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is the Difference Between REQUIRED and REQUIRES_NEW · Techno</title>
+<meta name="description" content="What is the Difference Between REQUIRED and REQUIRES_NEW — Beginner Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-the-difference-between-required-and-requires-new" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Transactions</span></div>
+<h1>What is the Difference Between REQUIRED and REQUIRES_NEW</h1>
+<div class="qmeta"><span class="lv j">BEGINNER</span><span class="tag">Transactions</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p><strong><code>REQUIRED</code></strong> and <strong><code>REQUIRES_NEW</code></strong> are the two foundational transaction propagation modes in Spring Framework. Their defining difference lies in <strong>whether an existing physical database transaction is reused or a new, independent physical transaction is created</strong>.</p>
+<h3>The Core Concept in 30 Seconds</h3>
+<ul>
+<li><strong><code>REQUIRED</code> (Default):</strong> <em>"If a transaction already exists, I will join it. If none exists, I will open a new one."</em> All operations share a <strong>single database connection</strong> and are finalized by a <strong>single unified <code>COMMIT</code></strong>. If any method fails, the entire chain rolls back.</li>
+<li><strong><code>REQUIRES_NEW</code>:</strong> <em>"I do not care about any surrounding transaction. I always demand my own </em><em>independent transaction</em><em>."</em> The active transaction is temporarily suspended, a <strong>second physical connection</strong> is checked out from the pool, and the work is committed <strong>immediately</strong> upon exiting the method. Even if the surrounding transaction later aborts, data committed by <code>REQUIRES_NEW</code> remains permanently saved in the database.</li>
+</ul>
+<h3>Execution Timeline: Order Creation with Audit Logging</h3>
+<pre><code class="language-text">Scenario: Order Creation with Audit Log
+
+[ REQUIRED (Default) ]
+createOrder() ------------[ START TRANSACTION ] (Connection #1)
+  ├── saveOrder()         │ (insert order)
+  ├── auditLog()          │ (insert audit log on the SAME connection)
+  └── throw Exception!    │
+--------------------------[ ROLLBACK ] (Both order AND audit log are rolled back!)
+
+[ REQUIRES_NEW for Audit ]
+createOrder() ------------[ START TX #1 ] (Connection #1)
+  ├── saveOrder()         │
+  ├── auditLog() -------- │ ---[ START TX #2 ] (Connection #2, TX #1 suspended)
+                          │    ├── saveAudit()
+                          │ ---[ COMMIT TX #2 ] (Audit log is permanently saved!)
+  └── throw Exception!    │
+--------------------------[ ROLLBACK TX #1 ] (Order rolled back, but audit log remains!)
+</code></pre>
+<h3>Comprehensive Comparison</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Characteristic</th>
+<th style="text-align: left;"><code>Propagation.REQUIRED</code></th>
+<th style="text-align: left;"><code>Propagation.REQUIRES_NEW</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>New Transaction Creation</strong></td>
+<td style="text-align: left;">Only if no transaction exists in caller</td>
+<td style="text-align: left;"><strong>Always</strong> (100% of invocations)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Physical DB Connections</strong></td>
+<td style="text-align: left;">1 connection from pool</td>
+<td style="text-align: left;"><strong>2 concurrent connections</strong> per thread</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Suspension of Current Tx</strong></td>
+<td style="text-align: left;">None</td>
+<td style="text-align: left;">Yes (<code>suspend</code> outer, <code>resume</code> after inner completes)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Independent COMMIT</strong></td>
+<td style="text-align: left;">No (single unified commit at the end)</td>
+<td style="text-align: left;"><strong>Yes</strong> (commits immediately on inner method exit)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Inner Exception Impact</strong></td>
+<td style="text-align: left;">Marks the entire chain as <code>rollback-only</code></td>
+<td style="text-align: left;">Rolls back <strong>only the inner transaction</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Outer Rollback Impact</strong></td>
+<td style="text-align: left;">Rolls back all inner and outer mutations</td>
+<td style="text-align: left;"><strong>Has zero impact</strong> on already-committed <code>REQUIRES_NEW</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Typical Production Scenario</strong></td>
+<td style="text-align: left;">Core business logic, balance transfers, orders</td>
+<td style="text-align: left;">Security audit trails, dead-letter logs, billing attempts</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Practical Spring Boot Example</h3>
+<pre><code class="language-java">@Service
+public class OrderService {
+
+    private final OrderRepository orderRepository;
+    private final SecurityAuditService auditService;
+
+    public OrderService(OrderRepository orderRepository, SecurityAuditService auditService) {
+        this.orderRepository = orderRepository;
+        this.auditService = auditService;
+    }
+
+    @Transactional // REQUIRED by default
+    public void registerOrder(Order order) {
+        orderRepository.save(order);
+
+        // Audit log must persist even if subsequent business logic fails:
+        auditService.logAttempt(&quot;Attempting creation of order #&quot; + order.getId());
+
+        if (order.getItems().isEmpty()) {
+            // Throwing an exception rolls back the order insertion,
+            // but the audit record from logAttempt has ALREADY committed to the DB!
+            throw new IllegalArgumentException(&quot;Order items cannot be empty&quot;);
+        }
+    }
+}
+</code></pre>
+<pre><code class="language-java">@Service
+public class SecurityAuditService {
+
+    private final AuditRecordRepository auditRepository;
+
+    public SecurityAuditService(AuditRecordRepository auditRepository) {
+        this.auditRepository = auditRepository;
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW, timeout = 3)
+    public void logAttempt(String message) {
+        auditRepository.save(new AuditRecord(message));
+        // Physical database COMMIT occurs at the instant this method finishes!
+    }
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Spring Framework Under-the-Hood Mechanics</h3>
+<h4>1. How <code>REQUIRED</code> Joins an Existing Transaction</h4>
+<p>When an inner method annotated with <code>REQUIRED</code> is invoked from an active transactional context:
+1. <code>TransactionInterceptor</code> consults <code>TransactionSynchronizationManager</code> and detects an active <code>ConnectionHolder</code>.
+2. No new database transaction is created. Spring instantiates a <code>TransactionStatus</code> with <code>isNewTransaction() == false</code>.
+3. All repository statements execute across the existing JDBC connection.
+4. When the inner method returns, <code>commit()</code> <strong>is not called</strong>—the decision to commit is delegated to the outermost boundary (<code>isNewTransaction() == true</code>).
+5. <strong>The Rollback-Only Trap:</strong> If the inner method throws an unhandled <code>RuntimeException</code>, the interceptor marks the shared physical transaction as <code>status.setRollbackOnly()</code>. Even if the parent catches the error in <code>try-catch</code>, the outer commit will fail.</p>
+<h4>2. How <code>REQUIRES_NEW</code> Suspends and Opens a New Connection</h4>
+<ol>
+<li>Spring unbinds the current connection from the thread: <code>TransactionSynchronizationManager.unbindResource(dataSource)</code>.</li>
+<li>It suspends the active Hibernate session and transaction callbacks via <code>TransactionSynchronization.suspend()</code>.</li>
+<li>It packages the active state into a <code>SuspendedResourcesHolder</code>.</li>
+<li>It checks out a <strong>second physical connection from the HikariCP pool</strong> and executes <code>connection2.setAutoCommit(false)</code>.</li>
+<li>It binds the new connection to the active thread's <code>ThreadLocal</code>.</li>
+<li>It executes the inner method.</li>
+<li>Upon successful return, it immediately executes <code>connection2.commit()</code> and closes/returns the second connection to the pool.</li>
+<li>In a <code>finally</code> block, Spring invokes <code>resume()</code>, restoring the <code>SuspendedResourcesHolder</code> and re-binding the original connection to the thread.</li>
+</ol>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>The Single-Thread Row Lock Self-Deadlock Hazard</h3>
+<p>A catastrophic mistake when using <code>REQUIRES_NEW</code> is attempting to <strong>modify the same row</strong> in both the outer and inner transactions:</p>
+<pre><code class="language-text">The Single-Thread Self-Deadlock Scenario:
+Tomcat Worker Thread T1:
+1. outerMethod() [REQUIRED]:
+   UPDATE accounts SET balance = balance - 100 WHERE id = 1;
+   ──► Database places an exclusive row lock (X-lock) on row id = 1 in Connection #1.
+
+2. outerMethod() invokes innerMethod() [REQUIRES_NEW]:
+   ──► Spring suspends Connection #1.
+   ──► Spring checks out Connection #2 in the SAME worker thread T1.
+
+3. innerMethod() [REQUIRES_NEW] executes:
+   UPDATE accounts SET status = 'VIP' WHERE id = 1;
+   ──► Connection #2 requests an X-lock on row id = 1 in the database.
+   ──► The database detects that row id = 1 is already locked by Connection #1,
+       so it PAUSES Connection #2, waiting for the lock to release!
+
+FATAL SINGLE-THREAD DEADLOCK:
+• Connection #2 waits indefinitely for Connection #1 to commit and release the lock.
+• Connection #1 can NEVER commit because its thread T1 is blocked waiting for Connection #2 to return!
+• The thread hangs until lock_timeout (PostgreSQL) or innodb_lock_wait_timeout (MySQL) aborts the statement!
+</code></pre>
+<h3>HikariCP Connection Pool Exhaustion Deadlock</h3>
+<p>Because <code>REQUIRES_NEW</code> holds the parent connection in suspended state while checking out a second connection:</p>
+<pre><code class="language-text">HikariCP maximum-pool-size = 10
+10 concurrent HTTP worker threads arrive simultaneously:
+
+Each thread (1..10) executes outerMethod() [REQUIRED]:
+──► All 10 threads acquire Connection #1 from the pool.
+──► Available connections in HikariCP: 0!
+
+Each thread (1..10) then executes innerMethod() [REQUIRES_NEW]:
+──► All 10 threads simultaneously request a second connection from HikariCP.
+──► The pool is empty! All 10 threads block in the HikariCP queue.
+──► No thread can finish outerMethod() to return its first connection because
+    all threads are waiting for a second connection.
+──► RESULT: Complete application deadlock until HikariCP throws:
+    SQLTransientConnectionException: Connection is not available, request timed out after 30000ms.
+</code></pre>
+<h4>Production Architectural Countermeasures:</h4>
+<ol>
+<li><strong>Capacity Sizing:</strong> $\text{PoolSize} \ge \text{ConcurrentThreads} \times 2 + \text{SafetyMargin}$.</li>
+<li><strong>Dedicated Audit Pool (Multi-DataSource):</strong> Route audit repositories with <code>REQUIRES_NEW</code> to an isolated secondary connection pool.</li>
+<li><strong>Mandatory Timeouts:</strong> Always declare a short timeout: <code>@Transactional(propagation = Propagation.REQUIRES_NEW, timeout = 3)</code>.</li>
+<li><strong>Transition to Transactional Events (Decoupling):</strong> Replace synchronous <code>REQUIRES_NEW</code> with <code>@TransactionalEventListener(phase = TransactionPhase.AFTER_COMPLETION)</code> so the audit executes strictly after the parent connection has returned to the pool.</li>
+</ol>
+<h3>Hibernate L1 Cache Visibility Gap</h3>
+<p>Because <code>REQUIRES_NEW</code> executes in a completely separate physical database connection:
+- If the outer transaction modifies an entity in memory, but Hibernate has not executed a <code>flush()</code>, the inner method <strong>cannot see those mutations</strong>.
+- Even after <code>entityManager.flush()</code>, the inner method running under <code>Read Committed</code> cannot read uncommitted data written by the outer connection (Dirty Read prevention). <code>findById()</code> in the inner method will return the pre-transaction database state.
+- Conversely, mutations committed by the inner method do not automatically reflect in the outer transaction's Hibernate L1 cache, leading to potential stale reads in the parent method.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. What happens if a method annotated with <code>REQUIRES_NEW</code> attempts to <code>UPDATE</code> the same row updated by the outer <code>REQUIRED</code> method?</h3>
+<p><strong>Answer:</strong>
+The thread hangs and ultimately crashes with a database lock wait timeout exception:
+- In PostgreSQL: <code>ERROR: canceling statement due to lock timeout</code>.
+- In MySQL InnoDB: <code>ERROR 1205 (HY000): Lock wait timeout exceeded; try restarting transaction</code>.
+<strong>Underlying Cause:</strong> The outer transaction acquired an exclusive row lock (<code>X-lock</code>) on the row and was suspended. The inner <code>REQUIRES_NEW</code> transaction runs on a separate physical database connection on the same JVM thread and requests an <code>X-lock</code> on that identical row. Because Connection #2 waits for Connection #1 to release the lock, and Connection #1 cannot resume until Connection #2 finishes, the thread deadlocks against itself.</p>
+<hr />
+<h3>2. Why does catching an exception from <code>REQUIRES_NEW</code> allow the outer transaction to commit, whereas catching an exception from <code>REQUIRED</code> causes an <code>UnexpectedRollbackException</code>?</h3>
+<p><strong>Answer:</strong>
+- Under <strong><code>REQUIRED</code></strong>: Both methods share a single <code>TransactionStatus</code>. When an exception escapes the inner method, the inner <code>TransactionInterceptor</code> unconditionally marks the shared status as <code>setRollbackOnly()</code>. When the parent catches the exception and attempts to commit, Spring inspects the <code>rollback-only</code> flag, aborts the commit, and throws <code>UnexpectedRollbackException</code>.
+- Under <strong><code>REQUIRES_NEW</code></strong>: The inner method has its own independent <code>TransactionStatus</code> (<code>isNewTransaction() == true</code>). When it throws an exception, the interceptor rolls back only that inner physical transaction. The parent transaction's status remains clean. The parent method can catch the exception in <code>try-catch</code> and commit its own work successfully.</p>
+<hr />
+<h3>3. Can a method with <code>Propagation.REQUIRES_NEW</code> read an entity saved via <code>repository.save()</code> in the parent <code>REQUIRED</code> method immediately prior to the call?</h3>
+<p><strong>Answer:</strong>
+<strong>No, by default it cannot!</strong>
+Two barriers prevent this:
+1. <strong>Delayed Flush in Hibernate:</strong> Calling <code>repository.save()</code> simply associates the entity with the current <code>PersistenceContext</code> in JVM memory. Unless <code>entityManager.flush()</code> is explicitly invoked, no SQL <code>INSERT</code> is sent to the database.
+2. <strong>Transaction Isolation:</strong> Even if <code>flush()</code> is executed, the newly inserted row is uncommitted inside Connection #1. Because Connection #2 (<code>REQUIRES_NEW</code>) operates under <code>Read Committed</code> (or higher), it cannot read uncommitted data from Connection #1. <code>findById()</code> in the inner method will return <code>Optional.empty()</code>.</p>
+<hr />
+<h3>4. How can synchronous audit logging with <code>REQUIRES_NEW</code> be refactored using Spring Events to eliminate connection pool deadlocks?</h3>
+<p><strong>Answer:</strong>
+By replacing direct method calls with Spring's <code>@TransactionalEventListener</code> configured with <code>TransactionPhase.AFTER_COMPLETION</code>:</p>
+<pre><code class="language-java">// Inside the business service:
+@Transactional
+public void processOrder(Order order) {
+    orderRepository.save(order);
+    // Publish a domain event instead of calling an audit service directly:
+    eventPublisher.publishEvent(new OrderProcessedEvent(order.getId()));
+}
+
+// Inside the audit listener component:
+@Component
+public class AuditEventListener {
+
+    private final AuditRepository auditRepository;
+
+    public AuditEventListener(AuditRepository auditRepository) {
+        this.auditRepository = auditRepository;
+    }
+
+    // Fires strictly AFTER the outer transaction has committed or rolled back,
+    // when Connection #1 has ALREADY been released back to the HikariCP pool!
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMPLETION)
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void onOrderProcessed(OrderProcessedEvent event) {
+        auditRepository.save(new AuditLog(&quot;Order #&quot; + event.orderId() + &quot; processed&quot;));
+    }
+}
+</code></pre>
+<p>This guarantees that worker threads never hold two connection pool connections at the same time.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><ul>
+<li><strong>Core Difference:</strong> <code>REQUIRED</code> joins an existing transaction (1 connection, unified commit); <code>REQUIRES_NEW</code> always creates a new physical transaction (2 concurrent connections, independent commit).</li>
+<li><strong>Rollback Behavior:</strong></li>
+<li><code>REQUIRED</code>: Inner failure marks the entire transaction <code>rollback-only</code> (<code>UnexpectedRollbackException</code> on outer commit).</li>
+<li><code>REQUIRES_NEW</code>: Inner failure rolls back only the inner transaction; outer method can catch and commit cleanly.</li>
+<li><strong>Connection Pool Exhaustion:</strong> <code>REQUIRES_NEW</code> checks out 2 connections per thread simultaneously; insufficient pool sizing causes complete JVM connection deadlocks.</li>
+<li><strong>Self-Deadlock Hazard:</strong> Updating the same row in <code>REQUIRED</code> and an inner <code>REQUIRES_NEW</code> causes an unresolvable single-thread lock timeout.</li>
+<li><strong>Best Practice for Audit:</strong> Decouple audit writes using <code>@TransactionalEventListener(phase = TransactionPhase.AFTER_COMPLETION)</code> instead of synchronous <code>REQUIRES_NEW</code>.</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>What is Transaction Propagation in Spring</li>
+<li>What Does Propagation NESTED Do</li>
+<li>What is Rollback in Transactions</li>
+<li>What Happens When Calling a Transactional Method from Another Method in the Same Class</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-the-transactional-annotation.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is the Transactional Annotation</span><span class="lv j">BEG</span></a><a href="at-what-level-can-transactional-be-used.html"><svg class="i"><use href="#i-msg-q"/></svg><span>At What Level Can Transactional Be Used</span><span class="lv m">INT</span></a><a href="what-is-rollback-in-transactions.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Rollback in Transactions</span><span class="lv j">BEG</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Beginner</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Geohash and quadtree (location search) · Techno</title>
+<meta name="description" content="Geohash and quadtree (location search) — Intermediate System design interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="geohash-and-quadtree-location-search" data-track="system-design">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-network"/></svg><a href="../topics.html#system-design">System design</a><svg class="i sm"><use href="#i-chev"/></svg><span>Building blocks</span></div>
+<h1>Geohash and quadtree (location search)</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Building blocks</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Geohash and quadtree split the map into small boxes. To find nearby drivers, we check only a few boxes, not the whole world.</p>
+<p><strong>Story:</strong>
+- Indian PIN codes work like this. The first digit is the region. More digits mean a smaller area.
+- Two addresses with PIN codes 110001 and 110002 are both in central Delhi.
+- Same starting digits = close by. Geohash does the same thing for the whole map.</p>
+<p><strong>The problem:</strong>
+- "Find restaurants within 2 km of me."
+- A normal index on <code>latitude</code> and <code>longitude</code> works on one column at a time. Finding a 2D circle is slow.
+- With 10 million restaurants, we cannot calculate distance to every one on each request.</p>
+<p><strong>Geohash:</strong>
+1. Split the world into 32 boxes. Give each box a character.
+2. Split each box again into 32 smaller boxes. Add one more character.
+3. Repeat. A longer string means a smaller box.
+4. Places in the same box share the same <strong>prefix</strong> (starting letters).</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Geohash length</th>
+<th>Box size (about)</th>
+<th>Good for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>5</td>
+<td>4.9 km × 4.9 km</td>
+<td>"Restaurants in this area"</td>
+</tr>
+<tr>
+<td>6</td>
+<td>1.2 km × 0.6 km</td>
+<td>"Drivers near me"</td>
+</tr>
+<tr>
+<td>7</td>
+<td>153 m × 153 m</td>
+<td>"Shops on this street"</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>Search = <code>WHERE geohash LIKE 'tdr1y%'</code>. That is a fast prefix search on a normal index.</li>
+<li><strong>Edge problem:</strong> two places 50 m apart can sit on two sides of a box line. Their prefixes differ. Fix: search <strong>your box and its 8 neighbor boxes</strong>. Then filter by real distance.</li>
+</ul>
+<p><strong>Quadtree:</strong>
+1. Start with the whole map as one box.
+2. If a box has more than, say, 100 places, split it into 4 equal boxes.
+3. Repeat until every box has 100 or fewer places.
+4. Dense city areas get many tiny boxes. Empty deserts stay one big box.</p>
+<figure class="mmd"><pre class="mermaid">flowchart TD
+    W[&quot;Whole map: 10M places&quot;] --&gt; NW[&quot;North-West&quot;]
+    W --&gt; NE[&quot;North-East&quot;]
+    W --&gt; SW[&quot;South-West&quot;]
+    W --&gt; SE[&quot;South-East&quot;]
+    NE --&gt; C1[&quot;Mumbai part 1: 90 places&quot;]
+    NE --&gt; C2[&quot;Mumbai part 2: 80 places&quot;]
+</pre></figure>
+<p><strong>Geohash vs quadtree:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th></th>
+<th>Geohash</th>
+<th>Quadtree</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Where it lives</td>
+<td>A string column in any database or Redis</td>
+<td>Usually a tree in memory on the server</td>
+</tr>
+<tr>
+<td>Box size</td>
+<td>Fixed per length</td>
+<td>Changes with how crowded the area is</td>
+</tr>
+<tr>
+<td>Updates</td>
+<td>Easy: just change one string</td>
+<td>Harder: may need to split or join boxes</td>
+</tr>
+<tr>
+<td>Good for</td>
+<td>Moving things (drivers), simple setup</td>
+<td>Mostly fixed places (restaurants, hotels)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Ready-made tools:</strong>
+- <strong>Redis GEO:</strong> <code>GEOADD drivers 77.21 28.61 driver42</code>, then <code>GEOSEARCH drivers FROMLONLAT 77.21 28.61 BYRADIUS 2 km</code>. Redis uses geohash inside.
+- <strong>PostGIS</strong> (PostgreSQL add-on): <code>ST_DWithin(location, my_point, 2000)</code> with a spatial index.
+- Uber built <strong>H3</strong>, which uses hexagons instead of squares.</p>
+<p><strong>Real numbers (ride app):</strong>
+- 1 million active drivers. Each sends its location every 4 seconds.
+- That is <strong>250,000 writes per second</strong>. Keep this in memory (Redis), not in the main SQL database.</p>
+<p><strong>Where it fits (ride app):</strong> drivers write their location to Redis GEO all the time. A rider's search reads from the same place.</p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    D[&quot;Driver apps&quot;] --&gt;|&quot;location every 4 seconds&quot;| LS[&quot;Location service&quot;]
+    LS --&gt;|&quot;GEOADD&quot;| R[&quot;Redis GEO: geohash inside&quot;]
+    RA[&quot;Rider app&quot;] --&gt;|&quot;find drivers near me&quot;| MS[&quot;Matching service&quot;]
+    MS --&gt;|&quot;GEOSEARCH within 2 km&quot;| R
+</pre></figure>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>I turn each location into a geohash, so nearby places share a prefix. To find drivers near a user, I search the user's cell and its 8 neighbors, then filter by real distance. For fast-moving drivers I use Redis GEO. For fixed places with uneven density, a quadtree also works well.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Why check 8 neighbors?</strong> A nearby place can be just across a box line, with a different prefix.
+- <strong>Not enough results in the box?</strong> Make the search wider: use a shorter geohash, which means a bigger box.
+- <strong>How do you shard location data?</strong> By city or region. Most searches stay inside one city.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="inverted-index-how-search-works.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Inverted index (how search works)</span><span class="lv m">INT</span></a><a href="video-streaming-basics-hls-and-adaptive-bitrate.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Video streaming basics (HLS and adaptive bitrate)</span><span class="lv m">INT</span></a><a href="proxy-vs-reverse-proxy-2.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Proxy vs reverse proxy</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>System design</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

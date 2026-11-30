@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is Phantom Read · Techno</title>
+<meta name="description" content="What is Phantom Read — Advanced Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-phantom-read" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Transactions</span></div>
+<h1>What is Phantom Read</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Transactions</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p>A <strong>Phantom Read</strong> is a database concurrency anomaly where a transaction executes a range or predicate search query (e.g., <code>WHERE status = 'PENDING'</code>), and upon re-executing the identical query later within the same transaction, observes a <strong>different set of rows</strong>—new rows appear or previous rows disappear—because another concurrent transaction inserted (<code>INSERT</code>) or deleted (<code>DELETE</code>) matching rows and successfully executed a <code>COMMIT</code> in the interim.</p>
+<p>The newly surfaced rows that did not exist during the initial read are formally referred to as <strong>"phantom rows"</strong>.</p>
+<h3>Execution Timeline</h3>
+<pre><code class="language-text">Timeline  Transaction A (Daily Audit Report)             Transaction B (New Order Ingestion)
+   |      ----------------------------------             -----------------------------------
+   |  T1: BEGIN;
+   |  T2: SELECT COUNT(*) FROM orders                    -- Result: 10 orders
+   |      WHERE status = 'PENDING';
+   |  T3:                                                BEGIN;
+   |  T4:                                                INSERT INTO orders (id, status, amount)
+   |                                                     VALUES (11, 'PENDING', 5000);
+   |                                                     COMMIT; -- Formally committed!
+   |  T5: SELECT SUM(amount) FROM orders                 -- Calculates total across 11 orders!
+   |      WHERE status = 'PENDING';                      -- Desynchronized audit: count=10, sum of 11!
+   v  T6: COMMIT;
+</code></pre>
+<h3>Spring Transactional Context</h3>
+<pre><code class="language-java">import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+import java.math.BigDecimal;
+
+@Service
+public class OrderAuditService {
+
+    private final OrderRepository orderRepository;
+
+    public OrderAuditService(OrderRepository orderRepository) {
+        this.orderRepository = orderRepository;
+    }
+
+    // Elevating to REPEATABLE_READ freezes the MVCC snapshot in PostgreSQL/MySQL,
+    // ensuring both queries evaluate the exact same set of records:
+    @Transactional(isolation = Isolation.REPEATABLE_READ, readOnly = true)
+    public AuditReport calculateDailySummary() {
+        long count = orderRepository.countByStatus(&quot;PENDING&quot;);
+        BigDecimal total = orderRepository.sumByStatus(&quot;PENDING&quot;);
+        return new AuditReport(count, total);
+    }
+}
+</code></pre>
+<blockquote>
+<p><strong>Analogy:</strong> A tour guide counts the tourists boarded on a bus: <em>"Exactly 20 passengers present."</em> While the guide turns around to record this number in the logbook, two latecomers quietly climb in through the rear door. The guide counts again before departure: now there are 22 passengers. Those two unexpected new passengers are phantoms.</p>
+</blockquote>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Non-Repeatable Read vs. Phantom Read</h3>
+<p>This distinction is frequently tested in senior interviews:</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Criterion</th>
+<th style="text-align: left;">Non-Repeatable Read (Fuzzy Read)</th>
+<th style="text-align: left;">Phantom Read</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>What Changes</strong></td>
+<td style="text-align: left;">Column values in an <strong>already existing row</strong></td>
+<td style="text-align: left;">The <strong>number and identity of rows</strong> in the result set</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Triggering SQL</strong></td>
+<td style="text-align: left;"><code>UPDATE</code> (or point <code>DELETE</code> on a single ID)</td>
+<td style="text-align: left;"><code>INSERT</code> (or range-based <code>DELETE</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Query Predicate</strong></td>
+<td style="text-align: left;">Exact point lookup: <code>WHERE id = 42</code></td>
+<td style="text-align: left;">Predicate range or condition: <code>WHERE price &gt; 100</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Engine Defense</strong></td>
+<td style="text-align: left;">Row-level locks (<code>SELECT ... FOR UPDATE</code>)</td>
+<td style="text-align: left;">Index Gap Locks (MySQL) or MVCC Snapshot / Predicate Locks</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>System Impact</strong></td>
+<td style="text-align: left;">Inconsistent business calculation on an entity</td>
+<td style="text-align: left;">Inconsistent reports, broken aggregations (<code>COUNT</code>, <code>SUM</code>)</td>
+</tr>
+</tbody>
+</table></div>
+<h3>ANSI SQL-92 Specification vs. Real-World Database Engines</h3>
+<p>According to the formal ANSI SQL-92 standard, the <code>Repeatable Read</code> isolation level must prevent Dirty Reads and Non-Repeatable Reads, but <strong>is permitted to allow Phantom Reads</strong>. However, modern relational database engines often exceed the baseline standard:</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Database Engine</th>
+<th style="text-align: left;">Phantoms on <code>Repeatable Read</code>?</th>
+<th style="text-align: left;">Underlying Defense Mechanism</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>PostgreSQL</strong></td>
+<td style="text-align: left;">❌ <strong>Prevented</strong> (for plain <code>SELECT</code>)</td>
+<td style="text-align: left;">MVCC Snapshot established at the first query</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>MySQL (InnoDB)</strong></td>
+<td style="text-align: left;">❌ <strong>Prevented</strong> (for <code>SELECT</code> &amp; <code>FOR UPDATE</code>)</td>
+<td style="text-align: left;"><strong>Next-Key Locks</strong> (Record Lock + Gap Lock)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Oracle</strong></td>
+<td style="text-align: left;">❌ <strong>Prevented</strong></td>
+<td style="text-align: left;">Statement-level / Transaction-level MVCC snapshot</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>MS SQL Server</strong></td>
+<td style="text-align: left;">⚠️ <strong>Permitted!</strong></td>
+<td style="text-align: left;">Acquires shared locks only on existing rows; gaps remain unprotected</td>
+</tr>
+</tbody>
+</table></div>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Next-Key Locking Internals in MySQL (InnoDB)</h3>
+<p>In MySQL InnoDB under <code>Repeatable Read</code>, locking queries (such as <code>SELECT ... FOR UPDATE</code> or <code>UPDATE</code>) prevent phantom reads via Next-Key Locking:</p>
+<p>$$\text{Next-Key Lock} = \text{Record Lock (Index Record)} + \text{Gap Lock (Preceding Interval)}$$</p>
+<p>Consider an index containing entries with keys $5$, $10$, and $15$:</p>
+<pre><code class="language-sql">-- Query executed by Transaction T1:
+SELECT * FROM orders WHERE id BETWEEN 8 AND 12 FOR UPDATE;
+</code></pre>
+<h4>What InnoDB Locks:</h4>
+<ol>
+<li><strong>Record Lock:</strong> Locks the existing index record <code>id = 10</code>.</li>
+<li><strong>Gap Lock (left):</strong> Locks the gap interval $(5, 10)$—no concurrent transaction can execute <code>INSERT</code> with $id \in [6, 9]$.</li>
+<li><strong>Gap Lock (right / Next-Key):</strong> Locks the gap interval $(10, 15)$ up to the next record—no concurrent transaction can execute <code>INSERT</code> with $id \in [11, 14]$.</li>
+</ol>
+<pre><code class="language-text">Index Keys:    ... 5               10              15 ...
+Gaps:              (--- Gap 1 ---)    (--- Gap 2 ---)
+                   ^                  ^               ^
+Locks Placed:      Gap Lock (5, 10)   Record Lock 10  Gap Lock (10, 15)
+</code></pre>
+<blockquote>
+<p>[!WARNING]
+<strong>Gap Lock Deadlock Hazard:</strong> Gap locks are non-exclusive on acquisition (multiple transactions can hold overlapping gap locks on the same interval). However, they are mutually exclusive with <code>INSERT</code> operations. If Transaction A and Transaction B both hold gap locks over $(5, 10)$ and subsequently both attempt an <code>INSERT</code> into that gap, neither can proceed, causing an immediate <strong>database deadlock</strong>.</p>
+</blockquote>
+<h3>Predicate Locks in PostgreSQL (SSI - Serializable Snapshot Isolation)</h3>
+<p>PostgreSQL on <code>Repeatable Read</code> relies on MVCC snapshots for plain <code>SELECT</code> statements (it does not use gap locks). For complete mathematical serializability (<code>SERIALIZABLE</code>), PostgreSQL employs <strong>Serializable Snapshot Isolation (SSI)</strong>:</p>
+<ol>
+<li>When a predicate query like <code>SELECT * FROM orders WHERE status = 'PENDING'</code> runs, PostgreSQL registers an in-memory <strong>Predicate Lock (<code>SIREAD lock</code>)</strong>.</li>
+<li>These locks are attached to the B-Tree index pages covering the range matching the predicate.</li>
+<li>If a concurrent transaction inserts a new row that lands in that same index page, the PostgreSQL lock manager detects an incoming <strong>rw-antidependency</strong> ($T_{\text{reader}} \xrightarrow{rw} T_{\text{inserter}}$).</li>
+<li>If a cycle is formed in the serialization graph ($T_1 \xrightarrow{rw} T_2 \xrightarrow{rw} T_1$), PostgreSQL immediately terminates one of the transactions with <code>SQLSTATE 40001</code> (<code>could not serialize access due to read/write dependencies among transactions</code>).</li>
+</ol>
+<h3>The "Phantom Update" Anomaly in PostgreSQL Repeatable Read</h3>
+<p>While plain <code>SELECT</code> under PostgreSQL <code>Repeatable Read</code> is immune to phantom reads, data modification statements (<code>UPDATE</code>, <code>DELETE</code>) operate on the <strong>latest committed physical versions</strong> (Current Read):</p>
+<pre><code class="language-sql">-- Transaction T1 (Repeatable Read):
+SELECT count(*) FROM orders WHERE status = 'PENDING'; -- Returns 5 rows
+
+-- Concurrent Transaction T2:
+INSERT INTO orders (status) VALUES ('PENDING'); -- Inserts 6th row!
+COMMIT;
+
+-- Transaction T1 executes a bulk update:
+UPDATE orders SET status = 'PROCESSED' WHERE status = 'PENDING';
+-- Result: &quot;UPDATE 6&quot; (T1 modified a row it could not see!)
+
+-- Transaction T1 re-reads:
+SELECT count(*) FROM orders WHERE status = 'PROCESSED'; -- Returns 6 rows!
+</code></pre>
+<p><strong>Why this occurs:</strong> By MVCC visibility rules, an update writes a new tuple version owned by the current transaction. Every transaction is always permitted to observe tuples created or modified by itself, creating the illusion that a phantom row materialized out of thin air.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why does the ANSI SQL standard permit Phantom Reads under Repeatable Read, whereas PostgreSQL prevents them for plain <code>SELECT</code>?</h3>
+<p><strong>Answer:</strong>
+The ANSI SQL-92 specification was formulated during an era dominated by <strong>Two-Phase Locking (2PL)</strong> concurrency models. Under pure 2PL, achieving <code>Repeatable Read</code> required acquiring shared read locks (<code>S-locks</code>) exclusively on <strong>existing rows returned by the query</strong>. Because gaps between rows were left unshared and unlocked, concurrent transactions could freely insert new records into those gaps, inevitably causing phantoms.</p>
+<p>PostgreSQL uses <strong>Multi-Version Concurrency Control (MVCC)</strong> rather than pure 2PL. When a <code>Repeatable Read</code> transaction begins, its snapshot freezes the transaction horizon (<code>xmin</code> / <code>xmax</code>). Any row inserted by a concurrent transaction receives an <code>xmin</code> newer than the active snapshot horizon, and PostgreSQL's query execution engine automatically filters it out during subsequent <code>SELECT</code> statements.</p>
+<hr />
+<h3>2. Can <code>SELECT ... FOR UPDATE</code> under <code>Read Committed</code> prevent phantom reads when inserting new records?</h3>
+<p><strong>Answer:</strong>
+<strong>No.</strong>
+Under <code>Read Committed</code>, <code>SELECT ... FOR UPDATE</code> acquires exclusive row locks (<code>X-locks</code>) strictly on records that <strong>already physically exist</strong> in the table at the instant the statement executes.
+When a concurrent transaction executes an <code>INSERT</code>:
+1. The new row does not yet exist in the table, so it cannot be locked by the preceding <code>SELECT ... FOR UPDATE</code>.
+2. Under <code>Read Committed</code>, relational engines (both PostgreSQL and MySQL InnoDB) do not place Gap Locks for non-unique range lookups.
+3. The concurrent <code>INSERT</code> completes and commits unimpeded.</p>
+<p>A subsequent execution of <code>SELECT ... FOR UPDATE</code> within the first transaction will observe and lock the new row, manifesting a phantom read. Preventing phantoms requires either <code>Repeatable Read</code> in MySQL InnoDB (via Next-Key Locks) or <code>Serializable</code> isolation.</p>
+<hr />
+<h3>3. How can temporary tables compromise phantom read protection under PostgreSQL <code>Serializable</code>?</h3>
+<p><strong>Answer:</strong>
+In PostgreSQL, the Serializable Snapshot Isolation (SSI) engine maintains predicate locks (<code>SIREAD locks</code>) <strong>exclusively in shared memory for permanent relation catalogs and tables</strong>.
+Temporary tables (<code>CREATE TEMP TABLE</code>) are private to the backend process session and are intentionally omitted from shared-memory predicate lock tracking to maximize performance. If application logic copies a dataset into a temporary table, calculates aggregations or validates business constraints on the temp table, and writes conclusions to permanent tables, SSI cannot track the rw-antidependencies on the temp table. This leads to undetected serialization anomalies and phantom records slipping past the validator.</p>
+<hr />
+<h3>4. What is the fundamental performance difference between MySQL Gap Locking and PostgreSQL SSI Predicate Locking?</h3>
+<p><strong>Answer:</strong>
+1. <strong>Blocking vs. Optimistic Aborts:</strong>
+   - <strong>MySQL InnoDB Gap Locks</strong> are pessimistic and blocking: concurrent <code>INSERT</code> statements attempting to land in an active gap are forced to wait. This reduces transaction throughput and frequently induces deadlocks under high write concurrency.
+   - <strong>PostgreSQL SSI Predicate Locks</strong> are optimistic and non-blocking: they never cause concurrent <code>INSERT</code> statements to wait. Both transactions proceed concurrently. PostgreSQL detects dependency cycles and aborts one transaction only at <code>COMMIT</code> time with error <code>40001</code>.
+2. <strong>Memory Footprint:</strong>
+   - InnoDB stores gap locks inside its lock table as bitmap structures.
+   - PostgreSQL SSI maintains predicate locks across tuples, pages, and relations in a dedicated shared memory area (<code>max_pred_locks_per_transaction</code>). If this memory fills up, PostgreSQL aggressively promotes page locks to table locks, increasing false-positive serialization abort rates.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><ul>
+<li><strong>Core Definition:</strong> A repeated range/predicate query (<code>WHERE condition</code>) returns a different row count or set because a concurrent transaction committed an <code>INSERT</code> or <code>DELETE</code>.</li>
+<li><strong>Phantom Read vs. Non-Repeatable Read:</strong></li>
+<li>Non-Repeatable Read: An <code>UPDATE</code> or <code>DELETE</code> modifies an <strong>existing row</strong> (<code>WHERE id = ?</code>).</li>
+<li>Phantom Read: An <code>INSERT</code> or range <code>DELETE</code> alters the <strong>membership of a range</strong> (<code>WHERE status = ?</code>).</li>
+<li><strong>Engine Implementations at Repeatable Read:</strong></li>
+<li><code>PostgreSQL</code>: MVCC snapshot prevents phantoms for pure <code>SELECT</code> queries.</li>
+<li><code>MySQL InnoDB</code>: Next-Key Locks (Record Lock + Gap Lock) physically block insertions into range intervals.</li>
+<li><code>MS SQL Server</code>: Allows phantom reads; requires <code>SERIALIZABLE</code> or Snapshot Isolation.</li>
+<li><strong>Phantom Update Anomaly:</strong> In PostgreSQL <code>Repeatable Read</code>, <code>UPDATE</code> operates as a Current Read. Bulk updates can modify and unmask phantom records inserted by concurrent transactions.</li>
+<li><strong>Next-Key Lock Structure:</strong> $\text{Record Lock} + \text{Gap Lock}$. Prevents range inserts but is a primary cause of database deadlocks.</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>What is Repeatable Read</li>
+<li>What is Serializable</li>
+<li>What is Non-Repeatable Read</li>
+<li>What is Lost Update</li>
+<li>What is the Default Isolation Level in MySQL</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-lost-update.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Lost Update</span><span class="lv j">BEG</span></a><a href="what-is-the-default-isolation-level-in-postgresql.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is the Default Isolation Level in PostgreSQL</span><span class="lv s">ADV</span></a><a href="what-is-the-default-isolation-level-in-mysql.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is the Default Isolation Level in MySQL</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

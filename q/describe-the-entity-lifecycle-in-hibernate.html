@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Describe the Entity Lifecycle in Hibernate · Techno</title>
+<meta name="description" content="Describe the Entity Lifecycle in Hibernate — Intermediate Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="describe-the-entity-lifecycle-in-hibernate" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Hibernate JPA</span></div>
+<h1>Describe the Entity Lifecycle in Hibernate</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Hibernate JPA</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>What is the Entity Lifecycle</h3>
+<p>In JPA and Hibernate, an entity is not simply an ordinary Java object (POJO); it is an object whose in-memory state is synchronized with a relational database row via an intermediary called the <strong>Persistence Context (<code>PersistenceContext</code>)</strong>, also known as the First-Level Cache (L1 Cache).</p>
+<p>The entity lifecycle transitions across <strong>four fundamental states</strong>:</p>
+<ol>
+<li><strong><code>Transient</code> (New / Unmanaged):</strong>
+   The object has just been instantiated via the <code>new</code> operator. It exists solely in JVM heap memory, has no primary key assigned (<code>id == null</code>), and is completely untracked by the <code>PersistenceContext</code>.</li>
+<li><strong><code>Managed</code> / <code>Persistent</code> (Tracked):</strong>
+   The object is bound to an active <code>Session</code> / <code>EntityManager</code> and possesses a database identity (<code>id</code>). Any property modification is automatically tracked by Hibernate's <strong>Dirty Checking</strong> engine and synchronized to the database upon transaction commit.</li>
+<li><strong><code>Detached</code> (Unbound):</strong>
+   The entity has a corresponding database record and primary key, but its associated <code>Session</code> has closed (or <code>detach()</code>/<code>clear()</code> was explicitly invoked). Property modifications are no longer tracked.</li>
+<li><strong><code>Removed</code> (Scheduled for Deletion):</strong>
+   A managed entity is marked for deletion via <code>remove()</code>. An SQL <code>DELETE</code> statement will be executed during the next synchronization (<code>flush</code>).</li>
+</ol>
+<pre><code>                    JPA ENTITY STATE MACHINE
+
+                      [ Transient ] (new User())
+                           │
+                 persist() │ merge()
+                           ▼
+  ┌─────────────────&gt; [ Managed ] &lt;─────────────────┐
+  │                    │       │                    │
+  │   detach()/clear() │       │ remove()           │ merge()
+  │                    ▼       ▼                    │
+  │             [ Detached ]  [ Removed ] ──────────┘
+  │                    │       │           persist()
+  └────────────────────┘       ▼
+                          (SQL DELETE on flush)
+</code></pre>
+<h3>Basic State Transition Example</h3>
+<pre><code class="language-java">// 1. TRANSIENT state: in-memory only; no record in database
+User user = new User();
+user.setName(&quot;Alice&quot;);
+
+// 2. Transition TRANSIENT -&gt; MANAGED
+entityManager.persist(user); 
+// Entity is now tracked by the persistence context
+
+user.setName(&quot;Alicia&quot;); // Dirty checking will automatically update the DB without calling update()!
+
+// 3. Transition MANAGED -&gt; DETACHED
+entityManager.detach(user); 
+user.setName(&quot;Bob&quot;); // This modification will NOT be saved to the DB!
+
+// 4. Transition DETACHED -&gt; MANAGED
+User managedUser = entityManager.merge(user); // Returns a brand-new MANAGED copy
+
+// 5. Transition MANAGED -&gt; REMOVED
+entityManager.remove(managedUser); // SQL DELETE is issued on transaction commit
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Entity State Transition Matrix</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Initial State</th>
+<th style="text-align: left;"><code>EntityManager</code> Method</th>
+<th style="text-align: left;">Resulting State</th>
+<th style="text-align: left;">Database Action Performed</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Transient</strong></td>
+<td style="text-align: left;"><code>persist(e)</code></td>
+<td style="text-align: left;"><strong>Managed</strong></td>
+<td style="text-align: left;">Schedules SQL <code>INSERT</code> on <code>flush</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Transient</strong></td>
+<td style="text-align: left;"><code>merge(e)</code></td>
+<td style="text-align: left;"><strong>Managed</strong> (New Copy)</td>
+<td style="text-align: left;">Executes <code>SELECT</code>, then schedules <code>INSERT</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Managed</strong></td>
+<td style="text-align: left;"><code>detach(e)</code> / <code>clear()</code></td>
+<td style="text-align: left;"><strong>Detached</strong></td>
+<td style="text-align: left;">None; evicts entity from L1 cache</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Managed</strong></td>
+<td style="text-align: left;"><code>remove(e)</code></td>
+<td style="text-align: left;"><strong>Removed</strong></td>
+<td style="text-align: left;">Schedules SQL <code>DELETE</code> on <code>flush</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Managed</strong></td>
+<td style="text-align: left;"><code>refresh(e)</code></td>
+<td style="text-align: left;"><strong>Managed</strong></td>
+<td style="text-align: left;">Executes <code>SELECT</code>, overwriting JVM memory</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Detached</strong></td>
+<td style="text-align: left;"><code>merge(e)</code></td>
+<td style="text-align: left;"><strong>Managed</strong> (New Copy)</td>
+<td style="text-align: left;">Executes <code>SELECT</code>, then schedules <code>UPDATE</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Detached</strong></td>
+<td style="text-align: left;"><code>persist(e)</code></td>
+<td style="text-align: left;">❌ <strong>Error</strong></td>
+<td style="text-align: left;">Throws <code>EntityExistsException</code> / <code>PersistentObjectException</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Detached</strong></td>
+<td style="text-align: left;"><code>remove(e)</code></td>
+<td style="text-align: left;">❌ <strong>Error</strong></td>
+<td style="text-align: left;">Throws <code>IllegalArgumentException</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Removed</strong></td>
+<td style="text-align: left;"><code>persist(e)</code></td>
+<td style="text-align: left;"><strong>Managed</strong></td>
+<td style="text-align: left;">Cancels scheduled deletion</td>
+</tr>
+</tbody>
+</table></div>
+<h3>The Critical <code>merge()</code> Return Value Trap</h3>
+<p>A frequent mistake among developers is ignoring the return value of <code>merge()</code>:</p>
+<pre><code class="language-java">User detachedUser = getDetachedUser();
+detachedUser.setName(&quot;Updated Name&quot;);
+
+entityManager.merge(detachedUser); // BUG: Return value ignored!
+detachedUser.setEmail(&quot;new@example.com&quot;); // Will NEVER be saved to the database!
+</code></pre>
+<p><strong>Why This Occurs:</strong>
+The <code>merge()</code> method <strong>DOES NOT make the passed argument managed</strong>!
+- The original instance (<code>detachedUser</code>) remains in the <code>Detached</code> state.
+- <code>merge()</code> checks the <code>PersistenceContext</code> (or queries the database), creates/loads a <strong>separate managed instance</strong>, copies the fields from <code>detachedUser</code> into it, and returns the reference to that <strong>managed instance</strong>:</p>
+<pre><code class="language-java">// CORRECT USAGE:
+User managedUser = entityManager.merge(detachedUser);
+managedUser.setEmail(&quot;new@example.com&quot;); // Successfully persisted via Dirty Checking!
+</code></pre>
+<h3>Entity Lifecycle Callbacks</h3>
+<p>JPA allows developers to intercept lifecycle state transitions using annotations directly inside the entity class:</p>
+<pre><code class="language-java">@Entity
+@Table(name = &quot;users&quot;)
+public class User {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    private LocalDateTime createdAt;
+    private LocalDateTime updatedAt;
+
+    @PrePersist
+    protected void onPrePersist() {
+        this.createdAt = LocalDateTime.now();
+        this.updatedAt = this.createdAt;
+    }
+
+    @PreUpdate
+    protected void onPreUpdate() {
+        this.updatedAt = LocalDateTime.now();
+    }
+
+    @PostLoad
+    protected void onPostLoad() {
+        // Invoked immediately after entity fields are materialized from the SQL ResultSet
+    }
+}
+</code></pre>
+<ul>
+<li><code>@PrePersist</code> / <code>@PostPersist</code>: Before and after SQL <code>INSERT</code> execution.</li>
+<li><code>@PreUpdate</code> / <code>@PostUpdate</code>: Before and after SQL <code>UPDATE</code> execution.</li>
+<li><code>@PreRemove</code> / <code>@PostRemove</code>: Before and after SQL <code>DELETE</code> execution.</li>
+<li><code>@PostLoad</code>: Immediately after row data is read into memory.</li>
+</ul>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Under the Hood: <code>StatefulPersistenceContext</code>, <code>EntityEntry</code>, and <code>LoadedState</code></h3>
+<p>Inside Hibernate's <code>SessionImpl</code>, the persistence context is implemented via <code>StatefulPersistenceContext</code>.
+It maintains two foundational internal data structures:
+1. <code>entitiesByKey: Map&lt;EntityKey, Object&gt;</code>: The First-Level Cache (L1 Cache). Ensures that an entity with a specific database ID exists as a unique Java reference in memory.
+2. <code>entityEntries: Map&lt;Object, EntityEntry&gt;</code>: Internal state-tracking metadata.</p>
+<pre><code>StatefulPersistenceContext
+├── entitiesByKey: [ User#1 -&gt; User@0x123 ]
+└── entityEntries:
+    └── User@0x123 -&gt; EntityEntry {
+            status: Status.MANAGED,
+            loadedState: [&quot;Alice&quot;, &quot;alice@mail.com&quot;, 25], // Snapshot array
+            id: 1,
+            version: 0
+        }
+</code></pre>
+<h4>Dirty Checking During the Flush Phase:</h4>
+<ol>
+<li>During <code>flush()</code>, Hibernate traverses the <code>entityEntries</code> map.</li>
+<li>For each entity with status <code>Status.MANAGED</code>, it performs an array-based comparison between the current object property values and the original snapshot stored in <code>loadedState</code>.</li>
+<li>If differences are detected, Hibernate schedules an SQL <code>UPDATE</code> targeting only modified columns (if <code>@DynamicUpdate</code> is enabled) or the entire row.</li>
+<li>After transaction commit, <code>loadedState</code> is updated to reflect the new state.</li>
+</ol>
+<h3>ID Generation Strategy Impact on Physical INSERT Timing</h3>
+<p>A standard senior interview question is: <em>"When exactly is the physical SQL INSERT executed upon calling <code>persist()</code>?"</em></p>
+<p>The answer depends strictly on the <code>@GeneratedValue</code> strategy:</p>
+<ol>
+<li><strong><code>GenerationType.IDENTITY</code> (Forced Immediate INSERT):</strong>
+   - To transition an entity to the <code>Managed</code> state, Hibernate <strong>must know its primary key</strong>.
+   - Under <code>IDENTITY</code>, the primary key is generated by the database auto-increment engine (<code>AUTO_INCREMENT</code> / <code>SERIAL</code>) <strong>only upon physical row insertion</strong>.
+   - <strong>Consequence:</strong> Calling <code>entityManager.persist(user)</code> <strong>forces an immediate SQL INSERT to the database</strong>, breaking transactional write-behind caching and disabling JDBC batch insertions!</li>
+<li><strong><code>GenerationType.SEQUENCE</code> / <code>TABLE</code> (Delayed Write-Behind INSERT):</strong>
+   - Hibernate fetches the next numerical sequence value upfront via <code>SELECT nextval('seq_user')</code>.
+   - The ID is assigned to the in-memory Java entity instantly.
+   - The physical SQL <code>INSERT</code> is <strong>deferred until <code>flush()</code> or transaction commit</strong>. JDBC Batching operates at maximum throughput.</li>
+</ol>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. What happens if a <code>Detached</code> entity is passed into <code>entityManager.remove()</code>?</h3>
+<p><strong>Answer:</strong>
+The JPA specification explicitly forbids deleting detached entities.
+1. Invoking <code>entityManager.remove(detachedUser)</code> immediately throws:
+   <code>java.lang.IllegalArgumentException: Removing a detached instance com.example.User#1</code>.
+2. To delete an entity originated outside the current persistence context (e.g., received as a DTO with an ID in a REST request), it must first become managed:
+   ```java
+   // Option A: Via merge (executes SELECT, then schedules DELETE)
+   User managed = entityManager.merge(detachedUser);
+   entityManager.remove(managed);</p>
+<p>// Option B: Load proxy reference without initial SELECT (cleaner and faster)
+   User ref = entityManager.getReference(User.class, id);
+   entityManager.remove(ref);
+   ```</p>
+<h3>3. Why is invoking <code>EntityManager</code> or <code>Repository</code> methods inside entity lifecycle callbacks (<code>@PrePersist</code>, <code>@PreUpdate</code>) strictly prohibited?</h3>
+<p><strong>Answer:</strong>
+1. Lifecycle callback methods are invoked by Hibernate during critical internal state synchronization phases (such as during <code>flush()</code> or recursive entity tree processing in <code>ActionQueue</code>).
+2. Calling <code>entityManager.persist()</code>, <code>merge()</code>, or executing JPQL queries inside <code>@PrePersist</code> triggers re-entrant invocations of the Hibernate state machine.
+3. This corrupts the internal <code>entityEntries</code> tracking map, risks transaction deadlocks, and throws fatal runtime exceptions such as <code>AssertionFailure</code> or <code>ConcurrentModificationException</code>.
+4. <strong>Rule:</strong> Callback methods should modify only local in-memory entity fields (e.g., setting timestamps, generating UUIDs, calculating hashes).</p>
+<h3>3. An entity is in the <code>Managed</code> state. We modify a field <code>user.setName("New")</code> and subsequently invoke <code>entityManager.refresh(user)</code>. What happens to the object and the database?</h3>
+<p><strong>Answer:</strong>
+1. The <code>refresh()</code> method forces a re-read of the entity's database state by executing an immediate SQL <code>SELECT</code>.
+2. All uncommitted in-memory modifications (<code>user.setName("New")</code>) are <strong>permanently discarded and overwritten</strong> with the data currently stored in the database row.
+3. Hibernate's Dirty Checking mechanism will not generate an SQL <code>UPDATE</code>, because the in-memory fields are restored to match the original <code>loadedState</code> snapshot.</p>
+<h3>4. What is the operational difference between calling <code>entityManager.detach(user)</code> and <code>entityManager.clear()</code>?</h3>
+<p><strong>Answer:</strong>
+- <code>entityManager.detach(user)</code>: Evicts <strong>only the single specified entity instance</strong> from the persistence context. All other entities in the session remain <code>Managed</code>.
+- <code>entityManager.clear()</code>: Completely clears the <strong>entire PersistenceContext</strong>. <strong>Every single entity</strong> currently tracked by the session transitions into the <code>Detached</code> state. Any pending un-flushed modifications are discarded.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Elevator Pitch</h3>
+<blockquote>
+<p>"The JPA entity lifecycle comprises four states: <strong><code>Transient</code></strong> (new POJO in JVM heap, no ID, unmanaged), <strong><code>Managed</code></strong> (tracked in <code>PersistenceContext</code> / L1 cache, primary key assigned, monitored via Dirty Checking), <strong><code>Detached</code></strong> (session closed, modifications untracked), and <strong><code>Removed</code></strong> (scheduled for SQL <code>DELETE</code> upon flush). Transitions are orchestrated via <code>persist()</code>, <code>merge()</code>, <code>remove()</code>, <code>detach()</code>, and <code>refresh()</code>. Crucially, <code>merge()</code> returns a new managed copy while leaving the input argument detached, and <code>GenerationType.IDENTITY</code> breaks write-behind caching by forcing immediate SQL <code>INSERT</code> statements during <code>persist()</code>."</p>
+</blockquote>
+<h3>Key Production Monitoring Metrics</h3>
+<ul>
+<li>Hibernate Flush Duration (<code>hibernate.stat.flush_count</code> and flush latency).</li>
+<li>Persistence Context Size: Monitoring the count of managed instances in L1 cache to prevent heap exhaustion during large batch processing.</li>
+</ul>
+<h3>Red Flags (DO NOT Say)</h3>
+<ul>
+<li>❌ <em>"Calling <code>merge(entity)</code> mutates the passed instance into a managed entity."</em> (It returns a new managed clone; the passed object remains detached).</li>
+<li>❌ <em>"You must explicitly call <code>repository.save()</code> or <code>em.update()</code> to persist changes to a managed entity."</em> (Managed entities are automatically synchronized to the DB via Dirty Checking upon commit).</li>
+<li>❌ <em>"Calling <code>persist()</code> always defers the SQL INSERT until transaction commit."</em> (With <code>GenerationType.IDENTITY</code>, Hibernate executes the SQL <code>INSERT</code> immediately).</li>
+<li>❌ <em>"Detached entities can be deleted directly with <code>em.remove(detached)</code>."</em> (Throws <code>IllegalArgumentException</code>; entities must be managed before removal).</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>What Are the Transient, Persistent, Detached, Removed States — Deep dive into states</li>
+<li>What is the First-Level Cache in Hibernate — Persistence context and L1 cache</li>
+<li>What is Dirty Checking in Hibernate — Dirty checking mechanics</li>
+<li>How Does the Flush Mechanism Work in Hibernate — ActionQueue and flush order</li>
+<li>What is the Difference Between persist() and merge() — Persist vs merge</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-are-the-transient-persistent-detached-removed-states.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What Are the Transient, Persistent, Detached, Removed States</span><span class="lv m">INT</span></a><a href="what-is-the-first-level-cache-in-hibernate.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is the First-Level Cache in Hibernate</span><span class="lv m">INT</span></a><a href="what-is-the-second-level-cache-and-when-to-use-it.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is the Second-Level Cache and When to Use It</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

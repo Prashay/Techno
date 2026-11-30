@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is exception wrapping · Techno</title>
+<meta name="description" content="What is exception wrapping — Intermediate Core Java interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-exception-wrapping" data-track="core-java">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cup"/></svg><a href="../topics.html#core-java">Core Java</a><svg class="i sm"><use href="#i-chev"/></svg><span>Exceptions</span></div>
+<h1>What is exception wrapping</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Exceptions</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>Short Interview Answer (30 seconds)</h3>
+<p><strong>Exception Wrapping</strong> (also referred to as <em>Exception Translation</em> or <em>Chaining</em>) is an architectural pattern in Java where a low-level, technical, or vendor-specific exception is caught and passed into the constructor of a higher-level semantic exception as its <strong><code>cause</code></strong>: <code>throw new OrderProcessingException("Payment gateway unreachable", e);</code>.</p>
+<p>Exception wrapping serves three critical architectural goals:
+1. <strong>Preserving Causal Chain (Exception Chaining):</strong> The original error class, message, and deep stack trace are preserved intact and rendered in logs under the <code>Caused by:</code> section.
+2. <strong>Encapsulating Abstraction Layers:</strong> It prevents low-level implementation details (such as <code>SQLException</code>, <code>PSQLException</code>, or <code>IOException</code>) from leaking into domain service APIs.
+3. <strong>Enriching Operational Context:</strong> It binds high-level business metadata (such as <code>orderId</code>, <code>customerId</code>, or <code>invoiceAmount</code>) to generic infrastructure failures.</p>
+<hr />
+<h3>Canonical Java 21 Example</h3>
+<pre><code class="language-java">import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+public class ConfigurationLoader {
+
+    public String loadConfig(String filename) {
+        try {
+            return Files.readString(Path.of(filename));
+        } catch (IOException e) {
+            // ✅ Wrap low-level checked IOException into domain runtime ConfigurationException
+            throw new ConfigurationException(&quot;Failed to load application configuration: &quot; + filename, e);
+            //                                                                                       ^-- Root Cause
+        }
+    }
+}
+</code></pre>
+<p>Standard diagnostic output:</p>
+<pre><code class="language-text">com.example.ConfigurationException: Failed to load application configuration: app.yaml
+    at ConfigurationLoader.loadConfig(ConfigurationLoader.java:12)
+    at Application.main(Application.java:5)
+Caused by: java.nio.file.NoSuchFileException: app.yaml
+    at java.base/sun.nio.fs.UnixException.translateToIOException(UnixException.java:92)
+    at java.base/java.nio.file.Files.readString(Files.java:3300)
+    ... 2 more
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Internal Chaining Mechanics in <code>java.lang.Throwable</code></h3>
+<p>Inside <code>java.lang.Throwable</code>, the causal relationship is maintained via a private field:</p>
+<pre><code class="language-java">// OpenJDK Throwable.java internal state:
+private Throwable cause = this; // 'this' acts as a sentinel indicating the cause is UNINITIALIZED
+</code></pre>
+<h4>Cause Lifecycle Methods:</h4>
+<ol>
+<li><strong>Constructors:</strong> <code>Throwable(String message, Throwable cause)</code> and <code>Throwable(Throwable cause)</code> set the internal <code>cause</code> field immediately during object allocation.</li>
+<li><strong>Method <code>initCause(Throwable cause)</code>:</strong> Allows late initialization of the cause (primarily designed for retrofitting legacy pre-Java 1.4 exception classes that lacked causal constructors).
+   - <em>Inviolable Rule:</em> <code>initCause()</code> can only be invoked <strong>once</strong>. Calling it on an exception where <code>cause</code> was already initialized throws <code>IllegalStateException: Can't overwrite cause with [Throwable]</code>. Calling <code>initCause(this)</code> throws <code>IllegalArgumentException: Self-causation not permitted</code>.</li>
+<li><strong>Method <code>getCause()</code>:</strong> Traverses down the causal link, returning the underlying <code>Throwable</code> or <code>null</code> if no cause was established.</li>
+</ol>
+<hr />
+<h3>Exception Translation in Clean &amp; Hexagonal Architecture</h3>
+<p>In layered or Hexagonal architectures, each architectural ring must encapsulate its internal failure modes:</p>
+<pre><code>┌────────────────────────────────────────────────────────────────────────┐
+│                        EXCEPTION TRANSLATION FLOW                      │
+├────────────────────────────────────────────────────────────────────────┤
+│ [ REST Controller ]          &lt;- Catches DomainException -&gt; RFC 9457    │
+│         ▲                                                              │
+│         │ (Domain Translation)                                         │
+│ [ Domain Service ]           &lt;- Throws OrderPaymentException           │
+│         ▲                                                              │
+│         │ (Infrastructure Translation)                                 │
+│ [ Persistence / HTTP Client] &lt;- Catches SQLException / TimeoutException│
+└────────────────────────────────────────────────────────────────────────┘
+</code></pre>
+<pre><code class="language-java">public class PaymentGatewayAdapter {
+    public void executeCharge(PaymentDetails details) {
+        try {
+            httpClient.post(&quot;/charges&quot;, details);
+        } catch (SocketTimeoutException e) {
+            // Converts raw socket timeout into a domain business exception
+            throw new PaymentGatewayTimeoutException(
+                &quot;Payment provider timed out for orderId=&quot; + details.orderId(), e
+            );
+        }
+    }
+}
+</code></pre>
+<hr />
+<h3>Critical Anti-Patterns in Exception Wrapping</h3>
+<h4>1. The Lost Cause (Destroying the Causal Chain)</h4>
+<pre><code class="language-java">// ❌ DISASTROUS ANTI-PATTERN: Passing only the error message!
+try {
+    userDao.save(user);
+} catch (SQLException e) {
+    // ⚠️ The SQLException class, stack trace, and database error codes are PERMANENTLY DESTROYED!
+    throw new UserServiceException(e.getMessage()); 
+}
+
+// ✅ CORRECT: Always pass the full exception object as cause
+try {
+    userDao.save(user);
+} catch (SQLException e) {
+    throw new UserServiceException(&quot;Failed to persist user id=&quot; + user.getId(), e);
+}
+</code></pre>
+<h4>2. Matryoshka Doll Bloat (Redundant Wrapping)</h4>
+<p>Wrapping an exception through consecutive internal methods without crossing architectural boundaries or adding domain value creates noisy stack traces:</p>
+<pre><code class="language-java">// ❌ CODE SMELL: Redundant wrapper adding zero diagnostic value
+try {
+    userService.findUser(id);
+} catch (UserNotFoundException e) {
+    throw new UserLookupException(&quot;Lookup failed&quot;, e); // Meaningless noise
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Exception Wrapping Across JDK Subsystems</h3>
+<h4>1. Java Reflection API: <code>InvocationTargetException</code></h4>
+<p>When invoking methods reflectively via <code>Method.invoke(target, args)</code>, the reflection subsystem cannot declare target checked exceptions in its signature. Hence, any checked or unchecked exception thrown by the target method is checked and wrapped inside <code>java.lang.reflect.InvocationTargetException</code>. To extract the real exception:</p>
+<pre><code class="language-java">try {
+    method.invoke(service, payload);
+} catch (InvocationTargetException ex) {
+    Throwable targetEx = ex.getCause(); // Extract underlying runtime or business error
+    throw (targetEx instanceof RuntimeException re) ? re : new SystemException(targetEx);
+}
+</code></pre>
+<h4>2. Asynchronous Execution Boundaries: <code>ExecutionException</code> vs <code>CompletionException</code></h4>
+<ul>
+<li><strong><code>Future.get()</code> (Java 5+)</strong>: Wraps any failure from worker threads into the checked <code>java.util.concurrent.ExecutionException</code>.</li>
+<li><strong><code>CompletableFuture.join()</code> (Java 8+)</strong>: Wraps background task failures into the unchecked <code>java.util.concurrent.CompletionException</code> to maintain functional fluent pipelines.</li>
+</ul>
+<hr />
+<h3>Cycle-Resilient Root Cause Traversal Algorithm</h3>
+<p>In production incident triage, systems often need to traverse down to the root cause (e.g., finding the raw <code>SocketTimeoutException</code> nested beneath Spring <code>TransactionSystemException</code> and Hibernate <code>JDBCConnectionException</code>).</p>
+<p>A naive <code>while (t.getCause() != null) t = t.getCause()</code> loop risks infinite looping if cyclic references were introduced via reflection. A production-grade traversal uses an <code>IdentityHashMap</code>:</p>
+<pre><code class="language-java">import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Objects;
+import java.util.Set;
+
+public final class ExceptionUtils {
+
+    private ExceptionUtils() {}
+
+    public static Throwable getRootCause(Throwable throwable) {
+        if (throwable == null) {
+            return null;
+        }
+
+        Set&lt;Throwable&gt; seen = Collections.newSetFromMap(new IdentityHashMap&lt;&gt;());
+        Throwable current = throwable;
+
+        while (current.getCause() != null &amp;&amp; seen.add(current)) {
+            current = current.getCause();
+        }
+        return current;
+    }
+}
+</code></pre>
+<hr />
+<h3>Highload Performance: Lightweight Wrapper Exceptions</h3>
+<p>Every invocation of <code>new CustomException(msg, cause)</code> executes the native <code>Throwable.fillInStackTrace()</code> method, capturing call frames for the wrapper. If an exception traverses 4 internal layers, the JVM walks the call stack 4 times.</p>
+<p>When an intermediate exception acts purely as an architectural boundary translation and the underlying <code>cause</code> already retains the full deep call stack, the wrapper's own stack trace can be disabled for highload efficiency:</p>
+<pre><code class="language-java">public class LightweightServiceException extends RuntimeException {
+
+    public LightweightServiceException(String message, Throwable cause) {
+        // super(message, cause, enableSuppression, writableStackTrace)
+        // writableStackTrace = false disables fillInStackTrace() for the wrapper!
+        super(message, cause, true, false);
+    }
+}
+</code></pre>
+<p>This reduces object allocation and removes stack frame scanning while keeping the full diagnostic stack trace inside <code>getCause()</code>.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why does <code>java.lang.Throwable</code> initialize <code>private Throwable cause = this;</code> instead of <code>null</code>?</h3>
+<p><strong>Answer:</strong> The JVM uses <code>this</code> (a self-reference sentinel) to differentiate between two distinct states:
+1. <strong>Uninitialized (<code>cause == this</code>):</strong> No cause has been assigned yet. Calling <code>initCause(c)</code> is legally permitted.
+2. <strong>Explicitly set to None (<code>cause == null</code>):</strong> The caller explicitly invoked <code>initCause(null)</code> or a constructor with <code>null</code>, declaring that this exception has <strong>no</strong> cause.
+If <code>cause</code> defaulted to <code>null</code>, the JVM would have had to maintain an additional <code>boolean causeInitialized</code> field, increasing the memory footprint of every <code>Throwable</code> instance on the heap.</p>
+<hr />
+<h3>2. What happens if you catch <code>SQLException</code>, throw <code>new ServiceException(e)</code>, and then someone calls <code>serviceException.initCause(other)</code>?</h3>
+<p><strong>Answer:</strong> It immediately throws <code>java.lang.IllegalStateException: Can't overwrite cause with [other]</code>. Because the constructor <code>ServiceException(Throwable cause)</code> already initialized the internal <code>cause</code> field (setting it to the <code>SQLException</code>), any subsequent call to <code>initCause()</code> detects that <code>cause != this</code> and rejects modification.</p>
+<hr />
+<h3>3. How does Spring's <code>PersistenceExceptionTranslationPostProcessor</code> work?</h3>
+<p><strong>Answer:</strong> It is a Bean Post Processor that adds an AOP Advisor to any Spring bean annotated with <code>@Repository</code>. The interceptor catches low-level ORM-specific checked and unchecked exceptions (such as JPA <code>PersistenceException</code>, Hibernate <code>HibernateException</code>, or raw JDBC <code>SQLException</code>) and wraps/translates them into Spring's consistent, technology-agnostic <code>org.springframework.dao.DataAccessException</code> hierarchy, preserving the native vendor exception as the root <code>cause</code>.</p>
+<hr />
+<h3>4. What is the fundamental diagnostic difference between <code>getCause()</code> and <code>getSuppressed()</code>?</h3>
+<p><strong>Answer:</strong> 
+- <code>getCause()</code> models <strong>causal ancestry</strong> (why this error occurred): a linear chain of failures where error B directly triggered error A.
+- <code>getSuppressed()</code> models <strong>concurrent / secondary cleanup failures</strong>: an array of exceptions that were thrown during resource deallocation in <code>try-with-resources</code> while a primary exception was already propagating. Suppressed exceptions do not cause the primary error; they failed while trying to clean up after it.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Core Concepts Matrix</h3>
+<pre><code>┌───────────────────────────┬────────────────────────────────────────┬────────────────────────────────────────┐
+│ Metric / Trait            │ ❌ Lost Cause Anti-Pattern             │ ✅ Proper Exception Wrapping           │
+├───────────────────────────┼────────────────────────────────────────┼────────────────────────────────────────┤
+│ Syntax                    │ new MyException(e.getMessage())        │ new MyException(msg, e)                │
+│ Original Stack Trace      │ Permanently erased                     │ Fully preserved under &quot;Caused by:&quot;     │
+│ Root Class Identification │ Erased (only string remains)           │ Accessible via e.getCause()            │
+│ Abstraction Boundary      │ Leaks string formatting dependencies   │ Cleanly encapsulates layer failures    │
+│ Highload Optimization     │ Standard heavy allocations             │ WritableStackTrace = false on wrapper  │
+└───────────────────────────┴────────────────────────────────────────┴────────────────────────────────────────┘
+</code></pre>
+<h3>Key Takeaways</h3>
+<ol>
+<li>Exception wrapping translates low-level technical errors into high-level domain concepts while preserving root cause traces.</li>
+<li>Never pass <code>e.getMessage()</code> alone to a custom exception constructor; always pass the exception object <code>e</code> directly.</li>
+<li>In <code>java.lang.Throwable</code>, <code>cause == this</code> represents an uninitialized cause state.</li>
+<li><code>initCause()</code> can only be called once, throwing <code>IllegalStateException</code> on subsequent attempts.</li>
+<li>In highload architectures, intermediate boundary exceptions can disable stack trace generation (<code>writableStackTrace = false</code>) to eliminate redundant stack walking.</li>
+</ol>
+<h3>Red Flags to Avoid</h3>
+<ul>
+<li>❌ Writing <code>throw new CustomException(e.getMessage())</code> instead of <code>throw new CustomException("Context", e)</code>.</li>
+<li>❌ Re-wrapping exceptions at every internal class without changing abstraction levels (Matryoshka anti-pattern).</li>
+<li>❌ Swallowing the root exception by passing <code>null</code> as the cause.</li>
+<li>❌ Using <code>while (e.getCause() != null)</code> without cycle protection in diagnostic tools.</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>What is exception chaining — Multi-tier causal chains and root cause inspection</li>
+<li>What is a stack trace — Anatomy of frames, <code>fillInStackTrace()</code>, and JIT optimizations</li>
+<li>How to properly log exceptions — Structured logging and the "Log OR Throw" rule</li>
+<li>Why you should not swallow exceptions — Silent bugs and catch empty hazards</li>
+<li>What is Throwable — Memory layout and internal fields of the root error class</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="why-you-should-not-swallow-exceptions.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Why you should not swallow exceptions</span><span class="lv m">INT</span></a><a href="what-does-the-throws-keyword-do.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What does the throws keyword do</span><span class="lv j">BEG</span></a><a href="can-you-throw-a-checked-exception-without-declaring-throws.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Can you throw a checked exception without declaring throws</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Core Java</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What Fetch Strategies Exist in Hibernate · Techno</title>
+<meta name="description" content="What Fetch Strategies Exist in Hibernate — Advanced Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-fetch-strategies-exist-in-hibernate" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Hibernate JPA</span></div>
+<h1>What Fetch Strategies Exist in Hibernate</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Hibernate JPA</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>The Fundamental Distinction: "When" vs. "How"</h3>
+<p>In the JPA and Hibernate ecosystem, data fetching strategies operate across two distinct architectural dimensions:</p>
+<ol>
+<li><strong>JPA <code>FetchType</code> (Answers "WHEN to load?"):</strong>
+   - Standard JPA annotation parameter (<code>@OneToMany</code>, <code>@ManyToOne</code>, etc.).
+   - <code>LAZY</code>: Deferred loading; data is retrieved upon the first explicit method access.
+   - <code>EAGER</code>: Immediate loading; data is retrieved upfront alongside the parent entity.</li>
+<li><strong>Hibernate <code>FetchMode</code> (Answers "HOW to load via SQL?"):</strong>
+   - Hibernate-specific annotation <code>@Fetch(FetchMode.xxx)</code>.
+   - Defines the exact physical SQL structure used to query the database: via secondary <code>SELECT</code> statements, SQL table joins (<code>JOIN</code>), or nested subqueries (<code>SUBSELECT</code>).</li>
+</ol>
+<pre><code>JPA FetchType (WHEN):
+LAZY  ──&gt; Deferred loading upon field or getter access.
+EAGER ──&gt; Immediate loading at parent query time.
+
+Hibernate FetchMode (HOW):
+SELECT    ──&gt; Secondary parameterized query: WHERE parent_id = ?
+JOIN      ──&gt; Single query using SQL: LEFT OUTER JOIN
+SUBSELECT ──&gt; Single batched subquery: WHERE parent_id IN (SELECT id FROM ...)
+</code></pre>
+<h3>Basic Hibernate Mapping Example</h3>
+<pre><code class="language-java">@Entity
+public class Order {
+    @Id
+    private Long id;
+
+    // 1. SELECT (Default behavior for LAZY):
+    // Fires an individual SQL SELECT for each order when itemsSelect is accessed
+    @OneToMany(mappedBy = &quot;order&quot;, fetch = FetchType.LAZY)
+    @Fetch(FetchMode.SELECT)
+    private List&lt;OrderItem&gt; itemsSelect;
+
+    // 2. JOIN:
+    // Employs a SQL LEFT OUTER JOIN when loaded via entityManager.find()
+    @OneToMany(mappedBy = &quot;order&quot;, fetch = FetchType.LAZY)
+    @Fetch(FetchMode.JOIN)
+    private List&lt;OrderItem&gt; itemsJoin;
+
+    // 3. SUBSELECT:
+    // Loads collections for all queried orders using a single subquery
+    @OneToMany(mappedBy = &quot;order&quot;, fetch = FetchType.LAZY)
+    @Fetch(FetchMode.SUBSELECT)
+    private List&lt;OrderItem&gt; itemsSubselect;
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Detailed Analysis of <code>FetchMode</code> Strategies</h3>
+<h4>1. <code>FetchMode.SELECT</code></h4>
+<ul>
+<li><strong>Mechanism:</strong> When accessing an uninitialized proxy or collection, Hibernate executes a separate parameterized query:
+  <code>sql
+  SELECT * FROM order_items WHERE order_id = ?;</code></li>
+<li><strong>Advantages:</strong> Minimal upfront query complexity; straightforward caching in L1 and L2 caches.</li>
+<li><strong>Disadvantages:</strong> The primary driver of the N+1 query problem when parents are queried as a collection.</li>
+</ul>
+<h4>2. <code>FetchMode.JOIN</code></h4>
+<ul>
+<li><strong>Mechanism:</strong> Hibernate joins the parent and child tables in a single query using <code>LEFT OUTER JOIN</code> during entity lookups:
+  <code>sql
+  SELECT o.*, i.* FROM orders o 
+  LEFT OUTER JOIN order_items i ON o.id = i.order_id 
+  WHERE o.id = ?;</code></li>
+<li><strong>The Critical Trap:</strong> Specifying <code>@Fetch(FetchMode.JOIN)</code> <strong>completely overrides and suppresses <code>FetchType.LAZY</code></strong>! Even if you explicitly declare <code>fetch = FetchType.LAZY</code>, Hibernate immediately fetches the association eagerly.</li>
+<li><strong>Limitation:</strong> Only applies to direct primary key lookups via <code>entityManager.find()</code>. It is <strong>completely ignored by JPQL queries</strong>!</li>
+</ul>
+<h4>3. <code>FetchMode.SUBSELECT</code></h4>
+<ul>
+<li><strong>Mechanism:</strong> Exclusively applicable to collection mappings (<code>*ToMany</code>). Hibernate remembers the original query used to load the parent list and executes <strong>exactly one additional subquery</strong> for all child collections:
+  ```sql
+  -- Initial parent query:
+  SELECT * FROM orders WHERE status = 'COMPLETED';</li>
+</ul>
+<p>-- Secondary subquery fetching all items across all completed orders:
+  SELECT * FROM order_items 
+  WHERE order_id IN (SELECT id FROM orders WHERE status = 'COMPLETED');
+  ```
+- <strong>Advantages:</strong> Eliminates N+1 queries in 2 round-trips without generating a Cartesian product.
+- <strong>Disadvantages:</strong> If the initial parent query involved expensive joins or CPU-heavy calculations, re-executing that query inside the subquery can stress the database engine.</p>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Why <code>@Fetch(FetchMode.JOIN)</code> is Ignored in JPQL Queries</h3>
+<p>A frequent interview trap for senior developers:</p>
+<pre><code class="language-java">@Entity
+public class Order {
+    @ManyToOne(fetch = FetchType.LAZY)
+    @Fetch(FetchMode.JOIN)
+    private User user;
+}
+
+// Repository query execution:
+List&lt;Order&gt; orders = entityManager.createQuery(&quot;SELECT o FROM Order o&quot;, Order.class)
+        .getResultList();
+</code></pre>
+<p><strong>The Runtime Reality:</strong>
+Developers expect Hibernate to execute an outer join with <code>users</code>.
+Instead, <strong>Hibernate executes 1 initial query followed by $N$ secondary queries</strong>!</p>
+<h4>Core Architectural Rationale:</h4>
+<ol>
+<li>The JPA specification mandates that JPQL queries execute strictly according to the abstract syntax tree defined in the query text. If the query specifies <code>SELECT o FROM Order o</code>, Hibernate must return only data from the <code>orders</code> table.</li>
+<li>Entity mapping annotations (<code>@Fetch</code>) constitute <strong>static mapping metadata</strong> used during <code>entityManager.find()</code> or lazy proxy resolution.</li>
+<li>The JPQL query parser takes absolute precedence over static mapping metadata. It completely ignores <code>@Fetch(FetchMode.JOIN)</code>!</li>
+<li>To force an SQL join in JPQL, developers must explicitly declare dynamic query fetching:
+   <code>SELECT o FROM Order o JOIN FETCH o.user</code>.</li>
+</ol>
+<h3>Static vs. Dynamic Fetching Architecture</h3>
+<p>Senior systems architects distinguish between <strong>static strategies</strong> (baked into entity classes) and <strong>dynamic strategies</strong> (selected at query time based on business operations):</p>
+<pre><code>                                  FETCHING STRATEGIES
+                                           │
+                 ┌─────────────────────────┴─────────────────────────┐
+                 ▼                                                   ▼
+      STATIC (Entity-Level)                               DYNAMIC (Query-Level)
+(Hardcoded in class annotations;                   (Configured per specific business use case;
+ inflexible and cannot be tuned per query)          maximum performance and zero waste)
+      │                                                   │
+      ├── FetchType (LAZY / EAGER)                        ├── JPQL JOIN FETCH
+      ├── @Fetch (SELECT / JOIN / SUBSELECT)              ├── JPA EntityGraph (fetchgraph/loadgraph)
+      └── @BatchSize (IN-clause batching)                 └── DTO Projections (SELECT new Dto(...))
+</code></pre>
+<h3>Comparative Analysis of Dynamic Fetching Mechanisms</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Mechanism</th>
+<th style="text-align: left;">Configuration Scope</th>
+<th style="text-align: left;">SQL Queries</th>
+<th style="text-align: left;">Pagination Safe?</th>
+<th style="text-align: left;">Cartesian Product Risk</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>JOIN FETCH</code></strong></td>
+<td style="text-align: left;">JPQL / HQL / Criteria</td>
+<td style="text-align: left;">Exactly 1</td>
+<td style="text-align: left;">❌ Dangerous (<code>HHH000104</code>, OOM)</td>
+<td style="text-align: left;">❌ High (Multiple collections)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>@EntityGraph</code></strong></td>
+<td style="text-align: left;">Repository / Query Hint</td>
+<td style="text-align: left;">Exactly 1 (LEFT JOIN)</td>
+<td style="text-align: left;">❌ Dangerous for collections</td>
+<td style="text-align: left;">❌ High (Multiple collections)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>@BatchSize</code></strong></td>
+<td style="text-align: left;">Entity / <code>application.yml</code></td>
+<td style="text-align: left;">$1 + \lceil N / \text{size} \rceil$</td>
+<td style="text-align: left;">✅ <strong>Safe</strong> (DB LIMIT/OFFSET)</td>
+<td style="text-align: left;">✅ <strong>None</strong> (Separate queries)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>FetchMode.SUBSELECT</code></strong></td>
+<td style="text-align: left;">Collection Mapping</td>
+<td style="text-align: left;">Exactly 2</td>
+<td style="text-align: left;">⚠️ Dialect dependent</td>
+<td style="text-align: left;">✅ <strong>None</strong> (Separate queries)</td>
+</tr>
+</tbody>
+</table></div>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why are <code>FetchType.LAZY</code> and <code>@Fetch(FetchMode.JOIN)</code> mutually exclusive, and how does Hibernate resolve the conflict?</h3>
+<p><strong>Answer:</strong>
+Hibernate resolves the conflict by <strong>forcing immediate eager loading via <code>JOIN</code></strong>, overriding <code>FetchType.LAZY</code>:
+1. The definition of <code>FetchMode.JOIN</code> requires the association to be joined in the initial SQL query using an outer join.
+2. Because the child row is already retrieved from the database inside the JDBC <code>ResultSet</code> during the parent query, constructing an uninitialized proxy and deferring loading is redundant.
+3. Consequently, placing <code>@Fetch(FetchMode.JOIN)</code> on a relationship effectively turns it into an eager relationship (<code>EAGER</code>). The only place where lazy behavior is maintained is within JPQL queries, where Hibernate ignores the annotation and falls back to a lazy secondary select.</p>
+<h3>2. How does <code>FetchMode.SUBSELECT</code> behave if the original query used complex WHERE predicates and parameters?</h3>
+<p><strong>Answer:</strong>
+1. Hibernate captures and caches the complete query execution context used to retrieve the parent entity list (including SQL text, <code>WHERE</code> clauses, <code>ORDER BY</code> conditions, and bound positional/named parameter values).
+2. Upon accessing the child collection on any parent, Hibernate constructs a subquery, embedding the saved parent query inside an <code>IN</code> predicate:
+   <code>sql
+   SELECT items.* FROM order_items items 
+   WHERE items.order_id IN (
+       SELECT o.id FROM orders o WHERE o.user_id = ? AND o.total_price &gt; ?
+   );</code>
+3. Hibernate re-binds the identical parameter values automatically.
+4. <strong>The SQL Dialect Pitfall:</strong> If the original query utilized database pagination (<code>LIMIT</code> / <code>OFFSET</code>), certain relational databases (e.g., MySQL prior to 8.0) reject queries using <code>WHERE id IN (SELECT ... LIMIT N)</code>. In such configurations, Hibernate must either generate temporary tables or abort with an SQL syntax exception.</p>
+<h3>3. How does batch fetching via <code>@BatchSize</code> differ from <code>FetchMode.SUBSELECT</code>?</h3>
+<p><strong>Answer:</strong>
+- <strong>SQL Generation Mechanism:</strong>
+  - <code>@BatchSize(size = 20)</code> inspects the <code>PersistenceContext</code> for up to 20 uninitialized entity IDs and generates an explicit literal parameter list: <code>WHERE order_id IN (?, ?, ... 20 parameters)</code>.
+  - <code>SUBSELECT</code> does not pass individual IDs; it re-executes the original parent selection query as an embedded subquery: <code>WHERE order_id IN (SELECT id FROM ...)</code>.
+- <strong>Architectural Flexibility:</strong>
+  - <code>@BatchSize</code> operates universally, regardless of how parent entities entered the session (via separate queries, pagination, or manual addition).
+  - <code>SUBSELECT</code> functions strictly when parent entities were loaded together in a single query execution.</p>
+<h3>4. What is <code>@LazyGroup</code> in Hibernate, and how does it extend fetch strategies?</h3>
+<p><strong>Answer:</strong>
+The <code>@LazyGroup</code> annotation works alongside <strong>Bytecode Enhancement</strong> (<code>hibernate-enhance-maven-plugin</code>) to provide fine-grained control over lazy basic columns (<code>@Basic(fetch = FetchType.LAZY)</code>):
+1. By default, accessing any lazy basic column triggers the simultaneous loading of all lazy columns in the entity.
+2. <code>@LazyGroup("groupName")</code> groups heavy columns into independent lazy clusters:
+   ```java
+   @Lob @Basic(fetch = FetchType.LAZY)
+   @LazyGroup("photos")
+   private byte[] avatar;</p>
+<p>@Lob @Basic(fetch = FetchType.LAZY)
+   @LazyGroup("documents")
+   private byte[] passportScan;
+   <code>``
+3. Calling</code>getAvatar()<code>fetches only the avatar column, leaving</code>passportScan` uninitialized until its getter is explicitly called, avoiding unnecessary network and memory overhead.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Elevator Pitch</h3>
+<blockquote>
+<p>"In Hibernate, data fetching strategies operate across two planes: <strong>JPA <code>FetchType</code></strong> dictates <em>when</em> data is retrieved (<code>LAZY</code> vs <code>EAGER</code>), while <strong>Hibernate <code>FetchMode</code></strong> defines <em>how</em> the SQL is structured (<code>SELECT</code>, <code>JOIN</code>, or <code>SUBSELECT</code>). In enterprise architectures, static <code>FetchMode</code> mappings are rarely used because <code>FetchMode.JOIN</code> overrides lazy loading and is ignored by JPQL. The production standard is <strong>Dynamic Fetching</strong>: map all entity associations statically as <code>FetchType.LAZY</code>, and dynamically apply <strong><code>JOIN FETCH</code></strong>, <strong><code>@EntityGraph</code></strong>, or global batch fetching via <strong><code>hibernate.default_batch_fetch_size</code></strong> tailored to specific transactional operations."</p>
+</blockquote>
+<h3>Key Production Monitoring Metrics</h3>
+<ul>
+<li>Database round-trips per business transaction.</li>
+<li>Ratio of individual <code>SELECT</code> queries to <code>JOIN</code> queries in SQL profiling tools (<code>p6spy</code>, <code>datasource-proxy</code>).</li>
+<li>JDBC network egress volume per API request.</li>
+</ul>
+<h3>Red Flags (DO NOT Say)</h3>
+<ul>
+<li>❌ <em>"FetchType and FetchMode are interchangeable synonyms."</em> (FetchType controls timing; FetchMode controls SQL structure).</li>
+<li>❌ <em>"Adding <code>@Fetch(FetchMode.JOIN)</code> guarantees that JPQL queries will use a SQL JOIN."</em> (JPQL completely ignores <code>@Fetch(FetchMode.JOIN)</code> annotations).</li>
+<li>❌ <em>"FetchMode.SUBSELECT can be applied to <code>@ManyToOne</code> relationships."</em> (<code>SUBSELECT</code> is valid strictly for collection mappings).</li>
+<li>❌ <em>"@BatchSize is a value in the FetchMode enum."</em> (It is an independent batch-fetching optimization mechanism).</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>What is the N+1 Problem and How to Solve It — N+1 query problem</li>
+<li>What is the Difference Between Lazy and Eager Loading — Lazy vs Eager</li>
+<li>What Does the @BatchSize Annotation Do — Batch fetching deep dive</li>
+<li>How to Use JOIN FETCH to Solve the N+1 Problem — Explicit JOIN FETCH</li>
+<li>What is Projection in JPA — DTO projections</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-does-the-batchsize-annotation-do.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What Does the @BatchSize Annotation Do</span><span class="lv m">INT</span></a><a href="describe-the-entity-lifecycle-in-hibernate.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Describe the Entity Lifecycle in Hibernate</span><span class="lv m">INT</span></a><a href="what-are-the-transient-persistent-detached-removed-states.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What Are the Transient, Persistent, Detached, Removed States</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

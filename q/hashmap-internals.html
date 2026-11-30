@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HashMap internals · Techno</title>
+<meta name="description" content="HashMap internals — Advanced Collections &amp; HashMap interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="hashmap-internals" data-track="collections">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layers"/></svg><a href="../topics.html#collections">Collections &amp; HashMap</a><svg class="i sm"><use href="#i-chev"/></svg><span>Collections</span></div>
+<h1>HashMap internals</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Collections</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> A <code>HashMap</code> is an array of buckets; the key's hash picks the bucket, and <code>equals</code> finds the exact key inside the bucket.</p>
+<p><strong>Story:</strong> A post office has 16 pigeonholes. The clerk looks at the last digits of your PIN code and puts the letter in that pigeonhole. Finding a letter later is fast: go to the right hole, then read the few names inside. If one hole gets too many letters, the clerk sorts that hole alphabetically (a tree) so searching stays fast. When the whole wall is 75% full, the clerk builds a wall twice as big and re-sorts the letters.</p>
+<p><strong>How it works (<code>put(key, value)</code>):</strong>
+1. <strong>Hash:</strong> compute <code>h = key.hashCode()</code>, then <em>spread</em> it: <code>h ^ (h &gt;&gt;&gt; 16)</code>. This mixes the high 16 bits into the low bits, because only the low bits pick the bucket.
+2. <strong>Index:</strong> <code>index = hash &amp; (n - 1)</code>, where <code>n</code> is the table length. <code>n</code> is always a power of 2, so this is the same as <code>hash % n</code>, but faster.
+3. <strong>Empty bucket:</strong> put a new node there.
+4. <strong>Busy bucket (collision):</strong> walk the nodes. If a node has the same hash and <code>equals</code> the key, replace the value. Otherwise add a new node at the tail.
+5. <strong>Treeify:</strong> if one bucket reaches 8 nodes (<code>TREEIFY_THRESHOLD</code>) and the table has at least 64 buckets (<code>MIN_TREEIFY_CAPACITY</code>), the chain becomes a red-black tree. If the table is smaller than 64, it resizes instead.
+6. <strong>Untreeify:</strong> when a resize splits a tree bucket and a part has 6 or fewer nodes (<code>UNTREEIFY_THRESHOLD</code>), it goes back to a plain chain. The gap between 8 and 6 stops flip-flopping.
+7. <strong>Resize:</strong> when <code>size &gt; capacity × loadFactor</code> (16 × 0.75 = 12 by default), the table doubles. Each node either stays at index <code>i</code> or moves to <code>i + oldCapacity</code>. One bit of the hash decides, so there is no full rehash.
+8. <strong>Null key:</strong> allowed once. Its hash is 0, so it lives in bucket 0.
+9. <strong>Iteration order:</strong> not defined. It follows bucket order, so it can change after a resize.</p>
+<p>These numbers come from the JDK source (<code>HashMap.java</code>): default capacity 16, load factor 0.75, treeify 8, untreeify 6, min tree capacity 64.</p>
+<p><strong>Diagram (inside the table):</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    T[&quot;table: Node[16]&quot;] --&gt; B0[&quot;bucket 0&quot;]
+    T --&gt; B1[&quot;bucket 1&quot;]
+    T --&gt; B15[&quot;bucket 15&quot;]
+    B0 --&gt; N1[&quot;Aa = 1&quot;]
+    N1 --&gt;|&quot;next&quot;| N2[&quot;BB = 2 (same hash 2112)&quot;]
+    B1 --&gt; N3[&quot;apple = 5&quot;]
+    B15 --&gt; N4[&quot;mango = 9&quot;]
+    T --&gt; BT[&quot;a bucket with 8+ nodes&quot;]
+    BT --&gt; RB[&quot;red-black tree: O(log n)&quot;]
+</pre></figure>
+<p><strong>Diagram (the put flow):</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart TD
+    P[&quot;put(key, value)&quot;] --&gt; H[&quot;hash = h ^ (h &gt;&gt;&gt; 16)&quot;]
+    H --&gt; I[&quot;index = hash &amp; (n - 1)&quot;]
+    I --&gt; E{&quot;bucket empty?&quot;}
+    E --&gt;|&quot;Yes&quot;| NEW[&quot;new node&quot;]
+    E --&gt;|&quot;No&quot;| EQ{&quot;same hash and equals?&quot;}
+    EQ --&gt;|&quot;Yes&quot;| REP[&quot;replace value&quot;]
+    EQ --&gt;|&quot;No&quot;| ADD[&quot;add node to chain or tree&quot;]
+    ADD --&gt; C{&quot;chain length 8 or more?&quot;}
+    C --&gt;|&quot;Yes, table 64+&quot;| TREE[&quot;treeify bucket&quot;]
+    C --&gt;|&quot;Yes, table under 64&quot;| RS[&quot;resize instead&quot;]
+    NEW --&gt; L{&quot;size &gt; capacity x 0.75?&quot;}
+    L --&gt;|&quot;Yes&quot;| RS
+</pre></figure>
+<p><strong>Diagram (resize split):</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    O[&quot;old bucket 5 (capacity 16)&quot;] --&gt; T{&quot;hash &amp; 16 == 0 ?&quot;}
+    T --&gt;|&quot;Yes&quot;| LO[&quot;new bucket 5 (stays)&quot;]
+    T --&gt;|&quot;No&quot;| HI[&quot;new bucket 21 (5 + 16)&quot;]
+</pre></figure>
+<p><strong>Example (real output):</strong></p>
+<pre><code class="language-java">public class HashIndex {
+    static int spread(Object key) {                 // same as HashMap.hash()
+        int h = key.hashCode();
+        return h ^ (h &gt;&gt;&gt; 16);                       // mix high bits into low bits
+    }
+    public static void main(String[] args) {
+        int n = 16;                                  // table size (always a power of 2)
+        for (String k : new String[]{&quot;apple&quot;, &quot;Aa&quot;, &quot;BB&quot;, &quot;mango&quot;}) {
+            int h = spread(k);
+            System.out.printf(&quot;%-6s hashCode=%-9d index=%d%n&quot;, k, k.hashCode(), h &amp; (n - 1));
+        }
+    }
+}
+// apple  hashCode=93029210  index=1
+// Aa     hashCode=2112      index=0
+// BB     hashCode=2112      index=0   &lt;- &quot;Aa&quot; and &quot;BB&quot; collide: same bucket
+// mango  hashCode=103662530 index=15
+</code></pre>
+<p><strong>Why trees in Java 8?</strong> Before Java 8, a bucket was always a linked list. An attacker could send many keys with the same hash (for example HTTP form fields). Every lookup became O(n), and the server slowed to a crawl (a <em>hash flooding</em> attack). Tree buckets cap the damage at O(log n). Trees work best when keys are <code>Comparable</code> (like <code>String</code>). Otherwise the tree breaks ties by class name and identity hash.</p>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Immutable keys (<code>String</code>, <code>Integer</code>, records)</td>
+<td>Mutable keys (see the next section)</td>
+</tr>
+<tr>
+<td>Good <code>hashCode</code>, using the same fields as <code>equals</code></td>
+<td><code>hashCode</code> returning a constant</td>
+</tr>
+<tr>
+<td><code>HashMap.newHashMap(expected)</code> for big maps</td>
+<td>Letting a 1-million-entry map resize 17 times</td>
+</tr>
+<tr>
+<td><code>ConcurrentHashMap</code> when threads share it</td>
+<td>Plain <code>HashMap</code> across threads (lost updates, and in Java 7 even an endless loop during resize)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"HashMap is an array of buckets. It spreads the hashCode with h XOR h&gt;&gt;&gt;16, then picks the bucket with hash AND n-1, because the size is a power of two. Collisions go into a chain. When a chain reaches 8 and the table has at least 64 buckets, the chain becomes a red-black tree, so the worst case is O(log n). When size passes 75% of capacity, the table doubles. Each entry either stays or moves by exactly the old capacity."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Why a power of 2?</strong> So <code>hash &amp; (n - 1)</code> can replace the slower <code>%</code>. And on resize, one hash bit decides "stay or move".
+- <strong>Why load factor 0.75?</strong> A trade-off. Lower wastes memory; higher makes chains longer. The JDK docs call 0.75 "a good tradeoff between time and space costs".
+- <strong>What if two keys have the same hashCode?</strong> They go to the same bucket. <code>equals</code> then tells them apart. Only performance suffers, not correctness.
+- <strong>Can HashMap have a null value?</strong> Yes, many. That is why <code>get</code> returning <code>null</code> does not tell you if the key exists. Use <code>containsKey</code> or <code>getOrDefault</code>.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="bad-hashcode-and-mutable-keys.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Bad hashCode and mutable keys</span><span class="lv m">INT</span></a><a href="linkedhashmap-and-an-lru-cache.html"><svg class="i"><use href="#i-msg-q"/></svg><span>LinkedHashMap and an LRU cache</span><span class="lv m">INT</span></a><a href="treemap-and-navigablemap.html"><svg class="i"><use href="#i-msg-q"/></svg><span>TreeMap and NavigableMap</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Collections &amp; HashMap</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

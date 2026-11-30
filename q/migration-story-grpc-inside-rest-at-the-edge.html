@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Migration story: gRPC inside, REST at the edge · Techno</title>
+<meta name="description" content="Migration story: gRPC inside, REST at the edge — Intermediate APIs &amp; web interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="migration-story-grpc-inside-rest-at-the-edge" data-track="apis">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-plug"/></svg><a href="../topics.html#apis">APIs &amp; web</a><svg class="i sm"><use href="#i-chev"/></svg><span>gRPC: what it is and why</span></div>
+<h1>Migration story: gRPC inside, REST at the edge</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">gRPC: what it is and why</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Keep REST at the edge and move the hottest internal calls to gRPC one at a time, with both paths running until gRPC is proven.</p>
+<p><strong>Story (a real-style project):</strong>
+- An e-commerce company has 30 Spring Boot services. They all call each other with REST + JSON.
+- Checkout calls Pricing 12 times per order. At sale time that is 3,000 orders/s × 12 = 36,000 calls/s. Pricing pods spend about 30% of CPU on JSON.
+- p99 checkout latency is 900 ms. The target is 400 ms.</p>
+<p><strong>How we did it:</strong>
+1. <strong>Pick one hot path:</strong> Checkout to Pricing. Do not convert all 30 services.
+2. <strong>Write the contract:</strong> <code>pricing/v1/pricing.proto</code> in a contracts repo, with <code>buf breaking</code> in CI.
+3. <strong>Add a gRPC server next to REST</strong> in Pricing: REST on 8080, gRPC on 9090, same service layer below.
+4. <strong>Hide it behind an interface</strong> in Checkout: <code>PriceClient</code> with <code>RestPriceClient</code> and <code>GrpcPriceClient</code>. A feature flag picks one.
+5. <strong>Fix load balancing first:</strong> headless Service plus <code>round_robin</code>, or rely on the mesh. Set deadlines (200 ms) and retries on UNAVAILABLE only.
+6. <strong>Shadow and compare:</strong> send 5% of traffic over gRPC, compare answers and latency, then 50%, then 100%.
+7. <strong>Batch where it helps:</strong> a new <code>GetPrices(skus)</code> method replaced 12 calls with 1.
+8. <strong>Remove the old REST path</strong> for internal callers after a few weeks. Keep REST for the admin UI.</p>
+<p><strong>Result to say:</strong> Pricing CPU dropped, p99 checkout went below 400 ms, and most of the gain came from batching plus no JSON, not from HTTP/2 alone.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    Web[&quot;Web and mobile apps&quot;] --&gt;|&quot;REST JSON over HTTPS&quot;| GW[&quot;API gateway&quot;]
+    Partner[&quot;Partners&quot;] --&gt;|&quot;REST JSON&quot;| GW
+    GW --&gt;|&quot;REST&quot;| CO[&quot;Checkout service&quot;]
+    CO --&gt;|&quot;gRPC, deadline 200 ms&quot;| PR[&quot;Pricing service&quot;]
+    CO --&gt;|&quot;gRPC&quot;| ST[&quot;Stock service&quot;]
+    CO --&gt;|&quot;Kafka event: order placed&quot;| K[&quot;Kafka&quot;]
+    Admin[&quot;Admin UI&quot;] --&gt;|&quot;REST, unchanged&quot;| PR
+    Mesh[&quot;Service mesh: mTLS and L7 load balancing&quot;] -.-&gt; CO
+</pre></figure>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>One service pair at a time, behind a flag</td>
+<td>Big-bang rewrite of all internal APIs</td>
+</tr>
+<tr>
+<td>Same domain logic behind REST and gRPC</td>
+<td>Business logic copied into gRPC handlers</td>
+</tr>
+<tr>
+<td>Measure before and after</td>
+<td>"gRPC is faster" without numbers</td>
+</tr>
+<tr>
+<td>Fix L7 load balancing before the switch</td>
+<td>Discovering the L4 problem in production</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"I'd keep REST at the edge for browsers and partners and move only the hottest internal calls to gRPC. The service runs REST and gRPC side by side over the same service layer, and callers switch through an interface and a feature flag, with shadow traffic first.
+Before switching I fix load balancing, add deadlines and retry only UNAVAILABLE. In my experience the biggest win is often a batch method, plus less JSON CPU."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Gateway in front of gRPC services?</strong> Yes: the gateway speaks REST outside and gRPC inside, or uses JSON transcoding. See API gateway and BFF.</p>
+<hr /></div></div>
+
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>APIs &amp; web</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

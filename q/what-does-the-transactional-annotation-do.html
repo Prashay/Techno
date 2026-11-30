@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What does the Transactional annotation do · Techno</title>
+<meta name="description" content="What does the Transactional annotation do — Advanced Spring &amp; Spring Boot interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-does-the-transactional-annotation-do" data-track="spring">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-leaf"/></svg><a href="../topics.html#spring">Spring &amp; Spring Boot</a><svg class="i sm"><use href="#i-chev"/></svg><span>Spring Spring Boot</span></div>
+<h1>What does the Transactional annotation do</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Spring Spring Boot</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p><strong><code>@Transactional</code></strong> provides <strong>declarative transaction management</strong> in Spring applications. It delegates the responsibility of opening, committing, and rolling back database transactions to the Spring IoC container, eliminating error-prone manual boilerplate code (<code>beginTransaction()</code>, <code>commit()</code>, <code>rollback()</code>).</p>
+<h3>Why Use <code>@Transactional</code></h3>
+<p>In enterprise applications, operations spanning multiple database tables must adhere to the <strong>ACID</strong> properties (Atomicity, Consistency, Isolation, Durability). If any step within a business operation fails, all database modifications performed by that method must be completely undone (rolled back) to prevent data corruption.</p>
+<pre><code class="language-java">package com.example.service;
+
+import com.example.model.Order;
+import com.example.repository.OrderRepository;
+import com.example.repository.PaymentRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class OrderService {
+
+    private final OrderRepository orderRepository;
+    private final PaymentRepository paymentRepository;
+
+    public OrderService(OrderRepository orderRepository, PaymentRepository paymentRepository) {
+        this.orderRepository = orderRepository;
+        this.paymentRepository = paymentRepository;
+    }
+
+    @Transactional
+    public void placeOrder(Order order, Long amount) {
+        // Step 1: Insert order record into DB
+        orderRepository.save(order);
+
+        // Step 2: Deduct funds from user balance
+        paymentRepository.charge(order.getUserId(), amount);
+
+        // If an unhandled RuntimeException occurs, both operations roll back atomically!
+    }
+}
+</code></pre>
+<h3>How It Works Under the Hood (The AOP Lifecycle)</h3>
+<pre><code>Client Invocation
+       │
+       ▼
+[Dynamic Proxy Wrapper]
+       │
+       ├──&gt; 1. Intercepted by TransactionInterceptor
+       ├──&gt; 2. Requests JDBC Connection from PlatformTransactionManager (HikariCP)
+       ├──&gt; 3. Executes connection.setAutoCommit(false)
+       │
+       ▼
+[Target Bean Business Method] (Inserts / Updates executed on the shared connection)
+       │
+       ▼
+[Dynamic Proxy Wrapper Intercepts Return]
+       │
+       ├──&gt; Method returned cleanly  ──&gt; Executes connection.commit()
+       └──&gt; Method threw Exception   ──&gt; Executes connection.rollback()
+       │
+       ▼
+Connection returned to HikariCP Pool
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Parameters of the <code>@Transactional</code> Annotation</h3>
+<p>Spring allows fine-grained customization of transaction behavior:</p>
+<pre><code class="language-java">@Transactional(
+    propagation = Propagation.REQUIRED,
+    isolation = Isolation.READ_COMMITTED,
+    timeout = 10,
+    readOnly = false,
+    rollbackFor = {Exception.class},
+    noRollbackFor = {NonCriticalBusinessException.class}
+)
+</code></pre>
+<h3>Transaction Propagation Behaviors</h3>
+<p>Propagation determines how transaction boundaries behave when a transactional method calls another transactional method:</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Propagation Strategy</th>
+<th style="text-align: left;">Behavior When Transaction Already Exists</th>
+<th style="text-align: left;">Behavior When No Transaction Exists</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>REQUIRED</code></strong> <em>(Default)</em></td>
+<td style="text-align: left;">Joins the existing physical transaction</td>
+<td style="text-align: left;">Creates a brand-new physical transaction</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>REQUIRES_NEW</code></strong></td>
+<td style="text-align: left;"><strong>Suspends</strong> existing transaction; opens an <strong>independent</strong> new transaction</td>
+<td style="text-align: left;">Creates a brand-new transaction</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>NESTED</code></strong></td>
+<td style="text-align: left;">Creates a JDBC <strong>Savepoint</strong> within the existing transaction</td>
+<td style="text-align: left;">Creates a brand-new transaction</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>MANDATORY</code></strong></td>
+<td style="text-align: left;">Joins the existing transaction</td>
+<td style="text-align: left;"><strong>Throws <code>NoTransactionException</code></strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>SUPPORTS</code></strong></td>
+<td style="text-align: left;">Joins the existing transaction</td>
+<td style="text-align: left;">Executes non-transactionally</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>NOT_SUPPORTED</code></strong></td>
+<td style="text-align: left;"><strong>Suspends</strong> existing transaction; executes non-transactionally</td>
+<td style="text-align: left;">Executes non-transactionally</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>NEVER</code></strong></td>
+<td style="text-align: left;"><strong>Throws <code>IllegalTransactionStateException</code></strong></td>
+<td style="text-align: left;">Executes non-transactionally</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Transaction Isolation Levels</h3>
+<p>Isolation levels control data visibility between concurrent database transactions:
+1. <strong><code>DEFAULT</code>:</strong> Uses the default isolation level of the underlying RDBMS (PostgreSQL defaults to <code>READ_COMMITTED</code>; MySQL InnoDB defaults to <code>REPEATABLE_READ</code>).
+2. <strong><code>READ_COMMITTED</code>:</strong> Prevents <strong>Dirty Reads</strong> (reading uncommitted data from other transactions).
+3. <strong><code>REPEATABLE_READ</code>:</strong> Prevents <strong>Dirty Reads</strong> and <strong>Non-Repeatable Reads</strong> (re-reading the same row returns identical data throughout the transaction).
+4. <strong><code>SERIALIZABLE</code>:</strong> Complete physical isolation; prevents Dirty Reads, Non-Repeatable Reads, and <strong>Phantom Reads</strong> via strict range locking or multi-version serialization checks.</p>
+<h3>The Checked Exception Rollback Trap</h3>
+<blockquote>
+<p>[!WARNING]
+<strong>Spring Default Rollback Invariant:</strong>
+By default, Spring <strong>ONLY triggers rollbacks on Unchecked Exceptions (<code>RuntimeException</code> and <code>Error</code>)</strong>.</p>
+<p>If a method throws a <strong>Checked Exception</strong> (e.g., <code>IOException</code>, <code>SQLException</code>, <code>ParseException</code>), Spring will <strong>commit the transaction normally</strong>, persisting potentially inconsistent or corrupt data!</p>
+</blockquote>
+<pre><code class="language-java">// ❌ DANGEROUS DEFECT: Checked exception will commit corrupt database changes!
+@Transactional
+public void processBatchFile(File file) throws IOException {
+    orderRepository.save(new Order());
+    if (!file.exists()) {
+        throw new IOException(&quot;File not found on storage volume!&quot;); // COMMITS ANYWAY!
+    }
+}
+
+// ✅ PRODUCTION STANDARD: Explicitly declare rollback for all Exceptions:
+@Transactional(rollbackFor = Exception.class)
+public void processBatchFileSafe(File file) throws IOException {
+    orderRepository.save(new Order());
+    if (!file.exists()) {
+        throw new IOException(&quot;File not found on storage volume!&quot;); // ROLLS BACK PROPERLY!
+    }
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Resource Binding: <code>TransactionSynchronizationManager</code></h3>
+<p>Spring achieves transaction coordination across multiple repositories and components without passing the <code>Connection</code> object through method parameters:
+1. When a transaction begins, <code>PlatformTransactionManager</code> obtains a physical JDBC <code>Connection</code> from the <code>DataSource</code>.
+2. It binds this connection to the current thread using <code>TransactionSynchronizationManager.bindResource(dataSource, connectionHolder)</code>.
+3. Internally, <code>TransactionSynchronizationManager</code> stores resources in a <code>ThreadLocal&lt;Map&lt;Object, Object&gt;&gt;</code>.
+4. When <code>JdbcTemplate</code> or Hibernate <code>SessionFactory</code> executes a query, it calls <code>DataSourceUtils.getConnection(dataSource)</code>, retrieving the active connection already bound to the calling thread.
+5. Upon commit or rollback, the resources are unbound and the connection is returned to the pool.</p>
+<h3>The <code>readOnly = true</code> Deep Optimization</h3>
+<p>Setting <code>@Transactional(readOnly = true)</code> is an optimization hint that operates across two distinct layers:</p>
+<ol>
+<li><strong>Hibernate / JPA Layer:</strong>
+   - Hibernate sets the <code>Session</code> flush mode to <code>FlushMode.MANUAL</code>.
+   - <strong>Dirty Checking is completely disabled:</strong> Hibernate skips entity snapshot allocation and eliminates the end-of-transaction memory comparison loop. In large batch queries loading 10,000+ entities, this drastically reduces memory usage and saves substantial CPU time.</li>
+<li><strong>JDBC / RDBMS Layer:</strong>
+   - Spring calls <code>connection.setReadOnly(true)</code> on the physical connection.
+   - Database routing infrastructure (e.g. <code>AbstractRoutingDataSource</code>) uses this flag to route read queries directly to <strong>Read Replicas</strong>, offloading the Primary master node.</li>
+</ol>
+<blockquote>
+<p>[!NOTE]
+<code>readOnly = true</code> is primarily an optimization hint. It does not strictly guarantee at the database syntax level that an <code>INSERT</code> statement cannot be executed unless the database driver or replica node strictly enforces read-only mode.</p>
+</blockquote>
+<h3>The <code>REQUIRES_NEW</code> Connection Pool Deadlock Trap</h3>
+<p>A classic production catastrophe under heavy concurrent load occurs when nesting <code>REQUIRES_NEW</code> within an existing transaction:</p>
+<pre><code class="language-java">@Service
+public class OrderService {
+
+    @Autowired
+    private AuditService auditService;
+
+    @Transactional // Outer Transaction: Acquires Connection #1 from HikariCP
+    public void placeOrder(Order order) {
+        orderRepository.save(order);
+        auditService.logAuditRecord(&quot;ORDER_CREATED&quot;); // Calls REQUIRES_NEW
+    }
+}
+
+@Service
+public class AuditService {
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW) // Inner Transaction: Requires Connection #2
+    public void logAuditRecord(String action) {
+        auditRepository.save(new AuditLog(action));
+    }
+}
+</code></pre>
+<h4>Deadlock Execution Mechanics:</h4>
+<ol>
+<li>HikariCP pool size is configured to <strong>10 connections</strong> (<code>maximum-pool-size = 10</code>).</li>
+<li>A sudden traffic spike hits: exactly <strong>10 concurrent HTTP requests</strong> invoke <code>placeOrder()</code>.</li>
+<li>All 10 worker threads acquire <strong>Connection #1</strong> from HikariCP (all 10 connections are exhausted).</li>
+<li>Each thread reaches <code>auditService.logAuditRecord()</code>.</li>
+<li>Because <code>REQUIRES_NEW</code> requires an independent transaction, each thread requests a <strong>second connection</strong> from HikariCP while holding onto its first connection.</li>
+<li>The pool is empty. All 10 threads block waiting for a connection to be released.</li>
+<li>No thread can ever finish its outer transaction to release its first connection.</li>
+<li><strong>Result:</strong> An application-wide <strong>Connection Pool Deadlock</strong>. Every request times out after <code>connection-timeout</code> (typically 30 seconds), causing cascading 500 errors.</li>
+</ol>
+<h3>The Long-Running Transaction Anti-Pattern</h3>
+<pre><code class="language-java">@Transactional
+public void processCheckout(Order order) {
+    orderRepository.save(order);              // 1. Holds DB Connection (5ms)
+    paymentGatewayClient.chargeCard(order);   // 2. ⚠️ REMOTE HTTP CALL (takes 2,500ms!)
+    auditRepository.logSuccess(order);        // 3. Holds DB Connection (5ms)
+}
+</code></pre>
+<p><strong>Architecture Invariant:</strong> Never perform slow external HTTP, gRPC, or file I/O calls inside a <code>@Transactional</code> block. Holding an idle database connection while waiting on network I/O starves the connection pool and collapses application throughput.</p>
+<h3>Transactional Messaging: <code>@TransactionalEventListener</code></h3>
+<p>Emitting events directly to Apache Kafka or RabbitMQ inside <code>@Transactional</code> causes <strong>Phantom Events</strong>: if the message broker receives the event but the database subsequently rolls back during commit, downstream consumers will process events for records that do not exist!</p>
+<p><em>Solution:</em> Use <code>@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)</code> or the <strong>Transactional Outbox Pattern</strong>:</p>
+<pre><code class="language-java">package com.example.listener;
+
+import com.example.event.OrderCreatedEvent;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
+
+@Component
+public class OrderNotificationListener {
+
+    // Guaranteed to execute ONLY after the database transaction has committed cleanly!
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onOrderCommitted(OrderCreatedEvent event) {
+        kafkaProducer.send(&quot;orders-topic&quot;, event);
+    }
+}
+</code></pre>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Will a transaction roll back if an <code>IOException</code> is thrown from a method annotated with <code>@Transactional</code>? How do you guarantee rollback for all exceptions?</h3>
+<p><strong>Answer:</strong>
+<strong>No, the transaction will not roll back.</strong> By default, Spring's declarative transaction manager only rolls back on <strong>Unchecked Exceptions</strong> (subclasses of <code>RuntimeException</code>) and <code>Error</code>. Checked exceptions (like <code>IOException</code>, <code>SQLException</code>, <code>ClassNotFoundException</code>) represent recoverable business conditions under EJB conventions, so Spring commits the transaction despite the exception.</p>
+<p>To guarantee rollback on all exceptions (both checked and unchecked), you must explicitly configure:</p>
+<pre><code class="language-java">@Transactional(rollbackFor = Exception.class)
+</code></pre>
+<h3>2. What is the fundamental difference between <code>Propagation.REQUIRES_NEW</code> and <code>Propagation.NESTED</code> at the database connection level?</h3>
+<p><strong>Answer:</strong>
+- <strong><code>REQUIRES_NEW</code>:</strong> Suspends the outer transaction and opens a completely <strong>independent physical transaction</strong> requiring a <strong>second physical JDBC Connection</strong> from the connection pool. It has its own commit/rollback cycle. A failure in the outer transaction will not roll back the inner transaction once committed.
+- <strong><code>NESTED</code>:</strong> Uses the <strong>exact same physical JDBC Connection</strong> as the outer transaction. It creates a database <strong>Savepoint</strong> (via <code>connection.setSavepoint()</code>). If the nested method fails, it rolls back only to the savepoint, allowing the outer transaction to catch the exception and proceed to commit. Nested requires JDBC 3.0+ driver support and an active outer transaction.</p>
+<h3>3. How can <code>Propagation.REQUIRES_NEW</code> trigger a complete application-wide connection pool deadlock in production under high traffic?</h3>
+<p><strong>Answer:</strong>
+Because <code>REQUIRES_NEW</code> requires an independent connection, each active thread concurrently running an outer <code>@Transactional</code> method and calling an inner <code>@Transactional(REQUIRES_NEW)</code> method holds <strong>two database connections simultaneously</strong>.</p>
+<p>If the number of concurrent incoming requests equals or exceeds the total size of the connection pool (e.g. 10 concurrent requests with a HikariCP pool of 10), all 10 connections are grabbed by the outer transactions. When all 10 threads attempt to acquire their second connection for the inner transaction, the pool is empty. All threads block indefinitely waiting for a connection, causing an unrecoverable connection pool deadlock.</p>
+<h3>4. What technical optimizations occur inside Hibernate and the JDBC driver when <code>readOnly = true</code> is enabled?</h3>
+<p><strong>Answer:</strong>
+1. <strong>Hibernate Optimization:</strong> Hibernate switches its <code>Session</code> flush mode to <code>FlushMode.MANUAL</code>. It skips tracking entity snapshots in the Persistence Context, completely <strong>disabling dirty-checking loops</strong>. At transaction completion, Hibernate does not scan managed entities for state changes, yielding significant memory and CPU savings for read-heavy operations.
+2. <strong>JDBC Driver Optimization:</strong> Spring calls <code>connection.setReadOnly(true)</code> on the physical JDBC connection. The driver and connection pool (such as AWS Aurora or dynamic multi-datasource routers) can use this hint to route the connection directly to read-only replica nodes, preventing read query load on the primary write database.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Elevator Pitch</h3>
+<blockquote>
+<p><strong><code>@Transactional</code></strong> provides declarative transaction management via Spring AOP proxies and <code>PlatformTransactionManager</code>.
+- Wraps business methods in an interceptor chain that manages connection acquisition, sets <code>autoCommit(false)</code>, and triggers <code>commit()</code> on success or <code>rollback()</code> on failure.
+- <strong>Default Rollback:</strong> Triggers <strong>only for <code>RuntimeException</code> and <code>Error</code></strong>. Checked exceptions (<code>IOException</code>, etc.) require explicit <code>rollbackFor = Exception.class</code>.
+- <strong>Key Parameters:</strong> <code>propagation</code> (<code>REQUIRED</code> default, <code>REQUIRES_NEW</code>, <code>NESTED</code>), <code>isolation</code> (concurrency levels), <code>readOnly</code> (disables Hibernate dirty checking), <code>timeout</code>.
+- <strong>Production Watchouts:</strong> Self-invocation bypasses transactional proxies; <code>REQUIRES_NEW</code> can trigger connection pool deadlocks; slow HTTP calls inside transactions exhaust connection pools.</p>
+</blockquote>
+<h3>Propagation Modes Comparison Table</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Mode</th>
+<th style="text-align: left;">Active Tx Exists?</th>
+<th style="text-align: left;">Action Taken</th>
+<th style="text-align: left;">Physical Connections Used</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>REQUIRED</code></strong></td>
+<td style="text-align: left;">Yes</td>
+<td style="text-align: left;">Joins active transaction</td>
+<td style="text-align: left;">1</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>REQUIRED</code></strong></td>
+<td style="text-align: left;">No</td>
+<td style="text-align: left;">Creates new transaction</td>
+<td style="text-align: left;">1</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>REQUIRES_NEW</code></strong></td>
+<td style="text-align: left;">Yes</td>
+<td style="text-align: left;">Suspends active; creates independent new transaction</td>
+<td style="text-align: left;"><strong>2 (Deadlock Risk)</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>NESTED</code></strong></td>
+<td style="text-align: left;">Yes</td>
+<td style="text-align: left;">Creates Savepoint within existing transaction</td>
+<td style="text-align: left;">1</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>MANDATORY</code></strong></td>
+<td style="text-align: left;">No</td>
+<td style="text-align: left;"><strong>Throws Exception</strong></td>
+<td style="text-align: left;">0</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>NEVER</code></strong></td>
+<td style="text-align: left;">Yes</td>
+<td style="text-align: left;"><strong>Throws Exception</strong></td>
+<td style="text-align: left;">0</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Red Flags (DO NOT Say)</h3>
+<ul>
+<li>❌ <em>"Spring automatically rolls back transactions for all exceptions by default."</em> (Checked exceptions commit by default; only <code>RuntimeException</code> and <code>Error</code> trigger rollback).</li>
+<li>❌ <em>"Setting <code>readOnly = true</code> physically prevents any INSERT or UPDATE statements from being run by the database."</em> (It is an optimization hint to Hibernate and drivers, not an infallible database security guarantee).</li>
+<li>❌ <em>"REQUIRES_NEW and NESTED are identical."</em> (REQUIRES_NEW uses a separate connection; NESTED uses JDBC Savepoints on the same connection).</li>
+<li>❌ <em>"It is fine to make external REST API calls inside <code>@Transactional</code>."</em> (Holding DB connections across slow network calls exhausts connection pools).</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>Why Transactional does not work with self-invocation</li>
+<li>How to solve the self-invocation problem</li>
+<li>What is a proxy in Spring</li>
+<li>When does Spring create a proxy</li>
+<li>What is AOP Aspect-Oriented Programming</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="why-transactional-does-not-work-with-self-invocation.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Why Transactional does not work with self-invocation</span><span class="lv s">ADV</span></a><a href="how-to-solve-the-self-invocation-problem.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How to solve the self-invocation problem</span><span class="lv s">ADV</span></a><a href="what-is-auto-configuration-in-spring-boot.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is auto-configuration in Spring Boot</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Spring &amp; Spring Boot</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

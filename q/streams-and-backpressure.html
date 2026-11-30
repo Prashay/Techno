@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Streams and backpressure · Techno</title>
+<meta name="description" content="Streams and backpressure — Advanced Frontend interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="streams-and-backpressure" data-track="frontend">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layout"/></svg><a href="../topics.html#frontend">Frontend</a><svg class="i sm"><use href="#i-chev"/></svg><span>Node.js for backend engineers</span></div>
+<h1>Streams and backpressure</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Node.js for backend engineers</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> A stream moves data in small chunks, and <em>backpressure</em> makes a fast producer pause when a slow consumer is full.</p>
+<p><strong>Story:</strong> Think of filling water bottles from a tank with a pipe.
+- You do not carry the whole tank at once. Water flows bit by bit (chunks).
+- If the bottle is full, you close the tap until the next bottle is ready. That is backpressure.
+- Without it, water spills on the floor. In Node, "spilling" means data piling up in memory until the process crashes.</p>
+<p><strong>How it works:</strong>
+1. <strong>Readable:</strong> a source of data (file, HTTP request, DB cursor).
+2. <strong>Writable:</strong> a destination (file, HTTP response, socket).
+3. <strong>Duplex / Transform:</strong> both. A Transform changes data on the way (gzip, CSV formatting).
+4. Each stream has a buffer limit called <strong><code>highWaterMark</code></strong> (default 64 KB for byte streams since Node 22; 16 objects in object mode).
+5. <code>writable.write(chunk)</code> returns <strong><code>false</code></strong> when the buffer is above the limit. The producer must stop and wait for the <strong><code>'drain'</code></strong> event.
+6. <strong><code>pipeline()</code></strong> from <code>node:stream/promises</code> connects streams, handles backpressure, forwards errors and closes everything on failure. Prefer it over <code>.pipe()</code>, which does not clean up on errors.</p>
+<p><strong>Diagram: CSV export.</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    DB[&quot;DB cursor (Readable, page by page)&quot;] --&gt; CSV[&quot;To CSV lines (Transform)&quot;]
+    CSV --&gt; GZ[&quot;gzip (Transform)&quot;]
+    GZ --&gt; RES[&quot;HTTP response (Writable)&quot;]
+    RES -.-&gt;|&quot;buffer full: pause&quot;| DB
+</pre></figure>
+<p><strong>Example 1: backpressure by hand (run with Node 24).</strong></p>
+<pre><code class="language-javascript">const { Writable } = require('node:stream');
+
+// A slow consumer: takes 10 ms per chunk, buffer limit of 3 chunks.
+const slow = new Writable({
+  highWaterMark: 3,
+  objectMode: true,
+  write(chunk, _enc, done) { setTimeout(done, 10); },
+});
+
+let i = 0, pauses = 0;
+function produce() {
+  while (i &lt; 20) {
+    const ok = slow.write(`row ${i++}`);   // false means &quot;my buffer is full&quot;
+    if (!ok) {
+      pauses++;
+      slow.once('drain', produce);         // wait, then continue
+      return;
+    }
+  }
+  slow.end(() =&gt; console.log(`wrote ${i} rows, paused ${pauses} times`));
+}
+produce();
+</code></pre>
+<p>Real output: <code>wrote 20 rows, paused 6 times</code>. Memory stayed small because the producer waited.</p>
+<p><strong>Example 2: export 100,000 rows as a gzipped CSV with <code>pipeline()</code>.</strong></p>
+<pre><code class="language-javascript">// export.mjs (ES module, so top-level await works)
+import { pipeline } from 'node:stream/promises';
+import fs from 'node:fs';
+import zlib from 'node:zlib';
+
+async function* rowsFromDb() {             // pretend: read the DB page by page
+  yield 'id,name,amount\n';
+  for (let page = 0; page &lt; 100; page++) {
+    for (let r = 0; r &lt; 1000; r++) {
+      const id = page * 1000 + r;
+      yield `${id},customer-${id},${(id % 500) + 0.99}\n`;
+    }
+  }
+}
+
+await pipeline(                            // backpressure, errors and cleanup in one call
+  rowsFromDb,
+  zlib.createGzip(),
+  fs.createWriteStream('orders.csv.gz'),   // in a web handler, use the response object here
+);
+</code></pre>
+<p>Real result: a 516 KB file with 100,001 lines. The process used about 76 MB RSS in total. Building the whole CSV as one string first would hold every row in memory at once.</p>
+<p>In an HTTP handler, pass <code>res</code> as the last stage. If the client disconnects, <code>pipeline</code> destroys the other streams and stops the DB reads.</p>
+<p><strong>Good and bad:</strong>
+| Good | Bad |
+|---|---|
+| Constant memory for any file size | Harder to debug than "load all, then process" |
+| First bytes reach the user fast | Errors in the middle: headers (200 OK) are already sent |
+| <code>pipeline()</code> cleans up on errors and client disconnects | Ignoring <code>write()</code> returning false breaks backpressure |</p>
+<p><strong>When to use / when not to use:</strong>
+- Use for big files, uploads, exports, proxying, log processing.
+- For a 5 KB JSON response, a normal <code>res.json()</code> is simpler.</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"Streams process data in chunks, so memory stays flat even for a 10 GB file. Backpressure means the writer tells the reader to slow down: write returns false when the buffer passes highWaterMark, and you wait for drain. I use pipeline from stream/promises, because it handles backpressure, errors and cleanup. For a big CSV export, I stream rows from a DB cursor through a transform and gzip straight into the response."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>What happens without backpressure?</strong> The fast side keeps buffering in memory. Heap grows until the process crashes with "out of memory".
+- <strong>Java equivalent?</strong> Reactive Streams <code>request(n)</code> in Java's Flow API or Reactor. Same idea: the consumer controls the speed. See java-concurrency.md.
+- <strong>What is object mode?</strong> The stream moves JS objects instead of bytes. <code>highWaterMark</code> then counts objects, not bytes.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="eventemitter-in-depth.html"><svg class="i"><use href="#i-msg-q"/></svg><span>EventEmitter in depth</span><span class="lv m">INT</span></a><a href="buffers-and-binary-data.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Buffers and binary data</span><span class="lv m">INT</span></a><a href="async-error-handling.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Async error handling</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Frontend</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

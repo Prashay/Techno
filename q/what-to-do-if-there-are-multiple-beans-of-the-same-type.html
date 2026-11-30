@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What to do if there are multiple beans of the same type · Techno</title>
+<meta name="description" content="What to do if there are multiple beans of the same type — Intermediate Spring &amp; Spring Boot interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-to-do-if-there-are-multiple-beans-of-the-same-type" data-track="spring">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-leaf"/></svg><a href="../topics.html#spring">Spring &amp; Spring Boot</a><svg class="i sm"><use href="#i-chev"/></svg><span>Spring Spring Boot</span></div>
+<h1>What to do if there are multiple beans of the same type</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Spring Spring Boot</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p>When the Spring IoC container finds <strong>multiple candidate beans of the same interface or class type</strong> during dependency injection, startup halts with a fatal exception:
+<code>NoUniqueBeanDefinitionException: No qualifying bean of type 'PaymentService' available: expected single matching bean but found 2: cardPaymentService, paypalPaymentService</code>.</p>
+<pre><code class="language-java">public interface PaymentService {
+    void pay(BigDecimal amount);
+}
+
+@Component
+public class CardPaymentService implements PaymentService { ... }
+
+@Component
+public class PaypalPaymentService implements PaymentService { ... }
+</code></pre>
+<h3>The 3 Primary Disambiguation Solutions</h3>
+<h4>1. <code>@Primary</code> (Designate a Global Default)</h4>
+<p>Marks one candidate bean as the default choice when no specific qualifier is requested:</p>
+<pre><code class="language-java">@Component
+@Primary // Selected automatically if no @Qualifier is specified
+public class CardPaymentService implements PaymentService { ... }
+</code></pre>
+<h4>2. <code>@Qualifier</code> (Explicit Selection at Injection Point)</h4>
+<p>Explicitly specifies the exact bean name to inject:</p>
+<pre><code class="language-java">@Service
+public class CheckoutService {
+
+    private final PaymentService paymentService;
+
+    public CheckoutService(@Qualifier(&quot;paypalPaymentService&quot;) PaymentService paymentService) {
+        this.paymentService = paymentService;
+    }
+}
+</code></pre>
+<h4>3. Match <code>byName</code> (Parameter / Field Name Fallback)</h4>
+<p>If no qualifier is provided, Spring checks if the parameter or field name matches an existing bean name:</p>
+<pre><code class="language-java">@Service
+public class CheckoutService {
+
+    // Matches the bean named &quot;paypalPaymentService&quot; as a fallback
+    public CheckoutService(PaymentService paypalPaymentService) { ... }
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Precedence Resolution Hierarchy</h3>
+<p>When resolving an ambiguous dependency across multiple candidate beans, Spring evaluates criteria in a strict hierarchical order:</p>
+<pre><code>1. @Qualifier (Explicit name or custom meta-qualifier — HIGHEST PRECEDENCE)
+             │
+             ├── Found -&gt; ✅ Injected
+             ▼
+2. @Primary (Designates the default bean for this type)
+             │
+             ├── Found -&gt; ✅ Injected
+             ▼
+3. @Priority (jakarta.annotation.Priority — Lowest integer value wins)
+             │
+             ├── Found -&gt; ✅ Injected
+             ▼
+4. Fallback by Name (Matches parameter or field name against bean ID)
+             │
+             ├── Found -&gt; ✅ Injected
+             ▼
+❌ NoUniqueBeanDefinitionException (Ambiguity cannot be resolved)
+</code></pre>
+<blockquote>
+<p>[!IMPORTANT]
+<strong>The <code>@Qualifier</code> Invariant:</strong>
+<code>@Qualifier</code> <strong>always overrides</strong> <code>@Primary</code>. If <code>BeanA</code> is marked with <code>@Primary</code>, but an injection point specifies <code>@Qualifier("beanB")</code>, Spring injects <code>beanB</code>. <code>@Primary</code> only takes effect when no qualifier is requested.</p>
+</blockquote>
+<h3>Implementing the Strategy Pattern via Map &amp; List Injection</h3>
+<p>Instead of forcing the selection of a single bean, Spring allows you to inject <strong>all implementations</strong> of an interface simultaneously as a <code>Map&lt;String, T&gt;</code> or <code>List&lt;T&gt;</code>. This is the canonical way to implement the <strong>Strategy Pattern</strong>:</p>
+<pre><code class="language-java">package com.example.service;
+
+import org.springframework.stereotype.Service;
+import java.math.BigDecimal;
+import java.util.Map;
+
+@Service
+public class PaymentDispatcher {
+
+    // Spring automatically populates this map:
+    // Key (String)   = Bean name (&quot;cardPaymentService&quot;, &quot;paypalPaymentService&quot;)
+    // Value (Object) = Bean instance
+    private final Map&lt;String, PaymentService&gt; paymentServices;
+
+    public PaymentDispatcher(Map&lt;String, PaymentService&gt; paymentServices) {
+        this.paymentServices = paymentServices;
+    }
+
+    public void processPayment(String paymentMethod, BigDecimal amount) {
+        PaymentService service = paymentServices.get(paymentMethod);
+        if (service == null) {
+            throw new IllegalArgumentException(&quot;Unsupported payment provider: &quot; + paymentMethod);
+        }
+        service.pay(amount); // O(1) dynamic strategy dispatch without if-else or switch!
+    }
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Type-Safe Custom Qualifiers (Eliminating Fragile Strings)</h3>
+<p>Using raw string literals like <code>@Qualifier("paypalPaymentService")</code> introduces runtime fragility: typos are not caught by the compiler and fail only upon application startup.</p>
+<h4>The Solution: Meta-Qualifier Annotations</h4>
+<p>Create a custom annotation meta-annotated with <code>@Qualifier</code>:</p>
+<pre><code class="language-java">package com.example.annotation;
+
+import org.springframework.beans.factory.annotation.Qualifier;
+import java.lang.annotation.*;
+
+@Target({ElementType.FIELD, ElementType.PARAMETER, ElementType.TYPE, ElementType.METHOD})
+@Retention(RetentionPolicy.RUNTIME)
+@Qualifier // Marks this annotation as a Spring Qualifier
+public @interface PayPal {
+}
+</code></pre>
+<h4>Application on Bean and Injection Point:</h4>
+<pre><code class="language-java">// 1. Mark the Bean:
+@Component
+@PayPal
+public class PaypalPaymentService implements PaymentService { ... }
+
+// 2. Inject with Compile-Time Verification:
+@Service
+public class CheckoutService {
+
+    private final PaymentService paymentService;
+
+    public CheckoutService(@PayPal PaymentService paymentService) {
+        this.paymentService = paymentService; // 100% type-safe and refactoring-resilient!
+    }
+}
+</code></pre>
+<h3>Advanced Multi-Attribute Custom Qualifiers</h3>
+<p>Custom qualifiers can declare attributes (including Enums) for multi-dimensional disambiguation:</p>
+<pre><code class="language-java">@Target({ElementType.FIELD, ElementType.PARAMETER, ElementType.TYPE, ElementType.METHOD})
+@Retention(RetentionPolicy.RUNTIME)
+@Qualifier
+public @interface DatabaseRouting {
+    StorageType value();
+}
+
+public enum StorageType { RELATIONAL, ANALYTICS, CACHE }
+</code></pre>
+<pre><code class="language-java">@Bean
+@DatabaseRouting(StorageType.ANALYTICS)
+public DataSource analyticsDataSource() { ... }
+
+@Service
+public class ReportingService {
+    public ReportingService(@DatabaseRouting(StorageType.ANALYTICS) DataSource dataSource) { ... }
+}
+</code></pre>
+<h3>What Happens if Multiple Beans Have <code>@Primary</code>?</h3>
+<p>If two or more beans of the same type are both annotated with <code>@Primary</code>:
+1. Spring detects that ambiguity resolution via <code>@Primary</code> has failed.
+2. The container immediately throws:
+   <code>NoUniqueBeanDefinitionException: more than one 'primary' bean found among candidates: [cardPaymentService, cryptoPaymentService]</code>.
+3. To resolve this, remove <code>@Primary</code> from one candidate, use <code>@Priority</code> to establish an explicit ordering hierarchy, or switch to <code>@Qualifier</code>.</p>
+<h3><code>@Priority</code> vs <code>@Order</code> Disambiguation Difference</h3>
+<ul>
+<li><strong><code>jakarta.annotation.Priority</code>:</strong> Recognized by Spring to disambiguate <strong>single bean injection points</strong> (when multiple candidates exist, the lowest integer value wins).</li>
+<li><strong><code>@Order</code> / <code>Ordered</code>:</strong> Used <strong>exclusively for sorting elements inside collections</strong> (<code>List&lt;T&gt;</code>). <code>@Order</code> does <strong>not</strong> disambiguate single-target injection points!</li>
+</ul>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. What happens if two beans of the exact same type are both annotated with <code>@Primary</code>?</h3>
+<p><strong>Answer:</strong>
+Spring will abort startup and throw a <strong><code>NoUniqueBeanDefinitionException</code></strong>:
+<code>more than one 'primary' bean found among candidates: [beanA, beanB]</code>.</p>
+<p>The <code>@Primary</code> annotation is designed to designate a unique, singular default bean. If multiple beans claim primary status, Spring treats this as a conflicting configuration and refuses to guess which default should take precedence.</p>
+<h3>2. Does <code>@Primary</code> override <code>@Qualifier</code>, or does <code>@Qualifier</code> override <code>@Primary</code>?</h3>
+<p><strong>Answer:</strong>
+<strong><code>@Qualifier</code> always overrides <code>@Primary</code>.</strong></p>
+<p><code>@Primary</code> serves as a fallback default when an injection point requests a bean by type without specifying any qualifier. When an injection point explicitly declares <code>@Qualifier("specificBean")</code>, Spring narrows the search exclusively to beans bearing that qualifier, completely bypassing any beans marked with <code>@Primary</code>.</p>
+<h3>3. How can you implement the Strategy Pattern in Spring Boot using dependency injection without writing manual factory or switch statements?</h3>
+<p><strong>Answer:</strong>
+By injecting a <strong><code>Map&lt;String, StrategyInterface&gt;</code></strong> into the consumer component. </p>
+<p>Spring automatically detects that the injection target is a <code>Map</code> of beans implementing <code>StrategyInterface</code>. It populates the map with all available beans, where each map key is the bean's registered name (<code>beanName</code>) and each value is the corresponding bean instance. At runtime, the dispatcher executes strategy lookup in $O(1)$ time via <code>map.get(strategyKey)</code>.</p>
+<h3>4. Why and how should you create custom type-safe annotations with <code>@Qualifier</code> instead of using string literals?</h3>
+<p><strong>Answer:</strong>
+Using string literals (<code>@Qualifier("orderService")</code>) is error-prone: typos cannot be detected by the Java compiler, and IDE refactoring tools will not automatically update strings when bean classes or methods are renamed.</p>
+<p>To create a type-safe qualifier:
+1. Define a custom annotation and annotate it with Spring's <strong><code>@Qualifier</code></strong> meta-annotation.
+2. Annotate the component class or <code>@Bean</code> method with your custom annotation.
+3. Annotate the constructor parameter or field at the injection point with your custom annotation.
+This provides full compile-time checking, IDE autocompletion, and refactoring safety.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Elevator Pitch</h3>
+<blockquote>
+<p>When multiple beans of the same type exist, Spring throws <code>NoUniqueBeanDefinitionException</code>.
+Resolving multiple beans:
+1. <strong><code>@Primary</code>:</strong> Designates a default bean for general injection points.
+2. <strong><code>@Qualifier("name")</code>:</strong> Explicitly targets a specific bean; <strong>always trumps <code>@Primary</code></strong>.
+3. <strong>Custom Qualifiers:</strong> Meta-annotations with <code>@Qualifier</code> that provide type-safe, refactoring-resilient disambiguation without string typos.
+4. <strong><code>Map&lt;String, T&gt;</code> Injection:</strong> Injects all matching beans for $O(1)$ Strategy Pattern dispatch.
+5. <strong><code>@Priority</code>:</strong> Jakarta standard using integer ranking (lowest wins) to resolve single bean conflicts.</p>
+</blockquote>
+<h3>Resolution Priority Summary</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Priority</th>
+<th style="text-align: left;">Mechanism</th>
+<th style="text-align: left;">Behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>1 (Highest)</strong></td>
+<td style="text-align: left;"><code>@Qualifier</code> / Custom Qualifier</td>
+<td style="text-align: left;">Explicitly targets matching qualifier</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>2</strong></td>
+<td style="text-align: left;"><code>@Primary</code></td>
+<td style="text-align: left;">Chooses default bean if no qualifier is requested</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>3</strong></td>
+<td style="text-align: left;"><code>@Priority</code></td>
+<td style="text-align: left;">Lowest integer priority wins</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>4 (Lowest)</strong></td>
+<td style="text-align: left;">Fallback <code>byName</code></td>
+<td style="text-align: left;">Matches parameter name to bean ID</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Red Flags (DO NOT Say)</h3>
+<ul>
+<li>❌ <em>"@Primary overrides @Qualifier."</em> (<code>@Qualifier</code> has higher precedence and always wins).</li>
+<li>❌ <em>"Injecting a <code>Map&lt;String, T&gt;</code> only injects the <code>@Primary</code> bean."</em> (It injects all registered beans of type <code>T</code> keyed by their bean IDs).</li>
+<li>❌ <em>"@Order can be used to pick which single bean gets injected."</em> (<code>@Order</code> only controls sorting inside <code>List&lt;T&gt;</code>; it does not disambiguate single bean injection).</li>
+<li>❌ <em>"You can have multiple <code>@Primary</code> beans for the same type to have multiple fallbacks."</em> (Multiple <code>@Primary</code> annotations throw <code>NoUniqueBeanDefinitionException</code>).</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>What is Qualifier</li>
+<li>What does the Autowired annotation do</li>
+<li>What is a Configuration class</li>
+<li>Difference between Component Service Repository Controller</li>
+<li>What are profiles in Spring</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-qualifier.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Qualifier</span><span class="lv m">INT</span></a><a href="what-are-profiles-in-spring.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What are profiles in Spring</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Spring &amp; Spring Boot</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

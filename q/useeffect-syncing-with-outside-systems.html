@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>useEffect: syncing with outside systems · Techno</title>
+<meta name="description" content="useEffect: syncing with outside systems — Intermediate Frontend interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="useeffect-syncing-with-outside-systems" data-track="frontend">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layout"/></svg><a href="../topics.html#frontend">Frontend</a><svg class="i sm"><use href="#i-chev"/></svg><span>Hooks in depth</span></div>
+<h1>useEffect: syncing with outside systems</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Hooks in depth</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> <code>useEffect</code> keeps your component in sync with something outside React, like a network connection, a browser API or a third-party widget.</p>
+<p><strong>Story:</strong> You rent a room in a hotel. When you check in (mount), you switch on the AC. When you change to another room (dependency change), you switch off the old AC and switch on the new one. When you check out (unmount), you switch it off. The cleanup is as important as the setup.</p>
+<p><strong>How it works:</strong>
+1. <code>useEffect(setup, deps)</code>. React runs <code>setup</code> <strong>after</strong> the commit and paint.
+2. <code>setup</code> can return a <strong>cleanup</strong> function.
+3. When a value in <code>deps</code> changes, React runs the old cleanup, then the new setup.
+4. On unmount, React runs the cleanup.
+5. Every reactive value used inside (props, state, functions made in the component) must be in <code>deps</code>. The lint rule <code>react-hooks/exhaustive-deps</code> checks this.</p>
+<p><strong>The owner's sample: what is wrong here?</strong></p>
+<pre><code class="language-tsx">function Profile({ userId }: { userId: string }) {
+  const [user, setUser] = useState&lt;User | null&gt;(null);
+  useEffect(() =&gt; {
+    fetchUser(userId).then(setUser);
+  }, []); // runs only once
+  return &lt;h1&gt;{user?.name}&lt;/h1&gt;;
+}
+</code></pre>
+<p>Problems:
+1. <strong>Missing dependency.</strong> <code>userId</code> is used but not in <code>[]</code>. If the user goes from profile 1 to profile 2, React keeps showing user 1. The lint rule warns about this.
+2. <strong>Race condition (stale response).</strong> Add <code>userId</code> to deps and a new bug appears. The request for user 1 is slow, the request for user 2 is fast. User 2 arrives first, then user 1 overwrites it. The page shows the wrong person.
+3. <strong>No cleanup.</strong> If the component unmounts, the request keeps running and still calls <code>setUser</code>. The network work is wasted.
+4. <strong>No loading or error state.</strong> A failed request shows an empty title forever.
+5. <strong>Double fetch in development.</strong> <code>StrictMode</code> runs the effect twice. Without cleanup you send two requests.
+6. <strong>No cache and no sharing.</strong> Two components that need the same user send two requests. Coming back to the page fetches again.</p>
+<p><strong>Diagram:</strong> the race condition.</p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant UI
+    participant API
+    UI-&gt;&gt;API: GET user 1 (slow)
+    UI-&gt;&gt;API: GET user 2 (fast)
+    API--&gt;&gt;UI: user 2
+    Note over UI: shows user 2
+    API--&gt;&gt;UI: user 1
+    Note over UI: overwrites with user 1 (wrong)
+</pre></figure>
+<p><strong>Fixed version:</strong></p>
+<pre><code class="language-tsx">function Profile({ userId }: { userId: string }) {
+  const [user, setUser] = useState&lt;User | null&gt;(null);
+  const [error, setError] = useState&lt;Error | null&gt;(null);
+
+  useEffect(() =&gt; {
+    const controller = new AbortController();
+    let ignore = false; // set to true when this effect is cleaned up
+    setUser(null);
+    setError(null);
+    fetch(`/api/users/${userId}`, { signal: controller.signal })
+      .then(res =&gt; { if (!res.ok) throw new Error(`HTTP ${res.status}`); return res.json(); })
+      .then(data =&gt; { if (!ignore) setUser(data); }) // drop stale responses
+      .catch(err =&gt; { if (!ignore &amp;&amp; err.name !== &quot;AbortError&quot;) setError(err); });
+    return () =&gt; { ignore = true; controller.abort(); }; // cleanup: cancel and ignore
+  }, [userId]); // re-run when userId changes
+
+  if (error) return &lt;p&gt;Could not load user.&lt;/p&gt;;
+  if (!user) return &lt;p&gt;Loading…&lt;/p&gt;;
+  return &lt;h1&gt;{user.name}&lt;/h1&gt;;
+}
+</code></pre>
+<ul>
+<li><code>AbortController</code> cancels the old HTTP request. It saves network and server work.</li>
+<li>The <code>ignore</code> flag is a second guard. Some libraries cannot be aborted, and a response can arrive just before the abort.</li>
+</ul>
+<p><strong>Why a data library is better:</strong> this is 20 lines for one request, and it still has no cache, no retry and no sharing. In a real app use TanStack Query, SWR, RTK Query, or your framework's loader or Server Components.</p>
+<pre><code class="language-tsx">function Profile({ userId }: { userId: string }) {
+  const { data: user, isPending, error } = useQuery({
+    queryKey: [&quot;user&quot;, userId], // cache key: same key means shared, de-duplicated request
+    queryFn: ({ signal }) =&gt; fetch(`/api/users/${userId}`, { signal }).then(r =&gt; r.json()),
+  });
+  if (error) return &lt;p&gt;Could not load user.&lt;/p&gt;;
+  if (isPending) return &lt;p&gt;Loading…&lt;/p&gt;;
+  return &lt;h1&gt;{user.name}&lt;/h1&gt;;
+}
+</code></pre>
+<p>More in <a href="#data-fetching-in-a-large-app">Data fetching</a>.</p>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Every used value in deps; trust the lint rule</td>
+<td><code>// eslint-disable-next-line</code> to hide a missing dependency</td>
+</tr>
+<tr>
+<td>Cleanup for every subscription, timer, listener and request</td>
+<td>Setup without cleanup</td>
+</tr>
+<tr>
+<td>Data library for server data</td>
+<td>Hand-written fetch effects in every component</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"That effect has three bugs. userId is missing from the dependencies, so the profile never changes. If I add it, I get a race condition where an old slow response overwrites a new one. And there is no cleanup. I fix it with userId in deps, an AbortController and an ignore flag in the cleanup. In a real app I would not hand-write this. I would use TanStack Query or the framework's data loading, which gives caching, de-duplication and retries."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Why not make the effect function <code>async</code>?</strong> An effect must return nothing or a cleanup function. An async function returns a promise. Define an async function inside and call it.
+- <strong>Why did the request run twice in development?</strong> <code>StrictMode</code> mounts, cleans up and mounts again to check your cleanup. It does not happen in production.
+- <strong><code>useEffect</code> with no deps array vs <code>[]</code>?</strong> No array: runs after every render. <code>[]</code>: runs after the first mount only (and twice in dev StrictMode).</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="when-not-to-use-useeffect.html"><svg class="i"><use href="#i-msg-q"/></svg><span>When NOT to use useEffect</span><span class="lv m">INT</span></a><a href="stale-closures.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Stale closures</span><span class="lv m">INT</span></a><a href="useref-usememo-usecallback-custom-hooks.html"><svg class="i"><use href="#i-msg-q"/></svg><span>useRef, useMemo, useCallback, custom hooks</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Frontend</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

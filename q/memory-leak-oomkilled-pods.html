@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Memory leak / OOMKilled pods · Techno</title>
+<meta name="description" content="Memory leak / OOMKilled pods — Advanced DevOps &amp; cloud interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="memory-leak-oomkilled-pods" data-track="devops">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cloud"/></svg><a href="../topics.html#devops">DevOps &amp; cloud</a><svg class="i sm"><use href="#i-chev"/></svg><span>Debugging a production incident: step by step</span></div>
+<h1>Memory leak / OOMKilled pods</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Debugging a production incident: step by step</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Find out whether the JVM heap is full (Java <code>OutOfMemoryError</code>) or the container went over its memory limit (Kubernetes <code>OOMKilled</code>), because the fixes are different.</p>
+<p><strong>Symptoms:</strong> pods restart every few hours. <code>kubectl describe pod</code> shows <code>Last State: Terminated, Reason: OOMKilled, Exit Code: 137</code>. Memory graph is a saw: grows slowly, drops at restart.</p>
+<p><strong>What to look at:</strong>
+1. Two different problems:</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th></th>
+<th><code>java.lang.OutOfMemoryError: Java heap space</code></th>
+<th><code>OOMKilled</code> (exit code 137)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Who kills</td>
+<td>The JVM itself</td>
+<td>The Linux kernel, because the container passed its memory limit</td>
+</tr>
+<tr>
+<td>Where you see it</td>
+<td>App logs</td>
+<td><code>kubectl describe pod</code></td>
+</tr>
+<tr>
+<td>Usual cause</td>
+<td>Heap leak or heap too small</td>
+<td>Heap + non-heap (metaspace, thread stacks, direct buffers) bigger than the limit</td>
+</tr>
+</tbody>
+</table></div>
+<ol start="2">
+<li>Heap graph after GC: <code>jvm_memory_used_bytes{area="heap"}</code>. If the "floor" after each GC rises over hours, it is a <strong>leak</strong>.</li>
+<li>Heap dump: start the JVM with <code>-XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/dumps</code>, or take one by hand:
+   <code>bash
+   kubectl -n shop exec order-7c9f-abc -- jcmd 1 GC.class_histogram | head -20  # biggest object types now
+   kubectl -n shop exec order-7c9f-abc -- jcmd 1 GC.heap_dump /dumps/heap.hprof # full dump; pauses the app</code>
+   Open the <code>.hprof</code> in Eclipse MAT or IntelliJ. Look at "dominator tree": which object holds the most memory?
+   A heap dump contains passwords and user data. Treat it as secret, delete after use.</li>
+<li>Non-heap: start with <code>-XX:NativeMemoryTracking=summary</code>, then <code>jcmd 1 VM.native_memory summary</code>.</li>
+<li>Container sizing: use <code>-XX:MaxRAMPercentage=75</code> (not a fixed <code>-Xmx</code> that may be bigger than the limit). Leave 25% for non-heap.</li>
+<li>If the image has no JDK tools (distroless), use <code>kubectl debug</code> with an ephemeral container that has a JDK.</li>
+<li>Node.js: <code>process_resident_memory_bytes</code> and heap used; take a heap snapshot with <code>--heapsnapshot-signal=SIGUSR2</code> or the inspector. See nodejs.md.</li>
+</ol>
+<p><strong>Likely causes:</strong> unbounded cache (a <code>static Map</code> that only grows), ThreadLocal not cleared, listeners never removed, loading a whole table into memory, too many threads, <code>-Xmx</code> larger than the container limit.</p>
+<p><strong>Fix:</strong> bound caches (Caffeine with max size and TTL), page through big queries, clean up ThreadLocals and MDC, fix sizing.</p>
+<p><strong>Prevent:</strong> alert when memory working set &gt; 90% of limit, load test for hours (soak test), heap dump on OOM turned on.</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"First I check whether it is a Java heap OutOfMemoryError or a Kubernetes OOMKill with exit code 137. For a heap leak I look at heap-after-GC rising over time, then take a heap dump with jcmd and check the dominator tree in Eclipse MAT. For OOMKilled I check that heap plus non-heap fits in the limit, using MaxRAMPercentage around 75%."</p>
+</blockquote></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="high-cpu.html"><svg class="i"><use href="#i-msg-q"/></svg><span>High CPU</span><span class="lv m">INT</span></a><a href="database-is-slow-slow-queries-locks-pool-exhausted.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Database is slow (slow queries, locks, pool exhausted)</span><span class="lv m">INT</span></a><a href="kafka-consumer-lag-growing.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Kafka consumer lag growing</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>DevOps &amp; cloud</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

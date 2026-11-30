@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What are GC roots · Techno</title>
+<meta name="description" content="What are GC roots — Intermediate JVM, memory &amp; GC interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-are-gc-roots" data-track="jvm">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cpu"/></svg><a href="../topics.html#jvm">JVM, memory &amp; GC</a><svg class="i sm"><use href="#i-chev"/></svg><span>Memory and Garbage Collection</span></div>
+<h1>What are GC roots</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Memory and Garbage Collection</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p>A <strong>GC Root (Garbage Collection Root)</strong> is a fundamental anchor object in Java memory that is guaranteed to be reachable and serves as the starting point for the JVM's Tracing Garbage Collector during <strong>Reachability Analysis</strong>.</p>
+<h3>The Family Tree Analogy</h3>
+<p>Imagine an inverted family tree. The roots at the top are the <strong>GC Roots</strong>. The Garbage Collector traverses downward along the branches (object references) to discover all attached leaves (objects in the heap). Any object that has an unbroken chain of strong references from at least one GC Root is considered <strong>reachable (live)</strong>. Any disconnected object—or any isolated cycle of objects referencing each other—is declared <strong>unreachable (dead)</strong> and reclaimed.</p>
+<pre><code>[GC Root: Thread Stack Frame]
+         │
+         ▼
+    [Object A] ──► [Object B] ──► [Object C]    &lt;-- ALL ALIVE (Reachable from Root)
+
+    [Object X] ◄───► [Object Y]                 &lt;-- DEAD / GARBAGE (Unreachable from Root,
+                                                     despite circular references)
+</code></pre>
+<h3>Core GC Root Categories</h3>
+<ol>
+<li><strong>Thread Stack Variables:</strong> Local variables and method parameters inside currently executing stack frames.</li>
+<li><strong>Static Fields:</strong> References stored in static variables of loaded classes (<code>java.lang.Class</code> instances).</li>
+<li><strong>Active Thread Objects:</strong> All running <code>java.lang.Thread</code> instances registered in the JVM runtime.</li>
+<li><strong>JNI References:</strong> Global and local pointers created inside native C/C++ code via the Java Native Interface.</li>
+<li><strong>Synchronization Monitors:</strong> Objects currently locked inside <code>synchronized</code> blocks or waiting in monitor queues.</li>
+</ol>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>1. HotSpot Internal GC Root Classification</h3>
+<p>HotSpot organizes GC Roots into distinct, rigorously tracked runtime categories:</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">GC Root Category</th>
+<th style="text-align: left;">Description</th>
+<th style="text-align: left;">Storage Location</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>Stack Local</code></strong></td>
+<td style="text-align: left;">Local variables and operand stack slots in active frames across all threads</td>
+<td style="text-align: left;">Operating System Thread Stack</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>Static Field</code></strong></td>
+<td style="text-align: left;">Static references attached to loaded classes</td>
+<td style="text-align: left;">Java Heap (inside <code>java.lang.Class</code> mirror)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>Active Thread</code></strong></td>
+<td style="text-align: left;">Running <code>java.lang.Thread</code> objects registered in the JVM thread list</td>
+<td style="text-align: left;">Java Heap / JVM Internal Thread Table</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>JNI Global</code></strong></td>
+<td style="text-align: left;">Native global references created via <code>(*env)-&gt;NewGlobalRef</code></td>
+<td style="text-align: left;">JNI Global Reference Table</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>JNI Local</code></strong></td>
+<td style="text-align: left;">Native method arguments and local references within C/C++ frames</td>
+<td style="text-align: left;">Native C-Stack of JNI Frame</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>Monitor Used</code></strong></td>
+<td style="text-align: left;">Objects whose internal <code>ObjectMonitor</code> is locked by a thread</td>
+<td style="text-align: left;">JVM Monitor Synchronization List</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>JVM Internal</code></strong></td>
+<td style="text-align: left;">System ClassLoaders (Bootstrap/Platform), interned <code>StringTable</code>, pre-allocated OutOfMemoryErrors</td>
+<td style="text-align: left;">JVM Native Runtime System Dictionary</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>+-------------------------------------------------------------------------+
+|                         HOTSPOT GC ROOT TOPOLOGY                        |
++-------------------------------------------------------------------------+
+|  [Thread Stacks]          [Class Static Fields]   [Native JNI References]
+|  - Frame: orderRequest    - Configuration.CACHE   - NewGlobalRef(nativeHdl)
+|  - Frame: userProfile     - DatabasePool.INSTANCE - JNI local frame ptrs 
+|                                                                         
+|  [JVM System Entities]    [Synchronization Locks]                       
+|  - Bootstrap ClassLoader  - Objects locked in synchronized(mutex)       
+|  - Interned String pool   - Objects waiting on monitor condition queues 
++-------------------------------------------------------------------------+
+</code></pre>
+<hr />
+<h3>2. Exact Garbage Collection and JIT OopMaps</h3>
+<p>An OS thread stack consists of raw 64-bit memory slots. A slot can contain either a primitive 64-bit integer (<code>long</code> value <code>0x7fa281c00</code>) or an object heap reference pointing to address <code>0x7fa281c00</code>.</p>
+<p>How does the Garbage Collector know whether a stack slot is a reference or a primitive?
+- <strong>Conservative GC (Legacy):</strong> Assumed any memory value matching a heap address range was an object pointer. This caused false memory retentions and prevented memory compaction.
+- <strong>Exact (Precise) GC (HotSpot):</strong> HotSpot knows with 100% precision which slots contain pointers.
+- During bytecode compilation, the JIT compiler produces <strong>OopMaps</strong> (<em>Ordinary Object Pointer Maps</em>) for every <strong>Safepoint</strong> instruction.
+- An <strong>OopMap</strong> is a compact bitmask detailing which CPU registers and stack frame offsets contain valid object pointers at that exact machine instruction.
+- During root scanning, the GC inspects only the designated OopMap slots, completing stack scanning in sub-millisecond time.</p>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>1. Scalability of Root Scanning and Thread-Local Handshakes</h3>
+<p>The initial phase of garbage collection—<strong>Root Scanning</strong>—traditionally contributed directly to the Stop-The-World (STW) pause duration:</p>
+<p>$$\text{STW Pause Duration} \ge \text{Time to Safepoint (TTSP)} + \text{Root Scanning Duration}$$</p>
+<p>If an application maintains 5,000 platform threads, scanning every thread's stack frames sequentially can extend STW pauses by tens of milliseconds.</p>
+<h4>Thread-Local Handshakes (JEP 312, Java 10+)</h4>
+<p>Modern collectors (such as ZGC, Shenandoah, and modern G1) replace global STW root scanning with <strong>Thread-Local Handshakes</strong>:
+- Instead of halting all mutator threads simultaneously, the JVM pauses and scans thread stacks <strong>individually and asynchronously</strong>.
+- Thread A can have its stack roots scanned while Threads B, C, and D continue processing user HTTP requests concurrently.
+- In low-latency collectors (ZGC and Shenandoah), thread stack roots are scanned concurrently or during microsecond handshake pauses.</p>
+<hr />
+<h3>2. The Native Blind Spot: JNI Global Reference Leaks</h3>
+<p>One of the most dangerous and elusive memory leaks in enterprise systems occurs across the JNI boundary:</p>
+<pre><code class="language-c">// Native C/C++ implementation:
+JNIEXPORT void JNICALL Java_com_example_NativeBridge_initBridge(JNIEnv *env, jobject caller, jobject listener) {
+    // Elevates Java object to a permanent JVM GC Root!
+    jobject globalListener = (*env)-&gt;NewGlobalRef(env, listener);
+
+    // If the native developer forgets to invoke (*env)-&gt;DeleteGlobalRef(env, globalListener),
+    // the listener object is permanently pinned as an immortal GC Root.
+}
+</code></pre>
+<p>In Eclipse MAT, these appear under the category <strong><code>JNI Global</code></strong>. Because the reference exists in native C-heap memory managed outside Java bytecode, Java static code analyzers cannot detect the leak.</p>
+<hr />
+<h3>3. The Metaspace Myth: Where Are Static Fields Stored?</h3>
+<blockquote>
+<p>[!IMPORTANT]
+<strong>Common Interview Fallacy:</strong> <em>"Static fields are stored in Metaspace."</em>
+<strong>HotSpot Reality:</strong> Since Java 7 (and permanently solidified in Java 8 with the elimination of PermGen), all static object references and primitive static variables are stored in the <strong>Java Object Heap</strong> inside the <code>java.lang.Class</code> mirror object. </p>
+<p>Metaspace resides in off-heap native memory and holds only C++ VM metadata (<code>Klass</code> structures, vtables, method bytecode, annotations). The <code>java.lang.Class</code> instance resides in the Java heap and acts as the official GC Root for static fields.</p>
+</blockquote>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Where are static class variables physically stored in HotSpot, and why does this make them GC Roots?</h3>
+<p><strong>Answer:</strong>
+Static variables are physically stored on the <strong>Java Heap</strong> inside the <code>java.lang.Class</code> mirror instance allocated for that loaded class. They are <strong>not</strong> stored in Metaspace (which only contains native C++ metadata structures such as <code>InstanceKlass</code>).</p>
+<p>The <code>java.lang.Class</code> instance is pinned in memory by its defining <code>ClassLoader</code>, which is registered in the JVM's System Dictionary. Because the <code>ClassLoader</code> is an active system entity, it serves as an immortal root, keeping the <code>java.lang.Class</code> instance alive. The static fields within that <code>Class</code> instance directly reference other objects in the heap, anchoring them as reachable GC Roots.</p>
+<hr />
+<h3>2. How does the JVM distinguish between a 64-bit primitive integer <code>long</code> and an object reference pointer on the thread stack during GC root scanning?</h3>
+<p><strong>Answer:</strong>
+HotSpot is an <strong>Exact (Precise) Garbage Collector</strong>. It does not inspect the contents of stack memory to guess if a value looks like a pointer.</p>
+<p>Instead, during bytecode execution and JIT compilation (C1 / C2), the compiler emits metadata called <strong>OopMaps</strong> (<em>Ordinary Object Pointer Maps</em>) for every Safepoint instruction. An OopMap records the exact state of the CPU registers and thread stack offsets. When a thread pauses at a Safepoint, the GC consults the corresponding OopMap, which explicitly flags: <em>"Offset +16 is a pointer; Offset +24 is an uncompressed 64-bit integer."</em> The GC scans only the verified pointer offsets, completely avoiding false-pointer errors.</p>
+<hr />
+<h3>3. Can an object be collected if all references in Java code are set to null, but an active thread is holding a <code>synchronized</code> lock on it?</h3>
+<p><strong>Answer:</strong>
+No, the object cannot be garbage collected.</p>
+<p>When a thread enters a <code>synchronized (mutex)</code> block, the JVM associates an internal <code>ObjectMonitor</code> structure with the object (inflating the object's mark word). As long as the thread remains inside the synchronized block or is waiting on that monitor (<code>mutex.wait()</code>), the object is registered in the JVM's internal list of active monitors. The JVM treats all locked objects as <strong><code>Monitor Used</code> GC Roots</strong>. Only after the thread exits the synchronized block and releases the monitor does the object lose its root status.</p>
+<hr />
+<h3>4. How does having 10,000 operating system platform threads impact the Garbage Collector's root scanning phase, and how do Virtual Threads change this equation?</h3>
+<p><strong>Answer:</strong>
+- <strong>Platform Threads (OS Threads):</strong> Each thread allocates a dedicated native OS stack ($\sim 1\text{ MB}$). During a GC cycle, the collector must scan the stack frames of all 10,000 threads. Even with OopMaps, inspecting tens of thousands of active stack frames scales linearly ($O(N)$ with thread count), causing substantial Stop-The-World root scanning delays.
+- <strong>Virtual Threads (Project Loom, Java 21+):</strong> Virtual threads do not possess dedicated OS call stacks. When a virtual thread unmounts (e.g., during blocking I/O), its stack frames are preserved as standard heap objects (<code>Continuation</code> / <code>StackChunk</code> instances) inside the Java Heap. The GC treats them as regular heap objects rather than root frames. The GC Root set is reduced to only the small pool of underlying carrier platform threads (typically equal to the host CPU core count), eliminating the massive root-scanning latency overhead.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Summary</h3>
+<blockquote>
+<p>"GC Roots are the foundational live anchors from which the JVM traverses the reachability graph during garbage collection. The primary root categories include: local variables and parameters on active thread stacks, static fields of loaded classes, active running thread objects, JNI global/local native references, and objects locked in synchronized blocks. HotSpot uses JIT-compiled OopMaps to identify stack pointers with 100% precision, while modern JVMs employ Thread-Local Handshakes to scan thread roots concurrently without global multi-thread freezes."</p>
+</blockquote>
+<h3>Common Follow-up Questions</h3>
+<ul>
+<li><em>"How do cyclic references get collected?"</em> → If objects A and B reference each other in a closed loop, but neither has an unbroken path from any GC Root, both are unreachable and reclaimed simultaneously.</li>
+<li><em>"Why should you exclude Weak and Soft references when inspecting GC Root paths in Eclipse MAT?"</em> → Because Weak and Soft references do not prevent an object from being reclaimed during memory pressure. Only Strong references keep a memory leak alive.</li>
+<li><em>"Can a ClassLoader be garbage collected?"</em> → Yes, but only if all classes loaded by it, all instances of those classes, and the ClassLoader itself are completely unreachable from all GC Roots.</li>
+</ul>
+<h3>Red Flags (DO NOT Say)</h3>
+<ul>
+<li>❌ <em>"GC Roots are just static variables."</em> (Stack locals, running threads, JNI handles, and monitor locks are all primary GC Roots).</li>
+<li>❌ <em>"The GC inspects every memory byte and guesses what is a pointer."</em> (HotSpot is an Exact GC that uses JIT OopMaps to locate references instantly).</li>
+<li>❌ <em>"Static fields are stored in Metaspace."</em> (Metaspace stores native C++ metadata; static variables reside on the Java Heap inside <code>java.lang.Class</code>).</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>What is reachability in the context of GC — Reference strengths and reachability states</li>
+<li>When does an object become eligible for GC — Unreachability conditions</li>
+<li>What is Garbage Collection — Tracing GC mechanics</li>
+<li>What is a memory leak and how to detect it — Root path analysis in MAT</li>
+<li>What is stop-the-world — Pause mechanics during root scanning</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-reachability-in-the-context-of-gc.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is reachability in the context of GC</span><span class="lv s">ADV</span></a><a href="can-you-manually-invoke-gc.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Can you manually invoke GC</span><span class="lv j">BEG</span></a><a href="why-you-should-not-call-system-gc.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Why you should not call System.gc()</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>JVM, memory &amp; GC</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

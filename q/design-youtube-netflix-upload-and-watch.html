@@ -1,0 +1,753 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Design YouTube / Netflix (upload and watch) · Techno</title>
+<meta name="description" content="Design YouTube / Netflix (upload and watch) — Advanced System design interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="design-youtube-netflix-upload-and-watch" data-track="system-design">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-network"/></svg><a href="../topics.html#system-design">System design</a><svg class="i sm"><use href="#i-chev"/></svg><span>HLD case studies</span></div>
+<h1>Design YouTube / Netflix (upload and watch)</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">HLD case studies</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p>← System design basics · ← Main README</p>
+<p><strong>In one line:</strong> Upload straight to blob storage, convert to many qualities in the background, and serve small chunks from a CDN.</p>
+<p><strong>Story:</strong> In the old days, a film was shot once in Mumbai.
+The studio made many copies of the reel and sent them to cinema halls in every city.
+People in Patna watched at the Patna hall, not in Mumbai.
+Small towns got a smaller copy on a cheaper print.
+YouTube does the same: one upload, many qualities, copies kept close to the viewers.</p>
+<hr />
+<h2>1. How the interviewer asks it</h2>
+<ul>
+<li>"Design YouTube." (Upload and watch.)</li>
+<li>"Design Netflix." (Mostly watch. The studio uploads the catalog.)</li>
+<li>"Design a video distribution service."</li>
+<li>"Users upload videos up to 10 GB and others watch them on phones and TVs. Design it."</li>
+</ul>
+<p>Prep sites report video and CDN-style designs at Google, Amazon and Netflix. These are candidate reports, not official lists.
+Netflix rounds lean toward their own domain (streaming, CDN).</p>
+<p><strong>What they are really testing:</strong></p>
+<ul>
+<li>Do you keep big bytes away from your app servers (pre-signed upload, CDN download)?</li>
+<li>Do you know video is not "ready" right after upload (an async processing pipeline)?</li>
+<li>Can you say <em>what</em> the CDN caches and how the player picks a quality (adaptive bitrate)?</li>
+</ul>
+<hr />
+<h2>2. Questions to ask (with assumed answers)</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Why it matters</th>
+<th>What we assume</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Upload, watch, or both?</td>
+<td>Netflix is watch-only; YouTube is both</td>
+<td>Both</td>
+</tr>
+<tr>
+<td>How big can a video be?</td>
+<td>Big files need chunked, resumable upload</td>
+<td>Up to 10 GB, average ~1 GB</td>
+</tr>
+<tr>
+<td>How many uploads and views a day?</td>
+<td>Drives storage, compute and bandwidth</td>
+<td>1M uploads/day, 100M views/day</td>
+</tr>
+<tr>
+<td>Which devices and networks?</td>
+<td>Slow mobile networks need many qualities</td>
+<td>Phones, web, TVs; many on 4G</td>
+</tr>
+<tr>
+<td>How fast must a video be watchable after upload?</td>
+<td>Decides how we order the processing work</td>
+<td>Low quality in minutes, HD can come later</td>
+</tr>
+<tr>
+<td>Search, comments, recommendations?</td>
+<td>Big extra systems</td>
+<td>Out of scope; say it out loud</td>
+</tr>
+<tr>
+<td>Public, private or paid videos?</td>
+<td>Decides if CDN links must be signed</td>
+<td>Public and private; private uses signed URLs</td>
+</tr>
+<tr>
+<td>Live streaming too?</td>
+<td>Live is a different design</td>
+<td>No. See Hotstar live streaming</td>
+</tr>
+<tr>
+<td>Do view counts need to be exact and live?</td>
+<td>Counting at scale is its own problem</td>
+<td>A few seconds late and roughly right is fine</td>
+</tr>
+<tr>
+<td>Global users?</td>
+<td>CDN placement, multi-region storage</td>
+<td>Yes, global, with a big share in India</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>3. Assumptions</h2>
+<ol>
+<li>1M uploads a day, average 1 GB, max 10 GB.</li>
+<li>100M views a day, average watch 10 minutes.</li>
+<li>Output qualities: 240p, 360p, 480p, 720p, 1080p (a "bitrate ladder").</li>
+<li>Video must play on slow networks without stopping.</li>
+<li>Search, comments and recommendations are out of scope.</li>
+<li>View counts can be a few seconds late.</li>
+<li>We use cloud building blocks: S3-like blob storage, a queue, a CDN.</li>
+</ol>
+<hr />
+<h2>4. Requirements</h2>
+<p><strong>Functional (what it does):</strong></p>
+<ul>
+<li>A creator uploads a video, with title and description.</li>
+<li>The upload survives network drops (resume, do not restart).</li>
+<li>The system converts the video into many qualities and makes it playable.</li>
+<li>A viewer opens a video and it plays smoothly on any device.</li>
+<li>The creator sees the status: uploading, processing, ready, failed.</li>
+<li>Each video shows a view count.</li>
+</ul>
+<p><strong>Non-functional (how well):</strong></p>
+<ul>
+<li><strong>Playback starts fast:</strong> first frame in under ~2 seconds.</li>
+<li><strong>Few stalls:</strong> quality drops before playback stops.</li>
+<li><strong>Upload never loses data</strong> once we said "uploaded".</li>
+<li><strong>Very high availability for watching</strong> (99.99%). Upload and processing can be a bit less.</li>
+<li><strong>Cost matters:</strong> storage and bandwidth are the biggest bills.</li>
+</ul>
+<hr />
+<h2>5. Numbers</h2>
+<p>Method: Capacity estimation. We use 1 day ≈ 100,000 seconds.</p>
+<p><strong>Upload side:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Math</th>
+<th>Result</th>
+<th>Decision it drives</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Uploads per second</td>
+<td>1M ÷ 100,000</td>
+<td>~10/s, peak ~30/s</td>
+<td>Low request rate. Bytes are the problem.</td>
+</tr>
+<tr>
+<td>Raw bytes per day</td>
+<td>1M × 1 GB</td>
+<td>~1 PB/day</td>
+<td>Must go to blob storage, not a DB</td>
+</tr>
+<tr>
+<td>Upload bandwidth</td>
+<td>1 PB ÷ 100,000 s</td>
+<td>~10 GB/s (~80 Gbps)</td>
+<td>App servers must not carry bytes. Use pre-signed URLs.</td>
+</tr>
+<tr>
+<td>Stored after transcode</td>
+<td>~2–3× raw (original + 5 qualities)</td>
+<td>~2–3 PB/day, ~1 EB/year</td>
+<td>Cold storage for old, unwatched videos</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Processing side (rough guess):</strong></p>
+<ul>
+<li>1M videos × 10 minutes average = 10M minutes of video a day.</li>
+<li>Assume 1 minute of video needs ~10 CPU-minutes for all qualities.</li>
+<li>10M × 10 = 100M CPU-minutes a day ÷ 1,440 minutes ≈ <strong>70,000 CPU cores busy all day</strong>.</li>
+<li><strong>So:</strong> a big worker fleet that scales on queue length. Cheap spot machines are fine because tasks can retry.</li>
+</ul>
+<p><strong>Watch side:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Math</th>
+<th>Result</th>
+<th>Decision it drives</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Views per second</td>
+<td>100M ÷ 100,000</td>
+<td>~1,000/s, peak ~3,000/s</td>
+<td>Metadata reads: cache + read replicas</td>
+</tr>
+<tr>
+<td>Concurrent viewers</td>
+<td>1,000 starts/s × 600 s watch</td>
+<td>~600,000 at a time</td>
+<td></td>
+</tr>
+<tr>
+<td>Watch bandwidth</td>
+<td>600,000 × ~2 Mbps</td>
+<td>~1.2 Tbps average, ~3–4 Tbps peak</td>
+<td>Only a CDN can serve this</td>
+</tr>
+<tr>
+<td>Segment requests</td>
+<td>600,000 viewers ÷ one 4 s segment each</td>
+<td>~150,000 req/s</td>
+<td>CDN, not our servers</td>
+</tr>
+<tr>
+<td>View count updates</td>
+<td>~1,000–3,000/s, hot videos get most</td>
+<td>One DB row per video gets hammered</td>
+<td>Count in a stream, write in batches</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Metadata:</strong> 1M new videos × ~1 KB = ~1 GB a day, ~365 GB a year.
+One SQL database fits this for a while. We shard later by <code>video_id</code>.</p>
+<hr />
+<h2>6. APIs</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>API</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST /videos</code></td>
+<td>Start an upload. Returns <code>videoId</code>, <code>uploadId</code>, part size.</td>
+</tr>
+<tr>
+<td><code>POST /videos/{id}/parts?from=1&amp;to=50</code></td>
+<td>Get pre-signed URLs for a batch of parts.</td>
+</tr>
+<tr>
+<td><code>GET /videos/{id}/parts</code></td>
+<td>Which parts are already uploaded (for resume).</td>
+</tr>
+<tr>
+<td><code>POST /videos/{id}/complete</code></td>
+<td>Client says "all parts done". Starts processing.</td>
+</tr>
+<tr>
+<td><code>GET /videos/{id}</code></td>
+<td>Metadata, status and the manifest URL to play.</td>
+</tr>
+<tr>
+<td><code>POST /events/views</code></td>
+<td>Player sends "view started" and watch-time events (batched).</td>
+</tr>
+</tbody>
+</table></div>
+<p>Start an upload:</p>
+<pre><code class="language-http">POST /videos
+{ &quot;title&quot;: &quot;Goa trip 2026&quot;, &quot;sizeBytes&quot;: 2147483648, &quot;contentType&quot;: &quot;video/mp4&quot; }
+</code></pre>
+<pre><code class="language-json">{ &quot;videoId&quot;: &quot;v_8f2k&quot;, &quot;uploadId&quot;: &quot;mpu_91ab&quot;, &quot;partSizeBytes&quot;: 10485760, &quot;totalParts&quot;: 205 }
+</code></pre>
+<p>Watch a video:</p>
+<pre><code class="language-http">GET /videos/v_8f2k
+</code></pre>
+<pre><code class="language-json">{ &quot;videoId&quot;: &quot;v_8f2k&quot;, &quot;title&quot;: &quot;Goa trip 2026&quot;, &quot;status&quot;: &quot;READY&quot;, &quot;durationSec&quot;: 612,
+  &quot;manifestUrl&quot;: &quot;https://cdn.example.com/v_8f2k/master.m3u8?token=...&amp;exp=1763300000&quot;,
+  &quot;views&quot;: 10423 }
+</code></pre>
+<ul>
+<li>The <code>userId</code> comes from the login token, never from the body.</li>
+<li>The <code>manifestUrl</code> points to the CDN, not to our servers.</li>
+<li>For private videos, the URL has a short-lived signed token.</li>
+</ul>
+<hr />
+<h2>7. Data model</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Table</th>
+<th>Main columns</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>videos</code></td>
+<td><code>video_id</code>, <code>owner_id</code>, <code>title</code>, <code>status</code>, <code>duration_sec</code>, <code>raw_key</code>, <code>manifest_key</code>, <code>visibility</code>, <code>created_at</code></td>
+<td>Status: UPLOADING → PROCESSING → READY / FAILED</td>
+</tr>
+<tr>
+<td><code>renditions</code></td>
+<td><code>video_id</code>, <code>quality</code> (360p...), <code>codec</code>, <code>bitrate</code>, <code>playlist_key</code></td>
+<td>One row per quality</td>
+</tr>
+<tr>
+<td><code>upload_sessions</code></td>
+<td><code>video_id</code>, <code>upload_id</code>, <code>part_size</code>, <code>total_parts</code>, <code>expires_at</code></td>
+<td>S3 itself tracks which parts arrived</td>
+</tr>
+<tr>
+<td><code>transcode_tasks</code></td>
+<td><code>task_id</code>, <code>video_id</code>, <code>segment_no</code>, <code>quality</code>, <code>status</code>, <code>attempts</code></td>
+<td>One row per small piece of work</td>
+</tr>
+<tr>
+<td><code>view_counts</code></td>
+<td><code>video_id</code>, <code>count</code>, <code>updated_at</code></td>
+<td>Updated in batches, not per view</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Which storage and why:</strong></p>
+<ul>
+<li><strong>Video bytes</strong> (raw file, segments, playlists): blob storage like S3. See Blob storage.</li>
+<li><strong>Metadata:</strong> PostgreSQL or MySQL. Small rows, clear relations, status changes need a safe update.</li>
+<li><strong>Read path:</strong> Redis cache in front, because one viral video is read millions of times. See Caching.</li>
+<li><strong>Growth:</strong> shard <code>videos</code> by <code>video_id</code>. Most reads ask for one video by id.</li>
+<li><strong>Never store video bytes in the DB.</strong> Backups and replication would crawl.</li>
+</ul>
+<hr />
+<h2>8. Architecture, version 1 (simple)</h2>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    C[&quot;Creator / Viewer app&quot;] --&gt; API[&quot;Video API&quot;]
+    API --&gt; DB[&quot;Metadata DB (PostgreSQL)&quot;]
+    C --&gt;|&quot;upload parts with pre-signed URLs&quot;| RAW[&quot;Blob storage: raw videos&quot;]
+    RAW --&gt;|&quot;upload complete event&quot;| Q[&quot;Job queue&quot;]
+    Q --&gt; W[&quot;Transcode workers&quot;]
+    W --&gt; OUT[&quot;Blob storage: segments + playlists&quot;]
+    OUT --&gt; CDN[&quot;CDN&quot;]
+    CDN --&gt;|&quot;segments&quot;| C
+</pre></figure>
+<ul>
+<li><strong>Video API:</strong> creates upload sessions, hands out pre-signed URLs, serves metadata.</li>
+<li><strong>Blob storage (raw):</strong> gets the original file directly from the app.</li>
+<li><strong>Job queue + workers:</strong> convert the video into 5 qualities and HLS chunks. Then mark it READY.</li>
+<li><strong>CDN:</strong> caches segments and playlists near viewers.</li>
+</ul>
+<p>This works for a small site. One worker per video is slow for long videos. Counting views with <code>UPDATE ... SET count = count + 1</code> breaks on a viral video.</p>
+<hr />
+<h2>9. Architecture, version 2 (at scale)</h2>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    APP[&quot;Creator / Viewer app&quot;] --&gt; GW[&quot;API Gateway&quot;]
+    GW --&gt; UP[&quot;Upload Service&quot;]
+    GW --&gt; META[&quot;Video Metadata Service&quot;]
+    META --&gt; CACHE[&quot;Redis cache&quot;]
+    META --&gt; MDB[&quot;Metadata DB (sharded + replicas)&quot;]
+    APP --&gt;|&quot;multipart upload&quot;| RAW[&quot;Raw video bucket&quot;]
+    RAW --&gt;|&quot;event&quot;| ORCH[&quot;Pipeline orchestrator (DAG)&quot;]
+    ORCH --&gt; TQ[&quot;Task queue&quot;]
+    TQ --&gt; WK[&quot;Worker pool (autoscaled, spot)&quot;]
+    WK --&gt; OUT[&quot;Processed bucket (hot + cold tier)&quot;]
+    OUT --&gt; SH[&quot;Origin shield&quot;]
+    SH --&gt; EDGE[&quot;CDN edges + ISP caches&quot;]
+    EDGE --&gt; APP
+    APP --&gt;|&quot;view events&quot;| K[&quot;Kafka -&gt; view count aggregator&quot;]
+</pre></figure>
+<p><strong>What changed and why:</strong></p>
+<ul>
+<li><strong>Upload Service</strong> only signs URLs and tracks sessions. Bytes go straight to the bucket.</li>
+<li><strong>Orchestrator + task queue:</strong> one video becomes hundreds of small tasks (segment × quality). Many workers run them in parallel.</li>
+<li><strong>Worker pool on spot machines:</strong> cheap, and a lost task just retries.</li>
+<li><strong>Hot and cold tiers:</strong> old videos nobody watches move to cheaper storage.</li>
+<li><strong>Origin shield:</strong> one middle cache layer. Edges ask the shield, not the bucket. The bucket sees few requests.</li>
+<li><strong>ISP caches:</strong> for the most popular titles, cache boxes sit inside the ISP network (the Netflix Open Connect idea).</li>
+<li><strong>Metadata cache + sharded DB:</strong> metadata reads are 1,000s per second and very skewed.</li>
+<li><strong>Kafka + aggregator for views:</strong> count in memory, write totals in batches.</li>
+</ul>
+<hr />
+<h2>10. Step-by-step flows</h2>
+<h3>Upload with resume</h3>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant App
+    participant Upload as UploadService
+    participant S3
+    participant Orch as Orchestrator
+    participant DB
+    App-&gt;&gt;Upload: POST /videos (size, title)
+    Upload-&gt;&gt;S3: create multipart upload
+    Upload-&gt;&gt;DB: video UPLOADING
+    Upload--&gt;&gt;App: videoId, uploadId, part size
+    App-&gt;&gt;Upload: get URLs for parts 1-50
+    Upload--&gt;&gt;App: pre-signed URLs
+    loop each part, 4 in parallel
+        App-&gt;&gt;S3: PUT part n
+        S3--&gt;&gt;App: ETag
+    end
+    alt network drops at 80%
+        App-&gt;&gt;Upload: GET /videos/{id}/parts
+        Upload-&gt;&gt;S3: list parts
+        Upload--&gt;&gt;App: parts 1-164 done
+        App-&gt;&gt;S3: PUT parts 165-205 only
+    end
+    App-&gt;&gt;Upload: POST complete (part ETags)
+    Upload-&gt;&gt;S3: complete multipart upload
+    Upload-&gt;&gt;DB: video PROCESSING
+    S3--&gt;&gt;Orch: object created event
+    Orch-&gt;&gt;Orch: build DAG, enqueue tasks
+</pre></figure>
+<h3>Watch</h3>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Player
+    participant API as MetadataService
+    participant Cache
+    participant CDN
+    participant Shield as OriginShield
+    participant S3
+    Player-&gt;&gt;API: GET /videos/v_8f2k
+    API-&gt;&gt;Cache: get metadata
+    Cache--&gt;&gt;API: hit
+    API--&gt;&gt;Player: metadata + signed manifest URL
+    Player-&gt;&gt;CDN: GET master.m3u8
+    CDN--&gt;&gt;Player: list of qualities
+    Player-&gt;&gt;CDN: GET 360p/seg_0.ts (start low)
+    alt edge miss
+        CDN-&gt;&gt;Shield: GET segment
+        Shield-&gt;&gt;S3: GET segment (only if shield also misses)
+        S3--&gt;&gt;Shield: bytes
+        Shield--&gt;&gt;CDN: bytes
+    end
+    CDN--&gt;&gt;Player: segment
+    Player-&gt;&gt;Player: measure speed, pick 720p for next segment
+    Player-&gt;&gt;CDN: GET 720p/seg_1.ts
+</pre></figure>
+<hr />
+<h2>11. Deep dives</h2>
+<h3>11.1 Resumable upload with pre-signed URLs</h3>
+<p>Problem: a 2 GB upload on mobile data will drop. Starting again from zero makes users quit.</p>
+<p><strong>How it works:</strong></p>
+<ol>
+<li>The server starts a multipart upload in S3 and gets an <code>uploadId</code>.</li>
+<li>The file is split into 10 MB parts. A 2 GB file = ~205 parts.</li>
+<li>The server gives pre-signed URLs in batches (say 50 at a time). A pre-signed URL is a temporary link that allows one upload.</li>
+<li>The app uploads 3–4 parts in parallel. S3 returns an <code>ETag</code> (a checksum id) for each part.</li>
+<li>On a drop, the app asks "which parts do you have?" The server calls S3 "list parts". The app sends only the missing ones.</li>
+<li>At the end, the app sends the list of ETags. S3 joins the parts into one file.</li>
+</ol>
+<pre><code class="language-java">// Start a multipart upload, then sign one URL per part (AWS SDK v2)
+String key = &quot;raw/&quot; + videoId;
+String uploadId = s3.createMultipartUpload(r -&gt; r.bucket(&quot;raw-videos&quot;).key(key)).uploadId();
+
+List&lt;String&gt; urls = IntStream.rangeClosed(fromPart, toPart)
+    .mapToObj(n -&gt; presigner.presignUploadPart(p -&gt; p
+            .signatureDuration(Duration.ofHours(1))      // short life: a leaked URL expires soon
+            .uploadPartRequest(u -&gt; u.bucket(&quot;raw-videos&quot;).key(key)
+                    .uploadId(uploadId).partNumber(n)))   // each URL allows only this one part
+        .url().toString())
+    .toList();
+</code></pre>
+<p><strong>Things to say:</strong></p>
+<ul>
+<li>App servers never touch the bytes. They only sign URLs. So 80 Gbps of uploads cost us almost nothing in servers.</li>
+<li>Abandoned uploads still cost money. A bucket lifecycle rule deletes unfinished multipart uploads after a few days.</li>
+<li>After "complete", check the file before processing: size, type, and that it is really a video.</li>
+<li>S3 limits: parts of 5 MB to 5 GB, up to 10,000 parts. 10 MB parts cover files up to ~100 GB.</li>
+</ul>
+<h3>11.2 Transcoding pipeline (a DAG of small jobs)</h3>
+<p><em>Transcoding</em> means converting the video into other sizes and formats.
+A DAG (directed acyclic graph) is a list of steps where some steps wait for others, and some run in parallel.</p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    V[&quot;Step 1: Validate file&quot;] --&gt; S[&quot;Step 2: Split into 10 s pieces&quot;]
+    S --&gt; T1[&quot;Transcode 360p pieces&quot;]
+    S --&gt; T2[&quot;Transcode 720p pieces&quot;]
+    S --&gt; T3[&quot;Transcode 1080p pieces&quot;]
+    S --&gt; A[&quot;Audio track&quot;]
+    V --&gt; TH[&quot;Thumbnails&quot;]
+    T1 --&gt; P[&quot;Package HLS / DASH segments&quot;]
+    T2 --&gt; P
+    T3 --&gt; P
+    A --&gt; P
+    P --&gt; M[&quot;Write master playlist&quot;]
+    M --&gt; R[&quot;Mark READY&quot;]
+</pre></figure>
+<p><strong>Why split?</strong></p>
+<ul>
+<li>A 10-minute video cut into 10-second pieces = 60 pieces.</li>
+<li>60 pieces × 5 qualities = 300 small tasks.</li>
+<li>With 300 free workers, the whole video is done in about the time of one task. One worker alone would take hours.</li>
+<li>Cut only at <em>keyframes</em> (full pictures in the video stream), so each piece can be decoded alone.</li>
+</ul>
+<p><strong>How the pieces run:</strong></p>
+<ul>
+<li>The orchestrator (Temporal, AWS Step Functions, or our own service with the <code>transcode_tasks</code> table) knows which step waits for which.</li>
+<li>Each task goes on a queue. Workers pull tasks, so slow workers just take fewer.</li>
+<li><strong>Idempotent tasks:</strong> the output key is fixed, like <code>v_8f2k/720p/piece_17.ts</code>. Running a task twice writes the same file. Safe to retry. See Idempotency.</li>
+<li><strong>Retries:</strong> a failed task retries 3 times with backoff. Then it goes to a dead-letter queue (a queue for failed jobs) and the video is marked FAILED.</li>
+<li><strong>Quick first play:</strong> run 360p first with high priority. Mark the video playable. HD qualities arrive a bit later.</li>
+<li><strong>Scale workers on queue length</strong>, not CPU. A long queue means we are behind.</li>
+</ul>
+<h3>11.3 Adaptive bitrate, CDN and edge caching</h3>
+<p>The player basics are in Video streaming basics.
+Here we say what the CDN caches and how.</p>
+<p><strong>What gets cached:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>File</th>
+<th>Changes?</th>
+<th>Cache time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Segment (<code>720p/seg_17.ts</code>)</td>
+<td>Never</td>
+<td>Very long (1 year). The name never changes.</td>
+</tr>
+<tr>
+<td>Quality playlist (<code>720p/index.m3u8</code>)</td>
+<td>No, for a finished video</td>
+<td>Long</td>
+</tr>
+<tr>
+<td>Master playlist (<code>master.m3u8</code>)</td>
+<td>Only if we add a new quality</td>
+<td>Hours, or use a versioned name</td>
+</tr>
+<tr>
+<td>Metadata API (<code>GET /videos/{id}</code>)</td>
+<td>Yes (views, title)</td>
+<td>Not at the CDN; Redis for a few seconds</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Layers of cache:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    P[&quot;Player&quot;] --&gt; E[&quot;Edge cache in the city or inside the ISP&quot;]
+    E --&gt;|&quot;miss&quot;| SH[&quot;Origin shield (one per region)&quot;]
+    SH --&gt;|&quot;miss&quot;| B[&quot;Blob storage (origin)&quot;]
+</pre></figure>
+<ul>
+<li><strong>Edge:</strong> close to the user, maybe inside the user's ISP.</li>
+<li><strong>Origin shield:</strong> a middle cache. Without it, 1,000 edges missing the same segment would hit storage 1,000 times. With it, storage sees 1 request.</li>
+<li><strong>Popular videos are pushed ahead of time</strong> to edges at night, when the network is quiet. The long tail (rarely watched videos) is pulled on first request.</li>
+<li><strong>Real world:</strong> Netflix runs its own CDN, called Open Connect. It places cache boxes (Open Connect Appliances) inside ISP networks and at internet exchange points, free for the ISP. It works with over a thousand ISPs this way (<a href="https://openconnect.netflix.com/en/">Netflix Open Connect</a>).</li>
+<li>See also CDN.</li>
+</ul>
+<p><strong>Fast start (time to first frame):</strong></p>
+<ul>
+<li>Start with a low quality (360p) and a small first segment.</li>
+<li>Return the manifest URL inside the metadata response. That saves one round trip.</li>
+<li>The player then moves up in quality after it measures the speed.</li>
+</ul>
+<h3>11.4 View counts at scale</h3>
+<p><strong>Wrong way:</strong> <code>UPDATE view_counts SET count = count + 1 WHERE video_id = ?</code> for every view.
+A viral video gets 50,000 views a second. Every request waits for the same row lock. The DB falls over.</p>
+<p><strong>Right way: count in a stream, write in batches.</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    P[&quot;Players&quot;] --&gt;|&quot;view event&quot;| K[&quot;Kafka topic: views (key = videoId)&quot;]
+    K --&gt; AG[&quot;Aggregator: sum per video every 10 s&quot;]
+    AG --&gt;|&quot;count = count + 4,812&quot;| DB[&quot;view_counts table&quot;]
+    AG --&gt; R[&quot;Redis: fast counter for display&quot;]
+</pre></figure>
+<ol>
+<li>The player sends a "view" event after, for example, 30 seconds of watching. Events are batched in the app.</li>
+<li>Kafka partitions by <code>video_id</code>. All events of one video go to one aggregator. See Kafka partitions and consumer groups.</li>
+<li>The aggregator keeps a map in memory: <code>video_id → count</code> for 10 seconds.</li>
+<li>Every 10 seconds it writes one update per video: <code>count = count + 4,812</code>.</li>
+<li>50,000 writes a second become 1 write every 10 seconds for that video.</li>
+</ol>
+<p><strong>Things to say:</strong></p>
+<ul>
+<li>Displayed counts are a few seconds late. That is fine for views.</li>
+<li>Kafka may deliver an event twice. A few duplicates are OK for a display number.</li>
+<li>A nightly batch job recounts from raw events. It removes bots and fake views. This "official" number fixes the live number.</li>
+<li>For money (ad payouts), use only the batch-checked number, never the live one.</li>
+</ul>
+<hr />
+<h2>12. Follow-up questions interviewers ask</h2>
+<ul>
+<li><strong>A transcode worker dies halfway. What happens?</strong> The task was not marked done, so it becomes visible again on the queue. Another worker runs it. Output keys are fixed, so a rerun is safe.</li>
+<li><strong>The upload drops at 80%. Does the user start again?</strong> No. The app asks which parts exist, then uploads only the missing ones.</li>
+<li><strong>A video goes viral in one country. What breaks?</strong> Usually nothing. The CDN serves it. The origin shield keeps storage calm. We can pre-warm edges in that country.</li>
+<li><strong>Storage cost is huge. How do you cut it?</strong> Keep fewer qualities for videos nobody watches. Move old, unwatched videos to cold storage. Use better codecs (AV1, VP9) for popular videos, where the saving is worth the CPU.</li>
+<li><strong>How do you make playback start faster?</strong> Start at low quality with a small first segment. Send the manifest URL with the metadata.</li>
+<li><strong>How do you keep private videos private?</strong> Short-lived signed URLs or signed cookies on the CDN. The bucket is never public.</li>
+<li><strong>Same video uploaded twice?</strong> Hash the file after upload. If the hash already exists, reuse the processed output.</li>
+<li><strong>How do you stop copyright uploads?</strong> Add a "fingerprint check" step in the DAG. It compares the video against known content before publishing.</li>
+<li><strong>How do you delete a video?</strong> Mark it deleted in metadata so the API stops giving URLs. Then delete files in a background job. Edges expire the cached copies.</li>
+<li><strong>What changes for live streaming?</strong> No full transcode ahead of time, much smaller segments, and huge sudden spikes. See Hotstar live streaming.</li>
+</ul>
+<hr />
+<h2>13. What can go wrong</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>What we do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Upload drops halfway</td>
+<td>Multipart upload. Resume with only the missing parts.</td>
+</tr>
+<tr>
+<td>Client never calls "complete"</td>
+<td>Lifecycle rule removes unfinished uploads after a few days. A job marks old UPLOADING rows as FAILED.</td>
+</tr>
+<tr>
+<td>Bad or fake video file</td>
+<td>Validate step at the start of the DAG. Mark FAILED with a clear reason.</td>
+</tr>
+<tr>
+<td>Worker crashes or spot machine is taken away</td>
+<td>Task returns to the queue and retries. Idempotent output keys.</td>
+</tr>
+<tr>
+<td>A task fails every time</td>
+<td>After 3 retries, send to a dead-letter queue. Alert. Mark the video FAILED.</td>
+</tr>
+<tr>
+<td>Transcode backlog grows (big upload spike)</td>
+<td>Autoscale workers on queue length. Run 360p first so videos become playable sooner.</td>
+</tr>
+<tr>
+<td>CDN edge fails</td>
+<td>DNS sends users to the next edge. Player retries the segment from another CDN host.</td>
+</tr>
+<tr>
+<td>Origin storage is slow</td>
+<td>Origin shield absorbs most misses. Popular content is pre-pushed.</td>
+</tr>
+<tr>
+<td>Metadata DB down</td>
+<td>Reads served from cache and replicas. Uploads can wait; watching keeps working.</td>
+</tr>
+<tr>
+<td>View count DB slow</td>
+<td>Aggregator buffers in memory and Kafka holds events. Counts catch up later.</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>14. Trade-offs</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>We chose</th>
+<th>We get</th>
+<th>We give up</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Direct upload to blob storage</td>
+<td>Servers never carry 80 Gbps of bytes</td>
+<td>More client logic (parts, resume)</td>
+</tr>
+<tr>
+<td>Split video into pieces for transcoding</td>
+<td>Fast processing, easy retries</td>
+<td>Orchestrator to build and run</td>
+</tr>
+<tr>
+<td>5 qualities per video</td>
+<td>Smooth play on any network</td>
+<td>2–3× storage</td>
+</tr>
+<tr>
+<td>360p first, HD later</td>
+<td>Video playable in minutes</td>
+<td>HD looks "not ready" for a while</td>
+</tr>
+<tr>
+<td>CDN with long cache times (fixed segment names)</td>
+<td>Very high hit ratio, low cost</td>
+<td>Changing a video means new file names</td>
+</tr>
+<tr>
+<td>Own edge caches in ISPs (Netflix style)</td>
+<td>Cheaper and faster at huge scale</td>
+<td>Big hardware and partner work; only worth it at Netflix size</td>
+</tr>
+<tr>
+<td>Stream-based view counts</td>
+<td>DB survives viral videos</td>
+<td>Counts are a few seconds late and slightly off</td>
+</tr>
+<tr>
+<td>SQL for metadata</td>
+<td>Simple, safe status updates</td>
+<td>Manual sharding later</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>15. Say this in the interview</h2>
+<blockquote>
+<p>"I will cover upload, processing and watching. Search and recommendations are out of scope.
+1M uploads a day is about 1 PB of raw video a day. So bytes go straight to S3 with pre-signed multipart upload. The app resumes with only the missing parts.
+An upload event starts a pipeline. I split the video into 10-second pieces and transcode each piece into 5 qualities in parallel. Tasks are idempotent and retried from a queue.
+Then I package HLS segments and a master playlist. The CDN caches segments with long TTLs, behind an origin shield. Popular videos are pushed to edges ahead of time.
+The player starts at 360p and moves up based on its speed. That is adaptive bitrate.
+Metadata lives in PostgreSQL with a Redis cache. View counts go through Kafka and an aggregator, and are written in batches."</p>
+</blockquote>
+<hr />
+<h2>16. Mid vs senior vs staff</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Mid</th>
+<th>Senior</th>
+<th>Staff</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Upload to S3, transcode with workers, serve from CDN</td>
+<td>Pre-signed multipart upload with resume; never through app servers</td>
+<td>Cost model: storage tiers, codec choice per popularity, CDN vs own edge boxes</td>
+</tr>
+<tr>
+<td>Knows HLS and multiple qualities</td>
+<td>Explains the DAG: split, parallel transcode, package, idempotent retries</td>
+<td>Priorities in the pipeline (360p first, big creators, backlog plans)</td>
+</tr>
+<tr>
+<td>Says "use a CDN"</td>
+<td>Says what is cached, TTLs, origin shield, push vs pull</td>
+<td>ISP edge caches (Open Connect style), multi-CDN, regional failover</td>
+</tr>
+<tr>
+<td>Metadata in a DB</td>
+<td>Cache for hot videos, shard by <code>video_id</code></td>
+<td>Abuse and copyright step, deletes and legal takedowns across caches</td>
+</tr>
+<tr>
+<td>Counter column for views</td>
+<td>Stream aggregation and batch writes</td>
+<td>Exact vs approximate counts, fraud filtering, reconciliation for payouts</td>
+</tr>
+</tbody>
+</table></div></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="youtube-netflix-upload-and-watch-resumable-upload-with-pre-signed-urls.html"><svg class="i"><use href="#i-msg-q"/></svg><span>YouTube / Netflix (upload and watch): Resumable upload with pre-signed URLs</span><span class="lv s">ADV</span></a><a href="youtube-netflix-upload-and-watch-transcoding-pipeline-a-dag-of-small-jobs.html"><svg class="i"><use href="#i-msg-q"/></svg><span>YouTube / Netflix (upload and watch): Transcoding pipeline (a DAG of small jobs)</span><span class="lv s">ADV</span></a><a href="youtube-netflix-upload-and-watch-adaptive-bitrate-cdn-and-edge-caching.html"><svg class="i"><use href="#i-msg-q"/></svg><span>YouTube / Netflix (upload and watch): Adaptive bitrate, CDN and edge caching</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>System design</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

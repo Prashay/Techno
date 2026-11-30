@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is a memory leak in Java · Techno</title>
+<meta name="description" content="What is a memory leak in Java — Intermediate JVM, memory &amp; GC interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-a-memory-leak-in-java" data-track="jvm">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cpu"/></svg><a href="../topics.html#jvm">JVM, memory &amp; GC</a><svg class="i sm"><use href="#i-chev"/></svg><span>Memory and Garbage Collection</span></div>
+<h1>What is a memory leak in Java</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Memory and Garbage Collection</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p>In Java, a <strong>Memory Leak</strong> is not the physical loss of allocated memory addresses (as in C or C++), but <strong>unintentional object retention</strong>: objects that are logically obsolete and no longer needed by application logic remain <strong>strongly reachable from a GC Root</strong>, preventing the Garbage Collector from ever reclaiming their memory.</p>
+<hr />
+<h3>Real-World Analogy</h3>
+<p>Imagine a <strong>corporate office storage locker</strong>:
+- When an employee finishes a client project, company policy states that project folders should be shredded.
+- However, someone left sticky notes with "Active Reference" tags on the old project archive boxes.
+- The custodial team (<strong>Garbage Collector</strong>) is strictly forbidden from discarding any box with an active tag.
+- As new projects arrive, more tagged boxes accumulate until the storage room (<strong>JVM Heap</strong>) fills completely, bringing all office work to a grinding halt.</p>
+<hr />
+<h3>Java vs. C/C++ Memory Leaks</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Dimension</th>
+<th>C / C++ Memory Leak</th>
+<th>Java Memory Leak</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Underlying Mechanism</strong></td>
+<td>A pointer to allocated heap memory is destroyed or lost without first invoking <code>free()</code> or <code>delete</code>.</td>
+<td>The pointer is <strong>never lost</strong>; an active reference chain from a GC Root continues to hold the object.</td>
+</tr>
+<tr>
+<td><strong>Accessibility</strong></td>
+<td>The memory block is unreachable by application code and cannot be freed without restarting the process.</td>
+<td>The object is fully accessible in memory, but business logic never accesses it again.</td>
+</tr>
+<tr>
+<td><strong>GC Role</strong></td>
+<td>Low-level OS memory allocator cannot detect unreferenced blocks.</td>
+<td>The Garbage Collector operates correctly: it preserves the object because it observes an active GC Root path.</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>Common Symptoms of a Java Memory Leak</h3>
+<ol>
+<li><strong>Steady Memory Growth:</strong> Heap consumption gradually increases over hours, days, or weeks of runtime.</li>
+<li><strong>GC Thrashing:</strong> The Garbage Collector runs continuously, consuming 90–99% of CPU time trying to reclaim memory, while only freeing tiny slivers of heap space.</li>
+<li><strong>Latency Spikes:</strong> Application response times degrade from milliseconds to tens of seconds due to frequent Stop-The-World pauses.</li>
+<li><strong>Fatal Crash:</strong> The JVM inevitably crashes with <code>java.lang.OutOfMemoryError: Java heap space</code>.</li>
+</ol>
+<pre><code>   [ Active GC Root (e.g., Static List) ]
+                    │
+                    ▼ (Accidental Strong Reference)
+   [ Obsolete Object (e.g., 50 MB Cache Entry) ] ──&gt; Cannot be collected!
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>The Three Leak Domains in JVM Architecture</h3>
+<p>Memory leaks in Java can strike across three fundamentally distinct memory regions:</p>
+<pre><code>┌────────────────────────────────────────────────────────────────────────┐
+│                        JVM PROCESS MEMORY                              │
+├──────────────────────────┬───────────────────────┬─────────────────────┤
+│      1. Java Heap        │     2. Metaspace      │    3. Off-Heap      │
+│  - Static collections    │  - ClassLoader leaks  │  - DirectByteBuffer │
+│  - Unbounded caches      │  - Dynamic proxies    │  - JNI / C libraries│
+│  - ThreadLocal retention │  - Framework bytecode │  - Netty ByteBufs   │
+└──────────────────────────┴───────────────────────┴─────────────────────┘
+</code></pre>
+<ol>
+<li><strong>On-Heap Leaks:</strong> Business objects retained by static fields, unbounded collections, or unremoved listeners (<code>java.lang.OutOfMemoryError: Java heap space</code>).</li>
+<li><strong>Metaspace Leaks:</strong> Class metadata retained because custom ClassLoaders fail to unload during dynamic hot-reloading (<code>java.lang.OutOfMemoryError: Metaspace</code>).</li>
+<li><strong>Off-Heap / Native Leaks:</strong> Direct native memory allocated via <code>ByteBuffer.allocateDirect()</code> or JNI libraries that are never released back to the operating system.</li>
+</ol>
+<hr />
+<h3>Telemetry Patterns: Healthy Sawtooth vs. Leaking Baseline Creep</h3>
+<p>Monitoring heap metrics in APM tools (Prometheus, Grafana, Datadog) reveals distinct signatures:</p>
+<pre><code>Healthy JVM Heap (Stable Sawtooth):
+Heap MB |   /\    /\    /\    /\    /\
+        |  /  \  /  \  /  \  /  \  /  \
+        | /    \/    \/    \/    \/    \  ──&gt; Stable Post-GC Baseline Floor (~200 MB)
+        └──────────────────────────────── Time
+
+Leaking JVM Heap (Baseline Creep):
+Heap MB |               /\    /\   [ OOM Crash! ]
+        |         /\   /  \  /  \      ▲
+        |   /\   /  \ /    \/    \     │
+        |  /  \ /    \                 │
+        | /    \ ──────────────────────┴─ Rising Post-GC Baseline Floor (Creeping Upward)
+        └──────────────────────────────── Time
+</code></pre>
+<ul>
+<li><strong>Healthy Baseline:</strong> Following each Major/Full GC, heap occupancy drops back down to a constant floor (the working set).</li>
+<li><strong>Leaking Baseline:</strong> Following each GC cycle, the post-collection floor rises continuously. Even though Minor GCs run, the reclaimed volume shrinks until the heap is packed with uncollectible garbage.</li>
+</ul>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3><code>ThreadLocal</code> Leaks in Pooled Thread Environments</h3>
+<p>One of the most insidious memory leaks in enterprise Java applications occurs when using <code>ThreadLocal</code> in container environments (Tomcat, Jetty, Netty, or <code>ThreadPoolExecutor</code>):</p>
+<pre><code class="language-java">public class SecurityContextHolder {
+    private static final ThreadLocal&lt;UserSession&gt; CONTEXT = new ThreadLocal&lt;&gt;();
+
+    public static void set(UserSession session) { CONTEXT.set(session); }
+    public static UserSession get() { return CONTEXT.get(); }
+    public static void clear() { CONTEXT.remove(); }
+}
+</code></pre>
+<h4>The Internal Leak Mechanics:</h4>
+<ol>
+<li>Every <code>java.lang.Thread</code> instance holds an internal package-private map: <code>ThreadLocal.ThreadLocalMap</code>.</li>
+<li>In this map, the <strong>Key</strong> is a <code>WeakReference&lt;ThreadLocal&lt;?&gt;&gt;</code>, but the <strong>Value</strong> is a <strong>Strong Reference</strong> to the payload object (<code>UserSession</code>).</li>
+<li>In web application servers, worker threads <strong>do not terminate</strong> after finishing an HTTP request; they return to a thread pool to be reused for subsequent requests.</li>
+<li>If code fails to invoke <code>CONTEXT.remove()</code>:
+   - Even if the <code>ThreadLocal</code> instance itself is garbage collected (clearing the weak key to <code>null</code>), the entry's <strong>Value remains strongly reachable</strong> from the running worker thread!
+   - The thread pins the <code>UserSession</code>, which pins domain models, which pins the web application's <code>ClassLoader</code>, leaking gigabytes of heap and metaspace.
+   - <strong>Security Data Leak:</strong> The next unrelated HTTP request dispatched to this pooled thread will inherit the previous user's credentials!</li>
+</ol>
+<h4>The Robust Production Pattern:</h4>
+<pre><code class="language-java">try {
+    SecurityContextHolder.set(currentSession);
+    filterChain.doFilter(request, response);
+} finally {
+    SecurityContextHolder.clear(); // MANDATORY: Guarantees eviction even on exceptions!
+}
+</code></pre>
+<hr />
+<h3>Heap Dump Analysis via Eclipse MAT: Dominator Tree</h3>
+<p>When analyzing an <code>.hprof</code> heap dump using <strong>Eclipse Memory Analyzer Tool (MAT)</strong>:</p>
+<pre><code>┌────────────────────────────────────────────────────────┬────────────────────────────────────────────────────────┐
+│                     Shallow Heap                       │                     Retained Heap                      │
+├────────────────────────────────────────────────────────┼────────────────────────────────────────────────────────┤
+│ • Memory consumed directly by the object ITSELF        │ • Total memory that would be FREED if this object were │
+│   (Object header + primitive fields + reference slots) │   garbage collected.                                   │
+│ • e.g., A `HashMap` instance shallow size = 48 bytes   │ • e.g., That same `HashMap` retaining 3.2 GB data!     │
+└────────────────────────────────────────────────────────┴────────────────────────────────────────────────────────┘
+</code></pre>
+<h4>The Dominator Tree:</h4>
+<p>An object $A$ is said to <strong>dominate</strong> object $B$ if every reference path from any GC Root to $B$ must traverse $A$.
+- In Eclipse MAT, open the <strong>Dominator Tree</strong> sorted by <strong>Retained Heap</strong>.
+- Right-click the top retaining object $\to$ select <strong>Path to GC Roots</strong> $\to$ <strong>Exclude all phantom/weak/soft references</strong>.
+- This isolates the exact chain of strong references preventing the object from being reclaimed.</p>
+<hr />
+<h3>Linux OOM Killer in Docker / Kubernetes (Exit Code 137)</h3>
+<p>In containerized cloud environments, Java applications frequently terminate abruptly with <strong>Exit Code 137</strong> (Linux <code>SIGKILL</code>) <strong>without producing an <code>OutOfMemoryError</code> or <code>.hprof</code> heap dump</strong>.</p>
+<h4>The Cause: Container RSS Memory Breach</h4>
+<p>The Linux kernel cgroup controller enforces strict memory limits based on <strong>Resident Set Size (RSS)</strong>—the entire physical memory consumed by the process:</p>
+<p>$$\text{Total Container Memory (RSS)} = \text{Heap (-Xmx)} + \text{Metaspace} + (N_{\text{threads}} \times \text{-Xss}) + \text{CodeCache} + \text{DirectMemory} + \text{GC Native Metadata}$$</p>
+<pre><code>Container RAM Limit: 4.0 GB
+┌───────────────────────────────────────────────────────────────────────────┐
+│ Heap (-Xmx3g): 3.0 GB                                                     │
+├────────────────────────────────┬─────────────────────┬────────────────────┤
+│ Metaspace: 400 MB              │ 1,000 Threads (1 GB)│ Direct Buffers: 0.5│
+└────────────────────────────────┴─────────────────────┴────────────────────┘
+Total Physical Footprint: 4.9 GB  ──&gt;  EXCEEDS 4.0 GB CGROUP CEILING!
+──&gt; Linux OOM Killer sends SIGKILL (137) immediately; JVM cannot write dump!
+</code></pre>
+<h4>Production Diagnostic Fix:</h4>
+<ol>
+<li>Always size container limits with a 25–30% buffer over <code>-Xmx</code>.</li>
+<li>Enable Native Memory Tracking to inspect non-heap allocations:
+   <code>bash
+   -XX:NativeMemoryTracking=summary</code>
+   Inspect in real time via: <code>jcmd &lt;pid&gt; VM.native_memory baseline / detail.diff</code>.</li>
+</ol>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. How does a memory leak in Java fundamentally differ from a memory leak in C or C++?</h3>
+<p><strong>Answer:</strong> In C or C++, a memory leak occurs when the program allocates heap memory (via <code>malloc</code> or <code>new</code>) and subsequently loses all pointer references to that memory without first deallocating it (<code>free</code> or <code>delete</code>). The memory is physically orphaned and can never be reached or freed by the process. In Java, a memory leak occurs when an object is no longer needed by business logic, but an active reference path from a <strong>GC Root</strong> continues to point to it. The Garbage Collector cannot reclaim the object because, from the JVM's perspective, the object is still strongly reachable and legally in use.</p>
+<hr />
+<h3>2. Why does using <code>ThreadLocal</code> in a web application or thread pool frequently cause both memory leaks and security data leaks?</h3>
+<p><strong>Answer:</strong> In thread pools, worker threads are never terminated; they are indefinitely recycled to handle subsequent incoming requests. A thread stores its <code>ThreadLocal</code> values in an internal <code>ThreadLocalMap</code>. While the map keys are weak references, the map <strong>values are strong references</strong>. If a thread does not explicitly execute <code>ThreadLocal.remove()</code> in a <code>finally</code> block before finishing a request, the value object remains strongly referenced by the living worker thread indefinitely. This causes a memory leak (retaining user objects and class loaders) and a security vulnerability (subsequent requests processed by the same worker thread will read the prior user's security context).</p>
+<hr />
+<h3>3. Why is "Retained Size" rather than "Shallow Size" the critical metric when analyzing an Eclipse MAT heap dump for memory leaks?</h3>
+<p><strong>Answer:</strong> <strong>Shallow Size</strong> measures only the physical memory consumed directly by the object itself (its object header, primitive instance fields, and pointer handles), which is almost always tiny—typically 16 to 64 bytes. For example, a <code>ConcurrentHashMap</code> instance has a shallow size of around 64 bytes. In contrast, <strong>Retained Size</strong> measures the total amount of memory that would be reclaimed if that specific object were garbage collected; it includes the object's shallow size plus the memory of all other objects exclusively reachable through it (its dominator subtree). A 64-byte map holding millions of records might have a retained size of several gigabytes, pinpointing it as the true memory leak culprit.</p>
+<hr />
+<h3>4. Why does a Java container in Kubernetes get terminated with Exit Code 137 without generating a heap dump, even when <code>-Xmx</code> is set well below the container limit?</h3>
+<p><strong>Answer:</strong> Exit Code 137 indicates that the Linux kernel terminated the process with <code>SIGKILL</code> via the kernel <strong>OOM Killer</strong> because the container exceeded its cgroup memory limit. The <code>-Xmx</code> parameter caps <em>only</em> the Java Heap. The operating system tracks the total Resident Set Size (RSS), which includes thread stacks (<code>-Xss</code> $\times$ thread count), Metaspace, JIT CodeCache, Direct ByteBuffers (off-heap memory), and JVM internal GC metadata. If these off-heap areas push total memory beyond the cgroup ceiling, the kernel kills the JVM instantly from the outside. Because the JVM is killed abruptly at the OS level, it never receives an internal <code>OutOfMemoryError</code> and cannot execute <code>-XX:+HeapDumpOnOutOfMemoryError</code>.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Elevator Pitch</h3>
+<blockquote>
+<p>"A <strong>Java Memory Leak</strong> is unintentional object retention: logically dead objects remain strongly reachable from a <strong>GC Root</strong>, preventing the Garbage Collector from freeing them. While healthy systems show a flat post-GC baseline in their <strong>sawtooth memory graph</strong>, leaking applications exhibit continuous <strong>baseline creep</strong>. Leaks occur across three domains: <strong>Heap</strong> (unbounded static collections, unremoved <code>ThreadLocal</code> values in pooled threads), <strong>Metaspace</strong> (ClassLoader retention), and <strong>Off-Heap</strong> (unreleased <code>DirectByteBuffer</code> native buffers). In production, memory leaks are diagnosed by capturing heap dumps via <code>-XX:+HeapDumpOnOutOfMemoryError</code> and evaluating <strong>Retained Size</strong> in the <strong>Dominator Tree</strong> of Eclipse MAT."</p>
+</blockquote>
+<hr />
+<h3>Key Architectural Takeaways</h3>
+<ul>
+<li><strong>Core Definition:</strong> Obsolete objects held hostage by active GC Root reference chains.</li>
+<li><strong>Java vs C++:</strong> In C++, pointer is lost; in Java, reference is retained unintentionally.</li>
+<li><strong>The Sawtooth Graph:</strong> Healthy heaps maintain a stable post-GC baseline; leaking heaps show upward baseline creep and GC thrashing.</li>
+<li><strong><code>ThreadLocal</code> Hazard:</strong> Always invoke <code>.remove()</code> inside a <code>finally</code> block in pooled thread environments to prevent memory and security leaks.</li>
+<li><strong>Shallow vs Retained:</strong> Always prioritize <strong>Retained Heap</strong> in Eclipse MAT's Dominator Tree to locate the root memory accumulator.</li>
+<li><strong>Exit Code 137 in Kubernetes:</strong> Caused by Linux cgroup OOM Killer when total RSS (Heap + Metaspace + Stacks + Direct Memory) exceeds the pod limit.</li>
+</ul>
+<hr />
+<h3>Red Flags &amp; Anti-Patterns</h3>
+<ul>
+<li>🚩 <strong>Claiming "Java cannot have memory leaks because it has Garbage Collection":</strong> Fundamental misunderstanding of reachability analysis.</li>
+<li>🚩 <strong>Attempting to solve memory leaks by increasing <code>-Xmx</code>:</strong> Merely delays the crash and prolongs Stop-The-World pause durations.</li>
+<li>🚩 <strong>Using <code>ThreadLocal</code> without <code>remove()</code> in a <code>finally</code> block:</strong> Retains data and ClassLoaders in thread pools indefinitely.</li>
+<li>🚩 <strong>Sorting memory profiling results by Shallow Size:</strong> Completely obscures large collections retaining gigabytes of data.</li>
+<li>🚩 <strong>Confusing a Java Heap OOM with a Linux Cgroup OOM Killer (Exit Code 137):</strong> Fails to account for native off-heap memory, thread stacks, and Metaspace.</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>When does an object become eligible for GC — Root reachability and reference lifecycles</li>
+<li>How can a memory leak occur in Java — Concrete leak patterns and code anti-patterns</li>
+<li>What is Metaspace (or PermGen) — ClassLoader leaks and metadata bloat</li>
+<li>What is a heap dump — HPROF memory snapshot capture and structure</li>
+<li>What are GC roots — Root reference taxonomy and reachability trees</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="how-can-a-memory-leak-occur-in-java.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How can a memory leak occur in Java</span><span class="lv m">INT</span></a><a href="what-are-generations-in-gc.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What are generations in GC</span><span class="lv m">INT</span></a><a href="what-is-young-generation.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Young Generation</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>JVM, memory &amp; GC</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

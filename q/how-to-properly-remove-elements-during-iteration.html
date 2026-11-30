@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How to properly remove elements during iteration · Techno</title>
+<meta name="description" content="How to properly remove elements during iteration — Intermediate Collections &amp; HashMap interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-to-properly-remove-elements-during-iteration" data-track="collections">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layers"/></svg><a href="../topics.html#collections">Collections &amp; HashMap</a><svg class="i sm"><use href="#i-chev"/></svg><span>Collections</span></div>
+<h1>How to properly remove elements during iteration</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Collections</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>1. The Core Trap: Mutating While Iterating</h3>
+<p>The most common bug encountered by Java developers when modifying collections is invoking <code>collection.remove()</code> inside an enhanced <code>for-each</code> loop.</p>
+<pre><code class="language-java">List&lt;String&gt; names = new ArrayList&lt;&gt;(List.of(&quot;Alice&quot;, &quot;Bob&quot;, &quot;Charlie&quot;, &quot;Bob&quot;));
+
+// ❌ ANTI-PATTERN: Throws ConcurrentModificationException!
+for (String name : names) {
+    if (&quot;Bob&quot;.equals(name)) {
+        names.remove(name); // Throws ConcurrentModificationException!
+    }
+}
+</code></pre>
+<h4>Why Does This Throw <code>ConcurrentModificationException</code>?</h4>
+<p>The enhanced <code>for-each</code> loop is syntactic sugar compiled down to an explicit <code>Iterator</code>:</p>
+<pre><code class="language-java">// What the compiler actually generates:
+Iterator&lt;String&gt; it = names.iterator();
+while (it.hasNext()) {
+    String name = it.next(); // Checks: if (modCount != expectedModCount) throw CME
+    if (&quot;Bob&quot;.equals(name)) {
+        names.remove(name);  // Modifies list: modCount++ (expectedModCount remains untouched)
+    }
+}
+</code></pre>
+<p>When <code>names.remove()</code> executes, the list increments its internal structural modification counter (<code>modCount++</code>). On the subsequent iteration, <code>it.next()</code> compares its cached <code>expectedModCount</code> against <code>names.modCount</code>. Because they no longer match, it immediately throws <strong><code>ConcurrentModificationException</code> (CME)</strong>.</p>
+<hr />
+<h3>2. The Two Production-Grade Solutions</h3>
+<h4>Approach 1: <code>Collection.removeIf()</code> (Modern Java 8+ Standard)</h4>
+<p>The cleanest, fastest, and most expressive approach:</p>
+<pre><code class="language-java">// ✅ RECOMMENDED: In-place, linear-time filter
+names.removeIf(name -&gt; &quot;Bob&quot;.equals(name));
+</code></pre>
+<h4>Approach 2: Explicit <code>Iterator.remove()</code> (Legacy &amp; Imperative Control)</h4>
+<p>Use this approach when you need side effects, step-by-step logging, or need to pass the iterator across helper methods:</p>
+<pre><code class="language-java">// ✅ SAFE CLASSICAL APPROACH:
+Iterator&lt;String&gt; it = names.iterator();
+while (it.hasNext()) {
+    String name = it.next();
+    if (&quot;Bob&quot;.equals(name)) {
+        it.remove(); // Safely removes current element and synchronizes expectedModCount!
+    }
+}
+</code></pre>
+<blockquote>
+<p>[!NOTE]
+<code>Iterator.remove()</code> is safe because it synchronizes the iterator state: after calling <code>list.remove(lastRet)</code>, the iterator updates its internal field <code>expectedModCount = modCount</code>.</p>
+</blockquote>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>1. Removal Strategies Comparison Matrix</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Strategy</th>
+<th style="text-align: left;"><code>ArrayList</code> Time</th>
+<th style="text-align: left;"><code>LinkedList</code> Time</th>
+<th style="text-align: left;">Space Overhead</th>
+<th style="text-align: left;">Thread-Safe?</th>
+<th style="text-align: left;">Avoids CME?</th>
+<th style="text-align: left;">Primary Use Case</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>Collection.removeIf()</code></strong></td>
+<td style="text-align: left;"><strong>$O(N)$</strong></td>
+<td style="text-align: left;"><strong>$O(N)$</strong></td>
+<td style="text-align: left;"><strong>$O(1)$</strong> / BitSet</td>
+<td style="text-align: left;">❌ No</td>
+<td style="text-align: left;">✅ Yes</td>
+<td style="text-align: left;"><strong>Standard production code</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>Iterator.remove()</code></strong></td>
+<td style="text-align: left;"><strong>$O(N^2)$</strong></td>
+<td style="text-align: left;"><strong>$O(N)$</strong></td>
+<td style="text-align: left;"><strong>$O(1)$</strong></td>
+<td style="text-align: left;">❌ No</td>
+<td style="text-align: left;">✅ Yes</td>
+<td style="text-align: left;">Complex multi-step traversal logic</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Reverse Indexed <code>for (i--)</code></strong></td>
+<td style="text-align: left;"><strong>$O(N^2)$</strong></td>
+<td style="text-align: left;"><strong>$O(N^2)$</strong></td>
+<td style="text-align: left;"><strong>$O(1)$</strong></td>
+<td style="text-align: left;">❌ No</td>
+<td style="text-align: left;">✅ Yes</td>
+<td style="text-align: left;">Interview quiz; primitive array loops</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>Stream.filter().toList()</code></strong></td>
+<td style="text-align: left;"><strong>$O(N)$</strong></td>
+<td style="text-align: left;"><strong>$O(N)$</strong></td>
+<td style="text-align: left;"><strong>$O(N)$</strong></td>
+<td style="text-align: left;">❌ No</td>
+<td style="text-align: left;">✅ Yes</td>
+<td style="text-align: left;">Functional pipelines, immutability</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Temporary <code>removeAll()</code></strong></td>
+<td style="text-align: left;"><strong>$O(N^2)$</strong></td>
+<td style="text-align: left;"><strong>$O(N \cdot M)$</strong></td>
+<td style="text-align: left;"><strong>$O(M)$</strong></td>
+<td style="text-align: left;">❌ No</td>
+<td style="text-align: left;">✅ Yes</td>
+<td style="text-align: left;">Anti-pattern; avoid in large datasets</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>2. The $O(N^2)$ Degradation of <code>Iterator.remove()</code> on <code>ArrayList</code></h3>
+<p>While <code>Iterator.remove()</code> prevents <code>ConcurrentModificationException</code>, executing it repeatedly on an <code>ArrayList</code> causes an asymptotic performance collapse:</p>
+<pre><code>ArrayList Memory Layout during Iterator.remove():
+Index:      [ 0 ] [ 1 ] [ 2 ] [ 3 ] ... [ 999,998 ] [ 999,999 ]
+Iteration:  Remove item at index 0
+Action:     System.arraycopy(elementData, 1, elementData, 0, 999,999) -&gt; shifts 999,999 elements!
+Iteration:  Remove item at next match...
+Action:     System.arraycopy(...) shifts remaining elements again!
+</code></pre>
+<ul>
+<li>Each call to <code>ArrayList.Itr.remove()</code> delegates to <code>ArrayList.this.remove(lastRet)</code>.</li>
+<li><code>ArrayList.remove(index)</code> calls <code>System.arraycopy()</code> to shift all subsequent elements one slot to the left.</li>
+<li>If you have $N = 1{,}000{,}000$ elements and remove $500{,}000$ items:
+  $$\text{Total Copies} \approx \sum_{k=1}^{500{,}000} (1{,}000{,}000 - k) \approx 375{,}000{,}000{,}000 \text{ references moved}$$</li>
+<li><strong>Runtime Impact</strong>: This takes <strong>tens of seconds to minutes</strong>, thrashing CPU L1/L2 caches and memory buses.</li>
+</ul>
+<h4>Contrast with <code>LinkedList</code></h4>
+<p>In <code>LinkedList</code>, <code>Iterator.remove()</code> executes in strict <strong>$O(1)$</strong> per removal:</p>
+<pre><code class="language-java">// LinkedList.Node pointer rewiring:
+Node&lt;E&gt; next = node.next;
+Node&lt;E&gt; prev = node.prev;
+if (prev == null) first = next; else prev.next = next;
+if (next == null) last = prev;  else next.prev = prev;
+</code></pre>
+<p>Because the iterator maintains direct references to the current node, unlinking requires no element shifts. Total removal time for $N$ items in <code>LinkedList</code> is strictly $O(N)$.</p>
+<hr />
+<h3>3. Loop Pitfalls: Forward vs Reverse Indexing</h3>
+<h4>Forward Loop Index Skipping Trap</h4>
+<pre><code class="language-java">// ❌ CRITICAL BUG: Skips consecutive matching elements!
+for (int i = 0; i &lt; list.size(); i++) {
+    if (list.get(i).equals(&quot;Bob&quot;)) {
+        list.remove(i); // Elements shift left; index i now points to the NEXT element!
+                        // Next loop iteration increments i++, skipping that element!
+    }
+}
+</code></pre>
+<p>If <code>"Bob"</code> appears at index 2 and index 3, removing index 2 causes index 3 to shift down to index 2. The loop then increments <code>i</code> to 3, completely skipping evaluation of the second <code>"Bob"</code>.</p>
+<h4>Reverse Indexed Loop Fallacy</h4>
+<pre><code class="language-java">// ⚠️ AVOIDS CME &amp; SKIPPING, BUT ASYMPTOTICALLY SLOW:
+for (int i = list.size() - 1; i &gt;= 0; i--) {
+    if (list.get(i).equals(&quot;Bob&quot;)) {
+        list.remove(i);
+    }
+}
+</code></pre>
+<ol>
+<li><strong>Why it avoids CME</strong>: The loop uses raw index operations (<code>list.get(i)</code>, <code>list.remove(i)</code>) without creating an <code>Iterator</code> instance. Although <code>modCount</code> increments, no iterator exists to check it.</li>
+<li><strong>Why it avoids skipping</strong>: Removing an element only shifts elements to its right. Because reverse iteration moves to the left (<code>i--</code>), unprocessed elements are unaffected.</li>
+<li><strong>Why it is an anti-pattern</strong>:
+   - On <code>ArrayList</code>: Removing elements near the beginning still incurs massive $O(N)$ memory copies via <code>System.arraycopy()</code>, resulting in overall $O(N^2)$ time.
+   - On <code>LinkedList</code>: <code>list.get(i)</code> traverses from the nearest end on every iteration, turning the loop into an <strong>$O(N^2)$ disaster</strong> even before removals are considered!</li>
+</ol>
+<hr />
+<h3>4. The Temporary Collection Trap (<code>list.removeAll(toRemove)</code>)</h3>
+<pre><code class="language-java">// ❌ POOR PATTERN:
+List&lt;String&gt; toRemove = new ArrayList&lt;&gt;();
+for (String s : list) {
+    if (predicate(s)) toRemove.add(s);
+}
+list.removeAll(toRemove);
+</code></pre>
+<ol>
+<li><strong>Heap Allocation</strong>: Allocates an unnecessary intermediate <code>ArrayList</code>, increasing GC pressure.</li>
+<li><strong>Algorithmic Collapse</strong>: <code>ArrayList.removeAll(Collection&lt;?&gt; c)</code> iterates over its own elements and invokes <code>c.contains(e)</code> for every element. If <code>toRemove</code> is a <code>List</code>, <code>contains()</code> performs an $O(M)$ linear scan:
+   $$\text{Complexity} = O(N \times M) \approx O(N^2)$$</li>
+<li>If <code>toRemove</code> is converted to a <code>HashSet</code>, lookups drop to $O(1)$, but at the expense of heavy object allocation (hashing nodes, wrappers, array table).</li>
+</ol>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>1. Deep Dive: <code>ArrayList.removeIf()</code> Under the Hood</h3>
+<p>In OpenJDK, <code>ArrayList</code> overrides <code>Collection.removeIf()</code> with a highly optimized two-phase compaction algorithm that executes in <strong>strictly $O(N)$ time</strong> with zero memory copies unless modifications are necessary.</p>
+<pre><code class="language-java">// OpenJDK ArrayList.java implementation:
+@Override
+public boolean removeIf(Predicate&lt;? super E&gt; filter) {
+    Objects.requireNonNull(filter);
+    int removeCount = 0;
+    final BitSet removeSet = new BitSet(size);
+    final int expectedModCount = modCount;
+    final int size = this.size;
+
+    // Phase 1: Scan and record matching indices in a compact BitSet
+    for (int i = 0; modCount == expectedModCount &amp;&amp; i &lt; size; i++) {
+        @SuppressWarnings(&quot;unchecked&quot;)
+        final E element = (E) elementData[i];
+        if (filter.test(element)) {
+            removeSet.set(i);
+            removeCount++;
+        }
+    }
+    // Fail-fast detection during predicate evaluation
+    if (modCount != expectedModCount) {
+        throw new ConcurrentModificationException();
+    }
+
+    final boolean anyToRemove = removeCount &gt; 0;
+    if (anyToRemove) {
+        final int newSize = size - removeCount;
+        // Phase 2: In-place two-pointer compaction
+        for (int i = 0, j = 0; (i &lt; size) &amp;&amp; (j &lt; newSize); i++, j++) {
+            i = removeSet.nextClearBit(i);
+            elementData[j] = elementData[i];
+        }
+        // Phase 3: Prevent memory loitering (null out tail references for GC)
+        for (int k = newSize; k &lt; size; k++) {
+            elementData[k] = null;
+        }
+        this.size = newSize;
+        if (modCount != expectedModCount) {
+            throw new ConcurrentModificationException();
+        }
+        modCount++;
+    }
+    return anyToRemove;
+}
+</code></pre>
+<h4>Architectural Key Points:</h4>
+<ol>
+<li><strong>Zero-Write Optimization</strong>: If <code>removeCount == 0</code>, the method terminates without performing a single write to <code>elementData</code>.</li>
+<li><strong>Predicate Tamper Detection</strong>: If <code>filter.test(element)</code> modifies the list concurrently or reentrantly, <code>modCount != expectedModCount</code> triggers an immediate CME before corrupting data structures.</li>
+<li><strong>BitSet Compaction</strong>: Uses <code>removeSet.nextClearBit(i)</code> to jump directly to surviving elements, copying each surviving reference exactly once: <code>elementData[j] = elementData[i]</code>.</li>
+<li><strong>Memory Loitering Prevention</strong>:
+   <code>java
+   for (int k = newSize; k &lt; size; k++) {
+       elementData[k] = null; // Let GC reclaim orphaned objects!
+   }</code>
+   If elements were merely shifted and <code>size</code> decremented, slots between <code>newSize</code> and old <code>size</code> would retain strong references to deleted objects in heap memory. This would cause a silent memory leak known as <strong>memory loitering</strong>.</li>
+<li><strong>Single Structural Update</strong>: <code>modCount++</code> is executed exactly once at the end of the batch modification, rather than $K$ times.</li>
+</ol>
+<hr />
+<h3>2. Removals in Concurrent Collections</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Concurrent Collection</th>
+<th style="text-align: left;">Removal Mechanism</th>
+<th style="text-align: left;">Behavior During Concurrent Iteration</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>CopyOnWriteArrayList</code></strong></td>
+<td style="text-align: left;">Snapshot Array</td>
+<td style="text-align: left;"><code>iterator().remove()</code> throws <code>UnsupportedOperationException</code>. <code>removeIf()</code> acquires the internal synchronization lock and atomically swaps the backing array.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>ConcurrentHashMap</code></strong></td>
+<td style="text-align: left;">CAS + Striped Bins</td>
+<td style="text-align: left;"><code>it.remove()</code> is fully thread-safe and weakly consistent. Calls <code>ConcurrentHashMap.this.remove(key, value)</code> without throwing CME.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>ConcurrentLinkedQueue</code></strong></td>
+<td style="text-align: left;">Lock-Free CAS Unlinking</td>
+<td style="text-align: left;"><code>it.remove()</code> safely unlinks nodes using CAS operations (<code>item.compareAndSet(x, null)</code>), leaving phantom unlinked nodes for background GC.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>Collections.synchronizedList()</code></strong></td>
+<td style="text-align: left;">Mutex Wrapper</td>
+<td style="text-align: left;">Client must manually synchronize the entire iteration block on the list mutex; otherwise, external removals cause CME.</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-java">// Manual synchronization required for synchronized collections:
+List&lt;String&gt; syncList = Collections.synchronizedList(new ArrayList&lt;&gt;());
+synchronized (syncList) {
+    Iterator&lt;String&gt; it = syncList.iterator();
+    while (it.hasNext()) {
+        if (&quot;target&quot;.equals(it.next())) {
+            it.remove(); // Must be inside synchronized block!
+        }
+    }
+}
+</code></pre>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why does a reverse <code>for-i</code> loop avoid <code>ConcurrentModificationException</code>, and when does it become an antipattern?</h3>
+<p><strong>Answer:</strong>
+A reverse index loop <code>for (int i = list.size() - 1; i &gt;= 0; i--)</code> operates directly on list indices via <code>list.get(i)</code> and <code>list.remove(i)</code>. It does not create an <code>Iterator</code> instance on the heap. While <code>list.remove(i)</code> increments the internal <code>modCount</code>, there is no iterator checking <code>expectedModCount == modCount</code>, so no CME is ever thrown.</p>
+<p>It becomes an antipattern in two major scenarios:
+1. <strong>On <code>LinkedList</code></strong>: Calling <code>list.get(i)</code> and <code>list.remove(i)</code> requires traversing linked nodes from the ends on every iteration. This degrades overall complexity to $O(N^2)$.
+2. <strong>On large <code>ArrayList</code>s</strong>: Removing items from the first half of the list still invokes <code>System.arraycopy()</code> to shift surviving elements to the left, degrading runtime to $O(N^2)$. <code>Collection.removeIf()</code> should always be preferred.</p>
+<hr />
+<h3>2. What happens if you call <code>collection.remove()</code> inside a <code>for-each</code> loop but immediately <code>break</code>?</h3>
+<pre><code class="language-java">for (String s : list) {
+    if (&quot;target&quot;.equals(s)) {
+        list.remove(s);
+        break; // Does this throw CME?
+    }
+}
+</code></pre>
+<p><strong>Answer:</strong>
+It will <strong>not</strong> throw <code>ConcurrentModificationException</code>. </p>
+<p>The enhanced <code>for-each</code> loop checks <code>modCount</code> inside <code>it.hasNext()</code> and <code>it.next()</code>. When <code>list.remove(s)</code> executes, <code>modCount</code> is incremented. However, because <code>break</code> immediately jumps execution out of the loop block, neither <code>it.hasNext()</code> nor <code>it.next()</code> is ever called again.</p>
+<p><strong>Why this is dangerous in production:</strong>
+- It only works if you intend to remove at most <strong>one</strong> element.
+- If a future developer removes the <code>break</code> or wraps the removal in additional logic, the code immediately crashes with CME.
+- If the collection contains multiple matches, only the first is removed. Use <code>list.remove(item)</code> directly without a loop if you only want to remove the first match!</p>
+<hr />
+<h3>3. What algorithmic catastrophe occurs when calling <code>list.removeAll(toRemove)</code> where <code>toRemove</code> is a <code>List</code>?</h3>
+<p><strong>Answer:</strong>
+The default implementation in <code>AbstractCollection.removeAll(Collection&lt;?&gt; c)</code> iterates over the calling collection and tests membership:</p>
+<pre><code class="language-java">public boolean removeAll(Collection&lt;?&gt; c) {
+    boolean modified = false;
+    Iterator&lt;?&gt; it = iterator();
+    while (it.hasNext()) {
+        if (c.contains(it.next())) { // Linear search if c is an ArrayList!
+            it.remove();
+            modified = true;
+        }
+    }
+    return modified;
+}
+</code></pre>
+<p>If <code>c</code> (<code>toRemove</code>) is an <code>ArrayList</code>, <code>c.contains(e)</code> performs an $O(M)$ linear scan through <code>toRemove</code>. If the host <code>list</code> has $N$ elements and <code>toRemove</code> has $M$ elements, total comparisons equal $O(N \times M)$. On an <code>ArrayList</code>, each <code>it.remove()</code> also incurs an $O(N)$ shift. In the worst case, this leads to an catastrophic <strong>$O(N^2 \times M)$</strong> or $O(N \times M)$ operation that can lock up a production thread.</p>
+<p><strong>Remedy</strong>: If <code>removeAll()</code> must be used, convert <code>toRemove</code> to a <code>HashSet</code> first ($O(1)$ lookup time) or use <code>list.removeIf(toRemoveSet::contains)</code>.</p>
+<hr />
+<h3>4. What is "memory loitering", and how does <code>ArrayList.removeIf()</code> prevent it?</h3>
+<p><strong>Answer:</strong>
+Memory loitering occurs when an internal data structure retains an object reference that the application logic has already discarded, preventing the Garbage Collector from freeing the allocated memory.</p>
+<p>In <code>ArrayList</code>, the capacity of the internal <code>elementData[]</code> buffer is frequently larger than <code>size</code>. When $K$ elements are removed and surviving elements are shifted forward, the slots from index <code>newSize</code> to <code>oldSize - 1</code> would continue pointing to the old objects if left untouched. Even though <code>list.get(index)</code> rejects access beyond <code>newSize</code>, the JVM GC root analysis sees active references in <code>elementData[k]</code>, preventing GC reclamation.</p>
+<p><code>ArrayList.removeIf()</code> explicitly prevents this by executing:</p>
+<pre><code class="language-java">for (int k = newSize; k &lt; size; k++) {
+    elementData[k] = null; // Explicitly clears reference for Garbage Collector
+}
+</code></pre>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Elevator Pitch</h3>
+<blockquote>
+<p>"To remove elements during iteration in Java, the golden standard is <strong><code>Collection.removeIf(Predicate)</code></strong> introduced in Java 8. In <code>ArrayList</code>, it runs in <strong>$O(N)$</strong> linear time using a two-pointer BitSet compaction algorithm and explicitly nulls out tail references to prevent memory loitering. The legacy safe way is <strong><code>Iterator.remove()</code></strong>, which updates <code>expectedModCount</code> to prevent <code>ConcurrentModificationException</code>, but degrades to <strong>$O(N^2)$</strong> on <code>ArrayList</code> due to repeated <code>System.arraycopy()</code> shifts. Never call <code>collection.remove()</code> inside an enhanced <code>for-each</code> loop because the iterator detects structural modifications and throws <code>ConcurrentModificationException</code>."</p>
+</blockquote>
+<hr />
+<h3>Red Flags &amp; Pitfalls (DO NOT Say)</h3>
+<ul>
+<li>❌ <em>"Calling <code>list.remove()</code> inside a <code>for-each</code> loop is fine as long as you wrap it in a try-catch."</em> (Catching CME to control flow is atrocious design and corrupts iterator state).</li>
+<li>❌ <em>"A reverse index loop is just as fast as <code>removeIf()</code>."</em> (Reverse loops still trigger $O(N^2)$ memory copying on <code>ArrayList</code> and $O(N^2)$ traversal on <code>LinkedList</code>).</li>
+<li>❌ <em>"<code>Iterator.remove()</code> works on <code>CopyOnWriteArrayList</code>."</em> (It throws <code>UnsupportedOperationException</code> because COW iterators operate on immutable snapshots).</li>
+<li>❌ <em>"<code>Stream.filter()</code> modifies the list in place."</em> (<code>Stream.filter()</code> creates a new pipeline and requires <code>.toList()</code> or <code>.collect()</code>, allocating a brand-new collection).</li>
+</ul>
+<hr />
+<h3>Summary Checklist</h3>
+<pre><code>Removal Technique Decision Tree:
+├─ Need to mutate existing collection in place?
+│  ├─ Modern Java 8+? ──────────────&gt; Collection.removeIf(predicate)  [O(N), Best]
+│  ├─ Complex imperative steps? ────&gt; Iterator.remove()               [O(N) LinkedList, O(N^2) ArrayList]
+│  └─ Concurrent multithreaded? ────&gt; ConcurrentHashMap.keySet().removeIf() or COWAL.removeIf()
+└─ Prefer immutable functional flow? ─&gt; list.stream().filter(...).toList()  [Allocates new list]
+</code></pre>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>What is ConcurrentModificationException</li>
+<li>What are fail-fast and fail-safe iterators</li>
+<li>What is the difference between Iterator and ListIterator</li>
+<li>ArrayList vs LinkedList</li>
+<li>What operations does the Collection interface support</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-comparable-and-comparator.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Comparable and Comparator</span><span class="lv m">INT</span></a><a href="what-is-the-difference-between-arraylist-and-linkedlist.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is the difference between ArrayList and LinkedList</span><span class="lv m">INT</span></a><a href="what-operations-does-the-collection-interface-support.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What operations does the Collection interface support</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Collections &amp; HashMap</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

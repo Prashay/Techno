@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pagination with fetch join: the in-memory trap · Techno</title>
+<meta name="description" content="Pagination with fetch join: the in-memory trap — Intermediate Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="pagination-with-fetch-join-the-in-memory-trap" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Hibernate and JPA deep dive</span></div>
+<h1>Pagination with fetch join: the in-memory trap</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Hibernate and JPA deep dive</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Paging plus <code>join fetch</code> on a collection makes Hibernate load all rows and page in memory, with only a warning.</p>
+<p><strong>Story:</strong> You ask a librarian for "the first 10 books, with all their chapters".
+In SQL, <code>LIMIT 10</code> would cut rows, not books. Book 10 could lose half its chapters.
+So the librarian brings <strong>every</strong> book with every chapter to your table, and then picks the first 10. Fine for 100 books. Terrible for 1 million.</p>
+<p><strong>How it shows up:</strong>
+- Hibernate 5 log: <code>HHH000104: firstResult/maxResults specified with collection fetch; applying in memory!</code>
+- Hibernate 6 and 7 use the code <code>HHH90003004</code> for the same warning.
+- The SQL has <strong>no</strong> <code>LIMIT</code>/<code>OFFSET</code>. The heap fills up. Memory use jumps under load.
+- Make it fail loudly instead: <code>spring.jpa.properties.hibernate.query.fail_on_pagination_over_collection_fetch=true</code>.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart TD
+    A[&quot;Page 0, size 20, with join fetch items&quot;] --&gt; B{&quot;Collection fetch + paging?&quot;}
+    B --&gt;|&quot;yes&quot;| C[&quot;SQL without LIMIT, all rows loaded&quot;]
+    C --&gt; D[&quot;Paging done in Java memory&quot;]
+    B --&gt;|&quot;two-query fix&quot;| E[&quot;Query 1: page of order IDs with LIMIT&quot;]
+    E --&gt; F[&quot;Query 2: join fetch items where id in IDs&quot;]
+</pre></figure>
+<p><strong>The fix: two queries.</strong></p>
+<pre><code class="language-java">public interface OrderRepository extends JpaRepository&lt;Order, Long&gt; {
+
+    @Query(&quot;select o.id from Order o where o.status = :s&quot;)
+    Page&lt;Long&gt; findIds(Status s, Pageable pageable);          // real LIMIT/OFFSET in SQL
+
+    @Query(&quot;select o from Order o join fetch o.items where o.id in :ids&quot;)
+    List&lt;Order&gt; findWithItems(List&lt;Long&gt; ids);                // fetch only those 20
+}
+
+Page&lt;Long&gt; ids = repo.findIds(Status.NEW, PageRequest.of(0, 20, Sort.by(&quot;id&quot;)));
+List&lt;Order&gt; orders = repo.findWithItems(ids.getContent());    // re-sort in Java if needed
+</code></pre>
+<ul>
+<li>Other fixes: page the parents without join fetch and use <code>default_batch_fetch_size</code>. Or return a flat DTO for the list screen.</li>
+<li><code>@ManyToOne</code> joins are fine with paging. Only <strong>collection</strong> fetches cause this.</li>
+</ul>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>Join fetching a collection with paging makes Hibernate drop the LIMIT, load everything, and page in memory. It only logs HHH000104, or HHH90003004 in Hibernate 6 and 7.
+I turn on fail_on_pagination_over_collection_fetch so it throws in tests.
+The fix is two queries: first a page of IDs, then a join fetch for those IDs.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Why can't SQL just page it?</strong> <code>LIMIT</code> counts rows. One order with 5 items is 5 rows, so a row limit cuts orders in half.
+- <strong>Does <code>@EntityGraph</code> with paging have the same problem?</strong> Yes, if the graph includes a collection.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="cascade-types-and-orphanremoval.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Cascade types and orphanRemoval</span><span class="lv m">INT</span></a><a href="equals-and-hashcode-for-entities.html"><svg class="i"><use href="#i-msg-q"/></svg><span>equals and hashCode for entities</span><span class="lv m">INT</span></a><a href="second-level-cache-and-query-cache.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Second-level cache and query cache</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

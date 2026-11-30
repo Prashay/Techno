@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How does HashSet work internally · Techno</title>
+<meta name="description" content="How does HashSet work internally — Advanced Collections &amp; HashMap interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-does-hashset-work-internally" data-track="collections">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layers"/></svg><a href="../topics.html#collections">Collections &amp; HashMap</a><svg class="i sm"><use href="#i-chev"/></svg><span>Collections</span></div>
+<h1>How does HashSet work internally</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Collections</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>1. Architectural Essence</h3>
+<p>The <strong><code>HashSet</code></strong> class (<code>java.util.HashSet</code>) does not implement its own low-level data structure for storing elements. Instead, it is an elegant, lightweight adapter wrapper built directly around <strong><code>HashMap</code></strong>:</p>
+<pre><code class="language-java">public class HashSet&lt;E&gt; extends AbstractSet&lt;E&gt; implements Set&lt;E&gt;, Cloneable, java.io.Serializable {
+    private transient HashMap&lt;E, Object&gt; map;
+
+    // Shared dummy sentinel object representing the value for every key:
+    private static final Object PRESENT = new Object();
+
+    public HashSet() {
+        map = new HashMap&lt;&gt;();
+    }
+}
+</code></pre>
+<p>All elements added to a <code>HashSet</code> are stored as the <strong>keys</strong> of the underlying <code>HashMap</code>. Because <code>HashMap</code> guarantees key uniqueness, <code>HashSet</code> inherently inherits the property of element uniqueness.</p>
+<p>For the <strong>value</strong> slot associated with each key, <code>HashSet</code> uses a single, shared static dummy sentinel object: <code>PRESENT</code> (<code>new Object()</code>).</p>
+<pre><code>HashSet: [&quot;Apple&quot;, &quot;Banana&quot;, &quot;Cherry&quot;]
+  │
+  ▼
+HashMap (Internal Representation):
+  ┌──────────┬─────────────────┐
+  │   Key    │      Value      │
+  ├──────────┼─────────────────┤
+  │ &quot;Apple&quot;  │ ──► PRESENT     │
+  │ &quot;Banana&quot; │ ──► PRESENT     │
+  │ &quot;Cherry&quot; │ ──► PRESENT     │
+  └──────────┴─────────────────┘
+</code></pre>
+<hr />
+<h3>2. Core Operations &amp; Delegation</h3>
+<p>All public methods in <code>HashSet</code> simply delegate their execution to the underlying <code>HashMap</code> instance:</p>
+<pre><code class="language-java">// Adding an element:
+// put() returns null if the key was newly inserted, or the previous value (PRESENT) if it already existed.
+public boolean add(E e) {
+    return map.put(e, PRESENT) == null;
+}
+
+// Checking element presence:
+public boolean contains(Object o) {
+    return map.containsKey(o);
+}
+
+// Removing an element:
+// remove() returns the previous value (PRESENT) if found, or null if the key was absent.
+public boolean remove(Object o) {
+    return map.remove(o) == PRESENT;
+}
+
+// Size and clearing:
+public int size() {
+    return map.size();
+}
+
+public void clear() {
+    map.clear();
+}
+</code></pre>
+<h3>Time Complexity of Core Operations</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Operation</th>
+<th style="text-align: left;">Average Case</th>
+<th style="text-align: left;">Worst Case (Pathological Collisions)</th>
+<th style="text-align: left;">Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>add(E e)</code></td>
+<td style="text-align: left;"><strong>$O(1)$</strong></td>
+<td style="text-align: left;"><strong>$O(\log N)$</strong> / $O(N)$</td>
+<td style="text-align: left;">$O(\log N)$ via Red-Black Tree treeification in Java 8+</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>contains(Object o)</code></td>
+<td style="text-align: left;"><strong>$O(1)$</strong></td>
+<td style="text-align: left;"><strong>$O(\log N)$</strong> / $O(N)$</td>
+<td style="text-align: left;">Governed by uniform distribution of <code>hashCode()</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>remove(Object o)</code></td>
+<td style="text-align: left;"><strong>$O(1)$</strong></td>
+<td style="text-align: left;"><strong>$O(\log N)$</strong> / $O(N)$</td>
+<td style="text-align: left;">Fast hash lookup followed by node unlinking</td>
+</tr>
+<tr>
+<td style="text-align: left;">Iteration</td>
+<td style="text-align: left;"><strong>$O(\text{capacity} + N)$</strong></td>
+<td style="text-align: left;">$O(\text{capacity} + N)$</td>
+<td style="text-align: left;">Must inspect every bucket slot in <code>table[]</code>, including nulls</td>
+</tr>
+</tbody>
+</table></div>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>1. Bucket Index Calculation &amp; Collision Handling</h3>
+<p>When <code>set.add(e)</code> is called, the underlying <code>HashMap</code> performs the following steps:</p>
+<ol>
+<li>
+<p><strong>Perturbation Function (Bit Spreading):</strong>
+   <code>java
+   static final int hash(Object key) {
+       int h;
+       return (key == null) ? 0 : (h = key.hashCode()) ^ (h &gt;&gt;&gt; 16);
+   }</code>
+   Shifting 16 bits to the right and XORing blends the high-order bits of the hash code into the lower bits. This prevents excessive collisions when the table capacity is small (e.g., 16) and keys differ only in their upper bits.</p>
+</li>
+<li>
+<p><strong>Bucket Index Resolution:</strong>
+   <code>java
+   index = (table.length - 1) &amp; hash;</code>
+   Because the table capacity is always enforced as a power of two ($2^k$), the expensive modulo division <code>%</code> is replaced by a single-cycle bitwise <code>AND</code> (<code>&amp;</code>).</p>
+</li>
+<li>
+<p><strong>Collision Search &amp; Equality Evaluation:</strong>
+   When locating an entry inside a populated bucket, <code>HashMap</code> applies a fast multi-tiered equality check:
+   <code>java
+   if (p.hash == hash &amp;&amp; ((k = p.key) == key || (key != null &amp;&amp; key.equals(k))))</code>
+   - First, it compares primitive 32-bit <code>hash</code> integers (1 CPU cycle).
+   - If hashes match, it performs reference equality <code>p.key == key</code> (avoiding method invocation).
+   - Only if reference equality fails does it dispatch the virtual method <code>.equals()</code>.</p>
+</li>
+</ol>
+<hr />
+<h3>2. Collision Treeification in Java 8+</h3>
+<p>Prior to Java 8, collisions within a bucket were stored strictly as a singly-linked list (<code>Node&lt;K,V&gt;</code>). Under hash collision attacks (Hash DoS) or poor <code>hashCode()</code> implementations, lookups degraded to $O(N)$.</p>
+<p>Java 8 introduced dynamic <strong>Treeification</strong>:
+- <strong>Conversion Threshold:</strong> If collisions in a single bucket reach $\ge 8$ elements (<code>TREEIFY_THRESHOLD = 8</code>) <strong>AND</strong> the total array capacity is $\ge 64$ (<code>MIN_TREEIFY_CAPACITY = 64</code>), the bucket list transforms into a balanced Red-Black Tree (<code>TreeNode&lt;K,V&gt;</code>).
+- <strong>Capacity Priority:</strong> If a bucket reaches 8 collisions but total table capacity is $&lt; 64$, the table is resized (<code>resize()</code>), doubling capacity rather than converting to a tree.
+- <strong>Complexity Bound:</strong> Treeification guarantees that worst-case search, insertion, and deletion complexity is bounded at $O(\log N)$.
+- <strong>Untreeification:</strong> If deletions or table resizing reduce the number of nodes in a tree bucket to $\le 6$ (<code>UNTREEIFY_THRESHOLD = 6</code>), the tree converts back into a singly-linked list to reduce pointer and memory overhead.</p>
+<pre><code>Bucket Collision Lifecycle:
+[0..7 elements]: Node -&gt; Node -&gt; Node (Singly-Linked List, O(N))
+[&gt;= 8 elements + capacity &gt;= 64]: TreeNode (Red-Black Tree, O(log N))
+[&lt;= 6 elements after deletion/resize]: Converts back to Singly-Linked List (O(N))
+</code></pre>
+<hr />
+<h3>3. The Mutable Element "Lost Object" Hazard</h3>
+<p>Because <code>HashSet</code> uses elements as keys in a hash table, <strong>elements must be immutable</strong>, or at least their fields participating in <code>hashCode()</code> and <code>equals()</code> must never change while stored in the set:</p>
+<pre><code class="language-java">class User {
+    private String name;
+    public User(String name) { this.name = name; }
+    public void setName(String name) { this.name = name; }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof User u)) return false;
+        return Objects.equals(name, u.name);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(name);
+    }
+}
+
+Set&lt;User&gt; users = new HashSet&lt;&gt;();
+User ivan = new User(&quot;Ivan&quot;);
+users.add(ivan);
+
+// Mutate hash-dependent field while resident in the Set:
+ivan.setName(&quot;Peter&quot;);
+
+// CATASTROPHIC STATE:
+System.out.println(users.contains(ivan)); // false!
+System.out.println(users.remove(ivan));   // false! (Cannot remove!)
+System.out.println(users.size());         // 1 (Zombie object stuck in heap!)
+</code></pre>
+<p><strong>Under the Hood:</strong>
+1. Upon insertion, <code>ivan</code> was placed into bucket index $B_1$ calculated from <code>hash("Ivan")</code>.
+2. After mutating the name to <code>"Peter"</code>, <code>hashCode()</code> changes.
+3. Invoking <code>contains(ivan)</code> computes bucket index $B_2$ from <code>hash("Peter")</code>. Bucket $B_2$ is empty or contains other keys, returning <code>false</code>.
+4. The object remains orphaned in bucket $B_1$, producing a silent memory leak.</p>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>1. Memory Footprint &amp; GC Allocation Analysis</h3>
+<p><code>HashSet</code> incurs significant memory overhead due to the object layout of <code>HashMap.Node</code>:</p>
+<p>On a 64-bit JVM with Compressed OOPs (<code>-XX:+UseCompressedOops</code>, active by default for heaps $&lt; 32\text{ GB}$):
+- <strong><code>Node</code> Object Header:</strong> 12 bytes (8-byte Mark Word + 4-byte compressed Klass pointer).
+- <strong><code>Node</code> Fields:</strong>
+  - <code>int hash</code>: 4 bytes.
+  - <code>K key</code> reference: 4 bytes.
+  - <code>V value</code> reference (<code>PRESENT</code>): 4 bytes.
+  - <code>Node&lt;K,V&gt; next</code> reference: 4 bytes.
+- <strong>8-Byte Alignment Padding:</strong> 4 bytes.
+- <strong>Total <code>Node</code> Instance Size:</strong> <strong>32 bytes</strong>.
+- <strong>Bucket Array Slot (<code>table[i]</code>):</strong> 4 bytes per reference. With a load factor of 0.75, this accounts for $\approx 5.33\text{ bytes}$ per element.</p>
+<pre><code>Total structural overhead per HashSet element:
+  ~32 bytes (HashMap.Node) + ~5.33 bytes (table array slot) = ~37.33 bytes.
+The payload element (e.g., java.lang.Long) requires an additional 24 bytes (16-byte header + 8-byte value).
+</code></pre>
+<h4>Comparison: Storing 10,000,000 <code>long</code> Values</h4>
+<ul>
+<li><strong><code>HashSet&lt;Long&gt;</code>:</strong> Requires <strong>$\approx 610\text{ MB}$</strong> of heap and creates <strong>20,000,000 discrete objects</strong> (10 million <code>Long</code> instances + 10 million <code>HashMap.Node</code> instances), imposing massive garbage collection pause overhead.</li>
+<li><strong>Primitive Open-Addressing Set (<code>fastutil</code> <code>LongOpenHashSet</code>):</strong> Stores keys in a contiguous, flat <code>long[]</code> array without nodes or wrapper objects. Requires <strong>$\approx 80\text{ MB}$</strong> ($\approx 7.5\times$ less memory) and creates <strong>0 GC-tracked objects</strong>.</li>
+</ul>
+<hr />
+<h3>2. Custom Serialization Architecture: Why <code>map</code> is <code>transient</code></h3>
+<p>In <code>HashSet</code>, the internal <code>map</code> field is explicitly declared with the <code>transient</code> modifier:</p>
+<pre><code class="language-java">private transient HashMap&lt;E, Object&gt; map;
+</code></pre>
+<p><strong>The Architectural Problem:</strong>
+Hash tables rely heavily on hash distribution and internal memory addresses (such as <code>System.identityHashCode</code>). Different JVM versions, architectures (x86 vs. ARM64), or patch levels may evaluate hash codes or table layouts differently. If the raw <code>Node[] table</code> array were serialized, deserializing it on another JVM could cause elements to land in invalid buckets, corrupting lookup semantics.</p>
+<p><strong>The Solution: Streamlined Serialization Protocols:</strong>
+<code>HashSet</code> implements custom <code>writeObject</code> and <code>readObject</code> routines:</p>
+<pre><code class="language-java">private void writeObject(java.io.ObjectOutputStream s) throws java.io.IOException {
+    s.defaultWriteObject();
+    s.writeInt(map.capacity());
+    s.writeFloat(map.loadFactor());
+    s.writeInt(map.size());
+
+    // Serialize ONLY the raw element payloads, skipping nodes and bucket layouts!
+    for (E e : map.keySet())
+        s.writeObject(e);
+}
+
+private void readObject(java.io.ObjectInputStream s) throws java.io.IOException, ClassNotFoundException {
+    s.defaultReadObject();
+    int capacity = s.readInt();
+    float loadFactor = s.readFloat();
+    map = new HashMap&lt;&gt;(capacity, loadFactor);
+
+    int size = s.readInt();
+    // Reinsert each element via map.put(), reconstructing the table cleanly:
+    for (int i = 0; i &lt; size; i++) {
+        @SuppressWarnings(&quot;unchecked&quot;)
+        E e = (E) s.readObject();
+        map.put(e, PRESENT);
+    }
+}
+</code></pre>
+<hr />
+<h3>3. The Hidden Package-Private Constructor for <code>LinkedHashSet</code></h3>
+<p>Inside OpenJDK's <code>HashSet</code> source code exists an obscure package-private constructor:</p>
+<pre><code class="language-java">HashSet(int initialCapacity, float loadFactor, boolean dummy) {
+    map = new LinkedHashMap&lt;&gt;(initialCapacity, loadFactor);
+}
+</code></pre>
+<p>The <code>dummy</code> boolean argument exists solely to differentiate this constructor's signature from the public <code>HashSet(int, float)</code> constructor.
+This design allows <strong><code>LinkedHashSet</code></strong> to simply inherit the entire <code>HashSet</code> codebase without duplicating code, merely passing <code>true</code> to this hidden constructor to substitute the internal <code>HashMap</code> backing instance with a <code>LinkedHashMap</code>.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why does <code>HashSet</code> not provide a <code>get(Object o)</code> method?</h3>
+<p><strong>Answer:</strong>
+By mathematical definition, a set is a collection representing membership (<code>contains(o)</code>), not key-value associations. If an application already possesses an instance equal to the desired object (<code>o.equals(target)</code>), calling <code>get()</code> would redundantly return an object that the caller already holds.
+If the use case requires key-to-instance canonicalization (such as object interning or cache mapping where two equal objects hold distinct metadata), a <code>Map&lt;K, V&gt;</code> or <code>ConcurrentMap.putIfAbsent()</code> must be used instead.</p>
+<hr />
+<h3>2. What happens if an element's class does not implement <code>Comparable</code>, but more than 8 collisions occur in a single bucket?</h3>
+<p><strong>Answer:</strong>
+If the bucket size reaches 8 and capacity is $\ge 64$, <code>HashMap</code> converts the bucket into a Red-Black Tree (<code>TreeNode</code>).
+During tree operations, <code>HashMap</code> attempts to order nodes using <code>Comparable.compareTo()</code>. If the keys do not implement <code>Comparable</code> (or if their classes differ), <code>HashMap</code> falls back to its internal <code>tieBreakOrder(Object a, Object b)</code> method:
+1. It compares their class names via <code>a.getClass().getName().compareTo(b.getClass().getName())</code>.
+2. If class names are identical, it compares their JVM identity hash codes via <code>System.identityHashCode(a)</code>.
+The Red-Black Tree is successfully constructed and remains balanced, though key comparisons incur a minor performance penalty compared to native <code>Comparable</code> instances.</p>
+<hr />
+<h3>3. Why can allocating <code>new HashSet&lt;&gt;(1_000_000)</code> without adding elements severely degrade application performance?</h3>
+<p><strong>Answer:</strong>
+Allocating <code>new HashSet&lt;&gt;(1_000_000)</code> allocates an underlying <code>Node&lt;K,V&gt;[]</code> array of size $2^{20} = 1\,048\,576$ slots ($\approx 4\text{ MB}$ of memory references).
+The critical hazard occurs during <strong>iteration</strong>:
+- A <code>HashSet</code> iterator has a time complexity of $O(\text{capacity} + \text{size})$.
+- To iterate over a set containing 0 (or only a handful) of elements, the iterator must linearly inspect all 1,048,576 slots in the table looking for non-null heads.
+- This creates millions of CPU cache misses, stalling the processor pipeline and wasting tens of milliseconds of CPU time.</p>
+<hr />
+<h3>4. How does <code>HashSet</code> achieve thread safety in concurrent environments?</h3>
+<p><strong>Answer:</strong>
+<code>HashSet</code> is completely unsynchronized and not thread-safe. Concurrent modifications can cause lost updates, corrupted linked node chains, or stale reads.
+To use a hash-based set safely in concurrent architectures:
+- <strong><code>ConcurrentHashMap.newKeySet()</code>:</strong> The modern, high-performance recommendation. Backed by <code>ConcurrentHashMap</code>, it uses lock-free CAS operations and synchronized bucket heads for fine-grained striping without coarse table locks.
+- <strong><code>Collections.synchronizedSet(new HashSet&lt;&gt;())</code>:</strong> A legacy wrapper that synchronizes every single operation on a shared mutex (<code>mutex</code>), causing severe lock contention under high concurrency.
+- <strong><code>CopyOnWriteArraySet</code>:</strong> Appropriate strictly for read-heavy, write-rare workloads (e.g., event listener registries).</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Elevator Pitch</h3>
+<blockquote>
+<p>"<code>HashSet</code> is an adapter wrapper around <code>HashMap</code>, where elements serve as keys and a static singleton <code>PRESENT = new Object()</code> acts as the dummy value. It provides average $O(1)$ complexity for <code>add</code>, <code>remove</code>, and <code>contains</code>. In Java 8+, if collisions in a single bucket reach $\ge 8$ and total capacity is $\ge 64$, the bucket transforms from a singly-linked list to a Red-Black Tree, bounding worst-case lookup time to $O(\log N)$. To prevent severe cache misses and memory waste, elements in a <code>HashSet</code> must be strictly immutable, and large capacity allocations should be avoided if element counts are small."</p>
+</blockquote>
+<h3>High-Impact Architectural Facts</h3>
+<ul>
+<li><strong>Memory Footprint:</strong> Each <code>HashSet</code> element costs $\approx 37\text{ bytes}$ of structural overhead ($\approx 32\text{ bytes}$ for <code>HashMap.Node</code> + $\approx 5.33\text{ bytes}$ bucket slot), making primitive wrapper sets (<code>HashSet&lt;Long&gt;</code>) $7-8\times$ heavier than open-addressing primitive sets.</li>
+<li><strong>Equality Evaluation Pipeline:</strong> <code>p.hash == hash &amp;&amp; ((k = p.key) == key || (key != null &amp;&amp; key.equals(k)))</code>. Primitive hash equality is evaluated first, then reference equality <code>==</code>, and <code>.equals()</code> only as a final fallback.</li>
+<li><strong>Serialization Strategy:</strong> The <code>map</code> field is <code>transient</code>. <code>HashSet</code> serializes only capacity, load factor, size, and raw element references, rebuilding bucket distributions cleanly during deserialization.</li>
+<li><strong>Subclass Reuse:</strong> <code>LinkedHashSet</code> is constructed via a hidden package-private constructor <code>HashSet(int, float, boolean dummy)</code> that initializes an internal <code>LinkedHashMap</code>.</li>
+</ul>
+<h3>Common Pitfalls &amp; Red Flags</h3>
+<ul>
+<li>❌ <strong>Mutating an element after insertion:</strong> Mutating fields involved in <code>hashCode()</code> changes the target bucket, causing <code>contains()</code> to fail and stranding the object as an uncollectible memory leak.</li>
+<li>❌ <strong>Assuming <code>HashSet</code> preserves insertion order:</strong> Order is non-deterministic and shifts across resizes; only <code>LinkedHashSet</code> preserves insertion order.</li>
+<li>❌ <strong>Using <code>HashSet&lt;Long&gt;</code> for high-volume primitive storage:</strong> Creates millions of GC-tracked objects and bloated memory; use specialized primitive collections like <code>fastutil</code>'s <code>LongOpenHashSet</code>.</li>
+<li>❌ <strong>Believing <code>HashSet</code> is thread-safe:</strong> Requires <code>ConcurrentHashMap.newKeySet()</code> in multi-threaded environments.</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>What is the difference between HashSet, LinkedHashSet and TreeSet — Comprehensive Set taxonomy</li>
+<li>What is TreeSet and how does it work — Red-Black tree mechanics</li>
+<li>What is Map and what implementations exist — Core map architecture</li>
+<li>What is the difference between HashMap, LinkedHashMap and TreeMap — Map hierarchy deep dive</li>
+<li>How does ConcurrentHashMap ensure thread-safety — Lock-free CAS and bucket synchronization</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-treeset-and-how-does-it-work.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is TreeSet and how does it work</span><span class="lv m">INT</span></a><a href="what-is-map-and-what-implementations-exist.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Map and what implementations exist</span><span class="lv m">INT</span></a><a href="what-is-the-difference-between-hashmap-linkedhashmap-and-treemap.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is the difference between HashMap, LinkedHashMap and TreeMap</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Collections &amp; HashMap</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How does synchronized work at monitor level · Techno</title>
+<meta name="description" content="How does synchronized work at monitor level — Advanced Concurrency interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-does-synchronized-work-at-monitor-level" data-track="concurrency">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-git"/></svg><a href="../topics.html#concurrency">Concurrency</a><svg class="i sm"><use href="#i-chev"/></svg><span>Multithreading</span></div>
+<h1>How does synchronized work at monitor level</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Multithreading</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>30-Second Summary</h3>
+<p>At the monitor level, the <strong><code>synchronized</code></strong> keyword enforces <strong>mutual exclusion</strong> and <strong>memory visibility</strong>, guaranteeing that only one thread at a time can execute the critical section bound to the target object's monitor.</p>
+<p>Its operational mechanics operate across two distinct architectural layers:
+1. <strong>Bytecode Level:</strong>
+   - <strong><code>synchronized</code> blocks</strong> compile into explicit <code>monitorenter</code> and <code>monitorexit</code> instructions, paired with a synthetic <code>Exception table</code> to ensure lock release even upon uncaught exceptions.
+   - <strong><code>synchronized</code> methods</strong> do not emit <code>monitorenter</code>/<code>monitorexit</code> bytecodes; instead, they set the <strong><code>ACC_SYNCHRONIZED</code></strong> access flag in the class method table, delegating lock management to JVM stack frame invocation and unwinding.
+2. <strong>JVM Level (HotSpot):</strong> Upon entry, the thread attempts an atomic CAS update on the object header's <strong>Mark Word</strong>. If uncontended, it acquires a <strong>Lightweight Lock</strong> without kernel calls. If contended, it spins adaptively and then inflates to a native <strong>Heavyweight Lock (<code>ObjectMonitor</code>)</strong>, parking the thread via OS system calls into the <code>BLOCKED</code> state.</p>
+<hr />
+<h3>Target Lock Object Resolution</h3>
+<p>Every <code>synchronized</code> construct is explicitly or implicitly bound to a specific object monitor:</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Syntax Usage</th>
+<th style="text-align: left;">Target Monitor Object</th>
+<th style="text-align: left;">Bytecode Mechanism</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>public synchronized void method()</code></td>
+<td style="text-align: left;">Current instance (<code>this</code>)</td>
+<td style="text-align: left;"><code>ACC_SYNCHRONIZED</code> flag</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>public static synchronized void method()</code></td>
+<td style="text-align: left;">Class metadata (<code>ClassName.class</code>)</td>
+<td style="text-align: left;"><code>ACC_SYNCHRONIZED</code> flag</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>synchronized(lock) { ... }</code></td>
+<td style="text-align: left;">Explicit object reference (<code>lock</code>)</td>
+<td style="text-align: left;"><code>monitorenter</code> / <code>monitorexit</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>synchronized(this) { ... }</code></td>
+<td style="text-align: left;">Current instance (<code>this</code>)</td>
+<td style="text-align: left;"><code>monitorenter</code> / <code>monitorexit</code></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>Java 21 Code Examples</h3>
+<pre><code class="language-java">public class SynchronizedDemo {
+    private final Object customLock = new Object();
+    private int counter = 0;
+
+    // 1. Instance method: Synchronized on 'this' via ACC_SYNCHRONIZED
+    public synchronized void incrementInstance() {
+        counter++;
+    }
+
+    // 2. Synchronized block: Explicit lock via monitorenter / monitorexit
+    public void incrementBlock() {
+        synchronized (customLock) {
+            counter++;
+        }
+    }
+
+    // 3. Static method: Synchronized on SynchronizedDemo.class
+    public static synchronized void resetGlobal() {
+        // Access static resources
+    }
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Bytecode Mechanics: Block vs. Method</h3>
+<p>Let us inspect the exact bytecode emitted by <code>javac</code> using <code>javap -c -v</code>:</p>
+<h4>1. Synchronized Block (<code>monitorenter</code> / <code>monitorexit</code>)</h4>
+<pre><code class="language-java">public void execute(Object lock) {
+    synchronized (lock) {
+        doSomething();
+    }
+}
+</code></pre>
+<pre><code class="language-bytecode">public void execute(java.lang.Object);
+  Code:
+     0: aload_1              // Load 'lock' reference onto operand stack
+     1: dup
+     2: astore_2             // Store duplicate reference in local slot 2
+     3: monitorenter         // ──► ATOMICALLY ACQUIRE MONITOR LOCK
+     4: aload_0
+     5: invokevirtual #7     // Method doSomething:()V
+     8: aload_2              // Reload 'lock' reference
+     9: monitorexit          // ──► RELEASE MONITOR LOCK (Normal Path)
+    10: goto          18
+    13: astore_3             // Exception handler entry (catches any Throwable)
+    14: aload_2              // Reload 'lock' reference
+    15: monitorexit          // ──► GUARANTEED RELEASE MONITOR LOCK (Exceptional Path)
+    16: aload_3
+    17: athrow               // Re-throw captured exception
+    18: return
+  Exception table:
+     from    to  target type
+         4    10    13   any   // Covers instructions inside critical section
+        13    16    13   any   // Covers exception handler itself
+</code></pre>
+<h4>2. Synchronized Method (<code>ACC_SYNCHRONIZED</code>)</h4>
+<pre><code class="language-java">public synchronized void executeMethod() {
+    doSomething();
+}
+</code></pre>
+<pre><code class="language-bytecode">public synchronized void executeMethod();
+  flags: (0x0021) ACC_PUBLIC, ACC_SYNCHRONIZED
+  Code:
+     0: aload_0
+     1: invokevirtual #7     // Method doSomething:()V
+     4: return
+</code></pre>
+<p>Notice that <strong>no <code>monitorenter</code> or <code>monitorexit</code> instructions exist in the method bytecode</strong>. The JVM runtime checks <code>ACC_SYNCHRONIZED</code> during invocation:
+- For instance methods, it acquires the monitor of the instance passed in local variable 0 (<code>this</code>).
+- For static methods, it acquires the monitor of the corresponding <code>java.lang.Class</code> instance.
+- Monitor release is automatically handled by the JVM frame unwinding routine on normal return or abnormal exception propagation.</p>
+<hr />
+<h3>Reentrancy (Recursive Locking) Mechanics</h3>
+<p>Java monitors are strictly <strong>reentrant</strong>: if a thread already owns a monitor, it can re-enter any other code block guarded by the same monitor without deadlocking itself.</p>
+<pre><code class="language-java">public synchronized void outer() {
+    inner(); // Same monitor 'this', no deadlock occurs
+}
+
+public synchronized void inner() {
+    // Critical execution
+}
+</code></pre>
+<h4>How HotSpot Implements Reentrancy:</h4>
+<ol>
+<li><strong>Lightweight Locking (Thin Lock):</strong>
+   - The first acquisition pushes a <code>BasicObjectLock</code> (<code>Lock Record</code>) on the thread stack and CAS-stores a pointer into the object's Mark Word.
+   - Each nested re-entrant acquisition creates an additional <code>Lock Record</code> on the thread stack, but stores <code>null</code> as its Displaced Mark Word to indicate nesting.
+   - Each <code>monitorexit</code> pops the top <code>Lock Record</code>. Only when the final <code>Lock Record</code> containing the non-null Displaced Mark Word is popped does the JVM execute the CAS to release the lock.</li>
+<li><strong>Heavyweight Locking (Fat Lock):</strong>
+   - In the C++ <code>ObjectMonitor</code> structure, the <code>_recursions</code> counter increments on each nested entry.
+   - On <code>monitorexit</code>, <code>_recursions</code> decrements. The lock is only released to other threads when <code>_recursions == 0</code>.</li>
+</ol>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Lock Escalation Pipeline in Modern HotSpot (Java 21)</h3>
+<p>To achieve near-zero overhead under uncontended conditions, HotSpot uses a multi-tier lock escalation pipeline:</p>
+<pre><code>[ Unlocked Object ] (Mark Word: 01)
+         │
+         │ Thread executes monitorenter
+         v
+[ Lightweight Locking (Thin Lock) ] (Mark Word: 00)
+    • Stack Lock Record allocated
+    • Atomic CAS (`lock cmpxchg`) writes Lock Record pointer to Mark Word
+    • Execution cost: ~2–5 ns (Zero OS syscalls)
+         │
+         │ Contention detected (CAS fails)
+         v
+[ Adaptive Spinning ]
+    • Contending thread spins in CPU loop executing PAUSE instructions
+    • Avoids OS context switch if lock releases quickly
+         │
+         │ Spin budget exhausted
+         v
+[ Lock Inflation -&gt; Heavyweight Lock ] (Mark Word: 10)
+    • Native C++ ObjectMonitor allocated in native memory
+    • Contending threads placed into _cxq / _EntryList
+    • Thread descheduled via OS kernel syscall (Linux futex / Windows WaitForSingleObject)
+    • Thread State: BLOCKED. Context switch penalty: ~1,000–5,000 ns
+</code></pre>
+<blockquote>
+<p>[!IMPORTANT]
+<strong>Biased Locking was deprecated in Java 15 and completely removed in Java 21 (JEP 416).</strong>
+In modern Java runtimes, uncontended synchronization begins directly at <strong>Lightweight Locking</strong> via stack CAS.</p>
+</blockquote>
+<hr />
+<h3>Java Memory Model (JMM) Barriers &amp; Happens-Before</h3>
+<p>The JSR-133 specification establishes formal memory barrier requirements for monitors:</p>
+<ol>
+<li><strong><code>monitorenter</code> (Acquire Semantics):</strong>
+   - Prevents memory reads and writes inside the critical section from being reordered before the monitor acquisition.
+   - Flushes thread-local registers and invalidates CPU cache lines, forcing variable reads to load fresh values from coherent memory.</li>
+<li><strong><code>monitorexit</code> (Release Semantics):</strong>
+   - Prevents memory writes inside the critical section from being delayed past the monitor release.
+   - Drains CPU Store Buffers and commits all modified state to shared memory before the lock is relinquished.</li>
+<li><strong>Happens-Before Relationship:</strong><blockquote>
+<p><em>An unlock on an intrinsic monitor (<code>monitorexit</code>) </em><em>happens-before</em><em> every subsequent lock (<code>monitorenter</code>) on the </em><em>same</em><em> monitor.</em></p>
+</blockquote>
+</li>
+</ol>
+<hr />
+<h3>HotSpot Internal Queues: <code>_cxq</code> vs <code>_EntryList</code> vs <code>_succ</code></h3>
+<p>Inside the <code>ObjectMonitor</code> structure, contending threads are organized using a two-tier queue hierarchy:</p>
+<pre><code>Arriving Contending Threads
+           │
+           │ Atomic CAS push (Lock-Free LIFO Stack)
+           v
+      [  _cxq  ] (Contention Queue)
+           │
+           │ Exiting owner moves nodes on release (Knob_QMode)
+           v
+     [ _EntryList ] (Ready List for next acquisition)
+           │
+           │ Designate successor thread
+           v
+       [ _succ ] (Successor Thread unparked)
+</code></pre>
+<ul>
+<li><strong><code>_cxq</code> (Contention Queue):</strong> A lock-free LIFO stack. Threads failing the CAS lock attempt push themselves atomically onto <code>_cxq</code> without acquiring any central lock.</li>
+<li><strong><code>_EntryList</code>:</strong> A doubly-linked list. When the current owner releases the lock, it drains threads from <code>_cxq</code> into <code>_EntryList</code>.</li>
+<li><strong><code>_succ</code> (Successor Optimization):</strong> To avoid the "Thundering Herd Problem" (waking all waiting threads simultaneously), the owner thread designates and unparks a single successor (<code>_succ</code>), which races to acquire the monitor.</li>
+</ul>
+<hr />
+<h3>JIT Compiler Optimizations: Lock Elision &amp; Lock Coarsening</h3>
+<p>The HotSpot C2 compiler eliminates synchronization overhead using advanced static analysis:</p>
+<ol>
+<li>
+<p><strong>Lock Elision (Escape Analysis):</strong>
+   If Escape Analysis confirms an object has <code>NoEscape</code> status (confined strictly to the thread/method stack), the compiler strips all <code>monitorenter</code> and <code>monitorexit</code> instructions from the machine code:
+   <code>java
+   public String formatKey(String key) {
+       // StringBuffer is internally synchronized, but 'sb' never escapes
+       StringBuffer sb = new StringBuffer();
+       sb.append("KEY_").append(key);
+       return sb.toString(); // JIT elides all lock operations completely!
+   }</code></p>
+</li>
+<li>
+<p><strong>Lock Coarsening:</strong>
+   When multiple consecutive synchronized blocks operate on the same monitor without intervening un-synchronizable operations, the JIT compiler merges them into a single continuous synchronized block, eliminating repeated lock/unlock transitions.</p>
+</li>
+</ol>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. What is the fundamental difference in exception handling between a <code>synchronized</code> block and a <code>synchronized</code> method?</h3>
+<p><strong>Answer:</strong>
+- In a <strong><code>synchronized</code> block</strong>, the <code>javac</code> compiler emits an explicit <code>Exception table</code> entry covering the instructions within the critical section. It generates an exceptional path with a duplicated <code>monitorexit</code> instruction followed by <code>athrow</code>.
+- In a <strong><code>synchronized</code> method</strong>, no <code>Exception table</code> is generated for the monitor. Lock acquisition and release are handled implicitly by the JVM execution engine via the <code>ACC_SYNCHRONIZED</code> flag. If an unhandled exception bubbles up, the JVM runtime unbinds the monitor during stack frame unwinding before returning to the caller.</p>
+<hr />
+<h3>2. Why is synchronizing on boxed primitives (e.g., <code>Integer</code>, <code>Long</code>) or String literals considered a dangerous anti-pattern?</h3>
+<p><strong>Answer:</strong>
+1. <strong>String Interning:</strong> String literals reside in the JVM String Pool and are shared across different classes and libraries. Synchronizing on <code>"lock"</code> can unintentionally cause independent subsystems to block each other or deadlock.
+2. <strong>Primitive Caching:</strong> Values from <code>Integer.valueOf(-128)</code> to <code>Integer.valueOf(127)</code> are cached by the JVM Integer Cache. Locking on <code>Integer.valueOf(1)</code> locks on a globally shared singleton instance.
+3. <strong>Valhalla Value-Based Classes:</strong> Boxed primitives are annotated with <code>@ValueBased</code>. In modern Java, synchronizing on them produces compiler warnings, and in future Java releases, it will throw <code>IdentityException</code>. Locks should always be dedicated instances: <code>private final Object lock = new Object()</code>.</p>
+<hr />
+<h3>3. What happens if a thread is interrupted (<code>Thread.interrupt()</code>) while waiting in the <code>BLOCKED</code> state to enter a <code>synchronized</code> block?</h3>
+<p><strong>Answer:</strong>
+The thread <strong>will NOT throw <code>InterruptedException</code> and will NOT abort its lock acquisition</strong>.</p>
+<p>Waiting to enter an intrinsic monitor (<code>monitorenter</code>) is strictly <strong>uninterruptible</strong>. The thread remains queued in <code>_cxq</code>/<code>_EntryList</code> in the <code>BLOCKED</code> state until the monitor becomes available. The thread's interrupt status flag is set to <code>true</code>, but the thread can only observe and handle it after it has successfully acquired the monitor and entered the critical section. If interruptible lock acquisition is required, <code>Lock.lockInterruptibly()</code> from <code>java.util.concurrent.locks.ReentrantLock</code> must be used.</p>
+<hr />
+<h3>4. Why does <code>synchronized(this)</code> almost never undergo JIT Lock Elision optimization?</h3>
+<p><strong>Answer:</strong>
+Lock Elision requires the JIT compiler to prove via <strong>Escape Analysis</strong> that the locked object has <code>NoEscape</code> status (never escapes the allocating method).</p>
+<p>The reference <code>this</code> represents an object that was already allocated outside the method and passed into it as local variable 0. Because external threads may hold references to <code>this</code> (<code>ArgEscape</code> or <code>GlobalEscape</code>), the compiler cannot guarantee that another thread will not attempt concurrent access. Therefore, the JIT must preserve all synchronization instructions on <code>this</code>. Lock Elision is practically restricted to locally instantiated objects.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Bytecode &amp; Mechanism Matrix</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Feature</th>
+<th style="text-align: left;">Synchronized Block</th>
+<th style="text-align: left;">Synchronized Method</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Bytecode Instruction</strong></td>
+<td style="text-align: left;"><code>monitorenter</code> / <code>monitorexit</code></td>
+<td style="text-align: left;">None (Flag <code>ACC_SYNCHRONIZED</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Exception Handling</strong></td>
+<td style="text-align: left;">Synthetic <code>Exception table</code> with <code>monitorexit</code></td>
+<td style="text-align: left;">Handled natively by JVM stack frame unwinding</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Granularity</strong></td>
+<td style="text-align: left;">Fine-grained (arbitrary statement blocks)</td>
+<td style="text-align: left;">Coarse-grained (entire method body)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Target Object</strong></td>
+<td style="text-align: left;">Any explicit object reference</td>
+<td style="text-align: left;">Implicit (<code>this</code> or <code>ClassName.class</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Lock Scope</strong></td>
+<td style="text-align: left;">Isolated dedicated locks possible</td>
+<td style="text-align: left;">Exposes instance to external locking</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>Key Takeaways</h3>
+<ul>
+<li><strong>Dual Layers:</strong> Bytecode mechanics (<code>monitorenter</code>/<code>monitorexit</code> vs <code>ACC_SYNCHRONIZED</code>) work in tandem with JVM HotSpot Mark Word manipulation.</li>
+<li><strong>Escalation Path (Java 21):</strong> Lightweight Lock (<code>00</code>) $\to$ Adaptive Spinning $\to$ Heavyweight Lock (<code>10</code> via <code>ObjectMonitor</code>). Biased locking is dead.</li>
+<li><strong>JMM Boundaries:</strong> <code>monitorenter</code> provides Acquire semantics; <code>monitorexit</code> provides Release semantics.</li>
+<li><strong>Uninterruptible:</strong> Waiting in <code>BLOCKED</code> for monitor entry ignores thread interruption signals.</li>
+</ul>
+<hr />
+<h3>Red Flags &amp; Anti-Patterns to Avoid</h3>
+<ul>
+<li>❌ <strong>Synchronizing on boxed primitives or String literals:</strong> Causes global lock contention and deadlocks.</li>
+<li>❌ <strong>Assuming <code>synchronized</code> methods are faster because of less bytecode:</strong> Modern JIT compilers yield identical execution performance; blocks provide superior architectural encapsulation.</li>
+<li>❌ <strong>Believing <code>Thread.sleep()</code> releases monitor locks:</strong> Only <code>Object.wait()</code> releases monitor locks; <code>Thread.sleep()</code> retains all held locks.</li>
+<li>❌ <strong>Exposing public lock objects:</strong> Always use <code>private final Object lock = new Object()</code> to prevent external classes from hijacking your monitor.</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>What is the difference between synchronized and volatile</li>
+<li>What is happens-before relationship</li>
+<li>What is monitor in Java</li>
+<li>What is the difference between synchronized method and synchronized block</li>
+<li>What is reentrant lock</li>
+<li>What is CAS (Compare-And-Swap)</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-the-difference-between-synchronized-method-and-synchronized-block.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is the difference between synchronized method and synchronized block</span><span class="lv m">INT</span></a><a href="what-is-reentrant-lock.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is reentrant lock</span><span class="lv m">INT</span></a><a href="what-are-atomic-classes.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What are Atomic classes</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Concurrency</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

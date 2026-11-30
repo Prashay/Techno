@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>When Should You Make Defensive Copy · Techno</title>
+<meta name="description" content="When Should You Make Defensive Copy — Intermediate Core Java interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="when-should-you-make-defensive-copy" data-track="core-java">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cup"/></svg><a href="../topics.html#core-java">Core Java</a><svg class="i sm"><use href="#i-chev"/></svg><span>Immutability</span></div>
+<h1>When Should You Make Defensive Copy</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Immutability</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>30-Second Summary</h3>
+<p>A <strong>Defensive Copy</strong> is mandatory whenever an application crosses architectural trust boundaries and handles <strong>mutable objects</strong>:
+1. <strong>On Ingress (Constructors and Factory Methods):</strong> If a constructor accepts a mutable parameter (e.g., an array <code>byte[]</code>, collection <code>List</code>/<code>Map</code>, <code>java.util.Date</code>, or a mutable domain class), you must create an independent copy to isolate the object's internal state from subsequent modifications by the caller.
+2. <strong>On Egress (Getters and Accessors):</strong> If an internal field is mutable, you must return an independent copy or an unmodifiable view so callers cannot corrupt class invariants via the returned reference.</p>
+<p>Defensive copying is <strong>CATEGORICALLY UNNECESSARY</strong> for:
+- Primitive types (<code>int</code>, <code>long</code>, <code>boolean</code>, <code>double</code>).
+- Inherently immutable standard types (<code>String</code>, <code>BigDecimal</code>, <code>BigInteger</code>, <code>UUID</code>).
+- Modern date/time types in the <code>java.time</code> package (<code>LocalDate</code>, <code>Instant</code>, <code>Duration</code>).</p>
+<hr />
+<h3>Practical Example: When a Copy is Mandatory</h3>
+<pre><code class="language-java">public final class UserRegistration {
+    private final String username;     // Immutable: NO defensive copy needed
+    private final byte[] passwordHash; // Array is mutable: Defensive copy is MANDATORY!
+
+    public UserRegistration(String username, byte[] passwordHash) {
+        this.username = username;
+        // Ingress copy: prevents caller from tampering with the array post-construction
+        this.passwordHash = passwordHash.clone();
+    }
+
+    public String getUsername() {
+        return username; // Direct return is completely safe
+    }
+
+    public byte[] getPasswordHash() {
+        // Egress copy: protects internal array from in-place index mutation
+        return passwordHash.clone();
+    }
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>4 Common Scenarios Requiring Defensive Copying</h3>
+<h4>1. All Java Arrays (<code>T[]</code>, <code>byte[]</code>, <code>int[]</code>)</h4>
+<p>Arrays in Java are always mutable by index; even a <code>final byte[]</code> reference allows element reassignment (<code>arr[0] = 0</code>).
+- <strong>In Constructor:</strong> <code>this.data = data.clone();</code>
+- <strong>In Getter:</strong> <code>return data.clone();</code></p>
+<h4>2. Standard Java Collections (<code>List</code>, <code>Set</code>, <code>Map</code>)</h4>
+<p>Standard implementations (<code>ArrayList</code>, <code>HashMap</code>) expose mutating operations (<code>add()</code>, <code>remove()</code>, <code>clear()</code>).
+- <strong>In Constructor (Java 10+):</strong> <code>this.items = List.copyOf(items);</code>
+- <strong>Null-Safety Caveat:</strong> <code>List.copyOf()</code> throws <code>NullPointerException</code> if any element is <code>null</code>. If <code>null</code> elements are required by domain logic, use <code>Collections.unmodifiableList(new ArrayList&lt;&gt;(items))</code>.</p>
+<h4>3. Legacy Date &amp; Time Types (<code>java.util.Date</code>, <code>java.util.Calendar</code>)</h4>
+<p><code>java.util.Date</code> contains mutating methods like <code>setTime()</code>. In legacy systems, clone via <code>new Date(date.getTime())</code>. In modern code, refactor to <code>java.time.Instant</code> or <code>java.time.LocalDate</code>, which are immutable by design.</p>
+<h4>4. Nested Mutable Domain Objects</h4>
+<p>If an object holds mutable entities (e.g., an <code>Address</code> with setters), shallow copying a list via <code>List.copyOf(addresses)</code> leaves elements mutable. Perform a deep copy:</p>
+<pre><code class="language-java">this.addresses = addresses.stream()
+    .map(addr -&gt; new Address(addr.getCity(), addr.getStreet()))
+    .toList();
+</code></pre>
+<hr />
+<h3>When Defensive Copying is an Anti-Pattern</h3>
+<ol>
+<li><strong>Explicit Handover of Ownership:</strong> When an object is assembled via a <code>Builder</code> that guarantees the underlying collection will never be referenced again.</li>
+<li><strong>Private Internal Helpers:</strong> When collections are instantiated and consumed strictly within a single class or private pipeline.</li>
+<li><strong>Mutable Data Transfer Objects (DTOs):</strong> Objects designed specifically as mutable carriers for Jackson, Gson, or Hibernate deserialization.</li>
+</ol>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Architectural Trust Boundaries</h3>
+<p>The decision to perform defensive copying depends on architectural trust boundaries:
+- <strong>External Boundary (Public APIs, SDKs, REST Controllers):</strong> Zero trust. Defensive copies are <strong>strictly mandatory</strong> on both ingress and egress.
+- <strong>Internal Boundary (Package-Private, Co-located Microservices):</strong> In latency-critical systems (HFT, high-frequency telemetry), continuous $O(N)$ defensive copying generates unacceptable <strong>Eden GC churn</strong>. In such paths, engineers document ownership transfer contracts ("Caller transfers ownership and must not mutate") or enforce immutability at the type-system level.</p>
+<hr />
+<h3>TOCTOU Defense During Validation</h3>
+<p>If a constructor validates business invariants (e.g., "permissions list must not be empty"), the validation <strong>must occur strictly after the defensive copy</strong>:</p>
+<pre><code class="language-java">// ✅ SAFE AGAINST TOCTOU ATTACKS:
+public SecurityContext(List&lt;String&gt; permissions) {
+    // 1. Isolate state from external threads first:
+    List&lt;String&gt; copy = List.copyOf(permissions);
+
+    // 2. Validate the private, unmodifiable copy:
+    if (copy.isEmpty() || !copy.contains(&quot;BASE_ACCESS&quot;)) {
+        throw new SecurityException(&quot;Invalid permissions&quot;);
+    }
+
+    this.permissions = copy;
+}
+</code></pre>
+<hr />
+<h3>Zero-Copy Immutability &amp; Persistent Data Structures</h3>
+<p>In high-throughput services, $O(N)$ allocation overhead can be bypassed:
+1. <strong>Persistent Data Structures (Vavr, PCollections):</strong> Utilize <strong>Hash Array Mapped Tries (HAMT)</strong>. Adding elements produces a new root in $O(\log_{32} N)$ time while reusing up to 95% of the existing tree structure (<strong>Structural Sharing</strong>).
+2. <strong>Zero-Copy Native Views:</strong>
+   - <code>ByteBuffer.asReadOnlyBuffer()</code>: Prevents writes to native memory buffers without copying data.
+   - <code>MemorySegment.asReadOnly()</code> (Project Panama / JEP 454 Foreign Function &amp; Memory API): Provides zero-copy read-only access to off-heap native memory.</p>
+<hr /></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Decision Matrix: When to Make a Defensive Copy</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Data Type / Context</th>
+<th style="text-align: left;">Defensive Copy Required?</th>
+<th style="text-align: left;">Architectural Justification</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>int</code>, <code>double</code>, <code>boolean</code></strong></td>
+<td style="text-align: left;">❌ <strong>No</strong></td>
+<td style="text-align: left;">Passed by value on the JVM call stack</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>String</code>, <code>UUID</code>, <code>BigDecimal</code></strong></td>
+<td style="text-align: left;">❌ <strong>No</strong></td>
+<td style="text-align: left;">Classes are inherently immutable by specification</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>LocalDate</code>, <code>Instant</code></strong></td>
+<td style="text-align: left;">❌ <strong>No</strong></td>
+<td style="text-align: left;"><code>java.time</code> package is designed deeply immutable</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Arrays (<code>byte[]</code>, <code>int[]</code>)</strong></td>
+<td style="text-align: left;">✅ <strong>Yes, always</strong></td>
+<td style="text-align: left;">Arrays are always mutable by index (<code>.clone()</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>List</code>, <code>Set</code>, <code>Map</code></strong></td>
+<td style="text-align: left;">✅ <strong>Yes, always</strong></td>
+<td style="text-align: left;">External callers can mutate elements (<code>List.copyOf()</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>Date</code>, <code>Calendar</code></strong></td>
+<td style="text-align: left;">✅ <strong>Yes, always</strong></td>
+<td style="text-align: left;">Legacy mutable APIs (<code>new Date(time)</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Trusted Internal Code</strong></td>
+<td style="text-align: left;">⚠️ <strong>By Agreement</strong></td>
+<td style="text-align: left;">Ownership handover documented for low-latency performance</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>4 Tricky Interview Questions</h3>
+<h4>1. Must <code>Builder.build()</code> perform a defensive copy of its internal collection before passing it to the immutable class constructor?</h4>
+<p><strong>Answer:</strong> Yes, absolutely. If <code>Builder.build()</code> passes its internal collection directly to the immutable class without copying, a severe vulnerability is created:</p>
+<pre><code class="language-java">OrderBuilder builder = new OrderBuilder().addItem(item1);
+Order order = builder.build();
+
+// Caller continues modifying the builder:
+builder.addItem(item2); // If build() didn't copy, order is silently mutated!
+</code></pre>
+<p>The collection must be copied either inside <code>Builder.build()</code> via <code>List.copyOf()</code> or within the target class constructor.</p>
+<h4>2. How does the Foreign Function &amp; Memory API (Java 22, JEP 454) solve defensive copying of off-heap native memory without overhead?</h4>
+<p><strong>Answer:</strong> Copying megabytes of off-heap native buffers into Java heap memory creates severe latency. The FFM API provides <code>MemorySegment.asReadOnly()</code>, which constructs a lightweight memory descriptor wrapping the native pointer in read-only mode. Any attempted native write operation (<code>segment.set(...)</code>) immediately throws an <code>UnsupportedOperationException</code> enforced by HotSpot runtime checks, achieving <strong>Zero-Copy Immutability</strong>.</p>
+<h4>3. If an incoming collection has 100,000 elements, how can you avoid the performance penalty of $O(N)$ defensive copying?</h4>
+<p><strong>Answer:</strong> Three architectural patterns avoid this bottleneck:
+1. <strong>Immutable API Contracts:</strong> Change the method signature to accept an immutable type directly (e.g., <code>io.vavr.collection.List&lt;T&gt;</code>), shifting immutability enforcement to the caller.
+2. <strong>Builder Ownership Handover:</strong> Accept a supplier or builder stream that populates the container exactly once during construction.
+3. <strong>Memory Mapped / Paged Views:</strong> Wrap data in immutable paged buffers or HAMT persistent collections that utilize structural sharing.</p>
+<h4>4. Why does <code>List.copyOf(list)</code> execute in $O(1)$ time with zero allocations if the input was created via <code>List.of()</code>?</h4>
+<p><strong>Answer:</strong> <code>List.copyOf()</code> contains an explicit fast-path check:</p>
+<pre><code class="language-java">if (coll instanceof ImmutableCollections.AbstractImmutableCollection) {
+    return (List&lt;E&gt;) coll;
+}
+</code></pre>
+<p>All collections instantiated via <code>List.of()</code>, <code>Set.of()</code>, or previous <code>copyOf()</code> calls inherit from <code>AbstractImmutableCollection</code>. The JVM knows they are immutable and non-null, so it returns the input reference directly with zero memory allocation.</p>
+<hr />
+<h3>Red Flags (DO NOT Say)</h3>
+<ul>
+<li>❌ <em>"You should defensively copy Strings and Integers just to be safe."</em> (Strings and boxed primitives are already immutable; copying them is pure waste).</li>
+<li>❌ <em>"Using <code>Collections.unmodifiableList(input)</code> in a constructor creates a defensive copy."</em> (It is only an unmodifiable view; mutations to <code>input</code> will modify the class state).</li>
+<li>❌ <em>"An array marked <code>final int[]</code> is protected from modification."</em> (<code>final</code> freezes only the reference; elements can be modified freely).</li>
+<li>❌ <em>"Validate input parameters before creating the defensive copy."</em> (Opens a dangerous TOCTOU race condition window in multi-threaded environments).</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>What to Do If Class Field References a Mutable Object — Handling mutable fields</li>
+<li>What is Defensive Copy — Mechanics and invariants</li>
+<li>How to Protect a Collection from Modification — Collection security</li>
+<li>What is Collections.unmodifiableList() and How Does It Work — Wrapper internals</li>
+<li>How to Properly Work with Collections in Immutable Classes — Enterprise patterns</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="how-to-protect-a-collection-from-modification.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How to Protect a Collection from Modification</span><span class="lv m">INT</span></a><a href="what-is-collections-unmodifiablelist-and-how-does-it-work.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Collections.unmodifiableList() and How Does It Work</span><span class="lv j">BEG</span></a><a href="difference-between-shallow-copy-and-deep-copy.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Difference Between Shallow Copy and Deep Copy</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Core Java</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

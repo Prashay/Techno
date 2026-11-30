@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Testcontainers and @ServiceConnection · Techno</title>
+<meta name="description" content="Testcontainers and @ServiceConnection — Intermediate Spring &amp; Spring Boot interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="testcontainers-and-serviceconnection" data-track="spring">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-leaf"/></svg><a href="../topics.html#spring">Spring &amp; Spring Boot</a><svg class="i sm"><use href="#i-chev"/></svg><span>Testing Spring Boot apps</span></div>
+<h1>Testcontainers and @ServiceConnection</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Testing Spring Boot apps</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Testcontainers starts a real database (or Kafka, Redis) in Docker for your tests. <code>@ServiceConnection</code> connects Spring Boot to it automatically.</p>
+<p><strong>Story:</strong> A pilot can practise in a toy cockpit (H2). But before flying passengers, the pilot trains in a full flight simulator that behaves exactly like the real plane.
+Testcontainers is the flight simulator. It is real PostgreSQL, not a copy that behaves a bit differently.</p>
+<p><strong>How it works:</strong>
+1. Add <code>spring-boot-testcontainers</code> and a Testcontainers module, like <code>testcontainers-postgresql</code>. Boot 4 uses Testcontainers 2.
+2. Declare a container as a <code>static</code> field with <code>@Container</code>.
+3. Before Spring starts, Testcontainers starts the Docker container on a random port.
+4. <code>@ServiceConnection</code> (Boot 3.1+) reads the container's host, port and password. It sets the connection for Spring. No <code>spring.datasource.url</code> needed.
+5. Before Boot 3.1, people did the same by hand with <code>@DynamicPropertySource</code>.
+6. Spring caches the test context. Tests with the same setup reuse the same app and container, which keeps them fast.</p>
+<p><strong>Example:</strong></p>
+<pre><code class="language-java">@SpringBootTest
+@AutoConfigureMockMvc                                   // Boot 4: needed for MockMvc
+@Testcontainers
+class OrderFlowIT {
+
+    @Container
+    @ServiceConnection                                  // Boot sets the datasource from the container
+    static PostgreSQLContainer postgres = new PostgreSQLContainer(&quot;postgres:17&quot;);
+
+    @Autowired MockMvcTester mvc;
+
+    @Test
+    @WithMockUser                                       // /api/** chain: stateless, CSRF off
+    void createsOrder() {
+        assertThat(mvc.post().uri(&quot;/api/orders&quot;)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(&quot;&quot;&quot;
+                    {&quot;customerId&quot;:&quot;c1&quot;,&quot;items&quot;:[{&quot;sku&quot;:&quot;TEA-1&quot;,&quot;quantity&quot;:2}]}&quot;&quot;&quot;))
+            .hasStatus(HttpStatus.CREATED);
+    }
+}
+</code></pre>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Same DB and version as production (<code>postgres:17</code>)</td>
+<td><code>latest</code> image tag: tests change when the image changes</td>
+</tr>
+<tr>
+<td>Share containers through a base class or <code>@TestConfiguration</code>, so they start once</td>
+<td>A new container for every test class: CI takes 20 minutes</td>
+</tr>
+<tr>
+<td><code>@ServiceConnection</code></td>
+<td>Hard-coded <code>localhost:5432</code> that needs a DB on every laptop</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>I use Testcontainers so integration tests run against real PostgreSQL, Kafka or Redis in Docker. With Spring Boot 3.1 and later, <code>@ServiceConnection</code> wires the connection details automatically, so I do not need <code>@DynamicPropertySource</code>. I pin the same image version as production, and I share containers between tests so the build stays fast. The only need is Docker on the machine and in CI.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Why not H2?</strong> H2 is not PostgreSQL. JSON columns, <code>ON CONFLICT</code>, special indexes and some SQL functions behave differently. Tests pass, and production fails.
+- <strong>Can I use Testcontainers when running the app locally?</strong> Yes. Boot can start the app with containers from a test configuration (<code>SpringApplication.from(App::main).with(ContainersConfig.class)</code>). Docker Compose support is another option.
+- <strong>How do you test Kafka?</strong> The same way: a Kafka container with <code>@ServiceConnection</code>. See Kafka.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="mocking-beans-with-mockitobean.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Mocking beans with @MockitoBean</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Spring &amp; Spring Boot</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Distributed locks · Techno</title>
+<meta name="description" content="Distributed locks — Advanced Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="distributed-locks" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Redis for backend engineers</span></div>
+<h1>Distributed locks</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Redis for backend engineers</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> A Redis lock is a key created with <code>SET key token NX PX ttl</code>. Whoever creates it holds the lock, and only the holder (same token) may delete it.</p>
+<p><strong>Story:</strong> A shared meeting room with one key at the reception.
+You take the key and write your name in the register (the token). The key has a timer: after 30 minutes the reception takes it back, so a person who went home does not block the room forever.
+When you return the key, the receptionist checks the name. You cannot return someone else's key.
+But what if you fell asleep in the room, the timer gave the key to someone else, and you woke up and kept working? That is the problem fencing tokens solve.</p>
+<p><strong>How it works:</strong>
+1. <strong>Acquire:</strong> <code>SET lock:order:42 &lt;uuid&gt; NX PX 30000</code>. <code>NX</code> means "only if it does not exist". <code>PX</code> sets the expiry in milliseconds. One atomic command.
+2. <strong>Work.</strong> Keep the work shorter than the TTL, or extend the TTL while working (Redisson's "watchdog" does this).
+3. <strong>Release safely with Lua:</strong> delete only if the value is still my token. A plain <code>DEL</code> might delete a lock that expired and was taken by someone else.
+4. <strong>Fencing token:</strong> when you get the lock, also get a number that always grows (<code>INCR fence:order:42</code>). Send it with every write. The database rejects writes with a token lower than the last one it saw.</p>
+<p><strong>Diagram (why you need fencing):</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant A as WorkerA
+    participant Redis
+    participant B as WorkerB
+    participant DB
+    A-&gt;&gt;Redis: SET lock NX PX 30000 (token 33)
+    Note over A: Long GC pause, 40 s
+    Note over Redis: Lock expires
+    B-&gt;&gt;Redis: SET lock NX PX 30000 (token 34)
+    B-&gt;&gt;DB: write with token 34
+    A-&gt;&gt;DB: write with token 33 (woke up)
+    DB--&gt;&gt;A: rejected, 33 is older than 34
+</pre></figure>
+<p><strong>Example (plain Spring Data Redis):</strong></p>
+<pre><code class="language-java">private static final RedisScript&lt;Long&gt; UNLOCK = RedisScript.of(&quot;&quot;&quot;
+        if redis.call('GET', KEYS[1]) == ARGV[1] then
+          return redis.call('DEL', KEYS[1])
+        end
+        return 0
+        &quot;&quot;&quot;, Long.class);
+
+void runOnce(String key, Runnable work) {
+    String token = UUID.randomUUID().toString();                 // my name in the register
+    Boolean ok = redis.opsForValue()
+            .setIfAbsent(key, token, Duration.ofSeconds(30));   // SET key token NX PX 30000
+    if (!Boolean.TRUE.equals(ok)) return;                         // someone else holds it
+    try {
+        work.run();
+    } finally {
+        redis.execute(UNLOCK, List.of(key), token);              // delete only my own lock
+    }
+}
+</code></pre>
+<p><strong>Example (Redisson, common in Java):</strong></p>
+<pre><code class="language-java">RLock lock = redisson.getLock(&quot;lock:report:daily&quot;);
+if (lock.tryLock(0, TimeUnit.SECONDS)) {   // no lease time given: watchdog renews every 10 s
+    try {
+        buildReport();
+    } finally {
+        lock.unlock();                     // only the owner thread can unlock
+    }
+}
+</code></pre>
+<ul>
+<li>Without a lease time, Redisson sets a 30-second lock and a "watchdog" extends it while the JVM is alive. If the pod dies, the lock expires in 30 s.</li>
+<li>Redisson also has fair locks, read-write locks, semaphores and rate limiters.</li>
+</ul>
+<p><strong>Redlock and the debate:</strong>
+- <strong>Redlock</strong> is an algorithm by Redis's creator. Take the lock on a majority of 5 independent Redis primaries (3 of 5), within a time limit. It survives one Redis node crashing.
+- <strong>Martin Kleppmann's critique (2016):</strong> a GC pause, a network delay or a clock jump can let two clients believe they hold the lock. A lock with a timeout cannot be fully safe without fencing tokens. Redlock does not give you one.
+- <strong>The reply:</strong> Redis's creator argued that Redlock is fine under its stated time assumptions.
+- <strong>Practical takeaway for interviews:</strong>
+  - Lock for <strong>efficiency</strong> (avoid doing the same job twice; a rare double run is OK): a single Redis <code>SET NX PX</code> is enough.
+  - Lock for <strong>correctness</strong> (a double run corrupts data or moves money twice): a lock alone is not enough.
+    Use fencing tokens checked by the storage, a DB row lock or version column (locking in SQL), or a consensus system like ZooKeeper or etcd.</p>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Unique token per holder, released with a Lua check</td>
+<td><code>DEL lock</code> from anyone</td>
+</tr>
+<tr>
+<td>TTL on every lock</td>
+<td><code>SETNX</code> then <code>EXPIRE</code> in two calls: a crash in between leaves a lock forever</td>
+</tr>
+<tr>
+<td>Fencing token or DB version check for correctness</td>
+<td>Assuming a Redis lock alone protects payments</td>
+</tr>
+<tr>
+<td>ShedLock for "run this scheduled job on one pod"</td>
+<td>Writing your own lock library for that (ShedLock)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>I take a Redis lock with <code>SET key token NX PX ttl</code>, and release it with a Lua script that deletes only if the token is mine.
+In Java I usually use Redisson, which renews the lock with a watchdog.
+Any lock with a timeout can be lost during a long GC pause, so for correctness I add a fencing token that the database checks.
+Redlock is debated; for efficiency locks one Redis is enough, and for correctness I lean on the database or etcd.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>What TTL should a lock have?</strong> Longer than the normal job time with margin, for example 3× the p99 duration. Or a short TTL with a watchdog that renews it.
+- <strong>What if Redis fails over and the replica did not get the lock key?</strong> Replication is async, so two clients can hold the lock. This is another reason to use fencing for correctness.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="rate-limiting-with-redis.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Rate limiting with Redis</span><span class="lv m">INT</span></a><a href="sessions-otps-and-idempotency-keys.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Sessions, OTPs and idempotency keys</span><span class="lv s">ADV</span></a><a href="pub-sub-vs-streams-vs-kafka.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Pub/Sub vs Streams vs Kafka</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

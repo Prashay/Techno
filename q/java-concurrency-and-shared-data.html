@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Java concurrency and shared data · Techno</title>
+<meta name="description" content="Java concurrency and shared data — Intermediate Concurrency interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="java-concurrency-and-shared-data" data-track="concurrency">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-git"/></svg><a href="../topics.html#concurrency">Concurrency</a><svg class="i sm"><use href="#i-chev"/></svg><span>Modern Java (8 to 25), concurrency and JVM</span></div>
+<h1>Java concurrency and shared data</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Modern Java (8 to 25), concurrency and JVM</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><blockquote>
+<p>Want the full story from old threads to virtual threads, with architecture diagrams? Read Java concurrency: from threads to virtual threads.</p>
+</blockquote>
+<p><strong>In one line:</strong> When many threads change the same data at once, updates get lost. So protect shared data, or stop sharing it.</p>
+<p><strong>Story:</strong> A shop has one cash register book and two cashiers.
+The book says the total is 100.
+Cashier A reads 100 and adds a sale of 10.
+At the same moment, Cashier B also reads 100 and adds a sale of 10.
+Both write 110. The real total should be 120. One sale is lost.
+This is a <em>race condition</em> (the result depends on who is faster).</p>
+<p><strong>How it works:</strong>
+1. <code>count++</code> looks like one step, but it is three steps: read, add 1, write.
+2. Two threads can do these steps at the same time and overwrite each other.
+3. Each CPU core also has its own cache. One thread may not "see" a change made by another thread.
+4. So we need two things: <em>atomicity</em> (the steps happen as one) and <em>visibility</em> (other threads see the new value).</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant CashierA
+    participant Register
+    participant CashierB
+    CashierA-&gt;&gt;Register: read total = 100
+    CashierB-&gt;&gt;Register: read total = 100
+    CashierA-&gt;&gt;Register: write 110
+    CashierB-&gt;&gt;Register: write 110 (sale of A lost)
+</pre></figure>
+<p><strong>The tools, in simple words:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>What it gives</th>
+<th>Use it for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>synchronized</code></td>
+<td>Only one thread at a time + visibility</td>
+<td>Small blocks that change shared data</td>
+</tr>
+<tr>
+<td><code>volatile</code></td>
+<td>Visibility only, <strong>not</strong> atomic</td>
+<td>A simple flag like <code>running = false</code></td>
+</tr>
+<tr>
+<td><code>AtomicInteger</code> / <code>AtomicLong</code></td>
+<td>Atomic single-variable updates, no lock</td>
+<td>Counters, sequence numbers</td>
+</tr>
+<tr>
+<td><code>LongAdder</code></td>
+<td>Faster counter when many threads add</td>
+<td>Metrics with heavy writes</td>
+</tr>
+<tr>
+<td><code>ReentrantLock</code></td>
+<td>Like <code>synchronized</code>, plus <code>tryLock</code> with timeout</td>
+<td>When you need a timeout or fairness</td>
+</tr>
+<tr>
+<td><code>ConcurrentHashMap</code></td>
+<td>Thread-safe map, locks only small parts</td>
+<td>Shared caches and counts</td>
+</tr>
+<tr>
+<td>Immutable objects</td>
+<td>Nothing can change, so nothing to protect</td>
+<td>Easiest fix of all</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Example:</strong></p>
+<pre><code class="language-java">class Counter {
+    private int unsafe = 0;
+    private volatile int stillUnsafe = 0;            // volatile = visible, NOT atomic
+    private final AtomicInteger safe = new AtomicInteger();
+
+    void hit() {
+        unsafe++;                                    // read-add-write: updates get lost
+        stillUnsafe++;                               // still read-add-write: still lost
+        safe.incrementAndGet();                      // one atomic step: correct
+    }
+}
+
+// ConcurrentHashMap: use the atomic methods, not &quot;check then put&quot;
+Map&lt;String, Integer&gt; views = new ConcurrentHashMap&lt;&gt;();
+views.merge(&quot;home&quot;, 1, Integer::sum);                // atomic add
+views.computeIfAbsent(&quot;user-1&quot;, k -&gt; loadUser(k));   // atomic &quot;create if missing&quot;
+</code></pre>
+<p><strong>HashMap vs synchronizedMap vs ConcurrentHashMap:</strong>
+- <code>HashMap</code>: not thread-safe. Many writers can corrupt it or lose data.
+- <code>Collections.synchronizedMap(map)</code>: one lock for the whole map. Safe but slow. Only one thread at a time.
+- <code>ConcurrentHashMap</code>: reads mostly need no lock. Writes lock only one small part (one bucket). Many threads work in parallel. It does not allow <code>null</code> keys or values.</p>
+<p><strong>Happens-before in simple words:</strong> If action A <em>happens-before</em> action B, then B is sure to see what A wrote.
+- Unlocking a lock happens-before the next lock of the same lock.
+- Writing a <code>volatile</code> field happens-before a later read of that field.
+- <code>thread.start()</code> happens-before the code inside that thread.
+- All code in a thread happens-before another thread returns from <code>join()</code> on it.
+- Without one of these rules, Java does not promise that another thread sees your change.</p>
+<p><strong>Deadlock:</strong> Thread 1 holds lock X and waits for lock Y. Thread 2 holds Y and waits for X. Both wait forever.
+It needs all four conditions:
+1. <em>Mutual exclusion</em> - only one thread can hold a lock.
+2. <em>Hold and wait</em> - a thread holds one lock while it waits for another.
+3. <em>No preemption</em> - nobody can take a lock away from a thread.
+4. <em>Circular wait</em> - threads wait in a circle.</p>
+<p>Break any one, and deadlock cannot happen. Two common ways:</p>
+<pre><code class="language-java">// 1. Lock ordering: always lock the smaller account id first (breaks circular wait)
+void transfer(Account a, Account b, long amount) {
+    Account first  = a.id() &lt; b.id() ? a : b;
+    Account second = a.id() &lt; b.id() ? b : a;
+    synchronized (first) { synchronized (second) { a.debit(amount); b.credit(amount); } }
+}
+
+// 2. tryLock with timeout: give up and retry instead of waiting forever
+if (lock.tryLock(500, TimeUnit.MILLISECONDS)) {
+    try { doWork(); } finally { lock.unlock(); }     // always unlock in finally
+} else {
+    log.warn(&quot;Could not get lock, will retry&quot;);
+}
+</code></pre>
+<p>To find a deadlock in production, run <code>jcmd &lt;pid&gt; Thread.print</code>. It prints "Found one Java-level deadlock" with the threads and locks.</p>
+<p><strong>ExecutorService and CompletableFuture:</strong> Do not create threads by hand. Give tasks to an executor. Use <code>CompletableFuture</code> to run calls in parallel and join the results.</p>
+<pre><code class="language-java">try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {   // closes and waits (Java 19+)
+    var user   = CompletableFuture.supplyAsync(() -&gt; userClient.get(id), executor);
+    var orders = CompletableFuture.supplyAsync(() -&gt; orderClient.list(id), executor);
+    return user.thenCombine(orders, Dashboard::new)   // both calls run in parallel
+               .orTimeout(2, TimeUnit.SECONDS)        // do not wait forever
+               .exceptionally(ex -&gt; Dashboard.empty())
+               .join();
+}
+</code></pre>
+<p>If user takes 300 ms and orders take 400 ms, the total is about 400 ms, not 700 ms.</p>
+<p><strong>Immutability is the easiest fix:</strong> If data never changes, threads can share it freely. No locks needed.</p>
+<pre><code class="language-java">record Price(String currency, BigDecimal amount) {}    // all fields final
+List&lt;Price&gt; prices = List.copyOf(input);               // unmodifiable copy
+</code></pre>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Use <code>AtomicInteger</code> or <code>LongAdder</code> for counters</td>
+<td>Use <code>volatile int</code> and do <code>count++</code></td>
+</tr>
+<tr>
+<td>Use <code>merge</code> / <code>computeIfAbsent</code> on <code>ConcurrentHashMap</code></td>
+<td><code>if (!map.containsKey(k)) map.put(k, v)</code> (two steps, not atomic)</td>
+</tr>
+<tr>
+<td>Keep <code>synchronized</code> blocks small</td>
+<td>Make a slow HTTP call inside a lock</td>
+</tr>
+<tr>
+<td>Always lock in the same order</td>
+<td>Lock A then B in one place, B then A in another</td>
+</tr>
+<tr>
+<td>Prefer immutable objects and records</td>
+<td>Share a mutable <code>ArrayList</code> between threads</td>
+</tr>
+<tr>
+<td>Use <code>unlock()</code> inside <code>finally</code></td>
+<td>Forget to unlock when an exception happens</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>When to use / when not to use:</strong>
+- Use <code>volatile</code> only for one simple value that one thread writes and others read (like a stop flag).
+- Use locks or atomics when you read and then write based on the old value.
+- Don't add locks "just in case". First ask: can I avoid sharing this data?
+- In a real app with many servers, a Java lock only works inside one JVM. Across servers, use the database (optimistic locking with a version column) or a distributed lock.</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"<code>count++</code> is three steps: read, add, write. Two threads can overwrite each other, which is a race condition. I fix it with <code>AtomicInteger</code>, or <code>synchronized</code> for bigger blocks. <code>volatile</code> only gives visibility, not atomicity. For maps I use <code>ConcurrentHashMap</code> with <code>merge</code> or <code>computeIfAbsent</code>. And my first choice is immutable data, because then there is nothing to protect."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Is <code>ConcurrentHashMap</code> enough to make my code thread-safe?</strong> No. Each single call is safe, but "get, then put" is two calls. Use <code>compute</code>, <code>merge</code> or <code>putIfAbsent</code>.
+- <strong><code>synchronized</code> vs <code>ReentrantLock</code>?</strong> <code>synchronized</code> is simpler and unlocks by itself. <code>ReentrantLock</code> adds <code>tryLock</code> with timeout, fairness and many conditions.
+- <strong>What is a livelock?</strong> Threads keep reacting to each other and retrying, but no one makes progress. Add random wait time before retry.
+- <strong>Why not use <code>Collections.synchronizedMap</code>?</strong> One lock for the whole map, so threads wait in a line. <code>ConcurrentHashMap</code> lets many threads work at once.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="java-8-to-17-to-21-to-25-what-changed.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Java 8 to 17 to 21 to 25: what changed</span><span class="lv m">INT</span></a><a href="jvm-memory-basics.html"><svg class="i"><use href="#i-msg-q"/></svg><span>JVM memory basics</span><span class="lv m">INT</span></a><a href="g1-vs-zgc.html"><svg class="i"><use href="#i-msg-q"/></svg><span>G1 vs ZGC</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Concurrency</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

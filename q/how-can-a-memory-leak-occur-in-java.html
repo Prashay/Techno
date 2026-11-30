@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How can a memory leak occur in Java · Techno</title>
+<meta name="description" content="How can a memory leak occur in Java — Intermediate JVM, memory &amp; GC interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-can-a-memory-leak-occur-in-java" data-track="jvm">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cpu"/></svg><a href="../topics.html#jvm">JVM, memory &amp; GC</a><svg class="i sm"><use href="#i-chev"/></svg><span>Memory and Garbage Collection</span></div>
+<h1>How can a memory leak occur in Java</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Memory and Garbage Collection</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p>A <strong>Memory Leak</strong> in Java occurs whenever an object is <strong>no longer required by application business logic</strong>, but an active <strong>strong reference path from a GC Root</strong> remains intact, preventing the Garbage Collector from freeing its memory.</p>
+<hr />
+<h3>Real-World Analogy</h3>
+<p>Think of a <strong>library catalog system</strong>:
+- A patron borrows a book and returns it to the physical returns bin.
+- However, the librarian forgets to scan the return barcode in the computer database.
+- The system still lists the patron as actively holding the book. The book cannot be re-shelved, checked out by others, or archived, and the patron's account remains permanently flagged as active.
+- Over time, the library's shelves empty out while phantom checkout records consume all system database storage.</p>
+<hr />
+<h3>The Top 3 Common Leak Scenarios</h3>
+<ol>
+<li>
+<p><strong>Unbounded Static Collections:</strong>
+   ```java
+   // ❌ LEAK: Static collections are permanent GC Roots; this list grows indefinitely!
+   public class EventTracker {
+       private static final List<OrderEvent> EVENT_HISTORY = new ArrayList&lt;&gt;();</p>
+<p>public static void track(OrderEvent event) {
+       EVENT_HISTORY.add(event); // Never pruned, evicted, or sized!
+   }
+   }
+   ```</p>
+</li>
+<li>
+<p><strong>Unclosed I/O Streams and Native Descriptors:</strong>
+   <code>java
+   // ❌ LEAK: Unclosed streams pin native OS file descriptors and intermediate byte buffers
+   public void readFile(String path) throws IOException {
+       InputStream in = new FileInputStream(path);
+       in.read();
+       // If an exception occurs, 'in.close()' is never called!
+   }</code>
+   <em>Fix:</em> Always use <code>try-with-resources</code>.</p>
+</li>
+<li>
+<p><strong>Lapsed Event Listeners (Unregistered Callbacks):</strong>
+   <code>java
+   // ❌ LEAK: Registering a short-lived listener with a long-lived publisher
+   public class PaymentProcessor {
+       public void init() {
+           // GlobalEventPublisher is a singleton (GC Root)
+           // It retains a strong reference to this PaymentProcessor forever!
+           GlobalEventPublisher.getInstance().subscribe(this::onPaymentReceived);
+       }
+   }</code></p>
+</li>
+</ol>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>1. Mutable Keys in <code>HashMap</code> and <code>HashSet</code></h3>
+<p>A classic, subtle memory leak occurs when mutable objects are used as keys in hash-based collections:</p>
+<pre><code class="language-java">public class MutableKeyLeak {
+    public static void main(String[] args) {
+        Set&lt;User&gt; activeUsers = new HashSet&lt;&gt;();
+        User user = new User(&quot;Alice&quot;, 25);
+        activeUsers.add(user); // Computed bucket index based on initial hashCode()
+
+        // 💥 MUTATION: Modifying a field participating in hashCode()!
+        user.setAge(26); // hashCode() changes!
+
+        // Attempting to remove the user:
+        boolean removed = activeUsers.remove(user); 
+        // -&gt; FALSE! HashSet searches the NEW bucket, but the object resides in the OLD bucket!
+
+        System.out.println(&quot;Set size: &quot; + activeUsers.size()); // Prints: 1 (Zombie entry!)
+    }
+}
+</code></pre>
+<p><em>Result:</em> The <code>User</code> object is trapped permanently in the <code>HashSet</code>. It can never be removed via standard API calls, and repeated insertions cause the set to grow indefinitely.</p>
+<hr />
+<h3>2. Non-Static Inner Classes vs. Lambdas</h3>
+<p>Every non-static inner class (including anonymous classes) contains an invisible, synthetic pointer to its outer enclosing instance (<code>Outer.this</code> or <code>this$0</code> in bytecode):</p>
+<pre><code class="language-java">public class HeavyReportService {
+    private final byte[] reportPayload = new byte[100 * 1024 * 1024]; // 100 MB
+
+    public Runnable createWorkerTask() {
+        // ❌ Anonymous class implicitly retains 'HeavyReportService.this'!
+        return new Runnable() {
+            @Override
+            public void run() {
+                System.out.println(&quot;Running background task...&quot;);
+            }
+        };
+    }
+}
+
+// In another thread:
+Runnable task = reportService.createWorkerTask();
+longLivedExecutor.submit(task);
+reportService = null; 
+// 💥 100 MB payload CANNOT be garbage collected because 'task' retains the enclosing instance!
+</code></pre>
+<h4>✅ The Lambda Advantage:</h4>
+<p>Unlike anonymous classes, a <strong>Lambda Expression</strong> captures <code>this</code> <strong>only if it explicitly accesses instance fields or methods of the enclosing class</strong>. If the lambda references only its own parameters or local variables, the compiler does not bind <code>this</code>, preventing accidental memory retention:</p>
+<pre><code class="language-java">// ✅ SAFE: This lambda does not capture 'this'; no outer reference exists!
+public Runnable createSafeWorkerTask() {
+    return () -&gt; System.out.println(&quot;Running pure task...&quot;);
+}
+</code></pre>
+<hr />
+<h3>3. Unbounded In-Memory Caching</h3>
+<p>Using a naive <code>ConcurrentHashMap</code> as an in-memory cache inevitably leads to an <code>OutOfMemoryError</code>:</p>
+<pre><code class="language-java">// ❌ WRONG: Primitive unbounded cache
+private static final Map&lt;String, UserProfile&gt; CACHE = new ConcurrentHashMap&lt;&gt;();
+
+// ✅ PRODUCTION STANDARD: Bounded, self-evicting cache using Caffeine
+private static final Cache&lt;String, UserProfile&gt; CACHE = Caffeine.newBuilder()
+    .maximumSize(10_000)
+    .expireAfterWrite(Duration.ofMinutes(30))
+    .recordStats()
+    .build();
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>4. Metaspace &amp; ClassLoader Leaks (Hot-Redeployment Leaks)</h3>
+<p>In enterprise application servers (Tomcat, Jetty, WildFly) and OSGi runtimes, deploying an updated web application creates a new <code>WebAppClassLoader</code>. The previous class loader must be collected along with all loaded classes:</p>
+<pre><code>Bootstrap ClassLoader
+        │
+Application / System ClassLoader
+        │
+WebAppClassLoader_v1 (Expected to be garbage collected!)  &lt;── Pinned by leak!
+        │
+    Loaded Classes (UserController.class, OrderService.class)
+        │
+   Static Fields &amp; Singletons
+</code></pre>
+<h4>Why ClassLoaders Fail to Unload:</h4>
+<ol>
+<li><strong>Un-deregistered JDBC Drivers:</strong> When a web app registers a database driver, <code>java.sql.DriverManager</code> (loaded by the Bootstrap ClassLoader) holds a strong reference to the driver. The driver references the <code>WebAppClassLoader</code>, pinning all loaded classes in <strong>Metaspace</strong>.</li>
+<li><strong>Abandoned <code>ThreadLocal</code> in Shared Pools:</strong> If a pooled Tomcat thread retains a <code>ThreadLocal&lt;TenantContext&gt;</code>, and <code>TenantContext</code> was loaded by <code>WebAppClassLoader</code>, the thread pins the entire class loader tree.</li>
+<li><strong>Orphaned Background Threads:</strong> Background daemon threads (e.g., <code>java.util.Timer</code>, custom <code>Thread</code>) that are not stopped on context shutdown remain active GC Roots, pinning their context class loaders.</li>
+</ol>
+<hr />
+<h3>5. Off-Heap Direct Memory Leaks: <code>DirectByteBuffer</code> &amp; Native Deflaters</h3>
+<p>Applications that allocate native off-heap memory bypass standard <code>-Xmx</code> heap limits:</p>
+<pre><code class="language-java">// Allocates 1 GB of native OS memory outside the JVM Heap:
+ByteBuffer buffer = ByteBuffer.allocateDirect(1024 * 1024 * 1024);
+</code></pre>
+<h4>The "Empty Heap" Native OOM Hazard:</h4>
+<ul>
+<li>On the Java Heap, a <code>DirectByteBuffer</code> is a tiny wrapper object occupying only <strong>64 bytes</strong> (containing a native memory address pointer).</li>
+<li>Reclamation of the 1 GB native memory buffer is mediated by a <code>PhantomReference</code> and a <code>Cleaner</code> that executes when the 64-byte wrapper is garbage collected.</li>
+<li><strong>The Failure Scenario:</strong> If the Java Heap has very low churn (the application allocates few heap objects), <strong>the Garbage Collector rarely triggers</strong>. Native memory continues to expand, consuming all available system RAM until the <strong>Linux OOM Killer violently terminates the JVM process (Exit Code 137)</strong>—even though the Java Heap is 95% empty!</li>
+<li><em>Defense:</em> Set <code>-XX:MaxDirectMemorySize=2g</code> and use pooled buffer management (e.g., Netty's <code>PooledByteBufAllocator</code>).</li>
+</ul>
+<h4>The <code>java.util.zip.Deflater</code> Native Leak:</h4>
+<p>When compressing data with <code>Deflater</code> or <code>GZIPOutputStream</code>, native C memory is allocated in the <code>zlib</code> library. If code fails to explicitly call <code>deflater.end()</code>, native memory leaks outside JVM visibility until process restart.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why does mutating an object's fields after putting it into a <code>HashSet</code> or <code>HashMap</code> cause a silent memory leak?</h3>
+<p><strong>Answer:</strong> Hash-based collections distribute entries across buckets calculated using the key object's <code>hashCode()</code>. When you mutate a field that participates in the hash code calculation, the object's <code>hashCode()</code> changes, but its physical location inside the hash table remains in the original bucket. When code later attempts to remove the object using <code>map.remove(key)</code> or <code>set.remove(element)</code>, the collection calculates the hash code of the mutated object and searches the <em>new</em> corresponding bucket. Finding nothing there, the method returns <code>false</code>, leaving the original entry permanently stranded in the old bucket with no way to evict it.</p>
+<hr />
+<h3>2. What is the fundamental difference between an anonymous inner class and a lambda expression regarding memory leak risks?</h3>
+<p><strong>Answer:</strong> An anonymous inner class declared inside an instance method always compiles with a hidden synthetic field (named <code>this$0</code>) that holds a strong reference to the enclosing outer class instance, regardless of whether the anonymous class ever references any outer fields or methods. In contrast, a lambda expression compiled via <code>invokedynamic</code> is strictly non-capturing by default: it captures a reference to the enclosing instance <em>only</em> if the lambda body explicitly accesses instance fields or methods of the outer class. A non-capturing lambda can be submitted to long-running thread pools with zero risk of inadvertently pinning the outer class.</p>
+<hr />
+<h3>3. How can <code>DirectByteBuffer</code> allocations trigger a Linux kernel OOM Killer crash even when the JVM Heap is 90% free?</h3>
+<p><strong>Answer:</strong> <code>DirectByteBuffer</code> allocates native memory outside the JVM Heap via native OS calls (<code>malloc</code>). On the Java Heap, the buffer is represented solely by a lightweight Java wrapper object occupying roughly 64 bytes. The deallocation of the native buffer is triggered via a <code>Cleaner</code> (based on <code>PhantomReference</code>) that executes only when the Java wrapper object is garbage collected. If the application performs heavy I/O without generating high Java heap allocation traffic, the JVM Heap never reaches its GC threshold. Consequently, the Garbage Collector never runs, the wrappers are never collected, and the underlying native memory grows unchecked until the host operating system kernel exhausts physical RAM and issues a <code>SIGKILL</code> (Exit Code 137).</p>
+<hr />
+<h3>4. How does an un-deregistered JDBC driver in <code>DriverManager</code> cause a Metaspace <code>OutOfMemoryError</code> during web application redeployment?</h3>
+<p><strong>Answer:</strong> The <code>java.sql.DriverManager</code> class is loaded by the JVM's Bootstrap ClassLoader, making it a permanent GC Root that survives the entire lifetime of the JVM process. When a web application starts, it registers its JDBC driver with <code>DriverManager</code>. If the application undeploys or reloads without explicitly calling <code>DriverManager.deregisterDriver()</code>, <code>DriverManager</code> retains a strong reference to the driver class. Because a loaded class retains a strong reference to the <code>ClassLoader</code> that loaded it (<code>WebAppClassLoader</code>), and that class loader retains references to all classes it ever loaded, the entire class graph of the undeployed application remains pinned in <strong>Metaspace</strong>. Repeated deployments accumulate orphaned class loaders until <code>OutOfMemoryError: Metaspace</code> occurs.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Elevator Pitch</h3>
+<blockquote>
+<p>"A <strong>Java Memory Leak</strong> happens when obsolete objects are unintentionally kept reachable from <strong>GC Roots</strong>. In enterprise applications, leaks primarily stem from: <strong>unbounded static collections</strong> or caches without eviction policies (solved via Caffeine); <strong><code>ThreadLocal</code> instances in thread pools</strong> where <code>.remove()</code> is omitted in <code>finally</code> blocks; <strong>non-static inner classes</strong> that capture <code>Outer.this</code>; <strong>ClassLoader leaks in Metaspace</strong> caused by un-deregistered JDBC drivers or unstopped background threads during hot reloads; and <strong>Off-Heap native memory</strong> where <code>DirectByteBuffer</code> native buffers are not promptly freed because heap churn is too low to trigger GC."</p>
+</blockquote>
+<hr />
+<h3>Key Architectural Takeaways</h3>
+<ul>
+<li><strong>Static Scope Danger:</strong> Static fields are roots that live forever; never use raw static collections as caches.</li>
+<li><strong>Mutable Hash Keys:</strong> Mutating fields participating in <code>hashCode()</code> strands objects permanently in hash tables.</li>
+<li><strong>Inner Classes vs Lambdas:</strong> Non-static inner classes always capture <code>this$0</code>; lambdas capture <code>this</code> only when accessing outer instance state.</li>
+<li><strong><code>ThreadLocal</code> Rule:</strong> Always invoke <code>threadLocal.remove()</code> in a <code>finally</code> block to protect pooled worker threads.</li>
+<li><strong>Metaspace Retention:</strong> Always unregister JDBC drivers, shut down thread pools, and deregister MBeans during web app shutdown.</li>
+<li><strong>Off-Heap Caution:</strong> <code>DirectByteBuffer</code> and <code>Deflater</code> consume native OS RAM; configure <code>-XX:MaxDirectMemorySize</code> and explicitly close native resources.</li>
+</ul>
+<hr />
+<h3>Red Flags &amp; Anti-Patterns</h3>
+<ul>
+<li>🚩 <strong>Using <code>ConcurrentHashMap</code> as a production cache without eviction:</strong> Inevitably triggers an <code>OutOfMemoryError</code>.</li>
+<li>🚩 <strong>Omitting <code>.remove()</code> on <code>ThreadLocal</code> in servlet filters or interceptors:</strong> Causes memory leaks and cross-tenant data corruption.</li>
+<li>🚩 <strong>Mutating objects after inserting them into <code>HashSet</code> or <code>HashMap</code>:</strong> Destroys hash bucket lookup invariants.</li>
+<li>🚩 <strong>Passing non-static inner <code>Runnable</code> instances to long-lived thread pools:</strong> Silently pins large outer services in memory.</li>
+<li>🚩 <strong>Ignoring native resource cleanup (<code>deflater.end()</code>, <code>DirectByteBuffer</code>):</strong> Risks abrupt container termination via Linux OOM Killer.</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>What is a memory leak in Java — Theoretical foundations and MAT Dominator Tree</li>
+<li>When does an object become eligible for GC — Reachability and reference tracking</li>
+<li>What is Metaspace (or PermGen) — ClassLoader leaks and native metadata</li>
+<li>What is a heap dump — Analyzing memory leaks using Eclipse MAT</li>
+<li>What are GC roots — The origins of live reference chains</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-are-generations-in-gc.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What are generations in GC</span><span class="lv m">INT</span></a><a href="what-is-young-generation.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Young Generation</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>JVM, memory &amp; GC</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

@@ -1,0 +1,772 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Design YouTube search and typeahead (autocomplete) · Techno</title>
+<meta name="description" content="Design YouTube search and typeahead (autocomplete) — Advanced System design interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="design-youtube-search-and-typeahead-autocomplete" data-track="system-design">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-network"/></svg><a href="../topics.html#system-design">System design</a><svg class="i sm"><use href="#i-chev"/></svg><span>HLD case studies</span></div>
+<h1>Design YouTube search and typeahead (autocomplete)</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">HLD case studies</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p>← System design basics · ← Main README</p>
+<p><strong>In one line:</strong> Do the hard work before the user asks. Build an inverted index for search and a prefix → top suggestions table for typeahead. Each request is then only a few memory lookups.</p>
+<p><strong>Story:</strong> You walk to the chai stall at 4 pm. You say "ek cutting...". Before you finish, the chaiwala says "...and a Parle-G?"
+He did not think at that moment. He already knows what most people order at 4 pm. That is typeahead: answers ready for every start of a sentence.
+Now you ask the librarian for "books on cricket history". She does not walk past every shelf. She opens the catalog card for "cricket" and goes to those shelves. That is search with an <em>inverted index</em>.</p>
+<hr />
+<h2>1. How the interviewer asks it</h2>
+<ul>
+<li>"Design search autocomplete for Google / YouTube."</li>
+<li>"Design typeahead: show the top 5 suggestions as the user types."</li>
+<li>"Design search for YouTube videos."</li>
+<li>"Design LinkedIn people-search typeahead." (from a prep-site question bank)</li>
+</ul>
+<p>We found no strong company-specific source. Prep sites list it often. Expect it at search-heavy teams (Google, LinkedIn style).</p>
+<p><strong>What they are really testing:</strong></p>
+<ul>
+<li>Do you avoid <code>LIKE 'abc%'</code> on the main database, and precompute instead?</li>
+<li>Can you split a big index across machines and still answer in ~100–200 ms?</li>
+<li>Can you keep suggestions fresh (trending queries) without rebuilding everything every minute?</li>
+</ul>
+<hr />
+<h2>2. Questions to ask (with assumed answers)</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Why it matters</th>
+<th>What we assume</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Search, typeahead, or both?</td>
+<td>Two different designs</td>
+<td>Both. Search first, then typeahead.</td>
+</tr>
+<tr>
+<td>What do we search?</td>
+<td>Sets the index fields</td>
+<td>Video title, description, tags, channel name, captions</td>
+</tr>
+<tr>
+<td>How many searches?</td>
+<td>Drives every number</td>
+<td>3B searches a day</td>
+</tr>
+<tr>
+<td>How many videos?</td>
+<td>Index size</td>
+<td>1B videos, 5M new ones a day</td>
+</tr>
+<tr>
+<td>How fast must a new video be searchable?</td>
+<td>Batch or streaming indexing</td>
+<td>Within a few minutes</td>
+</tr>
+<tr>
+<td>Latency target?</td>
+<td>Drives caching and sharding</td>
+<td>Search under 200 ms (p99), suggestions under 100 ms</td>
+</tr>
+<tr>
+<td>Suggestions from what?</td>
+<td>Data source</td>
+<td>Popular past queries, not video titles</td>
+</tr>
+<tr>
+<td>Personalized?</td>
+<td>Breaks caching</td>
+<td>Not in v1. Language and country only.</td>
+</tr>
+<tr>
+<td>How fresh are suggestions?</td>
+<td>Batch or streaming</td>
+<td>Daily rebuild + trending within ~10 minutes</td>
+</tr>
+<tr>
+<td>Typos, many languages?</td>
+<td>Bigger scope</td>
+<td>One trie per language. Typo fixing in search only.</td>
+</tr>
+<tr>
+<td>Bad or unsafe suggestions?</td>
+<td>Trust and safety</td>
+<td>Must be filtered</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>3. Assumptions</h2>
+<ol>
+<li>3B searches a day. Each search sends ~6 typeahead requests.</li>
+<li>1B videos. 5M new videos a day.</li>
+<li>Search p99 under 200 ms. Typeahead p99 under 100 ms.</li>
+<li>Suggestions = top 10 popular past queries for the typed prefix, per language and country.</li>
+<li>New videos searchable within minutes. New trending queries within ~10 minutes.</li>
+<li>Ranking is simple: text match + popularity + freshness. ML ranking is a later step.</li>
+</ol>
+<hr />
+<h2>4. Requirements</h2>
+<p><strong>Functional (what it does):</strong></p>
+<ul>
+<li><strong>Search:</strong> user types a query and gets a ranked list of videos, page by page.</li>
+<li><strong>Filters:</strong> upload date, duration, type (video, channel, playlist).</li>
+<li><strong>Typeahead:</strong> as the user types, show up to 10 suggestions.</li>
+<li>Trending queries show up in suggestions quickly.</li>
+<li>Blocked or offensive suggestions never show.</li>
+</ul>
+<p><strong>Non-functional (how well):</strong></p>
+<ul>
+<li><strong>Fast:</strong> search p99 &lt; 200 ms, typeahead p99 &lt; 100 ms.</li>
+<li><strong>Highly available:</strong> if search is down, the whole site feels broken.</li>
+<li><strong>Eventual consistency is fine:</strong> a new video can appear in search a few minutes later.</li>
+<li><strong>Scale:</strong> ~100K searches/s and ~600K typeahead requests/s at peak.</li>
+</ul>
+<hr />
+<h2>5. Numbers</h2>
+<p>Shortcut: 1 day ≈ 100,000 seconds. See Capacity estimation.</p>
+<p><strong>Step 1: Search traffic</strong></p>
+<ul>
+<li>3B ÷ 100,000 = <strong>30,000 searches/second</strong>. Peak (3×) ≈ <strong>100,000/s</strong>.</li>
+<li>A small set of queries ("arijit singh", "ipl highlights") is a big share of traffic.</li>
+<li><strong>Decision:</strong> a results cache in front of the index will catch a large part of this.</li>
+</ul>
+<p><strong>Step 2: Typeahead traffic</strong></p>
+<ul>
+<li>~6 requests per search after debounce → 30,000 × 6 = <strong>180,000/s</strong>. Peak ≈ <strong>600,000/s</strong>.</li>
+<li><strong>Decision:</strong> this is 6× the search traffic. We need client debounce, browser cache and edge (CDN) cache.</li>
+</ul>
+<p><strong>Step 3: Search index size</strong></p>
+<ul>
+<li>1B videos × ~1 KB of text (title, tags, description, part of captions) = <strong>1 TB of text</strong>.</li>
+<li>The index plus stored fields is about the same size again: ~2 TB.</li>
+<li>At ~50 GB per shard: <strong>~40 shards</strong>.</li>
+<li><strong>Decision:</strong> the index does not fit on one machine. Every query fans out to all 40 shards in parallel. Each shard has replicas for more read capacity.</li>
+</ul>
+<p><strong>Step 4: Indexing rate</strong></p>
+<ul>
+<li>5M new videos ÷ 100,000 = <strong>50 videos/second</strong>, plus edits and view-count updates.</li>
+<li><strong>Decision:</strong> a small, steady stream. A Kafka-fed indexer is enough.</li>
+</ul>
+<p><strong>Step 5: Typeahead data size</strong></p>
+<ul>
+<li>Keep the top 10M queries per language. Average query ~20 characters.</li>
+<li>About 50M distinct prefixes. Each holds 10 suggestion IDs (~4 bytes each) plus overhead ≈ ~100 bytes.</li>
+<li>50M × 100 bytes ≈ <strong>5 GB</strong>.</li>
+<li><strong>Decision:</strong> it fits in the memory of one server. So we copy the whole thing to every Suggest server. No sharding needed at first.</li>
+</ul>
+<hr />
+<h2>6. APIs</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>API</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /v1/search?q=...&amp;filters=...&amp;cursor=...&amp;limit=20</code></td>
+<td>Search videos</td>
+</tr>
+<tr>
+<td><code>GET /v1/suggest?q=...&amp;lang=en&amp;region=IN</code></td>
+<td>Top suggestions for a prefix</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Search:</strong></p>
+<pre><code class="language-http">GET /v1/search?q=ipl%20final%20highlights&amp;filters=uploaded:week&amp;limit=20
+</code></pre>
+<pre><code class="language-json">{
+  &quot;results&quot;: [
+    { &quot;videoId&quot;: &quot;v_9Qx2&quot;, &quot;title&quot;: &quot;IPL 2026 Final - Full Highlights&quot;,
+      &quot;channel&quot;: &quot;Cricket Today&quot;, &quot;views&quot;: 18200000, &quot;duration&quot;: &quot;PT14M2S&quot;,
+      &quot;thumbnail&quot;: &quot;https://cdn.example.com/t/v_9Qx2_320.jpg&quot; }
+  ],
+  &quot;nextCursor&quot;: &quot;eyJxIjoiaXBsIiwib2Zmc2V0IjoyMH0&quot;,
+  &quot;correctedQuery&quot;: null
+}
+</code></pre>
+<p><strong>Suggest:</strong></p>
+<pre><code class="language-http">GET /v1/suggest?q=ipl%20fi&amp;lang=en&amp;region=IN
+Cache-Control: public, max-age=300
+</code></pre>
+<pre><code class="language-json">{ &quot;prefix&quot;: &quot;ipl fi&quot;, &quot;suggestions&quot;: [&quot;ipl final highlights&quot;, &quot;ipl final 2026&quot;, &quot;ipl fixtures&quot;] }
+</code></pre>
+<ul>
+<li><code>suggest</code> has no user data in v1. So the same answer works for everyone in a region, and a CDN can cache it.</li>
+<li><code>correctedQuery</code> is set when we fix a typo ("did you mean...").</li>
+<li>Search pages are usually shallow (people rarely go past page 3). A cursor with an offset inside is fine here.</li>
+</ul>
+<hr />
+<h2>7. Data model</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Store</th>
+<th>Key</th>
+<th>Main fields</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>videos</code> (SQL, sharded)</td>
+<td><code>video_id</code></td>
+<td>title, description, tags, channel, status, upload time</td>
+<td>Source of truth for video data</td>
+</tr>
+<tr>
+<td>Search index (Elasticsearch-like)</td>
+<td>doc = <code>video_id</code></td>
+<td>text fields + <code>views</code>, <code>like_ratio</code>, <code>upload_time</code>, <code>language</code>, <code>duration</code></td>
+<td>Text search with ranking</td>
+</tr>
+<tr>
+<td>Results cache (Redis)</td>
+<td><code>hash(normalized query + filters + region)</code></td>
+<td>top 100 video IDs, TTL 5–10 min</td>
+<td>Popular queries skip the index</td>
+</tr>
+<tr>
+<td>Query logs (Kafka → data lake)</td>
+<td>time</td>
+<td>query, region, language, clicked video</td>
+<td>Input for suggestions and ranking</td>
+</tr>
+<tr>
+<td>Suggestion trie (in memory)</td>
+<td>prefix</td>
+<td>top 10 <code>(query, score)</code></td>
+<td>Typeahead answers</td>
+</tr>
+<tr>
+<td>Trie snapshot (blob storage)</td>
+<td>version</td>
+<td>full serialized trie</td>
+<td>Servers load it on start or on update</td>
+</tr>
+<tr>
+<td>Blocklist (SQL)</td>
+<td>phrase</td>
+<td>reason</td>
+<td>Unsafe suggestions to drop</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Search document example:</strong></p>
+<pre><code class="language-json">{ &quot;video_id&quot;: &quot;v_9Qx2&quot;, &quot;title&quot;: &quot;IPL 2026 Final - Full Highlights&quot;,
+  &quot;tags&quot;: [&quot;ipl&quot;, &quot;cricket&quot;, &quot;final&quot;], &quot;channel&quot;: &quot;Cricket Today&quot;,
+  &quot;captions&quot;: &quot;what a catch ...&quot;, &quot;language&quot;: &quot;en&quot;, &quot;upload_time&quot;: &quot;2026-05-31&quot;,
+  &quot;views&quot;: 18200000, &quot;like_ratio&quot;: 0.97, &quot;duration_sec&quot;: 842 }
+</code></pre>
+<p>The index is <strong>not</strong> the source of truth. If we lose it, we rebuild from the <code>videos</code> table. See Inverted index.</p>
+<hr />
+<h2>8. Architecture, version 1 (simple)</h2>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    App[&quot;Browser / App&quot;] --&gt; API[&quot;Search API&quot;]
+    API --&gt; ES[&quot;Search index (Elasticsearch, 1 cluster)&quot;]
+    Upload[&quot;Upload Service&quot;] --&gt; DB[&quot;Videos DB&quot;]
+    Upload --&gt;|&quot;index after save&quot;| ES
+    App --&gt; Sug[&quot;Suggest API&quot;]
+    Sug --&gt; Map[&quot;In-memory prefix map (built nightly)&quot;]
+    Logs[&quot;Query logs&quot;] --&gt;|&quot;nightly job&quot;| Map
+</pre></figure>
+<ul>
+<li><strong>Search:</strong> the Search API sends the query to one Elasticsearch cluster. It returns the top 20 by BM25 (a text relevance score) plus view count.</li>
+<li><strong>Typeahead:</strong> a nightly job counts yesterday's queries. It builds a map <code>prefix → top 10 queries</code>. The Suggest API serves it from memory.</li>
+<li><strong>Why it breaks:</strong> synchronous indexing slows uploads. One cluster cannot take 100K queries/s. Nightly suggestions miss news ("earthquake today"). 600K suggest requests/s hit our servers directly.</li>
+</ul>
+<hr />
+<h2>9. Architecture, version 2 (at scale)</h2>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    App[&quot;Browser / App&quot;] --&gt; CDN[&quot;CDN / edge cache&quot;]
+    CDN --&gt; GW[&quot;API gateway&quot;]
+    subgraph search[&quot;Search&quot;]
+        GW --&gt; SS[&quot;Search Service (query parse + rank)&quot;]
+        SS --&gt; RC[&quot;Results cache (Redis)&quot;]
+        SS --&gt; Shards[&quot;Index shards x40, each with replicas&quot;]
+        DB[&quot;Videos DB&quot;] --&gt;|&quot;change events&quot;| K1[&quot;Kafka: video-changes&quot;]
+        K1 --&gt; Idx[&quot;Indexer workers&quot;]
+        Idx --&gt; Shards
+    end
+    subgraph typeahead[&quot;Typeahead&quot;]
+        GW --&gt; Sug[&quot;Suggest Service (trie in memory)&quot;]
+        QL[&quot;Kafka: query-logs&quot;] --&gt; Batch[&quot;Daily builder (Spark)&quot;]
+        QL --&gt; Trend[&quot;Trending counter (Flink)&quot;]
+        Batch --&gt;|&quot;trie snapshot&quot;| Sug
+        Trend --&gt;|&quot;fresh top-K&quot;| Sug
+    end
+</pre></figure>
+<p><strong>What changed and why:</strong></p>
+<ul>
+<li><strong>CDN / edge cache:</strong> caches suggestions for short prefixes ("i", "ip", "ipl") near users. Most typeahead requests never reach us. See CDN.</li>
+<li><strong>Async indexing through Kafka:</strong> uploads do not wait for the index. New videos are searchable in ~1 minute. See Message queues.</li>
+<li><strong>40 shards with replicas:</strong> each shard searches a small part, in parallel. Replicas add read capacity. See Partitioning and sharding.</li>
+<li><strong>Results cache:</strong> popular queries are answered from Redis in ~1 ms. See Caching.</li>
+<li><strong>Daily builder + trending counter:</strong> a full, clean trie once a day, plus a small fresh layer for news.</li>
+<li><strong>Trie in memory on every Suggest server:</strong> 5 GB fits in RAM. Any server can answer any prefix.</li>
+</ul>
+<hr />
+<h2>10. Step-by-step flows</h2>
+<h3>Flow 1: A search request</h3>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant App
+    participant Search as SearchService
+    participant Cache as ResultsCache
+    participant Shard as IndexShards
+    participant Meta as VideoMetadata
+    App-&gt;&gt;Search: GET /search?q=IPL Final Highlights
+    Search-&gt;&gt;Search: normalize: lowercase, trim, spell check
+    Search-&gt;&gt;Cache: get(query + filters + region)
+    alt cache hit
+        Cache--&gt;&gt;Search: top 100 video IDs
+    else cache miss
+        Search-&gt;&gt;Shard: same query to all 40 shards in parallel
+        Shard--&gt;&gt;Search: each shard returns its top 50 with scores
+        Search-&gt;&gt;Search: merge, re-rank top 200, keep top 100
+        Search-&gt;&gt;Cache: save for 5 minutes
+    end
+    Search-&gt;&gt;Meta: get titles, thumbnails for 20 IDs
+    Meta--&gt;&gt;Search: video cards
+    Search--&gt;&gt;App: 20 results + nextCursor
+</pre></figure>
+<h3>Flow 2: Typing "ipl f" in the search box</h3>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant User
+    participant App
+    participant CDN
+    participant Sug as SuggestService
+    User-&gt;&gt;App: types i, p, l, space, f quickly
+    App-&gt;&gt;App: wait 150 ms after the last key (debounce)
+    App-&gt;&gt;App: check browser cache for &quot;ipl f&quot;
+    App-&gt;&gt;CDN: GET /suggest?q=ipl f&amp;region=IN
+    alt edge has it
+        CDN--&gt;&gt;App: suggestions
+    else edge miss
+        CDN-&gt;&gt;Sug: GET /suggest?q=ipl f
+        Sug-&gt;&gt;Sug: walk trie to node &quot;ipl f&quot;, read stored top 10
+        Sug-&gt;&gt;Sug: merge with trending layer, drop blocked phrases
+        Sug--&gt;&gt;CDN: suggestions, cache 5 min
+        CDN--&gt;&gt;App: suggestions
+    end
+    App--&gt;&gt;User: show list
+</pre></figure>
+<hr />
+<h2>11. Deep dives</h2>
+<h3>Deep dive 1: The indexing pipeline and sharding the index</h3>
+<p><strong>From upload to searchable:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    U[&quot;Video uploaded&quot;] --&gt; DB[&quot;Videos DB&quot;]
+    DB --&gt;|&quot;CDC event&quot;| K[&quot;Kafka: video-changes&quot;]
+    K --&gt; E[&quot;Enrich: captions text, language, channel info&quot;]
+    E --&gt; T[&quot;Tokenize, lowercase, stem&quot;]
+    T --&gt; I[&quot;Write to the right shard&quot;]
+    I --&gt; R[&quot;Searchable after refresh (~1 s)&quot;]
+</pre></figure>
+<ol>
+<li>The upload saves the video row in the DB.</li>
+<li><em>CDC</em> (change data capture: reading the DB's change log) puts an event in Kafka. We never "write to DB and to index" from the app, because one of the two can fail. See Transactional outbox.</li>
+<li>Indexer workers add extra text: auto-generated captions, detected language, channel name.</li>
+<li>Text is split into words, lowercased and stemmed ("highlights" → "highlight").</li>
+<li>The document goes to its shard. Elasticsearch makes it searchable after a short refresh (~1 s by default).</li>
+<li>View counts change all the time. We do not reindex on every view. A job pushes new counts every hour or so.</li>
+</ol>
+<p><strong>How to split the index:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th></th>
+<th>Document sharding (our pick)</th>
+<th>Term sharding</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Rule</td>
+<td>Each shard holds all words for its own set of videos</td>
+<td>Each shard holds full lists for some words</td>
+</tr>
+<tr>
+<td>A query hits</td>
+<td>All shards (scatter-gather)</td>
+<td>Only shards for the query's words</td>
+</tr>
+<tr>
+<td>Good</td>
+<td>Even load, easy to add videos, a failed shard loses only some results</td>
+<td>Fewer shards per query</td>
+</tr>
+<tr>
+<td>Bad</td>
+<td>Every query goes to every shard</td>
+<td>Hot words ("song") make hot shards. Multi-word queries must join lists across machines.</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>Shard by <code>hash(video_id)</code></strong> so videos spread evenly.</li>
+<li><strong>Replicas</strong> of each shard handle more queries and survive machine failure.</li>
+<li><strong>Tail latency:</strong> the query is as slow as the slowest of 40 shards. We set a per-shard timeout (~80 ms). If one shard is late, we send the same request to another replica (a <em>hedged request</em>). Or we return results without that shard.</li>
+</ul>
+<h3>Deep dive 2: Ranking, and how search stays under 200 ms</h3>
+<p><strong>Ranking signals (simple):</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Signal</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Text match</td>
+<td>BM25 score. A match in the title counts more than in the description or captions.</td>
+</tr>
+<tr>
+<td>Popularity</td>
+<td>Views, watch time</td>
+</tr>
+<tr>
+<td>Quality</td>
+<td>Like ratio, how often people click and keep watching</td>
+</tr>
+<tr>
+<td>Freshness</td>
+<td>Newer videos get a boost for news-like queries ("ipl final" in May)</td>
+</tr>
+<tr>
+<td>User context</td>
+<td>Language and country. Later: watch history.</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Two-stage ranking:</strong></p>
+<ol>
+<li><strong>Retrieve (cheap):</strong> each shard finds matches and scores them with BM25 + a precomputed quality score. It returns its top 50.</li>
+<li><strong>Re-rank (costly):</strong> Search Service merges 40 × 50 = 2,000 results. It re-scores only the top 200 with a richer formula or an ML model.</li>
+<li>Return the top 20, and cache the top 100.</li>
+</ol>
+<p>A heavy model on 1B videos is impossible in 200 ms. On 200 videos it is easy.</p>
+<p><strong>Why it is so fast — the latency budget:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Network to our data center</td>
+<td>~20–40 ms</td>
+</tr>
+<tr>
+<td>Parse + normalize query, check results cache</td>
+<td>~5 ms</td>
+</tr>
+<tr>
+<td>Fan out to 40 shards (in parallel), each searches ~50 GB</td>
+<td>~30–60 ms</td>
+</tr>
+<tr>
+<td>Merge + re-rank 200</td>
+<td>~20 ms</td>
+</tr>
+<tr>
+<td>Fetch 20 video cards (cached)</td>
+<td>~10 ms</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td><strong>~100–150 ms</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>The tricks behind those numbers:</p>
+<ul>
+<li><strong>Precomputed index.</strong> We never scan videos. We look up words.</li>
+<li><strong>Parallel shards.</strong> 40 machines each search 1/40 of the data at the same time.</li>
+<li><strong>Index in memory.</strong> Hot parts of the index sit in RAM (OS page cache) or fast SSD.</li>
+<li><strong>Early stop.</strong> Posting lists (the list of videos for a word) are sorted by quality. A shard can stop once it has 50 good matches.</li>
+<li><strong>Results cache.</strong> Popular queries skip the shards completely.</li>
+<li><strong>Cheap first, costly last.</strong> Only 200 videos see the costly ranker.</li>
+</ul>
+<h3>Deep dive 3: Typeahead data structure and updates</h3>
+<p><strong>A trie</strong> is a tree of letters. Each path from the root spells a prefix: <code>i</code> → <code>ip</code> → <code>ipl</code>.</p>
+<p>The key idea: <strong>store the top 10 answers at every node.</strong> We do not search the subtree at request time.</p>
+<pre><code class="language-java">class TrieNode {
+    Map&lt;Character, TrieNode&gt; children = new HashMap&lt;&gt;();
+    List&lt;Suggestion&gt; top10 = List.of(); // precomputed at build time
+}
+
+record Suggestion(String query, long score) {}
+
+List&lt;Suggestion&gt; suggest(TrieNode root, String prefix) {
+    TrieNode node = root;
+    for (char c : prefix.toLowerCase().toCharArray()) {
+        node = node.children.get(c);
+        if (node == null) return List.of(); // nobody searched this
+    }
+    return node.top10; // O(prefix length), no sorting at request time
+}
+</code></pre>
+<ul>
+<li>Lookup time depends only on the prefix length (~10 steps). Not on the number of queries.</li>
+<li><strong>Simpler option:</strong> a plain map <code>prefix → top10</code> in memory or Redis. Same speed, more memory, easier to explain. Both are fine.</li>
+</ul>
+<p><strong>Building it (batch, daily):</strong></p>
+<ol>
+<li>Query logs go to Kafka, then to a data lake.</li>
+<li>A Spark job counts each query over the last ~30 days. Recent days count more (<em>time decay</em>).</li>
+<li>Filters: drop blocked phrases. Drop queries searched by very few distinct users. This also protects privacy (no one's phone number becomes a suggestion).</li>
+<li>Build the trie. Push the top 10 of each subtree up to every node.</li>
+<li>Save a snapshot to blob storage. Suggest servers load it in the background and swap it in at once. No downtime.</li>
+</ol>
+<p><strong>Trending layer (streaming, every few minutes):</strong></p>
+<ul>
+<li>A Flink job counts queries in 5- to 10-minute windows.</li>
+<li>For huge streams, it uses a <em>count-min sketch</em>: a small table that estimates counts with little memory. A heap keeps the top K.</li>
+<li>Queries that jump fast ("earthquake delhi") go into a small "fresh" map on each Suggest server.</li>
+<li>At request time: merge the daily top 10 with fresh items for the same prefix, by score.</li>
+</ul>
+<p><strong>When one server is not enough:</strong></p>
+<ul>
+<li>Split by language and country first (an English-India trie, a Hindi trie...).</li>
+<li>If one trie is still too big, shard by prefix. Do not split by first letter only: "s" is much bigger than "x". Split by ranges of 2–3 letters, sized by traffic.</li>
+</ul>
+<h3>Deep dive 4: Cutting typeahead load (and why it feels instant)</h3>
+<p>600K requests/s is a lot for "show 10 words". Most of it never needs to reach our servers.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>What it does</th>
+<th>Saves</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Debounce</strong> in the app</td>
+<td>Send a request only after the user pauses ~150 ms</td>
+<td>Fast typists send 1 request, not 6</td>
+</tr>
+<tr>
+<td><strong>Cancel old requests</strong></td>
+<td>A new keystroke cancels the request in flight</td>
+<td>No wasted work, no stale list flashing</td>
+</tr>
+<tr>
+<td><strong>Browser cache</strong></td>
+<td>Same prefix again (after backspace) → use the saved answer</td>
+<td>Repeat requests</td>
+</tr>
+<tr>
+<td><strong>Local filter</strong></td>
+<td>Have the list for "ipl"? Show the matches for "ipl f" from it while the real answer loads</td>
+<td>Feels instant</td>
+</tr>
+<tr>
+<td><strong>CDN edge cache</strong></td>
+<td>Short prefixes are the same for everyone in a region. Cache them for ~5 min.</td>
+<td>Most traffic, because short prefixes are the most common</td>
+</tr>
+<tr>
+<td><strong>In-memory trie</strong></td>
+<td>Server answer in ~1 ms</td>
+<td>Server time</td>
+</tr>
+</tbody>
+</table></div>
+<p>So the user sees suggestions in ~50 ms. The server sees only a small part of the keystrokes.</p>
+<p><strong>Personalization breaks the CDN cache.</strong> If needed, keep the global list cacheable. Mix in the user's own recent searches on the device.</p>
+<hr />
+<h2>12. Follow-up questions interviewers ask</h2>
+<ul>
+<li><strong>Why not <code>SELECT ... WHERE title LIKE 'ipl%'</code>?</strong> It scans many rows. It has no ranking. It cannot take 600K requests/s. It also loads the main DB.</li>
+<li><strong>A query starts trending right now. How fast does it show?</strong> The Flink job sees it in the next 5–10 minute window and pushes it to the fresh layer. The daily build makes it permanent.</li>
+<li><strong>How do you block offensive suggestions?</strong> Filter at build time and again at serve time (the blocklist can change during the day). Also require a minimum number of distinct users.</li>
+<li><strong>One trie shard ("s") is too hot.</strong> Split by 2–3 letter prefixes and add replicas for the hot ranges. The CDN also absorbs most short prefixes.</li>
+<li><strong>How do you handle typos ("arjit sing")?</strong> In search: fuzzy match (allow 1–2 letter edits) and "did you mean" from query logs. In typeahead: usually out of scope.</li>
+<li><strong>How big is the trie?</strong> Keep only the top ~10M queries per language and the top 10 per node. About 5 GB.</li>
+<li><strong>A new video was uploaded. When can people find it?</strong> CDC → Kafka → indexer → refresh. About a minute.</li>
+<li><strong>One index shard is slow.</strong> Per-shard timeout, hedged request to a replica, or return partial results.</li>
+<li><strong>How do you know ranking got better?</strong> A/B tests. Measure clicks on results, watch time from search, and how often users search again right away.</li>
+<li><strong>Search vs typeahead: which is more traffic?</strong> Typeahead, about 6×. That is why it gets debounce and CDN caching.</li>
+</ul>
+<hr />
+<h2>13. What can go wrong</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>What we do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Index lags behind the DB</td>
+<td>Monitor Kafka consumer lag. Index is eventually consistent; a delay of minutes is fine.</td>
+</tr>
+<tr>
+<td>Index corrupted or lost</td>
+<td>Rebuild from the videos DB into a new index. Switch an alias (a pointer name) to it.</td>
+</tr>
+<tr>
+<td>A shard is slow or down</td>
+<td>Replicas, hedged requests, partial results.</td>
+</tr>
+<tr>
+<td>A bad trie snapshot (empty or broken)</td>
+<td>Check counts before swap. Keep the last good version and roll back.</td>
+</tr>
+<tr>
+<td>Trending layer shows something harmful</td>
+<td>Serve-time blocklist. Humans can add phrases fast.</td>
+</tr>
+<tr>
+<td>Celebrity news: cache miss storm on one new query</td>
+<td>One request fills the cache; others wait for it (request coalescing).</td>
+</tr>
+<tr>
+<td>CDN serves old suggestions</td>
+<td>Short TTL (5 min). Fine for typeahead.</td>
+</tr>
+<tr>
+<td>Spam: bots search a phrase to push it into suggestions</td>
+<td>Count distinct users, not raw searches. Rate-limit per user and IP. See Rate limiting.</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>14. Trade-offs</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>We chose</th>
+<th>We get</th>
+<th>We give up</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Document sharding</td>
+<td>Even load, simple adds</td>
+<td>Every query hits every shard</td>
+</tr>
+<tr>
+<td>Async indexing (CDC + Kafka)</td>
+<td>Fast uploads, no lost updates</td>
+<td>New videos appear after ~1 minute</td>
+</tr>
+<tr>
+<td>Two-stage ranking</td>
+<td>Good results in 200 ms</td>
+<td>Retrieval may miss a few good videos</td>
+</tr>
+<tr>
+<td>Results cache with 5–10 min TTL</td>
+<td>Popular queries in ~1 ms</td>
+<td>Slightly stale results</td>
+</tr>
+<tr>
+<td>Top 10 stored at every trie node</td>
+<td>O(prefix length) lookup</td>
+<td>More memory, slower builds</td>
+</tr>
+<tr>
+<td>Daily build + trending layer</td>
+<td>Clean data and fresh news</td>
+<td>Two pipelines to run</td>
+</tr>
+<tr>
+<td>Non-personalized suggestions</td>
+<td>CDN caching works</td>
+<td>Less tailored suggestions</td>
+</tr>
+<tr>
+<td>Whole trie on each server</td>
+<td>No routing, any server answers</td>
+<td>Every server needs ~5 GB RAM per language</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>15. Say this in the interview</h2>
+<blockquote>
+<p>"There are two parts. For search, videos go into an inverted index. Uploads go to the DB, CDC sends a change to Kafka, and indexer workers write it to the right shard. It is searchable in about a minute.
+The index is about 2 TB, so I split it by video ID into about 40 shards with replicas. A query goes to all shards in parallel. Each returns its top 50, and I re-rank the top 200 with text match, views, quality and freshness. Popular queries come from a results cache. That keeps us at 100–150 ms.
+For typeahead, I precompute the top 10 suggestions for every prefix in a trie. A lookup is just walking a few letters. I build it daily from query logs with Spark, and a Flink job adds trending queries every few minutes.
+Typeahead gets about 6 times more requests than search. So the app debounces, the browser caches, and the CDN caches short prefixes. Blocked phrases are filtered at build time and at serve time."</p>
+</blockquote>
+<hr />
+<h2>16. Mid vs senior vs staff</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Mid</th>
+<th>Senior</th>
+<th>Staff</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Uses Elasticsearch, avoids <code>LIKE</code></td>
+<td>Explains the inverted index, sharding and scatter-gather</td>
+<td>Compares document vs term sharding; handles tail latency with hedged requests</td>
+</tr>
+<tr>
+<td>Indexes on upload</td>
+<td>Async indexing with CDC and Kafka</td>
+<td>Rebuild and reindex plans, index aliases, schema changes</td>
+</tr>
+<tr>
+<td>Sorts by views</td>
+<td>Two-stage ranking with clear signals</td>
+<td>Ranking experiments, metrics, feedback loop from clicks</td>
+</tr>
+<tr>
+<td>Uses a trie</td>
+<td>Stores top 10 at each node; daily build from logs</td>
+<td>Trending layer with count-min sketch; privacy and abuse filters</td>
+</tr>
+<tr>
+<td>Adds a cache</td>
+<td>Results cache + CDN + debounce, with numbers</td>
+<td>Latency budget per step; cost of 600K suggest requests/s</td>
+</tr>
+<tr>
+<td></td>
+<td>Blocklist for suggestions</td>
+<td>Per-language tries, sharding by traffic-sized prefix ranges, rollout of new snapshots</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Real-world notes:</strong></p>
+<ul>
+<li>LinkedIn open-sourced Cleo, its typeahead library. LinkedIn reported that its network typeahead answered in about 20 ms on average, across 150M+ members (2012). (<a href="https://engineering.linkedin.com/open-source/cleo-open-source-technology-behind-linkedins-typeahead-search">LinkedIn engineering</a>)</li>
+<li>LinkedIn later merged typeahead into its search federation layer. Their post reports QPS dropping from about 16K to 8K after the change. (<a href="https://engineering.linkedin.com/blog/2018/03/search-federation-architecture-at-linkedin">LinkedIn engineering, 2018</a>)</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="youtube-search-and-typeahead-autocomplete-deep-dive-1-the-indexing-pipeline-and.html"><svg class="i"><use href="#i-msg-q"/></svg><span>YouTube search and typeahead (autocomplete): Deep dive 1: The indexing pipeline and sharding the index</span><span class="lv s">ADV</span></a><a href="youtube-search-and-typeahead-autocomplete-deep-dive-2-ranking-and-how-search-sta.html"><svg class="i"><use href="#i-msg-q"/></svg><span>YouTube search and typeahead (autocomplete): Deep dive 2: Ranking, and how search stays under 200 ms</span><span class="lv s">ADV</span></a><a href="youtube-search-and-typeahead-autocomplete-deep-dive-3-typeahead-data-structure-a.html"><svg class="i"><use href="#i-msg-q"/></svg><span>YouTube search and typeahead (autocomplete): Deep dive 3: Typeahead data structure and updates</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>System design</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

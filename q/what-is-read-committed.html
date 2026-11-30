@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is Read Committed · Techno</title>
+<meta name="description" content="What is Read Committed — Beginner Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-read-committed" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Transactions</span></div>
+<h1>What is Read Committed</h1>
+<div class="qmeta"><span class="lv j">BEGINNER</span><span class="tag">Transactions</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p><strong>Read Committed</strong> is the most widely adopted transaction isolation level in enterprise relational databases. It serves as the default setting for <strong>PostgreSQL, Oracle, and Microsoft SQL Server</strong>.</p>
+<p>Under this level, a transaction is guaranteed to read only data that has been officially committed (<strong>COMMIT</strong>) by other concurrent transactions prior to the moment of reading. Any in-flight, uncommitted modifications made by other transactions remain strictly invisible.</p>
+<h3>Core Rules:</h3>
+<ol>
+<li><strong>Guaranteed Dirty Read Protection:</strong> A transaction never observes intermediate mutations that could subsequently be aborted via <code>ROLLBACK</code>.</li>
+<li><strong>Permits Non-Repeatable Reads:</strong> If a transaction executes the exact same <code>SELECT</code> twice, rows may return altered values if a concurrent transaction modified and committed those rows in the interim.</li>
+<li><strong>Permits Phantom Reads:</strong> If a transaction repeats a range query (<code>WHERE age &gt; 18</code>), new rows inserted and committed by concurrent transactions will appear in the second result set.</li>
+</ol>
+<h3>Practical Execution Timeline</h3>
+<pre><code class="language-text">Timeline  Transaction A (Account Query)         Transaction B (Fee Deduction)
+   |      -----------------------------         -----------------------------
+   |  T1: BEGIN;
+   |  T2: SELECT balance FROM accounts          -- Balance: $1,000
+   |      WHERE id = 1;
+   |  T3:                                       BEGIN;
+   |  T4:                                       UPDATE accounts SET balance = 900
+   |                                            WHERE id = 1;
+   |                                            COMMIT; -- Formally committed!
+   |  T5: SELECT balance FROM accounts          -- Balance: $900!
+   |      WHERE id = 1;                         -- Value changed within Transaction A!
+   v  T6: COMMIT;
+</code></pre>
+<pre><code class="language-java">import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class UserService {
+
+    // Default isolation level in PostgreSQL, Oracle, and MS SQL Server
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public UserProfile getUserProfile(Long userId) {
+        return userRepository.findById(userId)
+            .orElseThrow(() -&gt; new EntityNotFoundException(&quot;User not found&quot;));
+    }
+}
+</code></pre>
+<blockquote>
+<p><strong>Analogy:</strong> Read Committed is like browsing an online news publication. You only see officially published articles (author drafts are hidden). However, if you refresh the homepage after five minutes, headlines and story paragraphs may have been updated or newly added by editors.</p>
+</blockquote>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Architectural Mechanism: Statement-Level MVCC Snapshots</h3>
+<p>In engines powered by <strong>Multi-Version Concurrency Control (MVCC)</strong>, such as PostgreSQL and modern SQL engines:</p>
+<ul>
+<li><strong>A new visibility snapshot is created at the start of EVERY individual SQL statement</strong> (<code>SELECT</code>, <code>UPDATE</code>, <code>DELETE</code>).</li>
+<li>When a query executes within a long transaction, the engine captures a snapshot of the database state at that precise microsecond.</li>
+<li>A subsequent query executed 10 seconds later generates a <strong>brand-new snapshot</strong>, immediately incorporating all commits that completed during the 10-second interval.</li>
+</ul>
+<pre><code class="language-text">Transaction T1 (Read Committed):
+[Begin T1]
+   │
+   ├─► SELECT 1 ──► [Snapshot 1 generated: sees database state at T1.1]
+   │
+   │   (Concurrent Transaction T2 executes COMMIT)
+   │
+   └─► SELECT 2 ──► [Snapshot 2 RE-GENERATED: sees newly committed changes from T2!]
+</code></pre>
+<h3>Read Committed vs. Repeatable Read</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Criterion</th>
+<th style="text-align: left;"><code>Read Committed</code></th>
+<th style="text-align: left;"><code>Repeatable Read</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Snapshot Generation</strong></td>
+<td style="text-align: left;">Fresh snapshot before <strong>every statement</strong> (<code>Statement-level</code>)</td>
+<td style="text-align: left;">Single snapshot created at <strong>transaction start</strong> (<code>Transaction-level</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Re-reading Same Row</strong></td>
+<td style="text-align: left;">May observe modified values</td>
+<td style="text-align: left;">Strictly returns identical values</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Serialization Conflicts</strong></td>
+<td style="text-align: left;">Minimal / None (statements wait on row locks)</td>
+<td style="text-align: left;">Frequent (aborts on concurrent write conflicts)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Database Default</strong></td>
+<td style="text-align: left;"><strong>PostgreSQL, Oracle, SQL Server</strong></td>
+<td style="text-align: left;"><strong>MySQL (InnoDB)</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3>The Lost Update Trap in Application Code</h3>
+<p><code>Read Committed</code> <strong>does not protect</strong> against Lost Updates during manual application-level Read-Modify-Write cycles:</p>
+<pre><code class="language-java">// ❌ HAZARDOUS READ-MODIFY-WRITE UNDER READ COMMITTED:
+@Transactional
+public void addBonus(Long accountId, BigDecimal bonus) {
+    Account acc = accountRepository.findById(accountId); // Reads balance = $100
+    // If a concurrent thread debits $50 and commits right here...
+    acc.setBalance(acc.getBalance().add(bonus)); // 100 + 10 = $110
+    accountRepository.save(acc); // OVERWRITES and completely obliterates the $50 debit!
+}
+</code></pre>
+<h4>Remediation Strategies:</h4>
+<ol>
+<li><strong>Atomic In-Place SQL:</strong> <code>UPDATE accounts SET balance = balance + :bonus WHERE id = :id</code>.</li>
+<li><strong>Pessimistic Locking:</strong> <code>SELECT ... FOR UPDATE</code> (via Spring Data JPA: <code>@Lock(LockModeType.PESSIMISTIC_WRITE)</code>).</li>
+<li><strong>Optimistic Locking:</strong> Entity version checking via <code>@Version</code>.</li>
+</ol>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>PostgreSQL <code>EvalPlanQual</code> (EPQ) Under Concurrent Writes</h3>
+<p>What happens when two concurrent transactions at <code>Read Committed</code> attempt to update the same row simultaneously?</p>
+<pre><code class="language-sql">-- Transaction 1:
+UPDATE accounts SET balance = balance - 100 WHERE id = 1; -- Acquires row X-Lock
+
+-- Transaction 2 (Concurrent):
+UPDATE accounts SET balance = balance - 50 WHERE id = 1 AND balance &gt;= 100;
+</code></pre>
+<ol>
+<li>Transaction $T_2$ identifies the target row via its statement snapshot, attempts to acquire an exclusive row lock (<code>X-Lock</code>), and <strong>blocks, waiting for $T_1$ to finish</strong>.</li>
+<li>Transaction $T_1$ executes <code>COMMIT</code>.</li>
+<li>Transaction $T_2$ wakes up. Because $T_1$'s new row version was not part of $T_2$'s original snapshot, PostgreSQL invokes its internal <strong>EvalPlanQual (EPQ)</strong> protocol:
+   - $T_2$ fetches the latest committed tuple version produced by $T_1$.
+   - $T_2$ <strong>re-evaluates the query's <code>WHERE</code> clause</strong> (<code>balance &gt;= 100</code>) against this new version.
+   - If the condition remains satisfied, $T_2$ executes its update against the new tuple.
+   - If the condition is no longer met (e.g., balance dropped below 100), $T_2$ <strong>silently ignores the row</strong>, returning <code>0 rows updated</code> without throwing an error.</li>
+</ol>
+<h3>Hibernate / JPA First-Level Cache Trap on Read Committed</h3>
+<p>A standard senior interview question:
+<em>"If the underlying database operates at Read Committed, does Hibernate guarantee repeatable reads when calling <code>findById()</code> twice in the same transaction?"</em></p>
+<pre><code class="language-java">@Transactional // Database isolation: Read Committed
+public void demoCache(Long id) {
+    Account a1 = accountRepo.findById(id).get(); // Balance = 100
+    // At this instant, an external microservice updates balance = 200 and commits in DB!
+    Account a2 = accountRepo.findById(id).get(); // WHAT IS RETURNED?
+
+    System.out.println(a1 == a2); // true!
+    System.out.println(a2.getBalance()); // 100 (NOT 200!)
+}
+</code></pre>
+<p><strong>Explanation:</strong>
+Hibernate's First-Level Cache (<strong>Persistence Context</strong>) indexes managed entity instances by their primary keys within the active <code>Session</code> / <code>EntityManager</code>.
+When <code>findById(id)</code> is called a second time, Hibernate <strong>does not send an SQL query to the database</strong>. It immediately returns the existing object reference from JVM memory.
+Consequently, at the entity level, Hibernate's Persistence Context effectively emulates <code>Repeatable Read</code> for entity lookups by ID, even when the database runs on <code>Read Committed</code>. To force fresh state from the database, the developer must explicitly call <code>entityManager.refresh(a1)</code> or execute a native SQL query.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Why do PostgreSQL and Oracle default to <code>Read Committed</code>, while MySQL InnoDB defaults to <code>Repeatable Read</code>?</h3>
+<p><strong>Answer:</strong>
+* <strong>PostgreSQL &amp; Oracle:</strong> Designed from inception on multi-version concurrency (MVCC). In MVCC, statement-level snapshots are lightweight, readers never block writers, and transactions rarely experience serialization aborts. It represents the optimal balance of throughput and data safety for enterprise transactional systems.
+* <strong>MySQL (InnoDB):</strong> In early MySQL versions, replication relied exclusively on <strong>Statement-Based Replication (SBR)</strong>, which replicated raw SQL statements across nodes. Under <code>Read Committed</code>, differences in transaction commit order between the master and replicas caused data desynchronization. MySQL adopted <code>Repeatable Read</code> with gap locks as its default to guarantee replication determinism.</p>
+<hr />
+<h3>2. Does <code>Read Committed</code> protect against Lost Updates when using atomic updates like <code>UPDATE table SET counter = counter + 1</code>?</h3>
+<p><strong>Answer:</strong>
+<strong>Yes.</strong>
+When an update is executed as a single atomic SQL statement (<code>UPDATE table SET counter = counter + 1 WHERE id = :id</code>), the engine acquires an exclusive write lock (<code>X-Lock</code>) on the row during statement execution. Concurrent transactions are serialized at the lock level.
+When the next transaction acquires the lock, the engine's current-read mechanism (such as PostgreSQL's EvalPlanQual or InnoDB's locking read) fetches the latest committed value and increments it. No updates are lost. Lost Updates only occur when code uses the application-level "Read-Modify-Write" pattern without locking.</p>
+<hr />
+<h3>3. How does <code>Read Committed</code> in PostgreSQL differ from default <code>Read Committed</code> in Microsoft SQL Server?</h3>
+<p><strong>Answer:</strong>
+* <strong>PostgreSQL:</strong> Uses <strong>MVCC</strong>. Readers read point-in-time tuple snapshots without taking shared locks, meaning readers never block writers and writers never block readers.
+* <strong>MS SQL Server (Default):</strong> Historically uses <strong>Two-Phase Locking (2PL)</strong>. Readers acquire Shared Locks (<strong>S-Locks</strong>). If a writer is currently modifying a row (holding an Exclusive <strong>X-Lock</strong>), concurrent readers <strong>block and wait until the writer commits</strong>.
+<em>(Note: SQL Server can enable <code>READ_COMMITTED_SNAPSHOT</code> (RCSI) to use TempDB-based MVCC, mimicking PostgreSQL's non-blocking behavior).</em></p>
+<hr />
+<h3>4. What happens when executing <code>SELECT ... FOR UPDATE</code> inside a <code>Read Committed</code> transaction?</h3>
+<p><strong>Answer:</strong>
+<code>SELECT ... FOR UPDATE</code> performs a <strong>Locking Current Read</strong>:
+1. It bypasses historical MVCC snapshot visibility and reads the most recent committed tuple version directly.
+2. It acquires an exclusive row-level lock (<code>X-Lock</code>) that persists until the transaction executes <code>COMMIT</code> or <code>ROLLBACK</code>.
+3. Any other transaction attempting to modify or acquire a lock on those rows is placed in a wait queue. This prevents Non-Repeatable Reads and Lost Updates for the locked rows.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><ul>
+<li><strong>Core Rule:</strong> Transactions read only committed data; dirty reads are strictly prevented.</li>
+<li><strong>Snapshot Timing:</strong> A new MVCC snapshot is evaluated before <strong>every individual SQL statement</strong> (<code>Statement-level</code>).</li>
+<li><strong>Anomalies:</strong></li>
+<li>Dirty Read — <strong>Prevented</strong>.</li>
+<li>Non-Repeatable Read — <strong>Permitted</strong>.</li>
+<li>Phantom Read — <strong>Permitted</strong>.</li>
+<li>Lost Update — <strong>Permitted</strong> on application Read-Modify-Write; <strong>Prevented</strong> on atomic SQL updates.</li>
+<li><strong>PostgreSQL EvalPlanQual:</strong> Re-evaluates <code>WHERE</code> conditions on the newly committed row version when waiting on concurrent <code>UPDATE</code> locks.</li>
+<li><strong>Hibernate L1 Cache Traps:</strong> <code>findById()</code> returns cached JVM references, emulating Repeatable Read within the same session. Use <code>entityManager.refresh()</code> to fetch updated DB state.</li>
+<li><strong>Pessimistic Locking:</strong> Use <code>SELECT ... FOR UPDATE</code> (<code>@Lock(LockModeType.PESSIMISTIC_WRITE)</code>) to eliminate read instability for specific rows.</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>What Transaction Isolation Levels Exist</li>
+<li>What is Non-Repeatable Read</li>
+<li>What is Phantom Read</li>
+<li>What is the Default Isolation Level in PostgreSQL</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-repeatable-read.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Repeatable Read</span><span class="lv j">BEG</span></a><a href="what-is-serializable.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Serializable</span><span class="lv j">BEG</span></a><a href="what-is-dirty-read.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Dirty Read</span><span class="lv j">BEG</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Beginner</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

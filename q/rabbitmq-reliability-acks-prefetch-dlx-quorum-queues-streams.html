@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RabbitMQ reliability: acks, prefetch, DLX, quorum queues, streams · Techno</title>
+<meta name="description" content="RabbitMQ reliability: acks, prefetch, DLX, quorum queues, streams — Advanced System design interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="rabbitmq-reliability-acks-prefetch-dlx-quorum-queues-streams" data-track="system-design">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-network"/></svg><a href="../topics.html#system-design">System design</a><svg class="i sm"><use href="#i-chev"/></svg><span>Distributed systems fundamentals</span></div>
+<h1>RabbitMQ reliability: acks, prefetch, DLX, quorum queues, streams</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Distributed systems fundamentals</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Reliable RabbitMQ needs publisher confirms, manual consumer acks, a sensible prefetch, a dead letter exchange, and quorum queues for replication.</p>
+<p><strong>Story:</strong> A courier company.
+- The shop gets a receipt when the courier takes the parcel (<strong>publisher confirm</strong>).
+- The customer signs on delivery (<strong>consumer ack</strong>). No signature, and the parcel goes out again.
+- Each rider carries at most 10 parcels at once (<strong>prefetch</strong>).
+- Parcels nobody can deliver go to a "returns" room (<strong>dead letter exchange</strong>).</p>
+<p><strong>How it works:</strong>
+1. <strong>Publisher confirms:</strong> the broker acks the publish once the message is safely stored (on a quorum of nodes for quorum queues). Without confirms, a broker crash can lose messages silently.
+2. <strong>Consumer acks:</strong>
+   - <code>ack</code>: done, delete it.
+   - <code>nack</code> or <code>reject</code> with <code>requeue=true</code>: put it back (careful: endless loop).
+   - <code>nack</code> with <code>requeue=false</code>: send to the DLX if one is set, else drop.
+   - If a consumer's connection dies, its unacked messages go back to the queue. So delivery is <strong>at least once</strong>: make consumers idempotent.
+3. <strong>Prefetch</strong> (<code>basic.qos</code>): max unacked messages per consumer. Too high: one consumer hoards messages and others sit idle. Too low: slow, one round trip per message. Start around 10–50 and measure. Spring AMQP sets 250 by default.
+4. <strong>Dead letter exchange (DLX):</strong> a message goes to the DLX when:
+   - it is rejected without requeue,
+   - its TTL expires,
+   - the queue is over its length limit,
+   - or (quorum queues) it passes the delivery limit.
+5. <strong>Retry with delay:</strong> dead-letter to a "wait" queue with a TTL, which dead-letters back to the main queue. Or use Spring Retry before rejecting.
+6. <strong>Quorum queues:</strong> replicated queues based on <strong>Raft</strong>. Use them for anything important.
+   - Typical size 3 replicas (tolerates 1 node down).
+   - Since RabbitMQ 4.0 they have a default delivery limit of 20, so a poison message cannot loop forever.
+   - Classic mirrored queues were removed in RabbitMQ 4.0. Quorum queues replace them.
+7. <strong>Streams</strong> (added in RabbitMQ 3.9): an append-only, replicated log. Reading does not delete. Consumers pick an offset and can replay, like Kafka. <strong>Super streams</strong> add partitions.
+8. Cluster metadata (users, queues, bindings) is stored in <strong>Khepri</strong>, also Raft-based. It is the only metadata store since RabbitMQ 4.3.</p>
+<p><strong>Diagram (ack, nack and DLX):</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant P as Producer
+    participant Q as Queue
+    participant C as Consumer
+    participant D as DeadLetterQueue
+    P-&gt;&gt;Q: publish order 42
+    Q--&gt;&gt;P: confirm (stored on quorum)
+    Q-&gt;&gt;C: deliver (prefetch slot 1 of 20)
+    C-&gt;&gt;C: processing fails, bad data
+    C-&gt;&gt;Q: nack, requeue=false
+    Q-&gt;&gt;D: dead-letter via DLX
+    Note over D: alert, inspect, replay later
+</pre></figure>
+<p><strong>Diagram (quorum queue):</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    P[&quot;Publisher&quot;] --&gt; L[&quot;Queue leader on node 1&quot;]
+    L --&gt;|&quot;Raft replicate&quot;| F1[&quot;Follower on node 2&quot;]
+    L --&gt;|&quot;Raft replicate&quot;| F2[&quot;Follower on node 3&quot;]
+    L --&gt;|&quot;confirm after 2 of 3 have it&quot;| P
+    L --&gt; C[&quot;Consumer&quot;]
+</pre></figure>
+<p><strong>Example (Spring Boot settings):</strong></p>
+<pre><code class="language-yaml">spring:
+  rabbitmq:
+    publisher-confirm-type: correlated   # broker confirms each publish
+    publisher-returns: true              # unroutable messages come back
+    listener:
+      simple:
+        acknowledge-mode: auto           # Spring acks after the listener returns
+        prefetch: 20                     # max unacked per consumer
+        default-requeue-rejected: false  # failed messages go to the DLX, no endless loop
+</code></pre>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Quorum queues for business messages</td>
+<td>Classic non-replicated queues for payments</td>
+</tr>
+<tr>
+<td>Publisher confirms + idempotent consumers</td>
+<td>Fire-and-forget publishing</td>
+</tr>
+<tr>
+<td>DLX with alerts</td>
+<td><code>requeue=true</code> on every error (hot loop)</td>
+</tr>
+<tr>
+<td>Short queues, consumers keep up</td>
+<td>Millions of messages waiting (RabbitMQ is not a database)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>For reliability I use publisher confirms, manual or container-managed acks, and a prefetch around 10 to 50.
+Failed messages are rejected without requeue and go to a dead letter exchange.
+Quorum queues replicate the data with Raft, and since 4.0 they have a default delivery limit.
+Delivery is at least once, so consumers are idempotent. For replay I would use RabbitMQ streams or Kafka.</p>
+</blockquote>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="rabbitmq-vs-kafka-vs-sqs.html"><svg class="i"><use href="#i-msg-q"/></svg><span>RabbitMQ vs Kafka vs SQS</span><span class="lv m">INT</span></a><a href="observability-of-distributed-systems.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Observability of distributed systems</span><span class="lv s">ADV</span></a><a href="reading-list.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Reading list</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>System design</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

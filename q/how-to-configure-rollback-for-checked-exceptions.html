@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How to Configure Rollback for Checked Exceptions · Techno</title>
+<meta name="description" content="How to Configure Rollback for Checked Exceptions — Intermediate Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="how-to-configure-rollback-for-checked-exceptions" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Transactions</span></div>
+<h1>How to Configure Rollback for Checked Exceptions</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Transactions</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p>By default, Spring Framework's <code>@Transactional</code> annotation <strong>does NOT roll back</strong> when a <strong>Checked Exception</strong> occurs (any subclass of <code>java.lang.Exception</code>, excluding <code>RuntimeException</code>). When a checked exception is thrown, Spring treats it as an expected business outcome and executes a <strong><code>COMMIT</code></strong>.</p>
+<p>To instruct Spring to roll back when checked exceptions occur, configure the <strong><code>rollbackFor</code></strong> attribute.</p>
+<h3>The Industry Standard in 30 Seconds</h3>
+<p>The universal best practice across enterprise Spring applications:</p>
+<pre><code class="language-java">@Transactional(rollbackFor = Exception.class)
+</code></pre>
+<p>Configuring <code>rollbackFor = Exception.class</code> instructs Spring's AOP interceptor:</p>
+<blockquote>
+<p><em>"Roll back the transaction upon encountering </em><em>any exception</em><em> (<code>Exception</code>), including <code>IOException</code>, <code>SQLException</code>, and all custom checked business exceptions."</em></p>
+</blockquote>
+<h3>Practical Example: Safe Bank Withdrawal</h3>
+<pre><code class="language-java">package com.example.service;
+
+import com.example.exception.InsufficientFundsException; // Checked exception: extends Exception
+import com.example.repository.AccountRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import java.math.BigDecimal;
+
+@Service
+public class AccountService {
+
+    private final AccountRepository accountRepository;
+
+    public AccountService(AccountRepository accountRepository) {
+        this.accountRepository = accountRepository;
+    }
+
+    // SAFE CONFIGURATION:
+    @Transactional(rollbackFor = Exception.class)
+    public void withdraw(Long accountId, BigDecimal amount) throws InsufficientFundsException {
+        var account = accountRepository.findById(accountId).orElseThrow();
+
+        if (account.getBalance().compareTo(amount) &lt; 0) {
+            // Because rollbackFor = Exception.class is set, this checked exception
+            // is guaranteed to trigger a database ROLLBACK!
+            throw new InsufficientFundsException(&quot;Insufficient funds on account&quot;);
+        }
+
+        account.setBalance(account.getBalance().subtract(amount));
+        accountRepository.save(account);
+    }
+}
+</code></pre>
+<h3>Common Variations of <code>rollbackFor</code></h3>
+<ol>
+<li><strong>For all checked and unchecked exceptions (Recommended):</strong>
+   <code>java
+   @Transactional(rollbackFor = Exception.class)</code></li>
+<li><strong>For a specific checked exception:</strong>
+   <code>java
+   @Transactional(rollbackFor = InsufficientFundsException.class)</code></li>
+<li><strong>For multiple specific exceptions:</strong>
+   <code>java
+   @Transactional(rollbackFor = {IOException.class, InsufficientFundsException.class})</code></li>
+</ol>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Three Architectural Strategies for Checked Exceptions</h3>
+<p>When designing enterprise systems dealing with checked exceptions, senior engineers evaluate three strategies:</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Strategy</th>
+<th style="text-align: left;">Implementation</th>
+<th style="text-align: left;">Pros</th>
+<th style="text-align: left;">Cons</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>1. Declarative <code>rollbackFor</code></strong></td>
+<td style="text-align: left;"><code>@Transactional(rollbackFor = Exception.class)</code></td>
+<td style="text-align: left;">Preserves existing legacy code and <code>throws</code> contracts</td>
+<td style="text-align: left;">Developers can easily forget to specify the attribute</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>2. Unchecked Hierarchy (Best Practice)</strong></td>
+<td style="text-align: left;">Refactor <code>extends Exception</code> to <code>extends RuntimeException</code></td>
+<td style="text-align: left;">Automatic rollback out of the box; clean stream/lambda signatures</td>
+<td style="text-align: left;">Requires refactoring existing exception hierarchies</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>3. Programmatic Rollback</strong></td>
+<td style="text-align: left;"><code>TransactionAspectSupport.currentTransactionStatus().setRollbackOnly()</code></td>
+<td style="text-align: left;">Allows graceful error handling without raising HTTP 500 errors</td>
+<td style="text-align: left;">Couples application code to Spring's internal transaction API</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Programmatic Rollback Inside <code>catch</code> Blocks</h3>
+<p>When a method must catch a checked exception, log the incident, and return a clean failure indicator to the client while still discarding all database writes:</p>
+<pre><code class="language-java">@Slf4j
+@Service
+public class DocumentExportService {
+
+    @Transactional
+    public boolean processAndArchiveDocument(Long docId) {
+        updateDocumentStatus(docId, &quot;PROCESSING&quot;);
+
+        try {
+            writePdfToNetworkShare(docId); // Throws checked IOException
+            return true;
+        } catch (IOException ex) {
+            log.error(&quot;Network storage unreachable: {}&quot;, ex.getMessage());
+            // Programmatically mark the active transaction for rollback:
+            TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+            return false; // Returns false to client; database mutations will be completely undone!
+        }
+    }
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Global Application-Wide <code>rollbackFor</code> Configuration</h3>
+<p>To eliminate human error across hundreds of service methods, teams adopt global rollback enforcement:</p>
+<h4>Approach A: Custom Composed Meta-Annotation (Clean &amp; Type-Safe)</h4>
+<p>Spring supports composed meta-annotations:</p>
+<pre><code class="language-java">package com.example.annotation;
+
+import org.springframework.core.annotation.AliasFor;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import java.lang.annotation.*;
+
+@Target({ElementType.METHOD, ElementType.TYPE})
+@Retention(RetentionPolicy.RUNTIME)
+@Inherited
+@Documented
+@Transactional(rollbackFor = Exception.class) // Default base rule: Rollback on EVERYTHING!
+public @interface Tx {
+
+    @AliasFor(annotation = Transactional.class, attribute = &quot;readOnly&quot;)
+    boolean readOnly() default false;
+
+    @AliasFor(annotation = Transactional.class, attribute = &quot;propagation&quot;)
+    Propagation propagation() default Propagation.REQUIRED;
+
+    @AliasFor(annotation = Transactional.class, attribute = &quot;timeout&quot;)
+    int timeout() default -1;
+}
+</code></pre>
+<p>Now services simply declare <code>@Tx</code>, guaranteeing enterprise-wide checked exception rollbacks automatically.</p>
+<h4>Approach B: Customizing the <code>TransactionInterceptor</code> Bean</h4>
+<p>Configure a global fallback rule programmatically in Spring's configuration:</p>
+<pre><code class="language-java">@Configuration
+public class GlobalTransactionConfig {
+
+    @Bean
+    public TransactionInterceptor transactionInterceptor(PlatformTransactionManager txManager) {
+        RuleBasedTransactionAttribute defaultRule = new RuleBasedTransactionAttribute();
+        // Add global rollback rule for Exception.class:
+        defaultRule.setRollbackRules(Collections.singletonList(new RollbackRuleAttribute(Exception.class)));
+
+        NameMatchTransactionAttributeSource source = new NameMatchTransactionAttributeSource();
+        source.addTransactionalMethod(&quot;*&quot;, defaultRule);
+
+        return new TransactionInterceptor(txManager, source);
+    }
+}
+</code></pre>
+<h3>Rule Matching Algorithm When Combining Rules</h3>
+<p>When <code>@Transactional</code> combines both <code>rollbackFor</code> and <code>noRollbackFor</code>:</p>
+<pre><code class="language-java">@Transactional(
+    rollbackFor = Exception.class,
+    noRollbackFor = EntityNotFoundBusinessException.class
+)
+public void syncCatalog() throws Exception { ... }
+</code></pre>
+<ol>
+<li>Spring traverses the class hierarchy recursively to calculate the inheritance distance (<code>depth</code>):
+   $$\text{depth}(\text{TargetClass}, \text{CurrentClass}) = \begin{cases} 0, &amp; \text{if } \text{TargetClass} == \text{CurrentClass} \ 1 + \text{depth}(\text{TargetClass.superclass}), &amp; \text{otherwise} \end{cases}$$</li>
+<li>If <code>EntityNotFoundBusinessException</code> is thrown, the depth for the <code>noRollbackFor</code> rule equals <code>0</code> (exact type match).</li>
+<li>The depth for <code>rollbackFor = Exception.class</code> equals <code>2</code> (<code>EntityNotFoundBusinessException</code> $\rightarrow$ <code>BusinessException</code> $\rightarrow$ <code>Exception</code>).</li>
+<li><strong>The rule with the lowest depth (<code>depth = 0</code>) wins:</strong> Spring <strong>COMMITS</strong> the transaction, overriding the broad <code>rollbackFor = Exception.class</code>!</li>
+</ol>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. What is the difference between <code>rollbackFor = Exception.class</code> and <code>rollbackFor = Throwable.class</code>?</h3>
+<p><strong>Answer:</strong>
+- <code>Exception.class</code> covers all checked exceptions and all unchecked exceptions (<code>RuntimeException</code>). However, it <strong>does not cover direct subclasses of <code>Throwable</code></strong> that do not inherit from <code>Exception</code> (though creating direct subclasses of <code>Throwable</code> is strongly discouraged in Java).
+- <code>Throwable.class</code> sits at the absolute root of Java's error hierarchy (<code>Throwable</code> $\rightarrow$ <code>Exception</code> and <code>Error</code>). Specifying <code>rollbackFor = Throwable.class</code> guarantees a rollback on literally any object that can be thrown via the <code>throw</code> keyword in Java.
+In practice, <code>rollbackFor = Exception.class</code> is 100% sufficient for 99.9% of enterprise applications because <code>Error</code> is already included in Spring's built-in default rollback rules.</p>
+<hr />
+<h3>2. What happens if an outer method with <code>rollbackFor = Exception.class</code> calls an inner method declared with <code>noRollbackFor = IOException.class</code> (both using <code>REQUIRED</code>), and the inner method throws an <code>IOException</code>?</h3>
+<p><strong>Answer:</strong>
+The transaction <strong>ROLLS BACK</strong>!
+<strong>Internal Execution Flow:</strong>
+1. Both methods run within the same shared physical transaction.
+2. When the inner method throws an <code>IOException</code>, the inner <code>TransactionInterceptor</code> inspects its local metadata (<code>noRollbackFor = IOException.class</code>). It therefore <strong>does not</strong> mark the transaction status as <code>setRollbackOnly()</code>.
+3. The exception propagates upward and escapes the outer method boundary.
+4. The outer method's <code>TransactionInterceptor</code> intercepts the <code>IOException</code> and checks its own rules (<code>rollbackFor = Exception.class</code>).
+5. Because <code>IOException instanceof Exception</code>, the outer interceptor issues a physical database <code>connection.rollback()</code>.</p>
+<hr />
+<h3>3. Why is using <code>rollbackForClassName = "MyException"</code> considered a dangerous production anti-pattern?</h3>
+<p><strong>Answer:</strong>
+Because Spring <strong>does not validate string class names at compilation time or application startup</strong>.
+The class lookup is resolved lazily via substring pattern matching at runtime. If a developer makes a typographical error (e.g., <code>rollbackForClassName = "IOExcepshon"</code>), Spring boots without any warning. When the real <code>IOException</code> is thrown at runtime, the string rule fails to match (<code>depth == -1</code>). Spring silently falls back to its default rule and <strong>commits the transaction</strong>, permanently corrupting database state. Always use type-safe class literals: <code>rollbackFor = IOException.class</code>.</p>
+<hr />
+<h3>4. Why does modern Spring Boot architecture recommend replacing checked exceptions with <code>RuntimeException</code> or Result types?</h3>
+<p><strong>Answer:</strong>
+1. <strong>Functional Programming Compatibility:</strong> Standard Java 8+ functional interfaces (<code>Function</code>, <code>Consumer</code>, <code>Supplier</code>, and Stream pipelines) do not declare <code>throws Exception</code>. Throwing checked exceptions inside <code>.map()</code> or <code>.filter()</code> requires verbose <code>try-catch</code> wrappers or Lombok <code>@SneakyThrows</code>.
+2. <strong>Elimination of Silent Commits:</strong> With checked exceptions, any forgotten <code>rollbackFor</code> attribute leads to silent data corruption on error. Inheriting domain exceptions from <code>RuntimeException</code> guarantees rollback out of the box.
+3. <strong>Architectural Decoupling:</strong> Unchecked exceptions decouple service contracts from interface method signatures, allowing centralized error translation via <code>@RestControllerAdvice</code>.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><ul>
+<li><strong>Core Problem:</strong> Spring commits on checked exceptions by default.</li>
+<li><strong>The Solution:</strong> Add <code>@Transactional(rollbackFor = Exception.class)</code>.</li>
+<li><strong>Modern Best Practice:</strong> Subclass custom domain exceptions from <code>RuntimeException</code> rather than <code>Exception</code>.</li>
+<li><strong>Programmatic Alternative:</strong> Use <code>TransactionAspectSupport.currentTransactionStatus().setRollbackOnly()</code>.</li>
+<li><strong>Rule Precedence:</strong> When <code>rollbackFor</code> and <code>noRollbackFor</code> conflict, the rule closest in inheritance distance (<code>depth</code>) wins.</li>
+<li><strong>String Danger:</strong> Never use <code>rollbackForClassName</code>; typographical errors fail silently and cause unintended commits.</li>
+<li><strong>Composed Annotations:</strong> Use custom meta-annotations (e.g., <code>@Tx</code>) to standardize <code>rollbackFor = Exception.class</code> project-wide.</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>Which Exceptions Trigger Rollback by Default</li>
+<li>What is Rollback in Transactions</li>
+<li>What is the Transactional Annotation</li>
+<li>At What Level Can Transactional Be Used</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-a-readonly-transaction.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is a ReadOnly Transaction</span><span class="lv j">BEG</span></a><a href="what-happens-when-calling-a-transactional-method-from-another-method-in-the-same.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What Happens When Calling a Transactional Method from Another Method in the Same Class</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

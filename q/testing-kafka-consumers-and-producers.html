@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Testing Kafka consumers and producers · Techno</title>
+<meta name="description" content="Testing Kafka consumers and producers — Intermediate Spring &amp; Spring Boot interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="testing-kafka-consumers-and-producers" data-track="spring">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-leaf"/></svg><a href="../topics.html#spring">Spring &amp; Spring Boot</a><svg class="i sm"><use href="#i-chev"/></svg><span>Testing Java and Spring Boot apps</span></div>
+<h1>Testing Kafka consumers and producers</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Testing Java and Spring Boot apps</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Unit test the listener logic, then send one real message through a Kafka container and wait with Awaitility for the result.</p>
+<p><strong>Story:</strong> To test a new postman, you first check that he reads addresses correctly at the desk (unit test).
+Then you post one real letter and wait at the house to see it arrive (integration test).
+You do not stand there with a stopwatch for exactly 3 seconds; you wait until it comes, with a time limit.</p>
+<p><strong>How it works:</strong>
+1. <strong>Unit test the listener method:</strong> call <code>listener.onPayment(event)</code> directly. No Kafka.
+2. <strong>Integration test:</strong> Kafka container + <code>@SpringBootTest</code>. Send with <code>KafkaTemplate</code>, then <code>await()</code> until the DB row appears.
+3. Set <code>spring.kafka.consumer.auto-offset-reset=earliest</code> in tests. Otherwise the consumer may join after your message and never see it.
+4. <strong>Test the failure path:</strong> a bad message must go to the dead letter topic (DLT), not block the partition.
+5. <strong>Test duplicates:</strong> send the same event twice, expect one row. See handling duplicate events.
+6. <code>@EmbeddedKafka</code> (from <code>spring-kafka-test</code>) runs Kafka inside the JVM. It is lighter, but a container is closer to production.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Test
+    participant KafkaTemplate
+    participant Kafka
+    participant Listener
+    participant Postgres
+    Test-&gt;&gt;KafkaTemplate: send payments, key order-42
+    KafkaTemplate-&gt;&gt;Kafka: produce
+    Kafka-&gt;&gt;Listener: poll on listener thread
+    Listener-&gt;&gt;Postgres: save payment
+    loop every 100 ms, up to 10 s
+        Test-&gt;&gt;Postgres: findByOrderId(order-42)?
+    end
+    Postgres--&gt;&gt;Test: found, test passes
+</pre></figure>
+<p><strong>Example:</strong></p>
+<pre><code class="language-java">@SpringBootTest(properties = &quot;spring.kafka.consumer.auto-offset-reset=earliest&quot;)
+@Import(ContainersConfig.class)
+class PaymentListenerIT {
+
+    @Autowired KafkaTemplate&lt;String, String&gt; kafka;
+    @Autowired PaymentRepository payments;
+
+    @Test
+    void savesPaymentOnceEvenIfEventArrivesTwice() {
+        String event = &quot;&quot;&quot;
+            {&quot;eventId&quot;:&quot;e-1&quot;,&quot;orderId&quot;:&quot;order-42&quot;,&quot;amount&quot;:&quot;240.00&quot;,&quot;status&quot;:&quot;OK&quot;}
+            &quot;&quot;&quot;;
+        kafka.send(&quot;payments&quot;, &quot;order-42&quot;, event);
+        kafka.send(&quot;payments&quot;, &quot;order-42&quot;, event);           // duplicate delivery
+
+        await().atMost(Duration.ofSeconds(10))                // listener runs on another thread
+               .untilAsserted(() -&gt;
+                   assertThat(payments.findAllByOrderId(&quot;order-42&quot;)).hasSize(1));
+    }
+}
+</code></pre>
+<p>Note: "has size 1" can pass before the duplicate is processed. A stronger test also waits until the consumer offset moves past both messages, or sends a third "marker" event and waits for it.</p>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>await().atMost(...)</code> with a clear condition</td>
+<td><code>Thread.sleep(5000)</code>: slow when fast, flaky when slow</td>
+</tr>
+<tr>
+<td>Unique keys or topics per test</td>
+<td>Tests that read each other's messages</td>
+</tr>
+<tr>
+<td>Test DLT and duplicate handling</td>
+<td>Only the happy message</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>I unit test the listener method directly with a plain object, no Kafka. Then I have a few integration tests with a Kafka container. I send a real message with <code>KafkaTemplate</code>, and Awaitility waits until the result is in the database. I also test that a poison message goes to the dead letter topic and that a duplicate event is processed only once. I never use <code>Thread.sleep</code>.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>How do you test a producer?</strong> Unit test: mock your own <code>EventPublisher</code> wrapper. Integration test: consume from the topic with a test consumer and assert on key, headers and value.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="testing-spring-security.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Testing Spring Security</span><span class="lv m">INT</span></a><a href="testing-async-code-and-scheduled-jobs.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Testing async code and @Scheduled jobs</span><span class="lv m">INT</span></a><a href="context-caching-why-spring-tests-get-slow.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Context caching: why Spring tests get slow</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Spring &amp; Spring Boot</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Replica sets: primary, secondaries, elections and oplog · Techno</title>
+<meta name="description" content="Replica sets: primary, secondaries, elections and oplog — Intermediate Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="replica-sets-primary-secondaries-elections-and-oplog" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>MongoDB for backend engineers</span></div>
+<h1>Replica sets: primary, secondaries, elections and oplog</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">MongoDB for backend engineers</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> A replica set is a group of servers with the same data: one primary writes, secondaries copy its oplog, and they elect a new primary on failure.</p>
+<p><strong>Story:</strong> A cricket team has one captain. Two vice-captains follow every decision in the scorebook. If the captain gets injured, the players vote. The vice-captain with the most up-to-date scorebook becomes captain. The match continues after a short pause.</p>
+<p><strong>How it works:</strong>
+1. <strong>Primary:</strong> the only member that accepts writes. It records each change in the <strong>oplog</strong> (operations log). The oplog is a special <em>capped collection</em> (fixed size, oldest entries removed first) named <code>local.oplog.rs</code>.
+2. <strong>Secondaries:</strong> pull the oplog from the primary (or from another secondary) and apply the same operations. Oplog entries are <em>idempotent</em> (applying one twice gives the same result).
+3. <strong>Heartbeats:</strong> members ping each other every 2 seconds.
+4. <strong>Election:</strong> if the primary does not answer for <code>electionTimeoutMillis</code> (10 seconds by default), a secondary asks for votes. It needs a <strong>majority</strong> of voting members. The most up-to-date eligible member wins. With default settings, a new primary is usually ready in about 12 seconds or less.
+5. <strong>Retryable writes</strong> (on by default in modern drivers) retry a write once after a failover. So most apps see a short pause, not an error.
+6. <strong>Rollback:</strong> if the old primary had writes that did not reach a majority, those writes are rolled back when it rejoins as a secondary.
+7. Sizes: up to 50 members, at most 7 can vote. Use an odd number of voters (3 or 5).
+8. Special members:
+   - <strong>hidden</strong>: no app reads; used for backups or analytics.
+   - <strong>delayed</strong>: for example 1 hour behind, to recover from a bad delete.
+   - <strong>arbiter</strong>: votes but holds no data. Avoid in production.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    App[&quot;App with driver&quot;] --&gt;|&quot;writes and default reads&quot;| P[&quot;Primary&quot;]
+    P --&gt;|&quot;oplog pulled&quot;| S1[&quot;Secondary 1&quot;]
+    P --&gt;|&quot;oplog pulled&quot;| S2[&quot;Secondary 2&quot;]
+    S1 &lt;--&gt;|&quot;heartbeat every 2 s&quot;| S2
+    App -.-&gt;|&quot;optional reads&quot;| S1
+</pre></figure>
+<p><strong>Diagram (failover):</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant App
+    participant P as Primary
+    participant S1 as Secondary1
+    participant S2 as Secondary2
+    App-&gt;&gt;P: insert order
+    Note over P: primary crashes
+    S1-&gt;&gt;S1: no heartbeat from P for 10 s
+    S1-&gt;&gt;S2: vote for me (my oplog is newest)
+    S2--&gt;&gt;S1: yes
+    Note over S1: S1 becomes Primary
+    App-&gt;&gt;S1: retryable write retried once
+    S1--&gt;&gt;App: ok
+</pre></figure>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>3 data-bearing members in 3 availability zones</td>
+<td>2 members, or all 3 in one rack</td>
+</tr>
+<tr>
+<td>Oplog sized to hold 24–72 hours of changes</td>
+<td>Small oplog: a secondary that falls behind needs a full resync</td>
+</tr>
+<tr>
+<td>Alert on replication lag</td>
+<td>Reading from secondaries without knowing they can be stale</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>A replica set has one primary and usually two secondaries. The primary writes every change to the oplog, and secondaries pull and replay it. If the primary stops answering for about 10 seconds, the secondaries hold an election. The most up-to-date one that wins a majority becomes primary. Drivers find the new primary and retry the write once. Writes that never reached a majority can be rolled back, which is why I use write concern majority.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Why an odd number of members?</strong> To get a clear majority. With 4 voters you still need 3, so 4 gives no extra safety over 3.
+- <strong>What is replication lag?</strong> How far a secondary is behind the primary, in seconds. Causes: slow disk, network, heavy writes. Watch it with <code>rs.printSecondaryReplicationInfo()</code>.
+- <strong>What if the oplog window is too short?</strong> A secondary that was down longer than the window cannot catch up. It needs a full <em>initial sync</em> (copy all data again).</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="write-concern-read-concern-and-read-preference.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Write concern, read concern and read preference</span><span class="lv m">INT</span></a><a href="multi-document-transactions.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Multi-document transactions</span><span class="lv m">INT</span></a><a href="sharding-2.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Sharding</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

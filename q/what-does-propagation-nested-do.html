@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What Does Propagation NESTED Do · Techno</title>
+<meta name="description" content="What Does Propagation NESTED Do — Advanced Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-does-propagation-nested-do" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Transactions</span></div>
+<h1>What Does Propagation NESTED Do</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Transactions</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p><strong><code>Propagation.NESTED</code></strong> is a transaction propagation type in Spring Framework that executes within a <strong>nested logical transaction backed by a JDBC Savepoint</strong> inside an already existing physical database transaction.</p>
+<h3>The Core Concept in 30 Seconds</h3>
+<p>If an active transaction already exists:
+- Spring <strong>does not</strong> open a second database connection (unlike <code>REQUIRES_NEW</code>); instead, it creates a <strong>JDBC Savepoint</strong> on the current connection.
+- If an exception occurs inside the nested method, the database rolls back <strong>only to that specific savepoint</strong> (<code>ROLLBACK TO SAVEPOINT</code>).
+- The outer (parent) transaction can catch the exception in a <code>try-catch</code> block, continue execution, and successfully commit the rest of its work.
+- However, if the <strong>outer (parent) transaction ultimately fails or rolls back</strong>, <strong>all changes are completely rolled back</strong>, including those made by successfully executed nested methods.</p>
+<p>If no transaction exists when entering a <code>NESTED</code> method, it behaves identically to <code>REQUIRED</code> (opens a new physical transaction).</p>
+<h3>Execution Timeline</h3>
+<pre><code class="language-text">Outer Transaction (REQUIRED)
+├── START TRANSACTION (Connection #1)
+│   INSERT INTO orders ... (Success)
+│
+│   Nested Call (NESTED):
+│   ├── SAVEPOINT nested_sp_1
+│   │   INSERT INTO order_items ... (FAILS WITH EXCEPTION!)
+│   └── ROLLBACK TO SAVEPOINT nested_sp_1  &lt;-- Only order_items rolled back!
+│
+│   Outer method catches error in try-catch:
+│   INSERT INTO audit_log ... (Success)
+└── COMMIT (Saves orders and audit_log; order_items is cleanly omitted!)
+</code></pre>
+<h3>Practical Example: Batch Processing with Partial Failure Recovery</h3>
+<pre><code class="language-java">@Slf4j
+@Service
+public class BatchOrderProcessor {
+
+    private final SingleOrderService singleOrderService;
+
+    public BatchOrderProcessor(SingleOrderService singleOrderService) {
+        this.singleOrderService = singleOrderService;
+    }
+
+    @Transactional // Outer transaction: Single physical JDBC connection
+    public void processBatch(List&lt;OrderDto&gt; orders) {
+        for (OrderDto order : orders) {
+            try {
+                // Each order executes inside its own nested JDBC Savepoint
+                singleOrderService.processSingleOrder(order);
+            } catch (Exception ex) {
+                // Only this specific order rolls back; the overall batch continues!
+                log.error(&quot;Failed to process order #{}: {}&quot;, order.getId(), ex.getMessage());
+            }
+        }
+        // Final COMMIT persists all successfully processed orders
+    }
+}
+</code></pre>
+<pre><code class="language-java">@Service
+public class SingleOrderService {
+
+    private final OrderJdbcRepository orderJdbcRepository;
+
+    public SingleOrderService(OrderJdbcRepository orderJdbcRepository) {
+        this.orderJdbcRepository = orderJdbcRepository;
+    }
+
+    @Transactional(propagation = Propagation.NESTED)
+    public void processSingleOrder(OrderDto order) {
+        orderJdbcRepository.save(order);
+        if (order.getAmount() &lt;= 0) {
+            // Throwing an exception rolls back strictly to this order's SAVEPOINT
+            throw new IllegalArgumentException(&quot;Order amount must be positive&quot;);
+        }
+    }
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Architectural Pipeline: How Spring Implements NESTED via Savepoints</h3>
+<p>Under the hood, <code>Propagation.NESTED</code> relies on the <code>SavepointManager</code> abstraction (implemented by <code>JdbcTransactionObjectSupport</code>):</p>
+<pre><code class="language-text">Caller: batchService.process() ──► singleService.processSingleOrder()
+                                            │
+                                            ▼
+                                   [ Spring AOP Proxy ]
+                                            │
+                                            ▼
+                                 [ TransactionInterceptor ]
+                                            │
+1. Checks TransactionSynchronizationManager: Is a transaction already active?
+2. Calls transactionStatus.createAndHoldSavepoint():
+   ──► Connection connection = getDataSource().getConnection();
+   ──► Savepoint sp = connection.setSavepoint(&quot;NESTED_SAVEPOINT_1&quot;);
+                                            │
+                                            ▼
+                               [ Target Service Method ]
+                                            │
+               ┌────────────────────────────┴────────────────────────────┐
+               ▼                                                         ▼
+         [ On Success ]                                           [ On Exception ]
+  connection.releaseSavepoint(sp);                       connection.rollback(sp);
+  (Savepoint released;                                   (Rolls back to savepoint;
+   COMMIT is NOT executed yet!)                           rollback-only flag is NOT set!)
+               │                                                         │
+               └────────────────────────────┬────────────────────────────┘
+                                            ▼
+                    Outer method finishes ──► connection.commit()
+                    (Physical COMMIT of all remaining successful changes)
+</code></pre>
+<h3>Comprehensive Comparison: <code>REQUIRED</code> vs. <code>REQUIRES_NEW</code> vs. <code>NESTED</code></h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Criterion</th>
+<th style="text-align: left;"><code>REQUIRED</code></th>
+<th style="text-align: left;"><code>REQUIRES_NEW</code></th>
+<th style="text-align: left;"><code>NESTED</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Physical Connections</strong></td>
+<td style="text-align: left;">1 connection</td>
+<td style="text-align: left;"><strong>2 independent connections</strong></td>
+<td style="text-align: left;"><strong>1 connection</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Commit Timing of Inner Work</strong></td>
+<td style="text-align: left;">Together with parent</td>
+<td style="text-align: left;"><strong>Immediate</strong> upon inner exit</td>
+<td style="text-align: left;">Together with parent</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Reaction to Inner Error</strong></td>
+<td style="text-align: left;">Whole transaction marked <code>rollback-only</code></td>
+<td style="text-align: left;">Rolls back inner transaction only</td>
+<td style="text-align: left;">Rolls back to <code>Savepoint</code> only</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>If Parent Fails AFTER Inner</strong></td>
+<td style="text-align: left;">Everything rolls back</td>
+<td style="text-align: left;"><strong>Inner commit REMAINS in DB</strong></td>
+<td style="text-align: left;"><strong>Everything rolls back</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Hibernate JPA Support</strong></td>
+<td style="text-align: left;">Supported out of the box</td>
+<td style="text-align: left;">Supported out of the box</td>
+<td style="text-align: left;">⚠️ <strong>Disabled by default</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>JTA / Distributed Tx</strong></td>
+<td style="text-align: left;">Supported</td>
+<td style="text-align: left;">Supported</td>
+<td style="text-align: left;">❌ <strong>Unsupported</strong> (no 2PC savepoints)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Pool Deadlock Risk</strong></td>
+<td style="text-align: left;">None</td>
+<td style="text-align: left;">⚠️ <strong>High</strong> under connection contention</td>
+<td style="text-align: left;"><strong>None</strong> (shares active connection)</td>
+</tr>
+</tbody>
+</table></div>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>The JPA / Hibernate L1 Cache Inconsistency Hazard</h3>
+<p>The primary architectural reason <code>Propagation.NESTED</code> is rarely used in standard Spring Data JPA / Hibernate applications:</p>
+<blockquote>
+<p><strong>A JDBC Savepoint rolls back table rows and lock states in the relational database, but Hibernate's First-Level Cache (<code>PersistenceContext</code> / <code>EntityManager</code>) remains unaware of the rollback!</strong></p>
+</blockquote>
+<pre><code class="language-text">Step-by-Step Entity State Desynchronization Hazard:
+1. singleService.processSingleOrder() [NESTED]
+2. entityManager.persist(orderItem);
+   ──► Hibernate registers orderItem in PersistenceContext as MANAGED.
+3. The method executes entityManager.flush() ──► SQL INSERT sent to DB.
+4. Business validation fails ──► Spring executes connection.rollback(savepoint).
+   ──► In the DB, the inserted row is physically obliterated.
+5. Outer method catches the exception in try-catch and continues processing.
+   ──► But in JVM heap memory, orderItem remains MANAGED inside Hibernate's L1 cache!
+6. Outer method finishes; Spring invokes final flush() and commit():
+   ──► Hibernate sees orderItem in MANAGED state and attempts to emit an UPDATE or second INSERT,
+       triggering EntityNotFoundException, OptimisticLockException, or foreign key errors!
+</code></pre>
+<h3>Safe Production Configuration for NESTED with JPA</h3>
+<p>If partial rollbacks are strictly required in a JPA-backed application, two mandatory steps must be implemented:</p>
+<h4>Step 1: Explicitly Enable Savepoints in <code>JpaTransactionManager</code></h4>
+<p>By default, <code>JpaTransactionManager</code> throws <code>NestedTransactionNotSupportedException</code>. You must explicitly configure the bean:</p>
+<pre><code class="language-java">@Configuration
+public class TransactionConfig {
+
+    @Bean
+    public PlatformTransactionManager transactionManager(EntityManagerFactory emf) {
+        JpaTransactionManager txManager = new JpaTransactionManager(emf);
+        // Explicitly permit Savepoint usage with JPA:
+        txManager.setNestedTransactionAllowed(true);
+        return txManager;
+    }
+}
+</code></pre>
+<h4>Step 2: Manually Clear the L1 Cache (<code>EntityManager.clear()</code>) on Exception</h4>
+<p>To detach corrupted entities after a savepoint rollback, the caller must purge the persistence context:</p>
+<pre><code class="language-java">@Service
+public class SafeNestedProcessor {
+
+    @PersistenceContext
+    private final EntityManager entityManager;
+    private final NestedItemService nestedItemService;
+
+    public SafeNestedProcessor(EntityManager entityManager, NestedItemService nestedItemService) {
+        this.entityManager = entityManager;
+        this.nestedItemService = nestedItemService;
+    }
+
+    @Transactional
+    public void processSafeBatch(List&lt;ItemDto&gt; items) {
+        for (ItemDto item : items) {
+            try {
+                nestedItemService.processItem(item); // NESTED
+            } catch (Exception ex) {
+                // MANDATORY: Clear L1 cache to evict entities that were rolled back in DB
+                entityManager.clear();
+            }
+        }
+    }
+}
+</code></pre>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. What happens if the parent transaction rolls back AFTER an inner <code>Propagation.NESTED</code> method successfully completed?</h3>
+<p><strong>Answer:</strong>
+All changes made by the successful nested method <strong>are completely rolled back</strong>.
+Unlike <code>Propagation.REQUIRES_NEW</code> (which commits permanently in a separate physical connection upon exiting the inner method), <code>Propagation.NESTED</code> retains all mutations within the <em>same open physical connection</em>. When the outer transaction aborts, it executes a global <code>connection.rollback()</code>. This obliterates the entire transaction's modifications, regardless of whether internal savepoints were released cleanly.</p>
+<hr />
+<h3>2. Why does executing <code>Propagation.NESTED</code> in a standard Spring Boot + Hibernate application throw <code>NestedTransactionNotSupportedException</code>?</h3>
+<p><strong>Answer:</strong>
+Because in Spring's <code>JpaTransactionManager</code>, the property <code>nestedTransactionAllowed</code> defaults to <code>false</code>.
+The Spring team intentionally disabled <code>NESTED</code> for JPA by default to protect applications from entity memory desynchronization. Because Hibernate's L1 cache cannot be rolled back to match a database savepoint, enabling savepoints without manually invoking <code>entityManager.clear()</code> causes persistent cache corruption. For safe out-of-the-box <code>NESTED</code> execution, developers should use <code>DataSourceTransactionManager</code> with JDBC, Spring <code>JdbcTemplate</code>, jOOQ, or MyBatis.</p>
+<hr />
+<h3>3. Are database row locks released when rolling back to a savepoint (<code>ROLLBACK TO SAVEPOINT</code>)?</h3>
+<p><strong>Answer:</strong>
+Yes, row locks acquired <strong>after</strong> the savepoint was created are released.
+When the database engine (PostgreSQL, MySQL InnoDB, Oracle) executes <code>ROLLBACK TO SAVEPOINT sp</code>:
+- All mutations executed after savepoint <code>sp</code> are reversed via the undo/WAL logs.
+- All exclusive row locks (<code>X-locks</code>) acquired by <code>UPDATE</code>, <code>DELETE</code>, or <code>SELECT ... FOR UPDATE</code> statements executed <strong>after</strong> savepoint <code>sp</code> are immediately released.
+- Locks acquired by the outer transaction <strong>prior</strong> to creating savepoint <code>sp</code> are preserved and remain held until the overall transaction commits or aborts.</p>
+<hr />
+<h3>4. What is the fundamental difference in error handling between <code>REQUIRED</code> and <code>NESTED</code> when an exception is caught in a <code>try-catch</code> block?</h3>
+<p><strong>Answer:</strong>
+- Under <strong><code>REQUIRED</code></strong>: The inner method runs in the shared transaction. When an exception occurs, the inner proxy's <code>TransactionInterceptor</code> unconditionally marks the transaction status as <code>setRollbackOnly()</code>. Even if the parent catches the exception in a <code>try-catch</code> block, the outer commit will fail with an <strong><code>UnexpectedRollbackException</code></strong>, forcing a full rollback.
+- Under <strong><code>NESTED</code></strong>: The inner proxy's <code>TransactionInterceptor</code> executes <code>connection.rollback(savepoint)</code> and <strong>does NOT mark the outer transaction as <code>rollback-only</code></strong>. The outer method catches the exception cleanly in <code>try-catch</code>, and the parent transaction can commit its own remaining operations without issue.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><ul>
+<li><strong>Core Concept:</strong> Creates a nested logical transaction via a <strong>JDBC Savepoint</strong> within the existing physical database transaction.</li>
+<li><strong>Connection Usage:</strong> Uses exactly <strong>1 physical database connection</strong> (zero extra pool overhead, zero pool deadlock risk).</li>
+<li><strong>Inner Failure Handling:</strong> Rolls back only to the savepoint; does <strong>not</strong> mark the global transaction as <code>rollback-only</code>.</li>
+<li><strong>Outer Failure Handling:</strong> If the outer transaction fails, <strong>everything</strong> is rolled back, including successful nested work.</li>
+<li><strong>JPA Incompatibility:</strong> <code>JpaTransactionManager</code> disables <code>NESTED</code> by default because Hibernate's L1 Cache cannot rollback its in-memory entity graph to match savepoint rollbacks.</li>
+<li><strong>JTA Limitation:</strong> Distributed XA transactions (<code>JtaTransactionManager</code>) do not support savepoints.</li>
+</ul>
+<h3>Related Topics</h3>
+<ul>
+<li>What is Transaction Propagation in Spring</li>
+<li>What is the Difference Between REQUIRED and REQUIRES_NEW</li>
+<li>What is Rollback in Transactions</li>
+<li>What is the Transactional Annotation</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-the-difference-between-required-and-requires-new.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is the Difference Between REQUIRED and REQUIRES_NEW</span><span class="lv j">BEG</span></a><a href="what-is-the-transactional-annotation.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is the Transactional Annotation</span><span class="lv j">BEG</span></a><a href="at-what-level-can-transactional-be-used.html"><svg class="i"><use href="#i-msg-q"/></svg><span>At What Level Can Transactional Be Used</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

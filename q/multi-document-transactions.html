@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Multi-document transactions · Techno</title>
+<meta name="description" content="Multi-document transactions — Intermediate Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="multi-document-transactions" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>MongoDB for backend engineers</span></div>
+<h1>Multi-document transactions</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">MongoDB for backend engineers</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> MongoDB has multi-document ACID transactions (4.0 on replica sets, 4.2 on shards), but a good schema needs them rarely.</p>
+<p><strong>Story:</strong> Moving money between two pockets of the same shirt needs no paperwork. Moving money between two banks needs a form, two signatures and a waiting period. Embedding is "same shirt". A transaction is "two banks": possible, but slower, so do it only when needed.</p>
+<p><strong>How it works:</strong>
+1. Start a <strong>session</strong>, then start a transaction inside it.
+2. All reads see one <strong>snapshot</strong> (a frozen view of the data at the start).
+3. Writes stay hidden from others until <strong>commit</strong>. On <strong>abort</strong>, nothing is applied.
+4. If two transactions change the same document, one gets a <strong>write conflict</strong>. It must retry. The error has the label <code>TransientTransactionError</code>.
+5. If the commit result is unknown (network cut), the error has the label <code>UnknownTransactionCommitResult</code>. Retry the commit.
+6. The driver's <code>withTransaction(...)</code> helper does both retries for you.
+7. Limits to know:
+   - A transaction runs at most <strong>60 seconds</strong> by default (<code>transactionLifetimeLimitSeconds</code>).
+   - Keep it small. MongoDB suggests at most about 1,000 changed documents per transaction.
+   - Create collections and indexes <strong>before</strong> the transaction (for example at startup).
+   - MongoDB 9.0 also limits concurrently open transactions (10,000 by default).
+8. On a sharded cluster, a transaction that touches many shards uses <em>two-phase commit</em> (prepare on all shards, then commit). This costs more.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant App
+    participant Mongo
+    App-&gt;&gt;Mongo: startSession and startTransaction
+    App-&gt;&gt;Mongo: insert order
+    App-&gt;&gt;Mongo: update stock where stock &gt;= 2
+    alt all good
+        App-&gt;&gt;Mongo: commitTransaction (w majority)
+        Mongo--&gt;&gt;App: committed
+    else write conflict
+        Mongo--&gt;&gt;App: TransientTransactionError
+        App-&gt;&gt;Mongo: retry the whole transaction
+    end
+</pre></figure>
+<p><strong>Example (Java driver):</strong></p>
+<pre><code class="language-java">try (ClientSession session = client.startSession()) {
+    session.withTransaction(() -&gt; {                       // retries transient errors for you
+        orders.insertOne(session, orderDoc);
+        UpdateResult r = products.updateOne(session,
+            and(eq(&quot;_id&quot;, &quot;p-7&quot;), gte(&quot;stock&quot;, 2)),
+            inc(&quot;stock&quot;, -2));
+        if (r.getModifiedCount() == 0) throw new IllegalStateException(&quot;Out of stock&quot;); // aborts
+        return null;
+    }, TransactionOptions.builder()
+         .writeConcern(WriteConcern.MAJORITY)
+         .readConcern(ReadConcern.SNAPSHOT).build());
+}
+</code></pre>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Model as one document first; use a transaction only across documents</td>
+<td>Wrap every write in a transaction "to be safe"</td>
+</tr>
+<tr>
+<td>Short transactions, a few documents, retry on transient errors</td>
+<td>A 5-minute batch job inside one transaction</td>
+</tr>
+<tr>
+<td>Idempotent logic so retries are safe</td>
+<td>HTTP calls to other services inside the transaction</td>
+</tr>
+<tr>
+<td>Atomic <code>$inc</code> with a condition for a hot counter</td>
+<td>A transaction on one hot document from 1,000 users at once (many conflicts)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>When to use / when not to use:</strong>
+- Use: order + stock in different collections, transfer between two wallet documents, writing an outbox document with the business change.
+- Avoid: when one document can hold the change, long batch jobs, hot counters, and anything that calls other systems.</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>MongoDB has full ACID transactions across documents since 4.0, and across shards since 4.2. Inside a transaction all reads see one snapshot, and writes become visible only at commit. I keep transactions short, retry on TransientTransactionError, and create collections before. But I first try to model the change as one document, because single-document writes are atomic and much cheaper.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Can a transaction span shards?</strong> Yes, since 4.2. It uses two-phase commit, so it is slower. Choose a shard key that keeps one transaction on one shard.
+- <strong>What isolation level is it?</strong> Snapshot isolation. The transaction sees a consistent snapshot. Conflicting writes fail fast instead of waiting.
+- <strong>Read more on Spring's side?</strong> @Transactional deep dive and the <a href="#spring-data-mongodb">Spring Data MongoDB</a> section below.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="sharding-2.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Sharding</span><span class="lv s">ADV</span></a><a href="change-streams.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Change streams</span><span class="lv m">INT</span></a><a href="consistency-and-cap-in-mongodb.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Consistency and CAP in MongoDB</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

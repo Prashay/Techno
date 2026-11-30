@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Webhooks design · Techno</title>
+<meta name="description" content="Webhooks design — Intermediate APIs &amp; web interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="webhooks-design" data-track="apis">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-plug"/></svg><a href="../topics.html#apis">APIs &amp; web</a><svg class="i sm"><use href="#i-chev"/></svg><span>REST APIs and web services</span></div>
+<h1>Webhooks design</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">REST APIs and web services</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> A webhook is an HTTP POST that your system sends to a customer's URL when something happens. Sign it, retry it, and expect duplicates.</p>
+<p><strong>Story:</strong> A courier company sends you an SMS: "Your parcel is delivered."
+You did not ask every minute. They told you.
+To trust the SMS, it has a code only the courier knows (the signature).
+If your phone is off, they try again later (retries).</p>
+<p><strong>How it works:</strong>
+1. The customer registers a URL and picks event types (<code>payment.succeeded</code>).
+2. You get a secret per customer (shown once).
+3. When an event happens, save it to an outbox table, and a sender worker POSTs it.
+4. <strong>Sign</strong> the body: <code>HMAC-SHA256(secret, id + "." + timestamp + "." + body)</code>. Send it in a header with the timestamp and a unique event id.
+5. Receiver: check the signature (constant-time compare). Reject old timestamps, for example older than 5 minutes, to stop replays. Save the event id to skip duplicates.
+6. Receiver replies <strong>2xx fast</strong> (in a few seconds) and does the real work later from a queue.
+7. <strong>Retries</strong> with exponential backoff for about 1–3 days. After that, mark the endpoint as failing and alert the customer. Give a "resend" button and an events API so they can catch up.</p>
+<p>The <a href="https://www.standardwebhooks.com/">Standard Webhooks</a> spec uses <code>webhook-id</code>, <code>webhook-timestamp</code> and <code>webhook-signature</code> headers. Stripe and GitHub use the same idea with their own header names.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Shop as OurService
+    participant Outbox
+    participant Sender
+    participant Cust as CustomerAPI
+    Shop-&gt;&gt;Outbox: save event evt_9 (same DB transaction)
+    Sender-&gt;&gt;Outbox: read evt_9
+    Sender-&gt;&gt;Cust: POST /hooks, id, timestamp, HMAC signature
+    Cust--&gt;&gt;Sender: 500 or timeout
+    Sender-&gt;&gt;Sender: wait 1 min, then 5, then 30 (backoff)
+    Sender-&gt;&gt;Cust: POST /hooks again, same evt_9
+    Cust-&gt;&gt;Cust: verify signature, skip if evt_9 seen
+    Cust--&gt;&gt;Sender: 200 OK
+</pre></figure>
+<p><strong>Example (receiver checks the signature):</strong></p>
+<pre><code class="language-java">boolean valid(String id, String ts, String body, String sigBase64, byte[] secret) throws Exception {
+    long age = Instant.now().getEpochSecond() - Long.parseLong(ts);
+    if (Math.abs(age) &gt; 300) return false;                       // stop replays
+    Mac mac = Mac.getInstance(&quot;HmacSHA256&quot;);
+    mac.init(new SecretKeySpec(secret, &quot;HmacSHA256&quot;));
+    byte[] expected = mac.doFinal((id + &quot;.&quot; + ts + &quot;.&quot; + body).getBytes(UTF_8));
+    byte[] given = Base64.getDecoder().decode(sigBase64); // base64 part of the header
+    return MessageDigest.isEqual(expected, given);                // constant-time compare
+}
+</code></pre>
+<p>Sign the <strong>raw body bytes</strong> as received. If you parse the JSON and print it again, the bytes change and the check fails.</p>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Event id + receiver dedup</td>
+<td>Assume each event comes exactly once</td>
+</tr>
+<tr>
+<td>Small payload with id; receiver GETs fresh data</td>
+<td>Huge payload with stale data</td>
+</tr>
+<tr>
+<td>Outbox, so no event is lost if the app crashes</td>
+<td>Send the HTTP call inside the DB transaction</td>
+</tr>
+<tr>
+<td>Timeout of a few seconds on the sender</td>
+<td>Let one slow customer block all other deliveries</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"Webhooks are at-least-once, so I give every event an id and the receiver dedups on it. I sign the raw body with HMAC-SHA256 and a per-customer secret, and include a timestamp to stop replays. Events go through an outbox, and a sender retries with exponential backoff for a day or two. The receiver should return 2xx quickly and process from a queue. Events can come out of order, so receivers check the current state."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>How do you stop one slow customer from hurting others?</strong> A queue per customer or per endpoint, and short timeouts. See Bulkhead.
+- <strong>Out of order events?</strong> Include a timestamp or version. Or send only the id, and the receiver fetches the latest state.
+- <strong>What is the outbox?</strong> See Transactional outbox.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="soap-in-2026.html"><svg class="i"><use href="#i-msg-q"/></svg><span>SOAP in 2026</span><span class="lv m">INT</span></a><a href="a-spring-boot-rest-example.html"><svg class="i"><use href="#i-msg-q"/></svg><span>A Spring Boot REST example</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>APIs &amp; web</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

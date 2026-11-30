@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What are Compact Strings in Java 9+ · Techno</title>
+<meta name="description" content="What are Compact Strings in Java 9+ — Advanced Core Java interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-are-compact-strings-in-java-9" data-track="core-java">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cup"/></svg><a href="../topics.html#core-java">Core Java</a><svg class="i sm"><use href="#i-chev"/></svg><span>String</span></div>
+<h1>What are Compact Strings in Java 9+</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">String</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><p><strong>Compact Strings (JEP 254)</strong> is a foundational memory optimization for internal string storage introduced in <strong>Java 9</strong> that cuts the memory footprint of strings containing Latin/ASCII characters <strong>in half</strong>.</p>
+<h3>In a Nutshell (30 Seconds)</h3>
+<ul>
+<li><strong>Before Java 9 (Java 1.0 – 8):</strong> Every string inside the JVM was stored as an array of 16-bit characters (<code>char[] value</code>) encoded in <strong>UTF-16</strong>. Every single character occupied <strong>2 bytes</strong>, even for standard Latin letters <code>'a'</code>, <code>'b'</code>, <code>'c'</code>, digits, or JSON delimiters, whose upper 8 bits were always zero (<code>0x00</code>).</li>
+<li><strong>Java 9 and Later (Java 11, 17, 21+):</strong> The <code>char[]</code> array was replaced by a byte array <strong><code>byte[] value</code></strong> accompanied by a single-byte encoding flag <strong><code>coder</code></strong>:</li>
+<li>If all characters fit within the <strong>Latin-1</strong> range (<code>U+0000</code> .. <code>U+00FF</code>) $\to$ the string uses <strong>1 byte per character</strong> (<code>coder = 0</code>).</li>
+<li>If the string contains even a single non-Latin character (Cyrillic, Chinese, emojis, mathematical symbols) $\to$ the string switches to <strong>UTF-16</strong> using <strong>2 bytes per character</strong> (<code>coder = 1</code>).</li>
+</ul>
+<pre><code class="language-java">// Memory allocation comparison in Java 9+:
+String latin = &quot;Hello World&quot;; // 11 characters -&gt; 11 bytes in the backing value array (coder = 0)
+String rus   = &quot;Привет Мир&quot;;  // 10 characters -&gt; 20 bytes in the backing value array (coder = 1)
+</code></pre>
+<p>Compact Strings is enabled by default and operates <strong>100% transparently</strong> to application code.</p>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>Internal Class Layout: <code>java.lang.String</code></h3>
+<p>In Java 9+, the fields of <code>java.lang.String</code> are declared as follows:</p>
+<pre><code class="language-java">public final class String implements java.io.Serializable, Comparable&lt;String&gt;, CharSequence {
+    @Stable
+    private final byte[] value; // Backing byte storage
+    private final byte coder;   // Encoding selector: 0 (LATIN1) or 1 (UTF16)
+    private int hash;           // Cached 32-bit hashcode
+
+    static final byte LATIN1 = 0;
+    static final byte UTF16  = 1;
+}
+</code></pre>
+<h3>High-Speed Bit-Shift Arithmetic</h3>
+<p>Because character widths are powers of two (1 byte vs. 2 bytes), HotSpot executes length calculations and indexing using fast single-cycle bitwise shifts (<code>&gt;&gt;</code> and <code>&lt;&lt;</code>):</p>
+<pre><code class="language-java">// Calculating string length:
+public int length() {
+    // If coder == 0 (LATIN1): value.length &gt;&gt; 0 = value.length
+    // If coder == 1 (UTF16):  value.length &gt;&gt; 1 = value.length / 2
+    return value.length &gt;&gt; coder; 
+}
+
+// Accessing character at index:
+public char charAt(int index) {
+    if (isLatin1()) {
+        return (char)(value[index] &amp; 0xff); // Zero-extends 1 byte to 16-bit char
+    }
+    return StringUTF16.getChar(value, index); // Combines 2 consecutive bytes
+}
+</code></pre>
+<h3>String Inflation (Widening)</h3>
+<p>The encoding format is <strong>homogeneous for the entire string</strong>. A single <code>String</code> instance cannot store mixed representations where some characters are Latin-1 and others are UTF-16.
+Appending a single non-Latin character causes <strong>Inflation</strong>:</p>
+<pre><code class="language-java">String prefix = &quot;User_&quot;;      // coder = LATIN1 (5 bytes)
+String name   = &quot;Иван&quot;;       // coder = UTF16 (8 bytes)
+String full   = prefix + name; // RESULT: coder = UTF16!
+// Length = 9 characters -&gt; backing array size = 18 bytes!
+// The ASCII prefix &quot;User_&quot; is widened to consume 2 bytes per character.
+</code></pre>
+<h3>Memory Footprint Comparison</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>String Content</th>
+<th>Character Count</th>
+<th>Java 8 (<code>char[]</code>)</th>
+<th>Java 9+ (<code>byte[]</code>)</th>
+<th>Backing Array Memory Savings</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>"Java"</code> (ASCII)</td>
+<td>4</td>
+<td>8 bytes</td>
+<td>4 bytes</td>
+<td><strong>50%</strong></td>
+</tr>
+<tr>
+<td><code>"HTTP/1.1 200 OK"</code></td>
+<td>15</td>
+<td>30 bytes</td>
+<td>15 bytes</td>
+<td><strong>50%</strong></td>
+</tr>
+<tr>
+<td><code>"order_id_102"</code></td>
+<td>12</td>
+<td>24 bytes</td>
+<td>12 bytes</td>
+<td><strong>50%</strong></td>
+</tr>
+<tr>
+<td><code>"Интервью"</code> (Cyrillic)</td>
+<td>8</td>
+<td>16 bytes</td>
+<td>16 bytes</td>
+<td>0% (Requires UTF-16)</td>
+</tr>
+<tr>
+<td><code>"User: Иван"</code> (Mixed)</td>
+<td>10</td>
+<td>20 bytes</td>
+<td>20 bytes</td>
+<td>0% (Inflated to UTF-16)</td>
+</tr>
+</tbody>
+</table></div>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>Historical Context: Why Java 6 <code>-XX:+UseCompressedStrings</code> Failed</h3>
+<p>An early attempt at compressing strings was introduced in <strong>Java 6 Update 21</strong> via the experimental flag <code>-XX:+UseCompressedStrings</code>. It was completely removed in <strong>Java 7</strong>.</p>
+<p><strong>Why did the Java 6 implementation fail?</strong>
+1. In Java 6, compression was a localized hack applied strictly to <code>String</code>. Classes like <code>StringBuilder</code>, <code>StringBuffer</code>, and internal I/O decoders remained coupled to <code>char[]</code>.
+2. Every string modification or concatenation required continuous repacking from <code>byte[]</code> to <code>char[]</code> and back, degrading CPU throughput by up to 30–40%.
+3. <strong>Why did Java 9 (JEP 254) succeed?</strong>
+   Architects redesigned the <strong>entire JDK hierarchy</strong>: <code>AbstractStringBuilder</code>, <code>StringBuilder</code>, <code>StringBuffer</code>, and character conversion intrinsics were migrated to natively support <code>byte[] value</code> paired with <code>coder</code>. No redundant packing/unpacking cycles take place.</p>
+<h3>Hardware SIMD Vector Intrinsics in HotSpot C2</h3>
+<p>HotSpot C2 substitutes methods in <code>StringLatin1</code> and <code>StringUTF16</code> with native assembly <strong>SIMD instructions (AVX-512 / AVX2 on x86-64, NEON on ARM64)</strong>:
+- <strong><code>StringUTF16.compress</code>:</strong> Scans sixteen 16-bit characters per CPU cycle, verifies that all upper bytes are <code>0x00</code>, and packs them into sixteen 8-bit bytes in a single instruction.
+- <strong><code>StringLatin1.inflate</code>:</strong> Unpacks an 8-bit byte array into 16-bit words by interleaving zero bytes at memory bus line speed.
+- <strong><code>StringLatin1.equals</code>:</strong> Compares strings in parallel blocks of <strong>32 or 64 bytes per clock cycle</strong>.</p>
+<h3>The <code>@Stable</code> Annotation and Constant Folding</h3>
+<p>Notice the field declaration in <code>String.java</code>:</p>
+<pre><code class="language-java">@Stable
+private final byte[] value;
+</code></pre>
+<p>In Java, marking an array <code>final</code> guarantees only that the array reference cannot be reassigned; array elements remain mutable.
+The JVM-internal <code>@Stable</code> annotation gives the C2 JIT compiler a powerful optimization guarantee: <strong>array elements will never change once initialized</strong>.
+When a string reference is recognized as constant (Constant Folding), C2 inlines array bytes directly into the compiled machine code as native immediate values, eliminating memory reads entirely.</p>
+<h3>Object Layout &amp; Heap Alignment</h3>
+<p>On a 64-bit JVM with Compressed OOPs enabled (<code>-XX:+UseCompressedOops</code>):
+- Mark Word: 8 bytes
+- Klass Word: 4 bytes
+- Array reference <code>value</code>: 4 bytes
+- <code>coder</code> field: 1 byte
+- <code>hash</code> field: 4 bytes
+- <code>hashIsZero</code> field (Java 13+): 1 byte
+- 8-byte boundary padding: 2 bytes
+<strong>Total <code>String</code> instance overhead:</strong> exactly <strong>24 bytes</strong> (identical to Java 7/8).
+The immense macro-level heap reduction (20% to 30% of total JVM heap across enterprise services) comes entirely from shrinking the backing <code>byte[]</code> array by half.</p>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. How do Compact Strings in Java 9 (JEP 254) fundamentally differ from the experimental <code>-XX:+UseCompressedStrings</code> flag in Java 6?</h3>
+<p><strong>Answer:</strong>
+- In Java 6, compression was isolated to the <code>String</code> class alone. Builders (<code>StringBuilder</code>, <code>StringBuffer</code>) and I/O buffers still operated on <code>char[]</code>. Every concatenation or string mutation forced cyclic unpacking to <code>char[]</code> and packing back to <code>byte[]</code>, destroying CPU throughput.
+- In Java 9, the entire platform (<code>AbstractStringBuilder</code>, <code>StringBuilder</code>, <code>StringBuffer</code>, standard charsets, and HotSpot JIT intrinsics) was redesigned to operate natively on <code>byte[]</code> and <code>coder</code>. Transcoding is hardware-accelerated via CPU SIMD vector instructions, eliminating CPU regression.</p>
+<h3>2. How many bytes in the heap does the string <code>"Hello 123"</code> occupy in Java 8 vs. Java 17 (on a 64-bit JVM with Compressed OOPs)?</h3>
+<p><strong>Answer:</strong>
+The string has a length of 9 characters (pure ASCII / Latin-1).
+- <strong>In Java 8:</strong>
+  - <code>String</code> object: 24 bytes.
+  - Backing array <code>char[9]</code>: Array header (16 bytes) + $9 \times 2$ bytes = 34 bytes $\to$ padded to 8-byte multiple = <strong>40 bytes</strong>.
+  - Total in Java 8: <strong>64 bytes</strong>.
+- <strong>In Java 17:</strong>
+  - <code>String</code> object: 24 bytes.
+  - Backing array <code>byte[9]</code> (<code>coder = LATIN1</code>): Array header (16 bytes) + $9 \times 1$ byte = 25 bytes $\to$ padded to 8-byte multiple = <strong>32 bytes</strong>.
+  - Total in Java 17: <strong>56 bytes</strong>.
+  This yields a net saving of 8 bytes for this short 9-character string (~12.5%). For strings longer than 50 characters, memory savings approach 50%.</p>
+<h3>3. Does <code>substring()</code> demote the encoding from UTF-16 back to Latin-1 when slicing an ASCII substring out of a Cyrillic or mixed string?</h3>
+<p><strong>Answer:</strong>
+<strong>No, it does not demote.</strong>
+In OpenJDK HotSpot, <code>substring()</code> inherits the <code>coder</code> flag of the source string:</p>
+<pre><code class="language-java">String source = &quot;Order: 12345 (Заказ)&quot;; // coder = UTF16
+String sub = source.substring(0, 12);    // &quot;Order: 12345&quot;
+</code></pre>
+<p>Even though the extracted substring <code>"Order: 12345"</code> consists purely of ASCII characters, its internal <code>coder</code> <strong>remains <code>UTF16</code></strong>, consuming 2 bytes per character.
+HotSpot avoids scanning the extracted array upon every <code>substring()</code> invocation because an $O(N)$ validation pass would degrade performance.</p>
+<h3>4. Can you explicitly disable Compact Strings in modern Java, and is there any legitimate reason to do so?</h3>
+<p><strong>Answer:</strong>
+Yes, it can be disabled using the command-line flag:
+<code>-XX:-CompactStrings</code>
+When disabled, the JVM forces <code>coder = UTF16</code> for every string, reverting to Java 8 behavior.
+<strong>Is there a legitimate reason?</strong>
+The only theoretical scenario is a system operating in regions with non-Latin scripts (e.g., pure Chinese, Japanese, or Arabic text processing) where 100% of strings require UTF-16. In that specialized case, disabling the flag avoids the minor branch check <code>if (coder == LATIN1)</code> in string operations. For general web services, disabling Compact Strings is strongly discouraged.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>30-Second Summary</h3>
+<blockquote>
+<p>"Compact Strings (JEP 254 in Java 9+) replaces <code>char[]</code> with a <code>byte[] value</code> array and a <code>coder</code> byte flag (0 for Latin-1, 1 for UTF-16). When a string contains only Latin-1 characters ($\le \text{U+00FF}$), each character consumes 1 byte instead of 2, saving 50% on array memory. If non-Latin characters (Cyrillic, Asian scripts, emojis) are introduced, the string inflates to UTF-16 (2 bytes per character). In enterprise applications handling JSON, HTTP headers, and logs, this saves 20–30% of total heap memory with zero code modifications."</p>
+</blockquote>
+<h3>Key Takeaways for Senior Interviews</h3>
+<ul>
+<li><strong>Internal Representation:</strong> <code>byte[] value</code> + <code>byte coder</code> (0 = Latin-1, 1 = UTF-16).</li>
+<li><strong>Fast Bitwise Shifts:</strong> Length is computed via <code>value.length &gt;&gt; coder</code> without conditional branches.</li>
+<li><strong>String Inflation:</strong> Adding a single non-Latin character widens the entire string to UTF-16.</li>
+<li><strong>SIMD Vectorization:</strong> Operations like compression, inflation, and comparison use hardware vector intrinsics (AVX-512 / NEON).</li>
+<li><strong>JVM Control:</strong> Enabled by default; can be disabled with <code>-XX:-CompactStrings</code>.</li>
+<li><strong>The <code>@Stable</code> Annotation:</strong> Enables C2 Constant Inlining for immutable array elements.</li>
+</ul>
+<h3>Red Flags to Avoid</h3>
+<ul>
+<li>❌ Calling Compact Strings "compression like GZIP or ZIP" (it is an 8-bit vs 16-bit storage representation, not a compression algorithm).</li>
+<li>❌ Claiming that Cyrillic or Asian characters are compressed by Compact Strings (they require UTF-16).</li>
+<li>❌ Believing that <code>-XX:+CompactStrings</code> is required to turn it on (it is on by default since Java 9).</li>
+<li>❌ Assuming that <code>substring()</code> automatically demotes UTF-16 strings back to Latin-1.</li>
+</ul>
+<h3>Related Questions</h3>
+<ul>
+<li>What is String Encoding — Encodings, code points, and code units</li>
+<li>How to Find Out How Much Memory a String Occupies — Exact heap calculations with headers</li>
+<li>What substring() Does and How It Worked Before Java 7 — Substring memory behavior</li>
+<li>What is String Deduplication in G1 GC — Complementary heap optimization</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="how-to-find-out-how-much-memory-a-string-occupies.html"><svg class="i"><use href="#i-msg-q"/></svg><span>How to Find Out How Much Memory a String Occupies</span><span class="lv s">ADV</span></a><a href="can-you-modify-string-contents-via-reflection.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Can You Modify String Contents via Reflection</span><span class="lv s">ADV</span></a><a href="what-is-string-deduplication-in-g1-gc.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is String Deduplication in G1 GC</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Core Java</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

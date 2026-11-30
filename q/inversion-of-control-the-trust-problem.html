@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Inversion of control: the trust problem · Techno</title>
+<meta name="description" content="Inversion of control: the trust problem — Intermediate Frontend interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="inversion-of-control-the-trust-problem" data-track="frontend">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layout"/></svg><a href="../topics.html#frontend">Frontend</a><svg class="i sm"><use href="#i-chev"/></svg><span>Callbacks and callback hell</span></div>
+<h1>Inversion of control: the trust problem</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Callbacks and callback hell</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p>When you pass a callback, you hand <strong>control</strong> of your code to someone else.
+You trust them to call it:
+- exactly once (not twice, not zero times),
+- with the right arguments,
+- not too early (sync) and not too late,
+- and to not swallow your errors.</p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant App
+    participant Library
+    App-&gt;&gt;Library: pay(500, callback)
+    Note over App: App now waits, Library is in control
+    Library--&gt;&gt;App: callback(null, &quot;paid&quot;)
+    Library--&gt;&gt;App: callback(null, &quot;paid&quot;) again, bug
+    Note over App: Card charged twice
+</pre></figure>
+<pre><code class="language-js">// A buggy library: it calls our callback TWICE (charges the card twice!)
+function badPay(amount, cb) { cb(null, &quot;paid &quot; + amount); cb(null, &quot;paid &quot; + amount); }
+
+function once(cb) {                       // guard: only the first call counts
+  let called = false;
+  return (...args) =&gt; { if (called) return; called = true; cb(...args); };
+}
+badPay(500, once((err, msg) =&gt; console.log(&quot;callback:&quot;, msg))); // callback: paid 500 (once)
+
+const p = new Promise(resolve =&gt; badPay(500, (err, msg) =&gt; resolve(msg)));
+p.then(msg =&gt; console.log(&quot;promise:&quot;, msg)); // promise: paid 500 (a promise settles only once)
+</code></pre>
+<ul>
+<li><strong>Never called:</strong> add a timeout. With promises: <a href="#16-promise-with-timeout">Promise with timeout</a>.</li>
+<li><strong>Called twice:</strong> a promise can settle only once, so wrapping it in a promise protects you. See also <a href="#23-once">once</a>.</li>
+</ul>
+<p><strong>Zalgo (sometimes sync, sometimes async):</strong>
+A function that calls back <strong>sync</strong> on a cache hit and <strong>async</strong> on a miss.
+The order of your code then changes at random, which gives bugs that are very hard to find.
+Rule: an async API must <strong>always</strong> be async. Promises follow this rule: <code>.then</code> always runs as a microtask.</p>
+<pre><code class="language-js">const cache = new Map();
+function getPrice(id, cb) {               // BAD: sync on hit, async on miss
+  if (cache.has(id)) return cb(cache.get(id));
+  setTimeout(() =&gt; { cache.set(id, 99); cb(99); }, 10);
+}
+function getPriceSafe(id, cb) {           // GOOD: always async
+  if (cache.has(id)) return queueMicrotask(() =&gt; cb(cache.get(id)));
+  setTimeout(() =&gt; { cache.set(id, 99); cb(99); }, 10);
+}
+getPrice(1, () =&gt; {
+  getPrice(1, () =&gt; console.log(&quot;bad: callback&quot;)); console.log(&quot;bad: after call&quot;);
+  getPriceSafe(1, () =&gt; console.log(&quot;safe: callback&quot;)); console.log(&quot;safe: after call&quot;);
+});
+// bad: callback / bad: after call   &lt;- the order flipped because of the cache
+// safe: after call / safe: callback  &lt;- always the same order
+</code></pre>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sync callbacks for <code>map</code>, <code>filter</code>, <code>sort</code></td>
+<td>Deep nesting of async callbacks</td>
+</tr>
+<tr>
+<td><code>async/await</code> with <code>try/catch</code> for async flows</td>
+<td>Forgetting <code>if (err) return</code> in an error-first callback</td>
+</tr>
+<tr>
+<td><code>util.promisify</code> or <code>fs/promises</code> for old Node APIs</td>
+<td>Mixing callbacks and promises in the same flow</td>
+</tr>
+<tr>
+<td>Always-async APIs</td>
+<td>A callback that is sometimes sync, sometimes async (Zalgo)</td>
+</tr>
+<tr>
+<td>Callbacks for events that fire many times (<code>on("data")</code>)</td>
+<td>Using a promise for something that happens many times</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>When to use / when not to use:</strong>
+- Callbacks are still right for <strong>events</strong> (click, stream data) and sync helpers (<code>map</code>, <code>sort</code>).
+- For a <strong>one-time</strong> async result, use a promise and <code>await</code>.</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>A callback is a function I pass so another function can call it, now (like <code>map</code>) or later (like <code>setTimeout</code>).
+Old Node APIs use error-first callbacks, so I always check <code>err</code> first.
+Nested async callbacks give callback hell: deep nesting, repeated error checks, and I lose control of when and how often my code runs.
+Promises fix this: a flat chain, one <code>catch</code>, and they settle only once. <code>async/await</code> makes it read like normal code.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Is every callback async?</strong> No. <code>map</code> and <code>forEach</code> callbacks run sync. Only callbacks given to timers, events or I/O run later.
+- <strong>Why can't <code>try/catch</code> catch an error thrown in a <code>setTimeout</code> callback?</strong> The callback runs later, on a new call stack. The <code>try</code> block has already finished.
+- <strong>Are promises just callbacks?</strong> They still use callbacks (<code>.then(fn)</code>), but the promise gives guarantees: one result, always async, errors flow to <code>catch</code>.
+- <strong>When do you still use callbacks?</strong> Events and streams that fire many times, and sync helpers like <code>sort</code>.
+- <strong>How do you convert a callback API?</strong> <code>util.promisify</code>, or wrap it in <code>new Promise</code>. See <a href="#28-promisify">promisify</a>.</p>
+<hr /></div></div>
+
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Frontend</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

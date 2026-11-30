@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The big picture: where Redis sits · Techno</title>
+<meta name="description" content="The big picture: where Redis sits — Intermediate Databases &amp; persistence interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="the-big-picture-where-redis-sits" data-track="persistence">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-db"/></svg><a href="../topics.html#persistence">Databases &amp; persistence</a><svg class="i sm"><use href="#i-chev"/></svg><span>Redis for backend engineers</span></div>
+<h1>The big picture: where Redis sits</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Redis for backend engineers</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Redis sits next to your app servers as a very fast shared memory that every instance can use.</p>
+<p><strong>Story:</strong> Think of a big office with 20 clerks (your app pods).
+Each clerk has a small drawer (local memory). But some things must be shared: the visitor register, the single key to the store room, the daily token counter.
+So the office keeps one <strong>notice board in the middle of the hall</strong>. Every clerk can read and write it in a second.
+Redis is that notice board. The heavy files still live in the record room (the database).</p>
+<p><strong>How it works (the jobs Redis does in a typical system):</strong>
+1. <strong>Cache:</strong> keep copies of hot DB rows so most reads never touch the DB.
+2. <strong>Shared state:</strong> sessions, OTPs, shopping carts, feature flags.
+3. <strong>Coordination:</strong> distributed locks, rate limit counters, idempotency keys.
+4. <strong>Special data:</strong> leaderboards, unique counts, "users near me".
+5. <strong>Light messaging:</strong> Pub/Sub and Streams (for heavy event flows, Kafka is usually better).</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    U[&quot;Users&quot;] --&gt; LB[&quot;Load balancer&quot;]
+    LB --&gt; A1[&quot;App pod 1&quot;]
+    LB --&gt; A2[&quot;App pod 2&quot;]
+    A1 --&gt;|&quot;cache, locks, rate limits&quot;| R[&quot;Redis primary&quot;]
+    A2 --&gt;|&quot;cache, sessions, leaderboard&quot;| R
+    R --&gt;|&quot;async copy&quot;| RR[&quot;Redis replica&quot;]
+    A1 --&gt;|&quot;on cache miss&quot;| DB[&quot;PostgreSQL (source of truth)&quot;]
+    A2 --&gt;|&quot;on cache miss&quot;| DB
+    DB --&gt;|&quot;change events (CDC)&quot;| K[&quot;Kafka&quot;]
+    K --&gt; INV[&quot;Cache invalidator&quot;]
+    INV --&gt;|&quot;DEL stale keys&quot;| R
+</pre></figure>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>One shared, very fast store for all pods</td>
+<td>One more system to run, watch and secure</td>
+</tr>
+<tr>
+<td>Takes most read load off the DB</td>
+<td>Data lives in RAM, which is costly</td>
+</tr>
+<tr>
+<td>Simple atomic tools: <code>INCR</code>, <code>SET NX</code>, Lua</td>
+<td>Easy to misuse as a main database without thinking about durability</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>Redis is a shared in-memory store that sits next to my app pods.
+I use it for caching, sessions, locks, rate limits and leaderboards.
+The database stays the source of truth. If Redis loses data, I can rebuild it from the DB.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Can Redis be your main database?</strong> It can, with AOF persistence and replicas. Most teams still keep money and orders in a SQL DB and use Redis for speed.
+- <strong>What if Redis goes down?</strong> The app should still work, only slower. Use timeouts, a circuit breaker, and protect the DB from the sudden load.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-redis-is-and-why-it-is-fast.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What Redis is and why it is fast</span><span class="lv m">INT</span></a><a href="keys-ttl-and-expiry.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Keys, TTL and expiry</span><span class="lv m">INT</span></a><a href="memory-limit-and-eviction-policies.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Memory limit and eviction policies</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Databases &amp; persistence</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

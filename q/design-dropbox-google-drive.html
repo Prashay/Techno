@@ -1,0 +1,699 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Design Dropbox / Google Drive · Techno</title>
+<meta name="description" content="Design Dropbox / Google Drive — Advanced System design interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="design-dropbox-google-drive" data-track="system-design">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-network"/></svg><a href="../topics.html#system-design">System design</a><svg class="i sm"><use href="#i-chev"/></svg><span>HLD case studies</span></div>
+<h1>Design Dropbox / Google Drive</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">HLD case studies</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p>← System design basics · ← Main README</p>
+<p><strong>In one line:</strong> Cut files into blocks stored once by hash, keep a consistent "file → blocks" list, and tell devices to pull changes.</p>
+<p><strong>Story:</strong> You keep a family recipe notebook in Bengaluru. Your sister in Pune keeps a copy.
+When you change one page, you post only that page with its page number, not the whole notebook.
+She keeps a small register: "last page update I got was number 41". She asks for everything after 41.
+If you both changed the same page, she keeps both pages and asks you which one is right.
+That is Dropbox: blocks, a change log, a cursor, and "conflicted copies".</p>
+<hr />
+<h2>1. How the interviewer asks it</h2>
+<ul>
+<li>"Design Dropbox."</li>
+<li>"Design Google Drive: upload, download, share, and sync across devices."</li>
+<li>"Design a file sync service."</li>
+</ul>
+<p>"Design Dropbox" is reported for Amazon SDE-2 (a 2025 Glassdoor report). Prep sites say Google and Amazon also ask cloud file storage. These are candidate reports, not official lists.</p>
+<p><strong>What they are really testing:</strong></p>
+<ul>
+<li>Do you split files into blocks, so an edit uploads only what changed?</li>
+<li>Do you separate <strong>metadata</strong> (file names, versions, block lists) from <strong>block bytes</strong> (blob storage)?</li>
+<li>Can you explain sync between devices and what happens on a <strong>conflict</strong>?</li>
+</ul>
+<hr />
+<h2>2. Questions to ask (with assumed answers)</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Why it matters</th>
+<th>What we assume</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Which features?</td>
+<td>Sets the scope</td>
+<td>Upload, download, sync across devices, share, version history</td>
+</tr>
+<tr>
+<td>Real-time editing together (like Google Docs)?</td>
+<td>Totally different design</td>
+<td>No. That is Google Docs, a separate problem.</td>
+</tr>
+<tr>
+<td>Max file size?</td>
+<td>Big files need chunked, resumable upload</td>
+<td>Up to 50 GB</td>
+</tr>
+<tr>
+<td>How many users and changes?</td>
+<td>Drives metadata DB and notification load</td>
+<td>500M users, 100M daily active, ~2 file changes per user per day</td>
+</tr>
+<tr>
+<td>How many devices per user?</td>
+<td>Each change must reach every device</td>
+<td>~3 (laptop, phone, office PC)</td>
+</tr>
+<tr>
+<td>How fast must other devices see a change?</td>
+<td>Push vs poll</td>
+<td>Within a few seconds</td>
+</tr>
+<tr>
+<td>Offline edits?</td>
+<td>Offline edits cause conflicts</td>
+<td>Yes, desktop works offline and syncs later</td>
+</tr>
+<tr>
+<td>How long do we keep old versions?</td>
+<td>Storage cost</td>
+<td>30 days</td>
+</tr>
+<tr>
+<td>Share with other users? Public links?</td>
+<td>Permissions model</td>
+<td>Share folders with users (viewer/editor), plus links</td>
+</tr>
+<tr>
+<td>Dedupe across users?</td>
+<td>Saves storage but has privacy risk</td>
+<td>Only within one user or team</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>3. Assumptions</h2>
+<ol>
+<li>500M users, 100M daily active, ~3 devices each.</li>
+<li>~200M file changes a day.</li>
+<li>Files up to 50 GB; most are small (under 1 MB).</li>
+<li>Block size 4 MB.</li>
+<li>Other devices see a change within a few seconds.</li>
+<li>Keep old versions for 30 days.</li>
+<li>No real-time co-editing.</li>
+</ol>
+<hr />
+<h2>4. Requirements</h2>
+<p><strong>Functional (what it does):</strong></p>
+<ul>
+<li>Upload and download files of any size, with resume.</li>
+<li>Sync: a change on one device shows up on all the user's devices.</li>
+<li>Work offline; sync when back online.</li>
+<li>Share a folder with other users as viewer or editor.</li>
+<li>See and restore old versions.</li>
+</ul>
+<p><strong>Non-functional (how well):</strong></p>
+<ul>
+<li><strong>Never lose a file</strong> once we said "saved". Very high durability.</li>
+<li><strong>Consistency:</strong> the user sees their own change at once. Other devices within seconds.</li>
+<li><strong>Small edit = small upload.</strong> Do not re-upload a 1 GB file for a 1 KB change.</li>
+<li><strong>Availability</strong> 99.9%+ for metadata. Downloads keep working from blob storage.</li>
+<li><strong>Security:</strong> a user sees only files they own or that were shared with them.</li>
+</ul>
+<hr />
+<h2>5. Numbers</h2>
+<p>Method: Capacity estimation. We use 1 day ≈ 100,000 seconds.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Math</th>
+<th>Result</th>
+<th>Decision it drives</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>File changes per second</td>
+<td>200M ÷ 100,000</td>
+<td>~2,000/s, peak ~6,000/s</td>
+<td>Metadata writes are many. Plan to shard the metadata DB.</td>
+</tr>
+<tr>
+<td>Change notifications</td>
+<td>2,000/s × ~3 devices</td>
+<td>~6,000 pushes/s, plus shared folders</td>
+<td>Notify cheaply; devices pull details</td>
+</tr>
+<tr>
+<td>New data per day</td>
+<td>200M changes × ~1 MB new blocks</td>
+<td>~200 TB/day</td>
+<td>Blob storage, not a DB</td>
+</tr>
+<tr>
+<td>Total stored</td>
+<td>500M users × ~5 GB used</td>
+<td>~2.5 EB (exabytes)</td>
+<td>Dedupe, compression, cold tiers matter</td>
+</tr>
+<tr>
+<td>Number of blocks</td>
+<td>2.5 EB ÷ 4 MB</td>
+<td>~600 billion blocks</td>
+<td>The block index (hash → location) is a huge sharded key-value store</td>
+</tr>
+<tr>
+<td>Open connections</td>
+<td>~50M devices online at a time</td>
+<td>~50M long polls / WebSockets</td>
+<td>~500 notification servers at ~100k connections each</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Key point:</strong> the bytes are big but simple (blob storage). The hard part is the <strong>metadata</strong>: many small writes that must be strongly consistent.</p>
+<hr />
+<h2>6. APIs</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>API</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST /uploads</code></td>
+<td>Send file path, size, and block hashes. Server answers which blocks are missing.</td>
+</tr>
+<tr>
+<td><code>PUT &lt;pre-signed URL&gt;</code></td>
+<td>Upload one missing block straight to blob storage.</td>
+</tr>
+<tr>
+<td><code>POST /files/commit</code></td>
+<td>Save a new version: path + ordered block list + base revision.</td>
+</tr>
+<tr>
+<td><code>GET /changes?cursor=c_41</code></td>
+<td>List changes after a cursor. Returns a new cursor.</td>
+</tr>
+<tr>
+<td><code>GET /changes/wait?cursor=c_41</code></td>
+<td>Long poll: waits up to 60 s, returns <code>{ "changes": true }</code> when something changed.</td>
+</tr>
+<tr>
+<td><code>GET /files/{id}?rev=7</code></td>
+<td>Get the block list and signed download URLs.</td>
+</tr>
+<tr>
+<td><code>POST /shares</code></td>
+<td>Share a folder with a user as viewer or editor.</td>
+</tr>
+<tr>
+<td><code>GET /files/{id}/revisions</code></td>
+<td>List old versions.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Upload a changed file (2 of 3 blocks already exist):</p>
+<pre><code class="language-http">POST /uploads
+{ &quot;path&quot;: &quot;/Work/report.pptx&quot;, &quot;size&quot;: 10485760,
+  &quot;blocks&quot;: [&quot;h_a1f3&quot;, &quot;h_9c2e&quot;, &quot;h_77b0&quot;] }
+</code></pre>
+<pre><code class="language-json">{ &quot;uploadId&quot;: &quot;up_55&quot;, &quot;missing&quot;: [&quot;h_77b0&quot;],
+  &quot;urls&quot;: { &quot;h_77b0&quot;: &quot;https://blocks.example.com/h_77b0?sig=...&amp;exp=...&quot; } }
+</code></pre>
+<p>Commit the new version:</p>
+<pre><code class="language-http">POST /files/commit
+{ &quot;uploadId&quot;: &quot;up_55&quot;, &quot;path&quot;: &quot;/Work/report.pptx&quot;,
+  &quot;blocks&quot;: [&quot;h_a1f3&quot;, &quot;h_9c2e&quot;, &quot;h_77b0&quot;], &quot;baseRev&quot;: 6 }
+</code></pre>
+<pre><code class="language-json">{ &quot;fileId&quot;: &quot;f_812&quot;, &quot;rev&quot;: 7 }
+</code></pre>
+<ul>
+<li>If someone else saved rev 7 first, the server returns <code>409 Conflict</code>. See deep dive 11.4.</li>
+<li>Dropbox's public API uses the same "cursor + long poll" idea (<code>list_folder/continue</code> and <code>list_folder/longpoll</code>) (<a href="https://www.dropbox.com/developers/documentation/http/documentation">Dropbox API docs</a>).</li>
+</ul>
+<hr />
+<h2>7. Data model</h2>
+<p>A <strong>namespace</strong> is one root folder with its own change log: a user's home folder, or one shared folder.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Table</th>
+<th>Main columns</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>namespaces</code></td>
+<td><code>ns_id</code>, <code>type</code> (home/shared), <code>owner_id</code></td>
+<td>One per user home and per shared folder</td>
+</tr>
+<tr>
+<td><code>ns_members</code></td>
+<td><code>ns_id</code>, <code>user_id</code>, <code>role</code> (owner/editor/viewer), <code>mount_path</code></td>
+<td>Sharing = adding a row here</td>
+</tr>
+<tr>
+<td><code>files</code></td>
+<td><code>ns_id</code>, <code>path</code>, <code>file_id</code>, <code>latest_rev</code>, <code>deleted</code></td>
+<td>Unique <code>(ns_id, path)</code></td>
+</tr>
+<tr>
+<td><code>file_revisions</code></td>
+<td><code>file_id</code>, <code>rev</code>, <code>block_list</code>, <code>size</code>, <code>device_id</code>, <code>created_at</code></td>
+<td><code>block_list</code> = ordered block hashes</td>
+</tr>
+<tr>
+<td><code>journal</code></td>
+<td><code>ns_id</code>, <code>seq</code>, <code>file_id</code>, <code>rev</code>, <code>op</code> (add/edit/delete/move)</td>
+<td>Append-only change log. <code>seq</code> grows by 1 per namespace.</td>
+</tr>
+<tr>
+<td><code>blocks</code></td>
+<td><code>hash</code>, <code>location</code>, <code>size</code>, <code>ref_count</code></td>
+<td>Block index, in a key-value store</td>
+</tr>
+<tr>
+<td><code>devices</code></td>
+<td><code>device_id</code>, <code>user_id</code>, <code>cursors</code></td>
+<td>Last <code>seq</code> the device has, per namespace</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Which database and why:</strong></p>
+<ul>
+<li><strong>Metadata (<code>files</code>, <code>file_revisions</code>, <code>journal</code>, <code>ns_members</code>):</strong> MySQL or PostgreSQL. A commit must write the new revision <strong>and</strong> the journal row in one transaction. See Transactions and isolation levels.</li>
+<li><strong>Shard metadata by <code>ns_id</code>.</strong> All changes to one folder land on one shard, so <code>seq</code> is easy to keep in order. See Partitioning and sharding.</li>
+<li><strong>Block index:</strong> a key-value store (Cassandra, DynamoDB) sharded by <code>hash</code>. 600 billion keys, simple lookups.</li>
+<li><strong>Block bytes:</strong> blob storage (S3, or Dropbox's own Magic Pocket). See Blob storage.</li>
+</ul>
+<hr />
+<h2>8. Architecture, version 1 (simple)</h2>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    D[&quot;Desktop / phone client&quot;] --&gt; M[&quot;Metadata Service&quot;]
+    M --&gt; MDB[&quot;Metadata DB (PostgreSQL)&quot;]
+    D --&gt;|&quot;upload / download blocks with pre-signed URLs&quot;| BS[&quot;Blob storage (blocks)&quot;]
+    M --&gt;|&quot;new change&quot;| N[&quot;Notification Service&quot;]
+    N --&gt;|&quot;long poll: something changed&quot;| D
+</pre></figure>
+<ul>
+<li><strong>Client:</strong> watches the local folder, cuts files into 4 MB blocks, hashes them, uploads missing blocks.</li>
+<li><strong>Metadata Service:</strong> checks which blocks are missing, commits versions, serves the change list.</li>
+<li><strong>Blob storage:</strong> holds block bytes, named by hash.</li>
+<li><strong>Notification Service:</strong> holds a long poll per device. It only says "something changed". The client then pulls the details.</li>
+</ul>
+<hr />
+<h2>9. Architecture, version 2 (at scale)</h2>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    D[&quot;Clients (desktop, phone, web)&quot;] --&gt; GW[&quot;API Gateway (auth, rate limits)&quot;]
+    GW --&gt; MS[&quot;Metadata Service&quot;]
+    GW --&gt; SH[&quot;Sharing / ACL Service&quot;]
+    MS --&gt; CACHE[&quot;Cache (Redis)&quot;]
+    MS --&gt; MDB[&quot;Metadata DB (sharded by ns_id + replicas)&quot;]
+    MS --&gt; BI[&quot;Block index (KV store, by hash)&quot;]
+    D --&gt;|&quot;pre-signed block upload / download&quot;| HOT[&quot;Blob storage, hot tier&quot;]
+    HOT --&gt;|&quot;old versions&quot;| COLD[&quot;Blob storage, cold tier&quot;]
+    MS --&gt;|&quot;journal events&quot;| K[&quot;Kafka&quot;]
+    K --&gt; NS[&quot;Notification Service (long poll / WebSocket)&quot;]
+    NS --&gt; D
+    K --&gt; W[&quot;Workers: thumbnails, search index, block GC&quot;]
+</pre></figure>
+<p><strong>What changed and why:</strong></p>
+<ul>
+<li><strong>Sharded metadata DB:</strong> 6,000 writes/s at peak with transactions. Shard by <code>ns_id</code>, so one folder stays on one shard.</li>
+<li><strong>Block index as a KV store:</strong> 600 billion hashes. Simple key lookups.</li>
+<li><strong>Hot and cold tiers:</strong> old versions and unused files move to cheaper storage. Erasure coding (storing data plus math "parity" pieces) uses ~1.5× space instead of 3 full copies.</li>
+<li><strong>Kafka:</strong> the journal feeds notifications and background workers. Use the Transactional outbox pattern so no commit is "saved but not announced".</li>
+<li><strong>Notification Service on its own:</strong> 50M open connections. It scales separately from the metadata API.</li>
+<li><strong>Sharing / ACL Service:</strong> checks "can this user read or write this namespace?" on every call. Results are cached.</li>
+</ul>
+<hr />
+<h2>10. Step-by-step flows</h2>
+<h3>Edit on laptop, sync to phone</h3>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Laptop
+    participant Meta as MetadataService
+    participant Blob as BlobStorage
+    participant DB as MetadataDB
+    participant Notify as NotificationService
+    participant Phone
+    Phone-&gt;&gt;Notify: long poll, cursor 41
+    Laptop-&gt;&gt;Laptop: file changed, cut into blocks, hash
+    Laptop-&gt;&gt;Meta: POST /uploads (3 hashes)
+    Meta--&gt;&gt;Laptop: missing h_77b0 + pre-signed URL
+    Laptop-&gt;&gt;Blob: PUT block h_77b0
+    Laptop-&gt;&gt;Meta: POST /files/commit (baseRev 6)
+    Meta-&gt;&gt;DB: one transaction: rev 7 + journal seq 42
+    Meta--&gt;&gt;Laptop: rev 7
+    Meta-&gt;&gt;Notify: namespace changed
+    Notify--&gt;&gt;Phone: changes = true
+    Phone-&gt;&gt;Meta: GET /changes?cursor=41
+    Meta--&gt;&gt;Phone: seq 42: report.pptx rev 7, new cursor 42
+    Phone-&gt;&gt;Blob: GET only blocks it does not have
+</pre></figure>
+<h3>Conflict: two devices edit the same file offline</h3>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Laptop
+    participant Meta as MetadataService
+    participant Office as OfficePC
+    Office-&gt;&gt;Meta: commit report.pptx, baseRev 6
+    Meta--&gt;&gt;Office: OK, rev 7
+    Laptop-&gt;&gt;Meta: commit report.pptx, baseRev 6
+    alt latest rev is still 6
+        Meta--&gt;&gt;Laptop: OK, rev 7
+    else latest rev is now 7
+        Meta--&gt;&gt;Laptop: 409 Conflict, latest is rev 7
+        Laptop-&gt;&gt;Meta: commit as report (Laptop conflicted copy).pptx
+        Laptop-&gt;&gt;Meta: pull rev 7 of report.pptx
+    end
+</pre></figure>
+<hr />
+<h2>11. Deep dives</h2>
+<h3>11.1 Chunking, hashing and dedup (and resume for free)</h3>
+<p><strong>How it works:</strong></p>
+<ol>
+<li>The client cuts each file into blocks of 4 MB. A 1 GB file = 256 blocks.</li>
+<li>It computes a hash for each block, for example SHA-256. A <em>hash</em> is a short fingerprint. Same bytes always give the same hash.</li>
+<li>It sends the list of hashes to the server: "Which of these do you not have?"</li>
+<li>It uploads only the missing blocks, in parallel, each with a pre-signed URL.</li>
+<li>It commits the file as an ordered list of hashes.</li>
+</ol>
+<p><strong>What we get:</strong></p>
+<ul>
+<li><strong>Small edit, small upload:</strong> change one slide in a 1 GB deck. Only the changed 4 MB block goes up.</li>
+<li><strong>Dedup:</strong> the same block is stored once. 10 copies of the same PDF in one account = 1 set of blocks.</li>
+<li><strong>Resume for free:</strong> if upload stops at 90%, the uploaded blocks are already saved. On retry, the server says only the last blocks are missing.</li>
+<li><strong>Integrity:</strong> the server checks that the uploaded bytes really match the hash.</li>
+</ul>
+<p><strong>Real world:</strong> Dropbox's sync engine splits files into blocks of up to 4 MiB. It uploads blocks by hash and stores them in Magic Pocket, its own storage system (<a href="https://dropbox.tech/infrastructure/-broccoli--syncing-faster-by-syncing-less">Dropbox tech blog</a>).</p>
+<p><strong>Senior points:</strong></p>
+<ul>
+<li><strong>Insert at the start of a file shifts every fixed block.</strong> Then every block hash changes. <em>Content-defined chunking</em> fixes this. It cuts blocks where a rolling hash of the content hits a pattern, so cuts move with the content. It is more complex; say it as an improvement.</li>
+<li><strong>Cross-user dedup leaks information.</strong> If upload of a file is "instant", an attacker learns someone already has that file. Dedupe only inside one user or team, or always ask for the bytes.</li>
+<li><strong>Deleting blocks:</strong> a block may be used by many files. Keep a <code>ref_count</code>, or run a garbage collector (GC) that removes blocks no live revision points to. Wait some days before real delete, to be safe.</li>
+</ul>
+<h3>11.2 Metadata service vs block storage</h3>
+<p><strong>Rule:</strong> upload blocks first, commit metadata last.</p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    A[&quot;Step 1: Upload missing blocks to blob storage&quot;] --&gt; B[&quot;Step 2: Commit: check all blocks exist&quot;]
+    B --&gt; C[&quot;Step 3: One DB transaction: new revision + journal row&quot;]
+    C --&gt; D[&quot;Step 4: Publish change event&quot;]
+</pre></figure>
+<ul>
+<li>Metadata never points to a block that does not exist. So a file is never "half there".</li>
+<li>If the client dies after step 1, we have orphan blocks (blocks with no file). Block GC removes them later. No harm.</li>
+<li>Step 3 is one transaction. The revision and the journal row are saved together, or not at all.</li>
+<li>Step 4 uses the outbox pattern, so every commit is announced at least once.</li>
+</ul>
+<p><strong>Why split them?</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th></th>
+<th>Metadata</th>
+<th>Blocks</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Size</td>
+<td>Small rows</td>
+<td>4 MB each, exabytes total</td>
+</tr>
+<tr>
+<td>Access</td>
+<td>Many small reads and writes</td>
+<td>Big sequential reads and writes</td>
+</tr>
+<tr>
+<td>Consistency</td>
+<td>Strong (order of versions matters)</td>
+<td>Write once, never change (key = hash)</td>
+</tr>
+<tr>
+<td>Store</td>
+<td>Sharded SQL</td>
+<td>Blob storage</td>
+</tr>
+</tbody>
+</table></div>
+<p>Blocks never change once written, because the name is the hash. So blocks are easy to cache and copy. All the hard consistency work stays in the metadata DB.</p>
+<h3>11.3 Sync protocol and change notifications</h3>
+<p><strong>The journal and the cursor:</strong></p>
+<ul>
+<li>Every change in a namespace gets the next <code>seq</code>: 40, 41, 42...</li>
+<li>Each device remembers the last <code>seq</code> it applied. That is its <strong>cursor</strong>.</li>
+<li>To sync, a device asks: "Give me all changes after 41." It applies them in order.</li>
+</ul>
+<p><strong>Notify, then pull:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    C[&quot;Commit writes journal seq 42&quot;] --&gt; K[&quot;Kafka event: ns_7 changed&quot;]
+    K --&gt; N[&quot;Notification Service&quot;]
+    N --&gt;|&quot;changes = true&quot;| D[&quot;Device long poll returns&quot;]
+    D --&gt;|&quot;GET /changes?cursor=41&quot;| M[&quot;Metadata Service&quot;]
+</pre></figure>
+<ul>
+<li>The notification carries no data. It just says "ns_7 changed".</li>
+<li><strong>Why not push the full change?</strong> A push can get lost (phone sleeps, network drops). The journal is the truth. A device that missed 100 pushes just pulls once with its old cursor.</li>
+<li><strong>Long poll or WebSocket?</strong> Long poll is simple and works through most firewalls. WebSocket is better for phones and the web app. See Long polling vs WebSockets vs Server-Sent Events.</li>
+<li>Phones in the background use mobile push (APNs, FCM) instead of an open connection.</li>
+</ul>
+<p><strong>Shared folders:</strong></p>
+<ul>
+<li>A shared folder is its own namespace with its own journal.</li>
+<li>Sharing with 10,000 people = 10,000 rows in <code>ns_members</code>. A change writes <strong>one</strong> journal row, not 10,000.</li>
+<li>Each member's devices keep a cursor for that namespace.</li>
+<li>Every call checks <code>ns_members</code> for the role: viewer can read, editor can write. Cache this check.</li>
+<li>Removing a member deletes the row. Their devices stop getting that namespace and remove the local copy.</li>
+</ul>
+<h3>11.4 Conflicts and versions</h3>
+<p><strong>When does a conflict happen?</strong> Two devices change the same file from the same starting version. Usually one was offline.</p>
+<p><strong>How we detect it (optimistic locking):</strong></p>
+<pre><code class="language-sql">-- Commit only if nobody saved a newer version since we started
+UPDATE files SET latest_rev = 7
+WHERE file_id = 'f_812' AND latest_rev = 6;
+-- 1 row changed -&gt; success. 0 rows -&gt; someone else saved rev 7 first -&gt; 409 Conflict
+</code></pre>
+<p>See Optimistic vs pessimistic locking.</p>
+<p><strong>What we do on a conflict:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>How it works</th>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Conflicted copy</strong> (Dropbox style)</td>
+<td>The loser saves as <code>report (Priya's conflicted copy 2026-11-16).pptx</code></td>
+<td>No data is ever lost</td>
+<td>User must merge by hand</td>
+</tr>
+<tr>
+<td>Last writer wins</td>
+<td>Newest commit wins; older one goes to version history</td>
+<td>Simple, no extra files</td>
+<td>User may not notice their edit was replaced</td>
+</tr>
+<tr>
+<td>Merge</td>
+<td>Merge changes line by line</td>
+<td>Best for text</td>
+<td>Impossible for most binary files (PPT, images)</td>
+</tr>
+</tbody>
+</table></div>
+<p>We choose <strong>conflicted copy</strong>. Losing someone's work silently is the worst outcome for a storage product.</p>
+<p><strong>Other cases:</strong></p>
+<ul>
+<li><strong>Edit vs delete:</strong> one device edits, another deletes. Keep the edited file. Deleting someone's newer work is worse.</li>
+<li><strong>Rename vs edit:</strong> apply both. The rename changes the path; the edit changes the blocks.</li>
+<li><strong>Versions:</strong> every commit is a new row in <code>file_revisions</code>. Restore = commit an old block list as a new revision. Blocks are shared, so old versions cost little.</li>
+<li><strong>After 30 days,</strong> old revisions are removed. Their blocks go to GC if no other revision uses them.</li>
+</ul>
+<hr />
+<h2>12. Follow-up questions interviewers ask</h2>
+<ul>
+<li><strong>Upload fails at 90%?</strong> Blocks already uploaded are stored. The client asks again and uploads only the missing blocks.</li>
+<li><strong>Small edit to a 1 GB file?</strong> Only the changed 4 MB blocks go up. With content-defined chunking, even an insert near the start changes only a few blocks.</li>
+<li><strong>Same file uploaded by 1M users?</strong> Dedupe by block hash saves space. But cross-user dedupe leaks "someone has this file". We dedupe only inside a user or team.</li>
+<li><strong>Share a folder with 10,000 people?</strong> The folder is one namespace with one journal. A change writes one row. Each member's device pulls with its own cursor.</li>
+<li><strong>How are devices told about changes?</strong> Long poll or WebSocket that says only "something changed". The device pulls details from the journal.</li>
+<li><strong>How do you cut storage cost?</strong> Dedupe, compression, erasure coding instead of 3 copies, and a cold tier for old versions.</li>
+<li><strong>How do you download a 50 GB file fast?</strong> Get the block list. Download many blocks in parallel from signed URLs, through a CDN near the user.</li>
+<li><strong>How does the desktop client know a file changed?</strong> The OS file-watcher tells it (for example, inotify on Linux). A periodic scan catches anything the watcher missed.</li>
+<li><strong>What if the metadata DB shard is down?</strong> Writes for those namespaces fail and the client retries later. Reads go to a replica. Other namespaces are fine.</li>
+<li><strong>Encryption?</strong> TLS in transit. Blocks encrypted at rest with keys held by a key service. Per-user keys block cross-user dedupe, which fits our choice.</li>
+</ul>
+<hr />
+<h2>13. What can go wrong</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>What we do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Upload stops halfway</td>
+<td>Blocks are saved one by one. Resume with missing blocks only.</td>
+</tr>
+<tr>
+<td>Client commits with a block that never arrived</td>
+<td>Commit checks the block index first. Reject with a list of missing blocks.</td>
+</tr>
+<tr>
+<td>Client crashes after upload, before commit</td>
+<td>Orphan blocks; block GC deletes them after some days</td>
+</tr>
+<tr>
+<td>Notification lost</td>
+<td>Device pulls on reconnect and every few minutes with its cursor. The journal is the truth.</td>
+</tr>
+<tr>
+<td>Same file edited on two devices</td>
+<td>Optimistic check on <code>latest_rev</code>; loser saved as a conflicted copy</td>
+</tr>
+<tr>
+<td>Bug deletes blocks still in use</td>
+<td>Soft delete first, real delete after days; ref counts checked by GC</td>
+</tr>
+<tr>
+<td>Hot shared folder (one namespace, huge activity)</td>
+<td>Its shard gets busy. Rate limit per namespace; move very hot namespaces to their own shard.</td>
+</tr>
+<tr>
+<td>Notification server dies</td>
+<td>Clients reconnect to another server with their cursor. Nothing is lost.</td>
+</tr>
+<tr>
+<td>Device offline for months</td>
+<td>Its cursor is too old (journal trimmed). Do a full re-scan: compare local hashes with the server.</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>14. Trade-offs</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>We chose</th>
+<th>We get</th>
+<th>We give up</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>4 MB fixed blocks</td>
+<td>Simple, small uploads for most edits</td>
+<td>Inserts near the start shift blocks (fix: content-defined chunking)</td>
+</tr>
+<tr>
+<td>Dedupe only inside a user or team</td>
+<td>No "who has this file" leak</td>
+<td>Less storage saving than global dedupe</td>
+</tr>
+<tr>
+<td>Strongly consistent SQL metadata, sharded by namespace</td>
+<td>Correct version order, safe commits</td>
+<td>Manual sharding; cross-namespace moves are harder</td>
+</tr>
+<tr>
+<td>Notify, then pull</td>
+<td>Lost notifications do no harm</td>
+<td>One extra round trip per change</td>
+</tr>
+<tr>
+<td>Conflicted copies</td>
+<td>No data is ever lost</td>
+<td>User merges by hand</td>
+</tr>
+<tr>
+<td>Erasure coding + cold tier</td>
+<td>~1.5× instead of 3× storage</td>
+<td>Slower reads for cold data, more CPU</td>
+</tr>
+<tr>
+<td>Blocks uploaded directly with pre-signed URLs</td>
+<td>Our servers do not carry exabytes</td>
+<td>More logic in the client</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>15. Say this in the interview</h2>
+<blockquote>
+<p>"I will cover upload, download, sync across devices, sharing and versions. Real-time co-editing is out of scope.
+The client cuts files into 4 MB blocks and hashes each one. It asks the server which hashes are missing and uploads only those, straight to blob storage with pre-signed URLs. That gives delta sync, dedup and resume.
+Metadata lives in SQL, sharded by namespace. A commit writes the new revision and a journal row in one transaction. Blocks are uploaded first, so metadata never points to missing data.
+Each device keeps a cursor into the journal. A notification service holds a long poll and says only 'something changed'. The device pulls changes after its cursor.
+Commits carry a base revision. If someone saved first, we get a conflict and keep both as a conflicted copy. Nothing is lost."</p>
+</blockquote>
+<hr />
+<h2>16. Mid vs senior vs staff</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Mid</th>
+<th>Senior</th>
+<th>Staff</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Upload files to S3, store metadata in a DB</td>
+<td>Blocks + hashes, upload only missing blocks, pre-signed URLs</td>
+<td>Content-defined chunking, cross-user dedup risk, block GC safety</td>
+</tr>
+<tr>
+<td>"Devices poll for changes"</td>
+<td>Journal + cursor per device, notify then pull</td>
+<td>Hot namespaces, journal trimming, full re-scan for old cursors</td>
+</tr>
+<tr>
+<td>Mentions conflicts</td>
+<td>Optimistic check on base revision, conflicted copies, version history</td>
+<td>Edit vs delete, rename vs edit, move across namespaces</td>
+</tr>
+<tr>
+<td>Shares with a user list</td>
+<td>Shared folder = namespace with members and roles</td>
+<td>Large shares, permission caching and revoke speed</td>
+</tr>
+<tr>
+<td>S3 for storage</td>
+<td>Hot and cold tiers</td>
+<td>Erasure coding, cost per GB, own storage system at exabyte scale</td>
+</tr>
+</tbody>
+</table></div></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="dropbox-google-drive-chunking-hashing-and-dedup-and-resume-for-free.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Dropbox / Google Drive: Chunking, hashing and dedup (and resume for free)</span><span class="lv s">ADV</span></a><a href="dropbox-google-drive-metadata-service-vs-block-storage.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Dropbox / Google Drive: Metadata service vs block storage</span><span class="lv s">ADV</span></a><a href="dropbox-google-drive-sync-protocol-and-change-notifications.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Dropbox / Google Drive: Sync protocol and change notifications</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>System design</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LLM gateway: system design · Techno</title>
+<meta name="description" content="LLM gateway: system design — Intermediate AI &amp; LLMs interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="llm-gateway-system-design" data-track="ai">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-spark"/></svg><a href="../topics.html#ai">AI &amp; LLMs</a><svg class="i sm"><use href="#i-chev"/></svg><span>AI and LLMs: the basics and building LLM features</span></div>
+<h1>LLM gateway: system design</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">AI and LLMs: the basics and building LLM features</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> An LLM gateway is one internal service that every team calls instead of calling AI providers directly. It handles auth, quotas, routing, caching, logging, PII redaction, cost tracking and fallbacks in one place.</p>
+<p><strong>Story:</strong> A company travel desk.
+- Employees do not book flights on their own cards.
+- The travel desk checks approval, uses company deals, picks the airline, tracks spend per team, and rebooks if a flight is cancelled.
+- The LLM gateway is the travel desk for model calls.</p>
+<p><strong>How the interviewer asks it:</strong> "30 teams want to use LLMs. How do you stop each team from building its own client, leaking data and overspending?" They test: API gateway skills, rate limiting, streaming, failure handling and cost control.</p>
+<p><strong>Requirements:</strong>
+- Functional: one API (OpenAI-style chat format is common), many providers and models, streaming, per-team API keys, quotas, logs, cost dashboards.
+- Non-functional: low added latency (under 20 ms at p99, not counting the model), high availability (99.9%+), no raw PII in logs, audit trail.</p>
+<p><strong>Numbers:</strong>
+- 1 million calls a day ≈ <strong>12 calls/second</strong> average. Peak 3 to 4 times ≈ <strong>40 calls/second</strong>.
+- Average 2,000 input + 400 output tokens → <strong>2 billion input and 0.4 billion output tokens a day</strong>.
+- Each call stays open for about 8 seconds (streaming). <strong>Little's law</strong> (open requests = rate × time): 40 × 8 = <strong>320 open connections</strong> at peak. Use non-blocking IO (WebFlux) or virtual threads. A thread-per-request pool of 200 would not be enough.
+- Logs: about 10 KB per call (prompt, answer, metadata) → <strong>10 GB a day</strong>, about 300 GB for 30 days.</p>
+<p><strong>Architecture:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    T[&quot;Team services&quot;] --&gt; GW[&quot;LLM gateway (stateless, many pods)&quot;]
+    GW --&gt; AU[&quot;Auth: team API key or OAuth&quot;]
+    GW --&gt; Q[&quot;Quota and rate limit (Redis)&quot;]
+    GW --&gt; RC[&quot;Response cache (Redis)&quot;]
+    GW --&gt; PII[&quot;PII redaction&quot;]
+    GW --&gt; RT[&quot;Router: model and provider choice&quot;]
+    RT --&gt; P1[&quot;Provider A&quot;]
+    RT --&gt; P2[&quot;Provider B&quot;]
+    RT --&gt; P3[&quot;Self-hosted open-weight model&quot;]
+    GW --&gt; K[&quot;Kafka: usage and trace events&quot;]
+    K --&gt; DW[&quot;Warehouse: cost dashboards&quot;]
+</pre></figure>
+<p><strong>Step-by-step flow:</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Team
+    participant Gateway
+    participant Redis
+    participant ProviderA
+    participant ProviderB
+    participant Kafka
+    Team-&gt;&gt;Gateway: POST chat request, team key, model alias &quot;smart&quot;
+    Gateway-&gt;&gt;Redis: Check team token quota and cache
+    Redis--&gt;&gt;Gateway: Quota OK, cache miss
+    Gateway-&gt;&gt;Gateway: Redact PII, pick model for alias
+    Gateway-&gt;&gt;ProviderA: Stream request
+    ProviderA--&gt;&gt;Gateway: 503 error
+    Gateway-&gt;&gt;ProviderB: Fallback stream request
+    ProviderB--&gt;&gt;Gateway: Tokens stream
+    Gateway--&gt;&gt;Team: Tokens stream
+    Gateway-&gt;&gt;Kafka: Usage event: team, model, tokens, cost, latency
+</pre></figure>
+<p><strong>Deep dives:</strong>
+- <strong>Model aliases:</strong> teams ask for <code>"fast"</code> or <code>"smart"</code>, not a provider model name. The gateway maps aliases to real models. You can switch providers or versions without changing 30 services.
+- <strong>Quotas on tokens, not only requests:</strong> one request can be 100 tokens or 200,000. Keep a token bucket per team in Redis. Before the call, reserve estimated tokens (input count + max tokens). After the call, correct it with real usage from the response.
+- <strong>Streaming:</strong> pass tokens through as they arrive (SSE). Count tokens from the final usage event. Output checks run on chunks or at the end.
+- <strong>Routing and fallbacks:</strong> per alias, an ordered list of models. Circuit breaker per provider. Respect each provider's own rate limits and spread load across accounts or regions.
+- <strong>PII and data rules:</strong> redact before sending to external providers. Mark some teams or data classes as "self-hosted only". Store logs with redacted text and short retention.
+- <strong>Cost dashboards:</strong> every call emits an event with team, alias, real model, input/output/cached tokens and price. A daily job sums cost per team. Alert at 80% of budget.
+- <strong>Tracing:</strong> pass the caller's trace id through. Use OpenTelemetry GenAI attributes so any tracing tool can read them.</p>
+<p><strong>What can go wrong:</strong>
+- <strong>Gateway is down → all AI features are down.</strong> Run many pods in several zones. Keep it stateless. Fail open on the cache, but fail closed on auth.
+- <strong>Provider outage:</strong> fallback list plus circuit breaker.
+- <strong>Redis slow:</strong> short timeout on quota checks. Allow the call and correct quota later, so Redis issues do not block all traffic.
+- <strong>One team floods traffic:</strong> per-team quotas protect the others.
+- <strong>Fallback model gives worse answers:</strong> run the evals on fallback models too.</p>
+<p><strong>Trade-offs:</strong>
+| We chose | We gave up |
+|---|---|
+| One central gateway | One more hop (a few ms) and a shared dependency |
+| Model aliases | Teams cannot pin an exact model unless allowed |
+| Redaction before external calls | Some answers are worse when names are masked |</p>
+<p>You can build it yourself (Spring Cloud Gateway or a small WebFlux service), or start from an open-source or cloud LLM gateway product. Build only the parts you need.</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"I would build one stateless LLM gateway that all teams call. It authenticates teams, enforces token quotas in Redis, redacts PII and checks a response cache. It maps aliases like 'fast' and 'smart' to real models, with fallbacks and circuit breakers.
+It streams tokens through, sends a usage event per call to Kafka for cost dashboards, and traces with OpenTelemetry. At 40 calls per second with 8-second streams, that is about 320 open connections, so I use non-blocking IO or virtual threads."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Why not let each team call providers directly?</strong> Keys spread everywhere, no central budget, no common PII rules, and each team re-builds retries and fallbacks.
+- <strong>How do you charge teams?</strong> Usage events with real token counts and the price table at call time. Store the price version with each event.</p></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="building-with-java-and-spring-ai.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Building with Java and Spring AI</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>AI &amp; LLMs</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

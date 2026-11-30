@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Graceful shutdown · Techno</title>
+<meta name="description" content="Graceful shutdown — Intermediate Frontend interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="graceful-shutdown" data-track="frontend">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layout"/></svg><a href="../topics.html#frontend">Frontend</a><svg class="i sm"><use href="#i-chev"/></svg><span>Node.js for backend engineers</span></div>
+<h1>Graceful shutdown</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Node.js for backend engineers</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> On SIGTERM, stop new requests, finish running ones, close DB and Kafka, then exit before the platform kills you.</p>
+<p><strong>Story:</strong> A shop closes at 9 PM. At 8:55 the guard turns the sign to "Closed" so no new customers come in. Customers already inside finish shopping and pay. Then the staff locks the cash box and switches off the lights. Nobody is thrown out with a half-paid bill.</p>
+<p><strong>How it works:</strong>
+1. Kubernetes sends <strong>SIGTERM</strong> to the container and starts removing the pod from Service endpoints. These happen at the same time.
+2. Mark the app "not ready" (readiness returns 503). Wait a few seconds so load balancers stop sending traffic.
+3. Call <code>server.close()</code>. It stops accepting new connections. Its callback runs when in-flight requests finish.
+4. Close idle keep-alive connections so <code>close()</code> does not wait for them.
+5. Stop consumers (Kafka, queues), so they commit offsets and stop taking new messages. Then close DB pools and producers.
+6. Exit with code 0.
+7. If you are not done after <strong><code>terminationGracePeriodSeconds</code></strong> (default <strong>30 s</strong>), Kubernetes sends <strong>SIGKILL</strong>. Your own hard timeout should fire earlier.</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant Kubernetes
+    participant App
+    participant LoadBalancer
+    participant Database
+    Kubernetes-&gt;&gt;App: SIGTERM
+    Kubernetes-&gt;&gt;LoadBalancer: remove pod from endpoints
+    App-&gt;&gt;App: readiness returns 503, wait a few seconds
+    App-&gt;&gt;App: server.close(), no new connections
+    App-&gt;&gt;App: finish in-flight requests
+    App-&gt;&gt;Database: close pool, disconnect Kafka
+    App-&gt;&gt;Kubernetes: exit code 0
+    Note over Kubernetes,App: still running after 30 s? SIGKILL
+</pre></figure>
+<p><strong>Example (run with Node 24).</strong></p>
+<pre><code class="language-javascript">const http = require('node:http');
+const { setTimeout: sleep } = require('node:timers/promises');
+
+let shuttingDown = false;
+const server = http.createServer(async (req, res) =&gt; {
+  if (req.url === '/ready') {                       // Kubernetes readiness probe
+    res.statusCode = shuttingDown ? 503 : 200;
+    return res.end();
+  }
+  await sleep(2000);                                // a slow request (2 s)
+  res.end('order saved\n');
+});
+server.listen(3200);
+
+async function shutdown(signal) {
+  console.log(`${signal}: readiness now 503`);
+  shuttingDown = true;
+  setTimeout(() =&gt; process.exit(1), 25_000).unref(); // hard stop before the 30 s SIGKILL
+  await sleep(Number(process.env.DRAIN_DELAY_MS ?? 5000)); // let the LB remove us
+  server.close(async () =&gt; {                        // runs when in-flight requests finish
+    console.log('in-flight requests done');
+    // await consumer.disconnect(); await pool.end(); // close Kafka and DB last
+    process.exit(0);
+  });
+  server.closeIdleConnections();                    // drop idle keep-alive sockets
+}
+process.once('SIGTERM', shutdown);
+process.once('SIGINT', shutdown);
+</code></pre>
+<p>Real test: start a 2-second request, send SIGTERM 0.3 s later. Output: <code>SIGTERM: readiness now 503</code>, a readiness check returned <code>503</code>, the request still got <code>order saved</code>, then <code>in-flight requests done</code> and exit code 0.</p>
+<p><strong>Common mistakes:</strong>
+- <strong><code>CMD npm start</code> in Docker.</strong> npm may not forward SIGTERM to Node. Use <code>CMD ["node", "dist/main.js"]</code> (exec form). If Node runs as PID 1, it gets the signal directly; use <code>--init</code> or <code>tini</code> if you spawn child processes.
+- <strong>No hard timeout.</strong> One stuck request keeps the pod alive until SIGKILL.
+- <strong>Closing the DB first.</strong> In-flight requests then fail. Close the DB <strong>last</strong>.
+- <strong>Long-lived connections.</strong> WebSockets and SSE never end on their own. Send a close message and end them.</p>
+<p><strong>Good and bad:</strong>
+| Good | Bad |
+|---|---|
+| No failed requests during deploys | Deploys take a few seconds longer |
+| Kafka offsets committed cleanly, fewer duplicates | Needs testing; easy to get the order wrong |
+| Same idea as Spring Boot's <code>server.shutdown=graceful</code> | Delay too long: rolling deploys get slow |</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"On SIGTERM I first fail readiness and wait a few seconds so the load balancer stops sending traffic. Then server.close stops new connections and waits for in-flight requests. Then I disconnect Kafka consumers and close the DB pool, last. I keep a hard timeout below Kubernetes' terminationGracePeriodSeconds, which is 30 seconds by default, so we exit on our own terms."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Why wait before <code>server.close()</code>?</strong> Removing the pod from endpoints takes a moment. Requests can still arrive. A short wait (or a <code>preStop</code> sleep hook) avoids errors.
+- <strong>SIGTERM vs SIGKILL?</strong> SIGTERM is a polite request; you can handle it. SIGKILL cannot be caught; the process just dies.
+- <strong>What about background jobs?</strong> Stop taking new jobs, finish or checkpoint the current one, then exit.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="deploying-node-pm2-docker-and-kubernetes.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Deploying Node: PM2, Docker and Kubernetes</span><span class="lv m">INT</span></a><a href="testing-node-services.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Testing Node services</span><span class="lv m">INT</span></a><a href="security-in-node.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Security in Node</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Frontend</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

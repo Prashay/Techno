@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reference architecture: Spring Boot microservices on AWS · Techno</title>
+<meta name="description" content="Reference architecture: Spring Boot microservices on AWS — Advanced DevOps &amp; cloud interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="reference-architecture-spring-boot-microservices-on-aws" data-track="devops">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-cloud"/></svg><a href="../topics.html#devops">DevOps &amp; cloud</a><svg class="i sm"><use href="#i-chev"/></svg><span>Cloud services for backend engineers (AWS, GCP, Azure)</span></div>
+<h1>Reference architecture: Spring Boot microservices on AWS</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Cloud services for backend engineers (AWS, GCP, Azure)</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Route 53 → CloudFront (+ WAF) → Application Load Balancer → EKS or ECS in private subnets → Aurora, ElastiCache, SQS and S3.</p>
+<p><strong>Story:</strong> A restaurant chain kitchen. The phone number (DNS) goes to the call center (CDN). The call center answers menu questions itself and forwards orders to the kitchen door (load balancer). Cooks (services) work in the back, where customers cannot walk in (private subnet). They use the fridge (database), the spice rack near the stove (cache), the order tickets on a rail (queue), and the big store room (S3).</p>
+<p><strong>Diagram:</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    U[&quot;Users&quot;] --&gt; R53[&quot;Route 53&quot;]
+    R53 --&gt; CF[&quot;CloudFront + AWS WAF&quot;]
+    CF --&gt;|&quot;static files&quot;| S3W[&quot;S3: frontend assets&quot;]
+    CF --&gt;|&quot;/api/*&quot;| ALB[&quot;Application Load Balancer&quot;]
+    ALB --&gt; SVC[&quot;EKS or ECS: order, payment, catalog services&quot;]
+    SVC --&gt; RDS[&quot;RDS / Aurora PostgreSQL&quot;]
+    SVC --&gt; EC[&quot;ElastiCache (Valkey/Redis)&quot;]
+    SVC --&gt; SQS[&quot;SQS queues or MSK&quot;]
+    SVC --&gt; S3D[&quot;S3: uploads, invoices&quot;]
+    SVC --&gt; SM[&quot;Secrets Manager&quot;]
+    SVC --&gt; CW[&quot;CloudWatch / Grafana&quot;]
+</pre></figure>
+<p><strong>One request, step by step:</strong></p>
+<figure class="mmd"><pre class="mermaid">sequenceDiagram
+    participant User
+    participant CloudFront
+    participant ALB
+    participant OrderSvc
+    participant Aurora
+    participant SQS
+    User-&gt;&gt;CloudFront: POST /api/orders (HTTPS)
+    CloudFront-&gt;&gt;ALB: forward (WAF checked)
+    ALB-&gt;&gt;OrderSvc: pick healthy pod
+    OrderSvc-&gt;&gt;Aurora: INSERT order (transaction)
+    OrderSvc-&gt;&gt;SQS: send OrderPlaced
+    OrderSvc--&gt;&gt;User: 201 Created
+    SQS--&gt;&gt;OrderSvc: payment and email workers consume later
+</pre></figure>
+<p><strong>How it works:</strong>
+1. <strong>Edge:</strong> Route 53 points <code>shop.example.com</code> to CloudFront. CloudFront serves the React/Next.js static files from S3 and forwards <code>/api/*</code> to the ALB. AWS WAF is attached to CloudFront. ACM gives the TLS certificate.
+2. <strong>Entry:</strong> the ALB sits in public subnets in 3 AZs. It routes by path or host (<code>/api/orders</code> → order service). On EKS, the AWS Load Balancer Controller creates the ALB from a Kubernetes Ingress.
+3. <strong>Services:</strong> Spring Boot containers in private subnets, images from ECR, at least 2 replicas spread over AZs. An API gateway layer (Spring Cloud Gateway or Amazon API Gateway) is optional; see API gateway and BFF.
+4. <strong>Data:</strong> each service owns its database (Aurora PostgreSQL, multi-AZ). ElastiCache for caching and sessions. S3 for files, uploaded with pre-signed URLs so big files never pass through the service.
+5. <strong>Async:</strong> SQS for work queues, SNS or EventBridge for fan-out, MSK if the company is already on Kafka. Use the transactional outbox so the DB write and the event never get out of sync.
+6. <strong>Security:</strong> pods get IAM roles (IRSA or EKS Pod Identity), no access keys. Secrets come from Secrets Manager.
+7. <strong>Operations:</strong> logs, metrics and traces via OpenTelemetry to CloudWatch or Grafana/Datadog. Terraform for everything. CI/CD builds the image, pushes to ECR, and deploys.</p>
+<p><strong>The same design on GCP and Azure:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>AWS</th>
+<th>GCP</th>
+<th>Azure</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>DNS</td>
+<td>Route 53</td>
+<td>Cloud DNS</td>
+<td>Azure DNS</td>
+</tr>
+<tr>
+<td>CDN + WAF</td>
+<td>CloudFront + AWS WAF</td>
+<td>Cloud CDN + Cloud Armor</td>
+<td>Azure Front Door + WAF</td>
+</tr>
+<tr>
+<td>TLS certificate</td>
+<td>ACM</td>
+<td>Certificate Manager</td>
+<td>Front Door managed certificate / Key Vault</td>
+</tr>
+<tr>
+<td>Load balancer</td>
+<td>ALB</td>
+<td>External Application Load Balancer</td>
+<td>Application Gateway (or Front Door alone)</td>
+</tr>
+<tr>
+<td>Containers</td>
+<td>EKS or ECS on Fargate</td>
+<td>GKE or Cloud Run</td>
+<td>AKS or Container Apps</td>
+</tr>
+<tr>
+<td>Image registry</td>
+<td>ECR</td>
+<td>Artifact Registry</td>
+<td>Azure Container Registry</td>
+</tr>
+<tr>
+<td>SQL database</td>
+<td>Aurora / RDS PostgreSQL</td>
+<td>Cloud SQL / AlloyDB</td>
+<td>Azure Database for PostgreSQL flexible server</td>
+</tr>
+<tr>
+<td>Cache</td>
+<td>ElastiCache</td>
+<td>Memorystore</td>
+<td>Azure Managed Redis</td>
+</tr>
+<tr>
+<td>Queue / events</td>
+<td>SQS, SNS, EventBridge, MSK</td>
+<td>Pub/Sub, Eventarc, Managed Kafka</td>
+<td>Service Bus, Event Grid, Event Hubs</td>
+</tr>
+<tr>
+<td>Files</td>
+<td>S3</td>
+<td>Cloud Storage</td>
+<td>Blob Storage</td>
+</tr>
+<tr>
+<td>Secrets</td>
+<td>Secrets Manager</td>
+<td>Secret Manager</td>
+<td>Key Vault</td>
+</tr>
+<tr>
+<td>Pod identity</td>
+<td>IRSA / EKS Pod Identity</td>
+<td>Workload Identity Federation for GKE</td>
+<td>Microsoft Entra Workload ID</td>
+</tr>
+<tr>
+<td>Monitoring</td>
+<td>CloudWatch, X-Ray</td>
+<td>Cloud Monitoring, Cloud Logging, Cloud Trace</td>
+<td>Azure Monitor, Application Insights</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Good and bad:</strong>
+| Good | Bad |
+|---|---|
+| Only the load balancer and CDN are public | Database with a public IP "just for debugging" |
+| Files go straight to S3 with pre-signed URLs | 200 MB uploads streamed through the Spring Boot service |
+| Each service has its own DB and IAM role | All services share one DB user with full rights |</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"On AWS: Route 53 to CloudFront with WAF, then an ALB in public subnets. Spring Boot services run on EKS or ECS in private subnets across three AZs. Each service has its own Aurora Postgres, plus ElastiCache for caching, SQS or MSK for events, and S3 for files with pre-signed URLs. Pods use IAM roles, secrets come from Secrets Manager, and everything is Terraform. On GCP it is Cloud DNS, Cloud CDN, a load balancer, GKE or Cloud Run, Cloud SQL, Memorystore and Pub/Sub."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Where do you end TLS?</strong> At CloudFront and again at the ALB (both with ACM certificates). Inside the VPC, plain HTTP is common; use mTLS (a service mesh) if rules require encryption everywhere.
+- <strong>How do services find each other?</strong> On Kubernetes, through Kubernetes Services (DNS names). On ECS, through ECS Service Connect or Cloud Map. See service discovery.
+- <strong>Why put CloudFront in front of the API too?</strong> One domain for site and API (no CORS), WAF at the edge, TLS close to the user, and DDoS protection from Shield Standard.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="networking-vpc-subnets-nat-and-firewalls.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Networking: VPC, subnets, NAT and firewalls</span><span class="lv m">INT</span></a><a href="iam-roles-not-keys.html"><svg class="i"><use href="#i-msg-q"/></svg><span>IAM: roles, not keys</span><span class="lv m">INT</span></a><a href="secrets-and-encryption-keys.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Secrets and encryption keys</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>DevOps &amp; cloud</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MSW: mock the network, not your code · Techno</title>
+<meta name="description" content="MSW: mock the network, not your code — Intermediate Frontend interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="msw-mock-the-network-not-your-code" data-track="frontend">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layout"/></svg><a href="../topics.html#frontend">Frontend</a><svg class="i sm"><use href="#i-chev"/></svg><span>Testing JavaScript, TypeScript, React and Node.js</span></div>
+<h1>MSW: mock the network, not your code</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Testing JavaScript, TypeScript, React and Node.js</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> MSW (Mock Service Worker) catches HTTP requests at the network level and returns fake responses, so all your real client code still runs.</p>
+<p><strong>Story:</strong> In a film shoot, the actors are real and the set is real. Only the view outside the window is a painted screen.
+MSW is that painted screen. Everything inside your app is real; only the "outside world" (the backend) is fake.</p>
+<p><strong>How it works:</strong>
+1. You write <strong>handlers</strong>: "for <code>GET /api/users/:id</code>, return this JSON".
+2. <strong>In Node tests</strong> (Vitest, Jest): <code>setupServer(...handlers)</code> from <code>msw/node</code> patches Node's HTTP modules and <code>fetch</code>.
+3. <strong>In the browser</strong> (local dev, Storybook, Vitest browser mode): <code>setupWorker(...handlers)</code> from <code>msw/browser</code> installs a Service Worker that answers requests.
+4. <strong>Same handlers in both places.</strong> One file of fakes serves tests, Storybook and the dev server.
+5. <strong>Per-test overrides:</strong> <code>server.use(http.get(..., () =&gt; new HttpResponse(null, { status: 500 })))</code> for the error case. <code>resetHandlers()</code> removes it after the test.
+6. <strong>Unknown requests:</strong> set <code>onUnhandledFrame: 'error'</code> so a request with no handler fails the test. <strong>MSW 3 (Sept 2026) renamed</strong> this option from <code>onUnhandledRequest</code>. MSW 3 also needs Node 22+ and is ESM-only. <code>http</code>, <code>HttpResponse</code> and <code>delay</code> still import from <code>msw</code> (we checked).</p>
+<p><strong>Diagram (where MSW sits):</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    C[&quot;Component&quot;] --&gt; Q[&quot;React Query hook&quot;]
+    Q --&gt; API[&quot;API client: fetch&quot;]
+    API --&gt; M{&quot;MSW handler matches?&quot;}
+    M --&gt;|&quot;yes&quot;| F[&quot;Fake JSON response&quot;]
+    M --&gt;|&quot;no, strategy error&quot;| X[&quot;Test fails: unknown request&quot;]
+    F --&gt; API
+</pre></figure>
+<p><strong>Diagram (one set of handlers, three places):</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart TD
+    H[&quot;handlers.ts&quot;] --&gt; N[&quot;setupServer: Vitest and Jest in Node&quot;]
+    H --&gt; W[&quot;setupWorker: browser dev server&quot;]
+    H --&gt; SB[&quot;Storybook stories&quot;]
+</pre></figure>
+<p><strong>Example (handlers + setup, run with MSW 3.0.6):</strong></p>
+<pre><code class="language-ts">// src/test/handlers.ts
+import { http, HttpResponse } from 'msw';
+
+export const handlers = [
+  http.get('/api/users/:id', ({ params }) =&gt;
+    HttpResponse.json({ id: params.id, name: 'Asha' })),
+  http.post('/api/orders', async ({ request }) =&gt; {
+    const body = (await request.json()) as { qty: number };
+    if (body.qty &gt; 10) return HttpResponse.json({ error: 'Max 10 items' }, { status: 400 });
+    return HttpResponse.json({ id: 'o-1' }, { status: 201 });
+  }),
+];
+
+// src/test/setup.ts
+import '@testing-library/jest-dom/vitest';   // adds toBeInTheDocument, toHaveValue...
+import { setupServer } from 'msw/node';
+import { handlers } from './handlers';
+
+export const server = setupServer(...handlers);
+beforeAll(() =&gt; server.listen({ onUnhandledFrame: 'error' })); // MSW 3 name
+afterEach(() =&gt; server.resetHandlers());     // drop per-test overrides
+afterAll(() =&gt; server.close());
+</code></pre>
+<p>(In our checked project, <code>server</code> lives in its own <code>server.ts</code> file so tests can import it.)</p>
+<p><strong>Example (happy path and error path, run with Vitest 5.1):</strong></p>
+<pre><code class="language-tsx">import { render, screen } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
+import { server } from './test/server';
+import { UserCard } from './UserCard';
+
+test('shows the user name after loading', async () =&gt; {
+  render(&lt;UserCard id=&quot;42&quot; /&gt;);
+  expect(screen.getByText('Loading...')).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Asha' })).toBeInTheDocument(); // waits
+});
+
+test('shows an error when the API fails', async () =&gt; {
+  server.use(                                    // override for this test only
+    http.get('/api/users/:id', () =&gt; new HttpResponse(null, { status: 500 })),
+  );
+  render(&lt;UserCard id=&quot;42&quot; /&gt;);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not load user');
+});
+</code></pre>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Fake the network, keep the API client real</td>
+<td><code>vi.mock('../api/client')</code> in every test</td>
+</tr>
+<tr>
+<td><code>onUnhandledFrame: 'error'</code></td>
+<td>Silent unknown requests that hang tests</td>
+</tr>
+<tr>
+<td>Test 200, 400, 401, 500 and slow responses</td>
+<td>Only the happy path</td>
+</tr>
+<tr>
+<td>Generate handlers or types from the OpenAPI spec</td>
+<td>Hand-written fakes that drift from the real API</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>I fake the backend with MSW at the network level. My real fetch code, API client and React Query all run, so the test is close to production.
+The same handlers run in Node tests with setupServer, and in the browser and Storybook with setupWorker.
+Each test can override a handler to return a 500 or a slow response, and unknown requests fail the test.
+The risk is drift from the real API, so I keep handlers typed from the OpenAPI spec or add contract tests.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>"MSW vs mocking <code>fetch</code>?"</strong> Mocking <code>fetch</code> skips your client code (headers, errors, retries). MSW runs it all.
+- <strong>"How do you test a slow response?"</strong> <code>await delay(2000)</code> inside the handler (<code>import { delay } from 'msw'</code>), then check the spinner.
+- <strong>"Does MSW replace backend tests?"</strong> No. It tests the frontend against an agreed contract. The backend needs its own tests, and contract tests (for example Pact) keep the two sides in sync.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="testing-state-redux-zustand-and-tanstack-query.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Testing state: Redux, Zustand and TanStack Query</span><span class="lv m">INT</span></a><a href="snapshot-tests-when-they-help-and-when-they-hurt.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Snapshot tests: when they help and when they hurt</span><span class="lv m">INT</span></a><a href="component-tests-in-storybook-and-vitest-browser-mode.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Component tests in Storybook and Vitest browser mode</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Frontend</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

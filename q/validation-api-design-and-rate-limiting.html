@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Validation, API design and rate limiting · Techno</title>
+<meta name="description" content="Validation, API design and rate limiting — Intermediate Frontend interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="validation-api-design-and-rate-limiting" data-track="frontend">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layout"/></svg><a href="../topics.html#frontend">Frontend</a><svg class="i sm"><use href="#i-chev"/></svg><span>Node.js for backend engineers</span></div>
+<h1>Validation, API design and rate limiting</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Node.js for backend engineers</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> One schema validates input and generates docs, errors share one format, and rate limits use a shared store.</p>
+<p><strong>Story:</strong> A railway reservation counter.
+- The clerk checks the form <strong>before</strong> booking: name filled, age is a number, date is in the future. A wrong form goes back at once with a clear note: "age must be a number". That is validation and a good error format.
+- A printed list on the wall shows every form type and its fields. That is OpenAPI.
+- One person cannot book 500 tickets in a minute. The counter counts per person. That is rate limiting.</p>
+<p><strong>How it works:</strong>
+1. <strong>One schema, three jobs.</strong> A schema (Zod, or JSON Schema built with TypeBox) gives you: runtime validation, TypeScript types, and OpenAPI docs.
+2. <strong>Validate at the edge.</strong> Parse <code>body</code>, <code>params</code>, <code>query</code> and <code>headers</code> in the route layer. Services get clean, typed data.
+3. <strong>Reject unknown fields</strong> (<code>z.strictObject</code> in Zod 4, <code>additionalProperties: false</code> in JSON Schema). This also blocks prototype pollution (see <a href="#security-in-node">Security in Node</a>).
+4. <strong>Coerce carefully.</strong> Query strings are always strings. Use <code>z.coerce.number()</code> for <code>?page=2</code>.
+5. <strong>One error format.</strong> Use RFC 9457 <em>Problem Details</em> (<code>application/problem+json</code>): <code>type</code>, <code>title</code>, <code>status</code>, <code>detail</code>, plus a list of field errors. Spring returns the same shape with <code>ProblemDetail</code>, see spring-ecosystem.md.
+6. <strong>OpenAPI from code.</strong> Fastify: <code>@fastify/swagger</code> reads route schemas. Zod 4: <code>z.toJSONSchema()</code> is built in; libraries like <code>zod-openapi</code> build full specs. NestJS: <code>@nestjs/swagger</code>.
+7. <strong>Rate limit</strong> per user or API key, not only per IP. Keep counters in Redis so all pods share one count. Return <code>429</code> with a <code>Retry-After</code> header.</p>
+<p><strong>Diagram: the request path.</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    C[&quot;Client&quot;] --&gt; RL[&quot;Rate limit (Redis counter)&quot;]
+    RL --&gt;|&quot;over limit&quot;| E429[&quot;429 + Retry-After&quot;]
+    RL --&gt;|&quot;ok&quot;| AUTH[&quot;Auth middleware&quot;]
+    AUTH --&gt; VAL[&quot;Validate params, query, body (schema)&quot;]
+    VAL --&gt;|&quot;invalid&quot;| E400[&quot;400 problem+json with field errors&quot;]
+    VAL --&gt;|&quot;valid, typed&quot;| H[&quot;Handler, then service&quot;]
+    H --&gt; OUT[&quot;Serialize with response schema&quot;]
+</pre></figure>
+<p><strong>Example: Zod schema, problem details and the same schema as JSON Schema.</strong></p>
+<pre><code class="language-javascript">import { z } from 'zod';
+
+const CreateOrder = z.strictObject({                   // unknown keys are rejected
+  productId: z.string().min(1),
+  qty: z.number().int().positive().max(100),
+  coupon: z.string().optional(),
+});
+
+export function validate(schema) {
+  return (req, res, next) =&gt; {
+    const r = schema.safeParse(req.body);
+    if (r.success) { req.body = r.data; return next(); } // clean, typed data from here on
+    res.status(400).type('application/problem+json').json({
+      type: 'https://api.example.com/problems/validation',
+      title: 'Invalid request', status: 400,
+      errors: r.error.issues.map((i) =&gt; ({ field: i.path.join('.'), message: i.message })),
+    });
+  };
+}
+// app.post('/orders', validate(CreateOrder), createOrderHandler);
+console.log(z.toJSONSchema(CreateOrder));               // feed this into your OpenAPI spec
+</code></pre>
+<p><strong>Good API habits in Node:</strong>
+- <strong>Pagination:</strong> cursor based (<code>?after=ord_123&amp;limit=50</code>) for big lists; cap <code>limit</code>.
+- <strong>Idempotency keys</strong> on <code>POST</code> that create money or orders: store the key and response in Redis or the DB. See microservices.md.
+- <strong>Response schemas</strong> (Fastify <code>response</code>) stop accidental leaks like <code>passwordHash</code> and make JSON output faster.
+- <strong>Body size limits:</strong> <code>express.json({ limit: '100kb' })</code>; Fastify has <code>bodyLimit</code> (1 MB default).
+- <strong>Versioning:</strong> <code>/v1/...</code> in the path is the simplest to explain and to route.</p>
+<p><strong>Rate limiting options:</strong>
+| Option | Where the count lives | Note |
+|---|---|---|
+| <code>express-rate-limit</code> default store | Memory of one pod | Real limit = limit × number of pods |
+| <code>express-rate-limit</code> + a Redis store, or <code>rate-limiter-flexible</code> | Redis | One shared count for all pods |
+| <code>@fastify/rate-limit</code> with Redis | Redis | Fastify plugin |
+| API gateway / NGINX / cloud WAF | The gateway | Stops abuse before it reaches Node |</p>
+<p>The algorithms (token bucket, sliding window) are in system-design.md. A token bucket you can write in an interview is in <a href="#nodejs-coding-problems-with-answers">the coding problems</a>.</p>
+<p><strong>Good and bad:</strong>
+| Good | Bad |
+|---|---|
+| One schema gives types, validation and docs | Hand-written <code>if</code> checks drift from the docs |
+| <code>strictObject</code> blocks unexpected fields | Too strict on responses from other services breaks you when they add a field |
+| Shared rate limit counters in Redis | Every request now does a Redis call; keep it fast or limit at the gateway |</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"I validate params, query and body at the edge with one schema, usually Zod or TypeBox with Fastify. The same schema gives TypeScript types and OpenAPI docs, so docs never drift. Unknown fields are rejected. Errors use one format, RFC 9457 problem details, with a list of field errors. Rate limits are per user or API key, counted in Redis so all pods share the count, and I return 429 with Retry-After."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Zod or JSON Schema?</strong> Zod is nicer to write in TypeScript. JSON Schema (via TypeBox) is the native format for Fastify and OpenAPI and is very fast to validate. Both are fine; pick one per service.
+- <strong>Why validate if the frontend already validates?</strong> Anyone can call the API directly with curl. The server is the only place you can trust.
+- <strong>400 or 422 for validation errors?</strong> Both are used. Pick one and be consistent. 400 is the most common.
+- <strong>How do you rate limit login?</strong> Per account and per IP, with a small limit and growing delay, so password guessing is slow. Also log and alert.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="configuration-and-secrets.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Configuration and secrets</span><span class="lv m">INT</span></a><a href="authentication-and-authorization-in-node-apis.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Authentication and authorization in Node APIs</span><span class="lv m">INT</span></a><a href="databases-from-node.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Databases from Node</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Frontend</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

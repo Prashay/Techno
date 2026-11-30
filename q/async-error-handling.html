@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Async error handling · Techno</title>
+<meta name="description" content="Async error handling — Intermediate Frontend interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="async-error-handling" data-track="frontend">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layout"/></svg><a href="../topics.html#frontend">Frontend</a><svg class="i sm"><use href="#i-chev"/></svg><span>Node.js for backend engineers</span></div>
+<h1>Async error handling</h1>
+<div class="qmeta"><span class="lv m">INTERMEDIATE</span><span class="tag">Node.js for backend engineers</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Await or <code>.catch()</code> every promise, handle expected failures in place, and let unknown bugs crash the process so it restarts clean.</p>
+<p><strong>Story:</strong> A courier company has two kinds of problems.
+- <strong>Expected problems:</strong> "customer not home", "wrong address". The courier has a rule for each: try again tomorrow, call the customer.
+- <strong>Bugs:</strong> the van's brakes are broken. You do not "handle" this on the road. You stop the van and send it to the garage.
+- Node errors are the same. The first kind are <em>operational errors</em>. The second kind are <em>programmer errors</em>.</p>
+<p><strong>How it works:</strong>
+1. <strong>Callbacks (old style):</strong> the first argument is the error: <code>fs.readFile(path, (err, data) =&gt; ...)</code>. Errors thrown inside a callback are not caught by an outer <code>try/catch</code>.
+2. <strong>Promises:</strong> <code>.then(onOk).catch(onError)</code>. A rejected promise with no handler is an <em>unhandled rejection</em>.
+3. <strong>async/await:</strong> <code>await</code> turns a rejected promise back into a thrown error. A normal <code>try/catch</code> works again.
+4. <strong>Since Node 15, an unhandled rejection crashes the process</strong> (default mode <code>--unhandled-rejections=throw</code>).
+5. <strong><code>process.on('uncaughtException')</code> / <code>('unhandledRejection')</code>:</strong> last-chance hooks. Use them to log and shut down, not to keep running.</p>
+<p><strong>Operational vs programmer errors:</strong>
+| | Operational error | Programmer error |
+|---|---|---|
+| What | Expected failure of the outside world | A bug in our code |
+| Examples | DB timeout, 404 from another service, bad user input, disk full | <code>undefined is not a function</code>, wrong argument, forgot <code>await</code> |
+| Handle by | Retry, fallback, return 4xx/5xx | Fix the code |
+| At runtime | Catch and respond | Log, crash, let the orchestrator restart |</p>
+<p><strong>Example 1: unhandled rejection crashes the process (real run).</strong></p>
+<pre><code class="language-javascript">async function loadUser() { throw new Error('db is down'); }
+loadUser();                                   // no await, no .catch()
+setTimeout(() =&gt; console.log('never printed'), 100);
+</code></pre>
+<p>Real result: Node prints <code>Error: db is down</code> with the stack and exits with <strong>code 1</strong>. <code>never printed</code> is never printed.</p>
+<p><strong>Example 2: timeout with <code>fetch</code> and <code>AbortSignal</code> (run with Node 24).</strong></p>
+<pre><code class="language-javascript">async function getPaymentStatus(id) {
+  try {
+    const res = await fetch(`http://localhost:3300/payments/${id}`, {
+      signal: AbortSignal.timeout(800),          // give up after 800 ms
+    });
+    if (!res.ok) throw new Error(`payment service said ${res.status}`);
+    return await res.text();
+  } catch (err) {
+    if (err.name === 'TimeoutError') return 'UNKNOWN'; // operational error: fallback
+    throw err;                                         // anything else: let it go up
+  }
+}
+</code></pre>
+<p>Against a server that answers after 3 seconds, this printed <code>status: UNKNOWN</code> after 800 ms.
+- Built-in <code>fetch</code> has <strong>no timeout by default</strong>. Always pass a signal. Same rule as Java clients, see microservices.md.
+- <code>AbortSignal.any([userCancel, AbortSignal.timeout(800)])</code> combines a user cancel with a timeout.
+- A timeout does not prove the server did nothing. Retries need idempotency. See microservices.md.</p>
+<p><strong>Example 3: last-chance handlers.</strong></p>
+<pre><code class="language-javascript">process.on('unhandledRejection', (reason) =&gt; {
+  logger.fatal({ err: reason }, 'unhandled rejection'); // log with context
+  shutdown('unhandledRejection', 1);                    // graceful stop, then exit code 1
+});
+process.on('uncaughtException', (err) =&gt; {
+  logger.fatal({ err }, 'uncaught exception');
+  shutdown('uncaughtException', 1);                     // state may be broken: do not continue
+});
+</code></pre>
+<p><code>shutdown</code> is like the function in <a href="#graceful-shutdown">Graceful shutdown</a>, with an extra exit code argument. <code>logger</code> is your logger (for example pino).</p>
+<p><strong>Common mistakes:</strong>
+- <strong>Forgetting <code>await</code>:</strong> <code>try { save(order) } catch {}</code> catches nothing, because <code>save</code> returns a promise.
+- <strong><code>forEach</code> with async:</strong> <code>items.forEach(async (i) =&gt; await save(i))</code> does not wait. Use <code>for...of</code> with <code>await</code>, or <code>Promise.all</code>.
+- <strong><code>Promise.all</code> fails fast:</strong> one rejection rejects all. Use <code>Promise.allSettled</code> when you want every result.
+- <strong>Throwing strings:</strong> <code>throw 'oops'</code> has no stack trace. Always throw <code>Error</code> objects.
+- <strong>Event emitters:</strong> an <code>'error'</code> event with no listener crashes the process. Always add <code>.on('error')</code> to streams and sockets.</p>
+<p><strong>Good and bad:</strong>
+| Good | Bad |
+|---|---|
+| <code>async/await</code> + <code>try/catch</code> reads like Java | Easy to forget <code>await</code> (use the ESLint rule <code>no-floating-promises</code> from typescript-eslint) |
+| Crash on unknown errors keeps state clean | Without a restart policy, one bug means downtime |
+| <code>AbortSignal.timeout</code> is built in | Some libraries ignore the signal; check them |</p>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>"I separate operational errors, like a timeout or bad input, from programmer errors, which are bugs. Operational errors I handle in place with retries, fallbacks or a clear 4xx or 5xx. Programmer errors I log and let the process crash, because its state may be broken, and Kubernetes restarts it. Every promise is awaited or caught, and every outgoing call has an AbortSignal timeout."</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>Promise vs callback?</strong> A promise is an object for a future result. You can chain it, combine it (<code>Promise.all</code>) and use <code>await</code>. Callbacks nest deeply and handle errors by hand.
+- <strong>What does async/await really do?</strong> An <code>async</code> function always returns a promise. <code>await</code> pauses that function and gives the thread back. The rest runs later as a microtask.
+- <strong>Why not just catch everything in <code>uncaughtException</code> and continue?</strong> After an unknown error, open transactions, locks or half-written data may be wrong. Restarting is safer.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="modules-commonjs-es-modules-and-package-json.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Modules: CommonJS, ES modules and package.json</span><span class="lv m">INT</span></a><a href="validation-api-design-and-rate-limiting.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Validation, API design and rate limiting</span><span class="lv m">INT</span></a><a href="configuration-and-secrets.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Configuration and secrets</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Frontend</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Intermediate</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

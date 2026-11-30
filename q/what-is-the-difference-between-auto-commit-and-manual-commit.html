@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is the Difference Between Auto Commit and Manual Commit · Techno</title>
+<meta name="description" content="What is the Difference Between Auto Commit and Manual Commit — Beginner Microservices &amp; messaging interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-is-the-difference-between-auto-commit-and-manual-commit" data-track="microservices">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-boxes"/></svg><a href="../topics.html#microservices">Microservices &amp; messaging</a><svg class="i sm"><use href="#i-chev"/></svg><span>Kafka</span></div>
+<h1>What is the Difference Between Auto Commit and Manual Commit</h1>
+<div class="qmeta"><span class="lv j">BEGINNER</span><span class="tag">Kafka</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>30-Second Summary</h3>
+<p>The fundamental difference between Auto Commit and Manual Commit centers on <strong>who</strong> initiates offset commits and <strong>at what moment</strong> progress is persisted to the cluster:</p>
+<ul>
+<li><strong>Auto Commit (<code>enable.auto.commit = true</code>):</strong> The Kafka client library automatically commits offsets periodically based on a timer (<code>auto.commit.interval.ms</code>, default 5 seconds). It commits the offsets of records <strong>fetched</strong>, regardless of whether downstream business logic has succeeded.</li>
+<li><strong>Manual Commit (<code>enable.auto.commit = false</code>):</strong> The application takes explicit programmatic control. Offsets are committed via <code>commitSync()</code> or <code>commitAsync()</code> <strong>strictly after</strong> the business transaction has executed and persisted downstream state.</li>
+</ul>
+<hr />
+<h3>Real-World Analogy</h3>
+<p>Think of the difference as <strong>auto-saving a document in a word processor</strong>:
+- <strong>Auto Commit:</strong> The software presses <code>Ctrl+S</code> every 5 seconds regardless of your document's state. If you accidentally paste corrupted data or delete a paragraph right before an auto-save, the broken file is saved permanently. If power cuts out mid-edit, state recovery is unpredictable.
+- <strong>Manual Commit:</strong> You click "Save" only after you have reviewed the text, verified calculations, fixed typos, and confirmed that the final draft is accurate and complete.</p>
+<hr />
+<h3>Crash Behavior Comparison</h3>
+<pre><code>Scenario: Application Crashes Unexpectedly During Record Processing
+
+1. With Auto Commit (enable.auto.commit = true):
+   Poll Offset 10 ──► Timer fires (Offset 10 committed to broker) ──►
+   JVM Crashes 💥 before DB write ──► Service Restarts ──► Reads from Offset 11!
+   ❌ Outcome: Record 10 is permanently lost without trace (At-Most-Once).
+
+2. With Manual Commit (enable.auto.commit = false):
+   Poll Offset 10 ──► Processing fails / JVM Crashes 💥 ──► NO commit was issued ──►
+   Service Restarts ──► Reads from Offset 10 again!
+   ✅ Outcome: Record 10 is re-processed safely (At-Least-Once).
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>The Polling Thread Invariant: When Does Auto Commit Actually Fire?</h3>
+<p>A widespread misconception among developers is that auto-commit runs on an independent background daemon thread.
+<strong>This is incorrect!</strong>
+- In the official Java <code>KafkaConsumer</code>, <strong>there is no background thread for auto-committing</strong>. The client follows a single-threaded execution model.
+- Offset evaluation occurs <strong>synchronously inside the <code>consumer.poll()</code> method</strong>.
+- When <code>poll()</code> is invoked, the client evaluates:</p>
+<p>$$\text{System.currentTimeMillis}() - \text{lastCommitTime} \ge \text{auto.commit.interval.ms}$$</p>
+<ul>
+<li>If the condition is met, the client sends an asynchronous commit request for the highest offset returned by the previous poll.</li>
+<li><strong>Direct Consequence:</strong> If message processing inside your loop blocks for 30 seconds, <strong>no auto-commit can execute</strong> until control returns to the next <code>consumer.poll()</code> call!</li>
+</ul>
+<hr />
+<h3>Manual Commit Implementation in Java</h3>
+<pre><code class="language-java">Properties props = new Properties();
+props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, &quot;localhost:9092&quot;);
+props.put(ConsumerConfig.GROUP_ID_CONFIG, &quot;order-fulfillment-group&quot;);
+// 1. Mandatory: Disable auto-commit
+props.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, &quot;false&quot;);
+
+try (KafkaConsumer&lt;String, String&gt; consumer = new KafkaConsumer&lt;&gt;(props)) {
+    consumer.subscribe(List.of(&quot;orders&quot;));
+
+    while (running) {
+        ConsumerRecords&lt;String, String&gt; records = consumer.poll(Duration.ofMillis(200));
+        for (ConsumerRecord&lt;String, String&gt; record : records) {
+            processOrder(record.value());
+        }
+
+        // 2. Commit offsets strictly after the entire batch is successfully processed
+        try {
+            consumer.commitSync(); // Or consumer.commitAsync() for higher throughput
+        } catch (CommitFailedException e) {
+            log.error(&quot;Consumer group rebalance revoked our partitions mid-processing!&quot;, e);
+        }
+    }
+}
+</code></pre>
+<hr />
+<h3>Spring Kafka <code>ContainerProperties.AckMode</code> Options</h3>
+<p>In Spring Boot, developers configure offset commits using Spring's container acknowledgement modes:</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Spring <code>AckMode</code></th>
+<th style="text-align: left;">Commit Execution Mechanics</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>RECORD</code></strong></td>
+<td style="text-align: left;">Commits offset immediately after each individual <code>@KafkaListener</code> method execution finishes.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>BATCH</code></strong> <em>(default)</em></td>
+<td style="text-align: left;">Commits once after all records returned by the underlying <code>poll()</code> batch have been processed.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>TIME</code></strong></td>
+<td style="text-align: left;">Commits when the configured <code>ackTime</code> has elapsed since the last commit.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>COUNT</code></strong></td>
+<td style="text-align: left;">Commits when <code>ackCount</code> records have been successfully processed.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>MANUAL</code></strong></td>
+<td style="text-align: left;">Application calls <code>Acknowledgment.acknowledge()</code>; commits are aggregated and sent on batch completion.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>MANUAL_IMMEDIATE</code></strong></td>
+<td style="text-align: left;">Commits to Kafka immediately upon invoking <code>Acknowledgment.acknowledge()</code>.</td>
+</tr>
+</tbody>
+</table></div>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3>System Delivery Semantics: At-Most-Once vs. At-Least-Once vs. EOS</h3>
+<p>The commit strategy chosen dictates the delivery semantics of your entire distributed system:</p>
+<ol>
+<li><strong>At-Most-Once ($0 \le N \le 1$):</strong>
+   - Characteristic of <strong>Auto Commit</strong>.
+   - Offsets are recorded before downstream persistence is confirmed. If a crash occurs, data is lost, but duplicate writes never happen. Suitable only for high-frequency telemetry, clickstreams, or metrics.</li>
+<li><strong>At-Least-Once ($N \ge 1$):</strong>
+   - Achieved through <strong>Manual Commit</strong> strictly after persistence.
+   - Zero data loss, but duplicate processing can occur upon container crashes. Requires <strong>idempotent consumers</strong> (e.g., PostgreSQL <code>ON CONFLICT DO NOTHING</code> or unique transaction keys in Redis).</li>
+<li><strong>Exactly-Once Semantics (EOS) ($N = 1$):</strong>
+   - Cannot be achieved using plain <code>commitSync()</code>.
+   - Requires bundling consumer offset commits and output topic writes into an atomic Two-Phase Commit transaction via <strong><code>KafkaProducer.sendOffsetsToTransaction()</code></strong>.</li>
+</ol>
+<hr />
+<h3>Transactional Offset Commit (Read-Process-Write)</h3>
+<p>When consuming from Topic A and writing to Topic B, offset commits must be encapsulated within the producer's transaction:</p>
+<pre><code class="language-java">producer.beginTransaction();
+try {
+    for (ConsumerRecord&lt;String, String&gt; record : records) {
+        String transformed = enrich(record.value());
+        producer.send(new ProducerRecord&lt;&gt;(&quot;output-topic&quot;, record.key(), transformed));
+    }
+
+    // Bind consumer offsets to the producer's atomic transaction:
+    Map&lt;TopicPartition, OffsetAndMetadata&gt; offsetsToCommit = Map.of(
+        new TopicPartition(record.topic(), record.partition()),
+        new OffsetAndMetadata(record.offset() + 1)
+    );
+
+    producer.sendOffsetsToTransaction(offsetsToCommit, consumer.groupMetadata());
+    producer.commitTransaction(); // Atomic 2PC: commits both output messages and offsets
+} catch (ProducerFencedException | OutOfOrderSequenceException e) {
+    producer.abortTransaction();
+}
+</code></pre>
+<hr /></div><div class="block"><span class="eyebrow">4 Tricky Questions</span><div class="prose"><h3>1. Which thread physically runs Auto Commit, and why won't <code>auto.commit.interval.ms = 1000</code> commit offsets after 1 second if your record processing loop takes 20 seconds?</h3>
+<p><strong>Answer:</strong>
+- In the standard Java <code>KafkaConsumer</code>, <strong>there is no background daemon thread for auto-committing</strong>. The client is designed around a single-threaded event loop.
+- The auto-commit timer check is embedded directly within the implementation of <code>consumer.poll()</code>.
+- If a consumer polls a batch and takes 20 seconds processing database updates or external HTTP calls, <code>poll()</code> is never called throughout those 20 seconds.
+- Consequently, no commit is transmitted at the 1-second mark. The offset is committed only when the consumer finishes the 20-second processing cycle and calls <code>consumer.poll()</code> again.</p>
+<hr />
+<h3>2. How can Auto Commit cause silent message loss (At-Most-Once), even when the developer writes no commit logic?</h3>
+<p><strong>Answer:</strong>
+- Consider this real-world failure progression:
+  1. <code>consumer.poll()</code> retrieves 100 messages (offsets 1–100).
+  2. Processing the first 10 messages takes 6 seconds (exceeding <code>auto.commit.interval.ms = 5000</code>).
+  3. The consumer loop finishes iteration and invokes <code>poll()</code> for the next batch. Inside <code>poll()</code>, the client detects that 5,000 ms elapsed and automatically issues a commit for offset 101.
+  4. The second <code>poll()</code> returns offsets 101–200.
+  5. During processing of record 105, the application suffers a hardware crash or fatal <code>OOMKilled</code>.
+  6. Upon restart, the consumer queries the coordinator and resumes from committed offset 101!
+  7. If processing failed on batch 1 before completing, or if batch 2 crashed mid-flight, those unwritten records are permanently lost.</p>
+<hr />
+<h3>3. Why is it dangerous to manually call <code>consumer.commitSync()</code> inside a Spring <code>@KafkaListener</code> method?</h3>
+<p><strong>Answer:</strong>
+- Spring Kafka's <code>MessageListenerContainer</code> completely manages the consumer lifecycle, the <code>poll()</code> loop, and thread synchronization.
+- Calling <code>consumer.commitSync()</code> directly inside <code>@KafkaListener</code>:
+  1. <strong>Thread Race Conditions:</strong> Bypasses Spring's internal state management and conflicts with the configured <code>AckMode</code>.
+  2. <strong>Duplicate Network Commits:</strong> Spring may attempt to commit offsets again at the end of the batch listener loop.
+  3. <strong>Broken Error Handling:</strong> Spring's error recovery mechanisms (such as <code>DefaultErrorHandler</code> and Dead Letter Topics) rely on re-seeking uncommitted offsets. If application code has already committed the failed record's offset directly to the broker, Spring cannot replay or redirect the message to a DLT.
+- <strong>Production Fix:</strong> Use Spring's <code>Acknowledgment</code> parameter with <code>AckMode.MANUAL</code> or <code>MANUAL_IMMEDIATE</code>.</p>
+<hr />
+<h3>4. What is the operational difference between <code>AckMode.MANUAL</code> and <code>AckMode.MANUAL_IMMEDIATE</code> in Spring Kafka, and when does it impact performance?</h3>
+<p><strong>Answer:</strong>
+- <strong><code>AckMode.MANUAL</code>:</strong> Calling <code>acknowledgment.acknowledge()</code> simply sets an in-memory boolean flag indicating the record is processed. The physical network commit RPC to Kafka is deferred until all records in the current <code>poll()</code> batch have finished processing. This aggregates commits into a single network RPC per batch.
+- <strong><code>AckMode.MANUAL_IMMEDIATE</code>:</strong> Calling <code>acknowledge()</code> immediately triggers a network commit RPC to the broker on every single invocation.
+- <strong>Performance Impact:</strong> If a batch contains 500 records, <code>MANUAL_IMMEDIATE</code> generates 500 distinct synchronous/asynchronous network commit requests per batch, collapsing consumer throughput. It should be reserved exclusively for rare, low-frequency, high-value transactions.</p>
+<hr /></div></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>Core Concepts at a Glance</h3>
+<ul>
+<li><strong>Auto Commit (<code>enable.auto.commit = true</code>):</strong> Timer-based, evaluated synchronously inside <code>poll()</code>. Prone to message loss.</li>
+<li><strong>Manual Commit (<code>enable.auto.commit = false</code>):</strong> Application explicitly commits after downstream persistence succeeds.</li>
+<li><strong>At-Least-Once Delivery:</strong> Achieved via Manual Commit + Idempotent Consumer (database unique keys).</li>
+<li><strong>Spring Kafka Standards:</strong> Configure <code>AckMode.MANUAL</code> with <code>Acknowledgment.acknowledge()</code>; never invoke <code>consumer.commitSync()</code> directly inside a listener.</li>
+<li><strong>Read-Process-Write:</strong> Multi-topic pipelines require <code>producer.sendOffsetsToTransaction()</code> for true Exactly-Once guarantees.</li>
+</ul>
+<hr />
+<h3>Commit Mode Comparison</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Feature</th>
+<th style="text-align: left;">Auto Commit</th>
+<th style="text-align: left;">Manual Commit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Configuration</strong></td>
+<td style="text-align: left;"><code>enable.auto.commit = true</code></td>
+<td style="text-align: left;"><code>enable.auto.commit = false</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Trigger Point</strong></td>
+<td style="text-align: left;">Inside <code>poll()</code> when interval expires</td>
+<td style="text-align: left;">Explicitly called by application code</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Delivery Semantic</strong></td>
+<td style="text-align: left;">At-Most-Once (risk of data loss)</td>
+<td style="text-align: left;">At-Least-Once (risk of duplicate replays)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Code Complexity</strong></td>
+<td style="text-align: left;">Zero boilerplate</td>
+<td style="text-align: left;">Requires error handling and retry logic</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Production Suitability</strong></td>
+<td style="text-align: left;">❌ Metrics, IoT telemetry, logs</td>
+<td style="text-align: left;">✅ Financial transactions, orders, billing</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>Red Flags to Avoid</h3>
+<ul>
+<li>❌ <em>"Auto-commit runs on an independent background daemon thread every 5 seconds."</em> (It executes synchronously inside the <code>poll()</code> call).</li>
+<li>❌ <em>"Enabling auto-commit is safe for production as long as the service has good unit test coverage."</em> (Process crashes will still trigger silent data loss).</li>
+<li>❌ <em>"Inside a <code>@KafkaListener</code>, I always invoke <code>consumer.commitSync()</code>."</em> (Breaks Spring's <code>DefaultErrorHandler</code> and AckMode lifecycle).</li>
+<li>❌ <em>"Manual commit guarantees Exactly-Once delivery to PostgreSQL automatically."</em> (It provides At-Least-Once; idempotency keys are required to avoid duplicates).</li>
+</ul>
+<hr />
+<h3>Related Topics</h3>
+<ul>
+<li>How Does Offset Commit Work — Internal offset commit mechanics</li>
+<li>What is Offset in Kafka — Offset architecture and landmarks</li>
+<li>What is Rebalancing and When Does It Happen — Commit behavior during rebalancing</li>
+<li>What is Consumer Group — Group coordinator and membership</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-is-rebalancing-and-when-does-it-happen.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Rebalancing and When Does It Happen</span><span class="lv s">ADV</span></a><a href="what-is-replication-in-kafka.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Replication in Kafka</span><span class="lv s">ADV</span></a><a href="what-are-leader-and-follower-replicas.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What are Leader and Follower Replicas</span><span class="lv j">BEG</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Microservices &amp; messaging</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Beginner</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

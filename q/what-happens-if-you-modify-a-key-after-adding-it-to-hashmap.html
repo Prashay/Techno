@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What Happens If You Modify a Key After Adding It to HashMap · Techno</title>
+<meta name="description" content="What Happens If You Modify a Key After Adding It to HashMap — Advanced Collections &amp; HashMap interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="what-happens-if-you-modify-a-key-after-adding-it-to-hashmap" data-track="collections">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layers"/></svg><a href="../topics.html#collections">Collections &amp; HashMap</a><svg class="i sm"><use href="#i-chev"/></svg><span>HashMap equals hashCode</span></div>
+<h1>What Happens If You Modify a Key After Adding It to HashMap</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">HashMap equals hashCode</span></div>
+
+<div class="block"><span class="eyebrow">Answer by depth</span><div class="levels" role="tablist" data-tabs><button type="button" data-l="j" class="on">Beginner</button><button type="button" data-l="m">Intermediate</button><button type="button" data-l="s">Advanced</button></div></div><div class="prose lvpane" data-l="j"><h3>Short Interview Answer (30 seconds)</h3>
+<p>If you modify the state of a key's fields after inserting it into a <code>HashMap</code>:</p>
+<ol>
+<li><strong>The Entry Becomes Inaccessible via Direct Key Lookup:</strong> Calling <code>map.get(key)</code> returns <strong><code>null</code></strong>, and <code>map.containsKey(key)</code> returns <strong><code>false</code></strong>. This occurs because <code>get()</code> computes a new hash code from the mutated state and navigates to a <strong>new bucket</strong>, while the physical node remains anchored in the <strong>original bucket</strong>.</li>
+<li><strong>The Iterator Paradox:</strong> The map size does not change (<code>map.size()</code> remains constant). When iterating via <code>for (var e : map.entrySet())</code>, the entry <strong>is still found</strong>, because sequential iteration visits all buckets linearly, bypassing hash calculations.</li>
+<li><strong>Deletion Fails:</strong> Calling <code>map.remove(key)</code> also hashes to the new bucket and returns <code>null</code>. The unlinked node becomes a "ghost entry", leading to a persistent memory leak in the heap.</li>
+</ol>
+<hr />
+<h3>Demonstration in Java 21</h3>
+<pre><code class="language-java">import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
+
+public class MutatedKeyDemo {
+
+    public static class UserKey {
+        private String login; // Mutable field
+
+        public UserKey(String login) { this.login = login; }
+        public void setLogin(String login) { this.login = login; }
+
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof UserKey k &amp;&amp; Objects.equals(login, k.login);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(login);
+        }
+    }
+
+    public static void main(String[] args) {
+        Map&lt;UserKey, String&gt; sessions = new HashMap&lt;&gt;();
+
+        UserKey key = new UserKey(&quot;alice&quot;);
+        sessions.put(key, &quot;ActiveSession_Alice&quot;); // Stored in bucket derived from hash(&quot;alice&quot;)
+
+        // Pre-mutation lookup:
+        System.out.println(&quot;Lookup before mutation: &quot; + sessions.get(key)); // ActiveSession_Alice
+
+        // Mutate key state:
+        key.setLogin(&quot;bob&quot;); // Hash code changes dynamically in the heap!
+
+        // ❌ PARADOX 1: Direct lookup returns null
+        System.out.println(&quot;Lookup after mutation: &quot; + sessions.get(key)); // null!
+
+        // ❌ PARADOX 2: Iterator still finds the &quot;lost&quot; entry
+        for (Map.Entry&lt;UserKey, String&gt; entry : sessions.entrySet()) {
+            System.out.println(&quot;Found by iterator: &quot; + entry.getKey().login + &quot; =&gt; &quot; + entry.getValue());
+            // Prints: &quot;Found by iterator: bob =&gt; ActiveSession_Alice&quot;
+        }
+    }
+}
+</code></pre>
+<hr /></div><div class="prose lvpane" data-l="m" hidden><h3>The Key Restoration Effect</h3>
+<p>A fascinating property of hash tables: if the mutated fields are restored to their <strong>exact original values</strong>, the element becomes retrievable again:</p>
+<pre><code class="language-java">key.setLogin(&quot;bob&quot;);
+System.out.println(sessions.get(key)); // null (hashes to the wrong bucket)
+
+// Restore the original state:
+key.setLogin(&quot;alice&quot;);
+System.out.println(sessions.get(key)); // Successfully returns &quot;ActiveSession_Alice&quot;!
+</code></pre>
+<p>Because the node never left its original bucket slot in the table array, recalculating <code>key.hashCode()</code> with the original field values redirects the map back to the original bucket, matching the node immediately.</p>
+<hr />
+<h3>Behavior During Table Resizing (<code>resize()</code>)</h3>
+<p>What happens to a mutated key when <code>HashMap</code> triggers a table resize?</p>
+<p>Each <code>Node&lt;K,V&gt;</code> holds an immutable field <strong><code>final int hash</code></strong>, cached when <code>put()</code> was originally executed:
+1. During resizing, <code>HashMap</code> <strong>never calls <code>key.hashCode()</code> again</strong>!
+2. It evaluates the cached field <code>e.hash</code> to calculate the new index:
+   <code>java
+   if ((e.hash &amp; oldCap) == 0) // Remains at oldIndex
+   else                        // Moves to (oldIndex + oldCap)</code>
+3. Consequently, the node is re-indexed according to its <strong>original insertion hash</strong>, while <code>map.get(key)</code> continues to query using the mutated hash. The desynchronization is permanently cemented into the table structure.</p>
+<hr /></div><div class="prose lvpane" data-l="s" hidden><h3><code>Node.hash</code> Desynchronization: Accidental Bucket Collision</h3>
+<p>What happens if mutating a key results in a new <code>hashCode()</code> that accidentally hashes to the <strong>exact same bucket index</strong>? Will the item be found?</p>
+<p><strong>Answer: NO, it will still NOT be found!</strong></p>
+<p>Examine the exact matching condition inside HotSpot's <code>HashMap.getNode()</code>:</p>
+<pre><code class="language-java">// OpenJDK HashMap.getNode():
+if (first.hash == hash &amp;&amp; ((k = first.key) == key || (key != null &amp;&amp; key.equals(k))))
+</code></pre>
+<ol>
+<li>The node retains its cached field <code>first.hash</code> (the pre-mutation hash, e.g., <code>100</code>);</li>
+<li>Calling <code>get(key)</code> calculates the current hash <code>hash = key.hashCode()</code> (e.g., <code>116</code>);</li>
+<li>Even if both hashes map to bucket 4 with a 16-element capacity (<code>100 &amp; 15 == 4</code> and <code>116 &amp; 15 == 4</code>), the very first primitive check:
+   <code>first.hash == hash</code> $\implies$ <code>100 == 116</code> returns <strong><code>false</code></strong>!</li>
+<li><code>HashMap</code> immediately rejects the node and continues traversing the collision chain, ultimately returning <code>null</code>. The mismatched cached hash prevents access even within the identical bucket.</li>
+</ol>
+<hr />
+<h3>Reference Duplication Anomaly: Two Nodes Pointing to One Object</h3>
+<p>If <code>map.put()</code> is called again with the mutated key instance:</p>
+<pre><code class="language-java">UserKey key = new UserKey(&quot;alice&quot;);
+map.put(key, &quot;Version-1&quot;); // Stored in table[3], Node.hash = hash(&quot;alice&quot;)
+
+key.setLogin(&quot;bob&quot;);
+map.put(key, &quot;Version-2&quot;); // Stored in table[11], Node.hash = hash(&quot;bob&quot;)
+</code></pre>
+<h4>Heap Consequences:</h4>
+<ol>
+<li>The map now contains <strong>two distinct <code>Node&lt;K,V&gt;</code> objects</strong> in different buckets;</li>
+<li>Both nodes hold references to the <strong>exact same <code>key</code> instance</strong> in heap memory;</li>
+<li><code>map.size()</code> equals <strong>2</strong>;</li>
+<li>Calling <code>map.get(key)</code> returns <code>"Version-2"</code>;</li>
+<li>The original <code>"Version-1"</code> node is permanently trapped as an unmanageable "ghost entry", unreachable via <code>get()</code> because <code>key</code> no longer yields the hash for <code>"alice"</code>.</li>
+</ol>
+<hr /></div><div class="block"><span class="eyebrow">Interview Cheat Sheet</span><div class="prose"><h3>1. 30-Second Elevator Pitch</h3>
+<p>If a key is mutated after insertion into a <code>HashMap</code>, direct lookups via <code>get()</code> and deletions via <code>remove()</code> return <code>null</code> because the map searches the bucket corresponding to the updated hash code. However, <code>size()</code> does not decrease, and <code>entrySet()</code> iterator traversals still find the entry because iteration linearly scans all physical buckets. Even if the mutated hash happens to map to the same bucket index, lookup fails because the cached <code>Node.hash</code> does not match the query hash. Restoring the key's fields to their original state restores full lookup capability.</p>
+<hr />
+<h3>2. 4 Tricky Interview Questions with Deep Answers</h3>
+<h4>Question 1: What happens if you call <code>map.put(key, newValue)</code> with the same key instance after mutating its fields?</h4>
+<p><strong>Answer:</strong>
+<code>HashMap</code> calculates the new hash code and inserts a brand new <code>Node&lt;K,V&gt;</code> into the new bucket. The map now holds <strong>two distinct node entries</strong> referencing the exact same key instance in the heap, and <code>size()</code> increments by 1. The original entry becomes an un-removable ghost entry that cannot be updated or evicted through standard key APIs.</p>
+<h4>Question 2: Why will <code>map.get()</code> fail to find the mutated key even if the new hash code points to the exact same bucket?</h4>
+<p><strong>Answer:</strong>
+<code>HashMap.getNode()</code> begins with an equality check on the 32-bit hash value: <code>if (first.hash == hash)</code>. HotSpot caches the original hash code inside the node upon insertion (<code>first.hash</code>). When <code>get()</code> evaluates the current mutated hash code, <code>first.hash == hash</code> evaluates to <code>false</code> in a single CPU cycle, bypassing reference and <code>equals()</code> checks entirely.</p>
+<h4>Question 3: What happens to a node with a mutated key during a table resize?</h4>
+<p><strong>Answer:</strong>
+No re-hashing of keys occurs during <code>resize()</code>. <code>HashMap</code> reads the immutable cached <code>e.hash</code> field already present on each node and uses bitwise partitioning (<code>(e.hash &amp; oldCap) == 0</code>) to position the node in the expanded table. The node remains positioned according to its <strong>original pre-mutation hash</strong>, cementing the disconnect with the mutated key.</p>
+<h4>Question 4: How can an orphaned, mutated key entry be safely purged from the map without calling <code>map.clear()</code>?</h4>
+<p><strong>Answer:</strong>
+By performing a manual traversal using <code>map.entrySet().iterator()</code> and comparing key references:</p>
+<pre><code class="language-java">Iterator&lt;Map.Entry&lt;UserKey, String&gt;&gt; it = map.entrySet().iterator();
+while (it.hasNext()) {
+    if (it.next().getKey() == mutatedKey) {
+        it.remove(); // Unlinks the node from its bucket chain
+    }
+}
+</code></pre>
+<hr />
+<h3>3. Common Pitfalls &amp; Red Flags</h3>
+<ul>
+<li>
+<p>❌ <em>"When a key mutates, HashMap automatically shifts the node to its new bucket."</em><br />
+<em>Correction:</em> <code>HashMap</code> has no listeners or mechanisms to track external mutations. The node remains stuck in its original bucket.</p>
+</li>
+<li>
+<p>❌ <em>"The mutated entry is collected by the Garbage Collector because the key is broken."</em><br />
+<em>Correction:</em> The internal <code>table[]</code> array maintains a strong reference to the node, and the node retains strong references to both key and value, causing an active memory leak.</p>
+</li>
+<li>
+<p>❌ <em>"The iterator will also fail to find the mutated element."</em><br />
+<em>Correction:</em> <code>entrySet()</code> iterates sequentially across array indices (<code>table[0]...table[n-1]</code>), exposing all nodes regardless of hash validity.</p>
+</li>
+</ul>
+<hr />
+<h3>4. Related Topics</h3>
+<ul>
+<li>Can You Use a Mutable Object as a Key in HashMap — Mutable key hazards</li>
+<li>What Are the Requirements for a HashMap Key — Immutability and hash contract rules</li>
+<li>What Happens During Rehashing — Bitwise split and cached hash mechanics</li>
+<li>What is the equals() and hashCode() Contract — Core invariants</li>
+<li>Why String Is Often Used as a Key in HashMap — Immutable key architecture</li>
+</ul></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-are-the-requirements-for-a-hashmap-key.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What Are the Requirements for a HashMap Key</span><span class="lv m">INT</span></a><a href="why-string-is-often-used-as-a-key-in-hashmap.html"><svg class="i"><use href="#i-msg-q"/></svg><span>Why String Is Often Used as a Key in HashMap</span><span class="lv m">INT</span></a><a href="what-is-load-factor-in-hashmap.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What is Load Factor in HashMap</span><span class="lv m">INT</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Collections &amp; HashMap</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>

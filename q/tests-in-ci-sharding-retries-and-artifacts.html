@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tests in CI: sharding, retries and artifacts · Techno</title>
+<meta name="description" content="Tests in CI: sharding, retries and artifacts — Advanced Frontend interview question with answer and follow-ups.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="../css/techno.css?v=e2966050"><link rel="icon" href="../images/favicon.ico">
+<script>try{var t=localStorage.getItem('techno-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head><body data-root="../" data-qid="tests-in-ci-sharding-retries-and-artifacts" data-track="frontend">
+<script src="../js/sprite.js?v=e2966050"></script>
+<header class="appbar"><div class="wrap"><a class="brand" href="../index.html"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span><span>Techno</span></a><nav class="nav" id="nav" aria-label="Main"><a href="../index.html" style="--c:var(--c1)" title="Home"><span class="ni"><svg class="i"><use href="#i-home"/></svg></span><span class="nl">Home</span></a><a href="../topics.html" style="--c:var(--c2)" title="Topics" class="on" aria-current="page"><span class="ni"><svg class="i"><use href="#i-grid"/></svg></span><span class="nl">Topics</span></a><a href="../experiences.html" style="--c:var(--c3)" title="Experiences"><span class="ni"><svg class="i"><use href="#i-building"/></svg></span><span class="nl">Experiences</span></a><a href="../jd-prep.html" style="--c:var(--c5)" title="JD Prep"><span class="ni"><svg class="i"><use href="#i-doc"/></svg></span><span class="nl">JD Prep</span></a><a href="../resume-prep.html" style="--c:var(--c4)" title="Resume"><span class="ni"><svg class="i"><use href="#i-pen"/></svg></span><span class="nl">Resume</span></a><a href="../behavioural.html" style="--c:var(--c6)" title="Behavioural"><span class="ni"><svg class="i"><use href="#i-users"/></svg></span><span class="nl">Behavioural</span></a><a href="../ai-prep.html" style="--c:var(--c6)" title="AI Mock"><span class="ni"><svg class="i"><use href="#i-spark"/></svg></span><span class="nl">AI Mock</span></a><a href="../plans.html" style="--c:var(--c2)" title="Plans"><span class="ni"><svg class="i"><use href="#i-route"/></svg></span><span class="nl">Plans</span></a><a href="../about.html" style="--c:var(--c1)" title="About"><span class="ni"><svg class="i"><use href="#i-user"/></svg></span><span class="nl">About</span></a></nav><span class="streak" title="Study streak (days)"><svg class="i"><use href="#i-flame"/></svg><span data-streak>0</span></span><button class="kbar" type="button" data-search><svg class="i"><use href="#i-search"/></svg>Search questions <span class="kbd">Ctrl K</span></button><button class="theme-btn" type="button" data-theme-toggle aria-label="Toggle light or dark"><svg class="i sm"><use href="#i-moon"/></svg></button><button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="i"><use href="#i-grid"/></svg></button></div></header>
+<main class="wrap"><section class="view"><div class="qd"><article>
+<div class="crumbs"><svg class="i sm"><use href="#i-layout"/></svg><a href="../topics.html#frontend">Frontend</a><svg class="i sm"><use href="#i-chev"/></svg><span>Testing JavaScript, TypeScript, React and Node.js</span></div>
+<h1>Tests in CI: sharding, retries and artifacts</h1>
+<div class="qmeta"><span class="lv s">ADVANCED</span><span class="tag">Testing JavaScript, TypeScript, React and Node.js</span></div>
+
+<div class="block"><span class="eyebrow">Answer</span><div class="prose"><p><strong>In one line:</strong> Run cheap checks first and in parallel, split slow E2E tests across machines with sharding, retry at most once, and always upload reports and traces.</p>
+<p><strong>Story:</strong> At an airport, security has many lanes open at once (sharding).
+Quick checks (boarding pass) come before slow ones (bag scan). If a bag scan beeps, they keep the X-ray image (the artifact) to look at, instead of guessing.</p>
+<p><strong>How it works:</strong>
+1. <strong>Order by cost:</strong> lint + <code>tsc</code> + unit tests first (1–2 minutes). E2E only if they pass. Fail fast.
+2. <strong>Only what changed:</strong> in a monorepo, use the build tool's "affected" logic (Nx, Turborepo), <code>vitest --changed</code>, or Playwright <code>--only-changed</code> on pull requests. Run everything on <code>main</code> and nightly.
+3. <strong>Sharding:</strong> split the suite across N machines. <code>npx playwright test --shard=2/4</code>. Vitest also has <code>--shard</code>. Each shard writes a <strong>blob report</strong>. A final job merges them: <code>npx playwright merge-reports --reporter html ./all-blob-reports</code>.
+4. <strong>Retries policy:</strong> <code>retries: 1</code> in CI, 0 locally. A test that passes on retry is "flaky", shown in the report and tracked. Some teams turn on <code>failOnFlakyTests</code> for critical suites.
+5. <strong>Artifacts:</strong> upload the HTML report, traces, screenshots, videos and JUnit XML, even when the job fails (<code>if: ${{ !cancelled() }}</code>).
+6. <strong>Environment:</strong> run E2E against a fresh preview deploy or a Docker Compose stack. Seed data through an API. Use the official Playwright Docker image so browsers and fonts match.</p>
+<p><strong>Diagram (pull request pipeline):</strong></p>
+<figure class="mmd"><pre class="mermaid">flowchart LR
+    PR[&quot;Pull request&quot;] --&gt; L[&quot;Lint + tsc&quot;]
+    PR --&gt; U[&quot;Unit + integration: Vitest&quot;]
+    L --&gt; B[&quot;Build + preview deploy&quot;]
+    U --&gt; B
+    B --&gt; S1[&quot;E2E shard 1 of 3&quot;]
+    B --&gt; S2[&quot;E2E shard 2 of 3&quot;]
+    B --&gt; S3[&quot;E2E shard 3 of 3&quot;]
+    S1 --&gt; M[&quot;Merge blob reports&quot;]
+    S2 --&gt; M
+    S3 --&gt; M
+    M --&gt; A[&quot;Upload HTML report + traces&quot;]
+</pre></figure>
+<p><strong>Example (GitHub Actions E2E job, checked by hand):</strong></p>
+<pre><code class="language-yaml">e2e:
+  needs: [unit]
+  runs-on: ubuntu-latest
+  strategy:
+    fail-fast: false
+    matrix:
+      shard: [1, 2, 3]
+  steps:
+    - uses: actions/checkout@v7
+    - uses: actions/setup-node@v7
+      with: { node-version: 24, cache: npm }
+    - run: npm ci
+    - run: npx playwright install --with-deps chromium
+    - run: npx playwright test --shard=${{ matrix.shard }}/3   # each machine runs one third
+    - uses: actions/upload-artifact@v7
+      if: ${{ !cancelled() }}                                  # upload even when tests fail
+      with:
+        name: blob-report-${{ matrix.shard }}
+        path: blob-report
+        retention-days: 7
+</code></pre>
+<p>A last job downloads all <code>blob-report-*</code> artifacts and runs <code>npx playwright merge-reports --reporter html</code>.</p>
+<p><strong>Good and bad:</strong></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Good</th>
+<th>Bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Fast checks first, E2E after</td>
+<td>20-minute E2E before lint even runs</td>
+</tr>
+<tr>
+<td>Shards + merged report</td>
+<td>One huge job, one huge wait</td>
+</tr>
+<tr>
+<td>Retry once, track flaky tests</td>
+<td><code>retries: 3</code>, nobody looks</td>
+</tr>
+<tr>
+<td>Upload traces on failure</td>
+<td>"Works on my machine" debates</td>
+</tr>
+<tr>
+<td>Cache dependencies and browsers</td>
+<td>Download browsers on every run</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Say this in the interview:</strong></p>
+<blockquote>
+<p>In CI I run lint, type-check and unit tests first because they are fast and catch most problems.
+E2E runs after the build, against a preview environment, split into shards. Each shard writes a blob report and a final job merges them into one HTML report.
+I allow one retry and track tests that pass on retry as flaky. Reports and traces are always uploaded, so a failure can be debugged without re-running it.</p>
+</blockquote>
+<p><strong>They may ask next:</strong>
+- <strong>"PR takes 25 minutes. What do you do?"</strong> Measure first. Then shard E2E, run only affected tests on PRs, cache dependencies, move slow E2E tests down to integration tests, and run the full suite on <code>main</code> and nightly.
+- <strong>"Who owns a red main build?"</strong> The person whose change broke it. Revert first, fix later.</p>
+<hr /></div></div>
+<div class="block"><span class="eyebrow"><svg class="i sm"><use href="#i-chat"/></svg>Next in this cluster</span><div class="next"><a href="what-to-test-in-a-senior-take-home.html"><svg class="i"><use href="#i-msg-q"/></svg><span>What to test in a senior take-home</span><span class="lv s">ADV</span></a></div></div>
+</article>
+<aside class="aside">
+<div class="panel actions"><button class="btn primary" type="button" data-mark="done"><svg class="i"><use href="#i-check"/></svg>I can explain this</button><button class="btn" type="button" data-mark="review"><svg class="i"><use href="#i-bookmark"/></svg>Review later</button><button class="btn" type="button" data-jarvis><svg class="i"><use href="#i-mic"/></svg>Practise with Jarvis</button></div>
+<div class="panel"><div class="kv"><span><svg class="i sm"><use href="#i-layers"/></svg>Track</span><span>Frontend</span></div><div class="kv"><span><svg class="i sm"><use href="#i-target"/></svg>Level</span><span>Advanced</span></div><div class="kv"><span><svg class="i sm"><use href="#i-git"/></svg>Versions</span><span>1</span></div></div>
+</aside></div></section></main>
+<footer><div class="wrap">Techno · interview preparation</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="../js/techno.js?v=e2966050" defer></script>
+</body></html>
