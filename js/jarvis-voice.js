@@ -22,6 +22,30 @@
     resume: 'Backend Engineer, 6 years\n\nPayments company (2021–now)\n- Built payment reconciliation microservices in Java 17 and Spring Boot\n- Moved settlement events to Kafka, cut batch time from 4h to 15m\n- Added Redis cache for merchant lookups, p95 latency 220ms → 40ms\n- Deployed on AWS EKS with Docker and Kubernetes\n\nProduct company (2019–2021)\n- PostgreSQL schema design and query tuning\n- Mentored 3 junior developers',
     jd: 'Senior Java Developer – Payments Platform (5–8 yrs)\n\nMust have:\n- Java 11+, Spring Boot, microservices\n- Kafka or another event streaming platform\n- SQL (PostgreSQL/Oracle), query optimisation\n- Docker, Kubernetes\n\nNice to have:\n- AWS, Redis\n- System design for high availability\n- Mentoring juniors, stakeholder communication'
   };
+  /* Resume mock interviews open with "Tell me about yourself". MY_INTRO is the model answer it is judged against:
+     terms = words Jarvis listens for (no digits: speech-to-text often writes numbers as words),
+     ideas = the points judged on meaning, summary = the short version Jarvis reads back and puts in the notes. */
+  var MY_INTRO = {
+    full: 'Hi, I\'m Prashant Kumar Jha. I\'m a Senior Software Engineer at Lowe\'s India in Bengaluru, with over 8 years in Java backend: Java 17 and 21, Spring Boot, microservices, Redis, Elasticsearch, Kafka and Kubernetes.\n\n' +
+      'At Lowe\'s I work on the Estate Management Platform, which serves 1,621 stores. I lead hands-on technical delivery for a team of 8 engineers. That covers design, implementation, code reviews and mentoring.\n\n' +
+      'Two pieces of work I\'m proud of:\n\n' +
+      'First, performance. Our store read APIs were calling Elasticsearch on every request, so they were slow under load. I designed a shared Redis Cluster cache-aside layer. It has a daily refresh, per-store incremental updates, and a fallback to Elasticsearch if Redis is unavailable. I wrote the k6 load tests myself. p99 went from an estimated 600 to 800 milliseconds to under 100 milliseconds in our stage environment.\n\n' +
+      'Second, security remediation. Fixing Snyk vulnerabilities was taking a lot of the team\'s time every week. I built an internal platform from scratch. It pulls Snyk findings and suggests fixes, including an AI-assisted option using R-A-G over our coding standards. It validates every fix locally before the developer commits. Team capacity spent on this dropped from an estimated 20 percent to 5 percent.\n\n' +
+      'Now I\'m looking for a senior engineering role where I can take more ownership of architecture and design decisions.',
+    terms: ['Spring Boot', 'microservices', 'Redis', 'Elasticsearch', 'Kafka', 'Kubernetes', 'Estate Management', 'mentoring', 'Snyk', 'architecture'],
+    ideas: [
+      'I am a Senior Software Engineer at Lowe\'s India with over 8 years in Java backend development.',
+      'I lead technical delivery for a team of 8 engineers on the Estate Management Platform that serves 1,621 stores.',
+      'I designed a Redis cache-aside layer in front of Elasticsearch that cut p99 latency to under 100 milliseconds.',
+      'I built an internal platform that suggests and validates Snyk vulnerability fixes, cutting the team time spent on it from 20 to 5 percent.',
+      'I am looking for a senior role with more ownership of architecture and design decisions.'
+    ],
+    summary: 'Senior Software Engineer at Lowe\'s India, 8+ years in Java backend (Java 17/21, Spring Boot, microservices, Redis, Elasticsearch, Kafka, Kubernetes). ' +
+      'Leads delivery for 8 engineers on the Estate Management Platform (1,621 stores). ' +
+      'Proud of: a Redis Cluster cache-aside layer over Elasticsearch with daily refresh, per-store updates and fallback, p99 from about 600-800 ms to under 100 ms; ' +
+      'and an internal Snyk remediation platform with RAG-assisted, locally validated fixes, team time on it from about 20% to 5%. ' +
+      'Next: a senior role with more ownership of architecture and design.'
+  };
   /* [label, finds the skill in your text, finds bank questions about it] */
   var SKILLS = [
     ['Java', /\bjava\b(?!script)/i, /\bjava\b(?!script)/i], ['Spring Boot', /spring/i, /spring/i], ['Hibernate / JPA', /hibernate|\bjpa\b/i, /hibernate|\bjpa\b/i],
@@ -179,18 +203,63 @@
 
   /* ================= Jarvis's voice ================= */
   var synth = window.speechSynthesis, sayToken = 0, NT = null, sayDone = null;
-  var NEURAL = [['kokoro_am_michael', 'Michael · neural, on-device'], ['kokoro_af_heart', 'Heart · neural, on-device'], ['kokoro_am_adam', 'Adam · neural, on-device'], ['kokoro_af_bella', 'Bella · neural, on-device']];
+  /* Neural (Kokoro) voices run on this device. The full list comes from the Moonshine library the first time
+     Voice settings is opened (cached after that); these four are the fallback. Best-sounding voices go first. */
+  var NEURAL_TOP = ['am_michael', 'am_fenrir', 'bm_george', 'am_puck', 'bm_fable', 'bm_lewis', 'bm_daniel', 'af_heart', 'af_bella', 'bf_emma', 'af_nicole', 'bf_isabella', 'af_aoede', 'af_kore'];
+  var NEURAL_FEEL = { am_michael: 'warm, calm', am_fenrir: 'deep, confident', bm_george: 'mature', am_puck: 'lively', bm_fable: 'soft storyteller', bm_lewis: 'low', bm_daniel: 'low' };
+  var NEURAL = (T.store('jv-neural-list') || ['kokoro_am_michael', 'kokoro_am_fenrir', 'kokoro_bm_george', 'kokoro_am_puck', 'kokoro_bm_fable', 'kokoro_af_heart', 'kokoro_af_bella', 'kokoro_am_adam']);
+  function neuralLabel(id) {
+    var m = /^kokoro_([ab])([fm])_(\w+)$/.exec(id);
+    if (!m) return id.replace(/^kokoro_/, '').replace(/_/g, ' ');
+    var feel = NEURAL_FEEL[m[1] + m[2] + '_' + m[3]];
+    return m[3].charAt(0).toUpperCase() + m[3].slice(1) + ' · ' + (m[1] === 'b' ? 'British' : 'American') + ' ' + (m[2] === 'f' ? 'woman' : 'man') + (feel ? ' · ' + feel : '');
+  }
+  function isMale(id) { return /^kokoro_[ab]m_/.test(id); }
+  function sortNeural(list) {
+    var rank = function (id) { var i = NEURAL_TOP.indexOf(id.replace(/^kokoro_/, '')); return i < 0 ? 99 : i; };
+    return list.slice().sort(function (a, b) { return rank(a) - rank(b) || (a < b ? -1 : 1); });
+  }
+  var neuralListing = null;
+  function refreshNeural() {   // ask the library for every English Kokoro voice, once
+    if (neuralListing || !window.crossOriginIsolated) return neuralListing || Promise.resolve();
+    neuralListing = import(MOONSHINE_URL).then(function (M) { return M.TextToSpeech.voices({ language: 'en_us' }); }).then(function (vs) {
+      var ids = (vs || []).map(function (v) { return typeof v === 'string' ? v : v && (v.id || v.name || v.voice); })
+        .filter(function (id) { return /^kokoro_[ab][fm]_\w+$/.test(id || ''); });
+      if (ids.length) { NEURAL = ids; T.store('jv-neural-list', ids); loadVoices(); }
+    }).catch(function (e) { console.warn('Could not list neural voices', e); });
+    return neuralListing;
+  }
   function loadVoices() {
     var v = synth ? synth.getVoices().filter(function (x) { return /^en/i.test(x.lang); }) : [], sel = $('#jvVoice'), cur = sel.value || (T.store('jv-voice') || '');
-    var html = v.length ? '<optgroup label="Browser voices (instant)">' + v.map(function (x) { return '<option value="' + esc(x.name) + '">' + esc(x.name.replace(/Microsoft |Google | Online \(Natural\)/g, '').slice(0, 30)) + '</option>'; }).join('') + '</optgroup>' : '';
-    if (window.crossOriginIsolated) html += '<optgroup label="Moonshine neural voices">' + NEURAL.map(function (n) { return '<option value="mtts:' + n[0] + '">' + n[1] + '</option>'; }).join('') + '</optgroup>';
+    var human = /natural|neural|online|premium|enhanced|google/i;   // cloud voices that sound like a person
+    var nice = function (x) { return esc(x.name.replace(/Microsoft |Google | Online \(Natural\)| - English.*$/g, '').slice(0, 34)) + (x.lang ? ' · ' + esc(x.lang.replace(/^en-/, '')) : ''); };
+    var opt = function (x) { return '<option value="' + esc(x.name) + '">' + nice(x) + '</option>'; };
+    var nat = v.filter(function (x) { return human.test(x.name); }), basic = v.filter(function (x) { return !human.test(x.name); });
+    var html = '';
+    /* Always list the on-device voices. They only run on an isolated page (served over http://localhost or
+       GitHub Pages, not file://), so elsewhere they show greyed out with a hint. */
+    var iso = window.crossOriginIsolated, tail = iso ? ' · on your device (download once)' : ' · on your device (open over http://localhost to use)';
+    var nopt = function (id) { return '<option value="mtts:' + esc(id) + '"' + (iso ? '' : ' disabled') + '>' + esc(neuralLabel(id)) + '</option>'; }, all = sortNeural(NEURAL);
+    var men = all.filter(isMale), women = all.filter(function (id) { return !isMale(id); });
+    if (men.length) html += '<optgroup label="Human-like men' + tail + '">' + men.map(nopt).join('') + '</optgroup>';
+    if (women.length) html += '<optgroup label="Human-like women' + tail + '">' + women.map(nopt).join('') + '</optgroup>';
+    if (nat.length) html += '<optgroup label="Human-like · browser (online)">' + nat.map(opt).join('') + '</optgroup>';
+    if (basic.length) html += '<optgroup label="Basic · built into your computer">' + basic.map(opt).join('') + '</optgroup>';
     sel.innerHTML = html || '<option value="">Default</option>';
-    var pref = v.find(function (x) { return /Natural/i.test(x.name); }) || v.find(function (x) { return /(Ravi|Neerja|Prabhat|Heera|Guy|Ryan|UK English)/i.test(x.name); });
-    if (cur && [].some.call(sel.options, function (o) { return o.value === cur; })) sel.value = cur; else if (pref) sel.value = pref.name;
+    var pref = nat.find(function (x) { return /Natural/i.test(x.name) && /en-IN/i.test(x.lang); }) || nat.find(function (x) { return /Natural/i.test(x.name); }) || nat[0];
+    if (cur && [].some.call(sel.options, function (o) { return o.value === cur; })) sel.value = cur;
+    else if (window.crossOriginIsolated) sel.value = 'mtts:' + sortNeural(NEURAL)[0];
+    else if (pref) sel.value = pref.name;
     voiceNote();
   }
   function neural() { return /^mtts:/.test($('#jvVoice').value); }
-  function voiceNote() { $('#jvVoiceNote').textContent = neural() ? 'Neural voice: downloads once; each reply starts a few seconds later.' : ''; }
+  function voiceNote() {
+    var robotic = !neural() && !/natural|neural|online|premium|enhanced|google/i.test($('#jvVoice').value);
+    $('#jvVoiceNote').textContent = neural() ? 'Neural voice: runs on your device. It downloads once, and each reply starts a moment later.'
+      : robotic ? 'This is your computer\'s basic voice, so it sounds robotic. Pick a voice under "Human-like" for a more natural sound. Microsoft Edge adds free natural voices such as Neerja and Prabhat (Indian English), Aria and Guy.'
+      : 'Natural browser voice: sounds human, but needs an internet connection.';
+    if (!window.crossOriginIsolated) $('#jvVoiceNote').textContent += ' The on-device men\'s voices (Michael, Fenrir, George…) need this page served over http, not opened as a file: run "python -m http.server 8765" in the Techno folder and open http://localhost:8765/ai-prep.html.';
+  }
   function loadNeural() {
     if (!neural()) return Promise.resolve();
     var id = $('#jvVoice').value.slice(5);
@@ -229,6 +298,7 @@
 
   /* ================= Jarvis's ears: three interchangeable engines ================= */
   var Ear = { started: false, starting: null, muted: false, media: null };
+  var MIC = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
   var loadScript = function (u) { return new Promise(function (res, rej) { var s = document.createElement('script'); s.src = u; s.onload = res; s.onerror = function () { rej(new Error('Could not load ' + u)); }; document.head.appendChild(s); }); };
   var onHeard = function () {};
   var ENG = {
@@ -257,7 +327,9 @@
         check: function () { return Promise.resolve(window.crossOriginIsolated ? [true, 'Ready'] : [false, window.isSecureContext ? 'Reload once' : 'Needs HTTPS']); },
         start: function () {
           return import(MOONSHINE_URL).then(function (M) {
-            mic = new M.MicTranscriber().language('en').modelArch(M.ModelArch.SmallStreaming)
+            var arch = $('#jvSttModel').value === 'small' ? M.ModelArch.SmallStreaming : M.ModelArch.MediumStreaming;
+            mic = new M.MicTranscriber().language('en').modelArch(arch)
+              .audioConstraints(MIC)   // echo cancellation + noise suppression: Jarvis should not hear itself or the room
               .onProgress(function (f) { status('Downloading the speech model… ' + Math.round(f * 100) + '%'); })
               .onText(function (t) { if (live) onHeard(t, false); })
               .onLine(function (l) { if (live && l.text && l.text.trim()) onHeard(l.text, true); })
@@ -290,7 +362,7 @@
             };
             loadScript(SHERPA_BASE + 'sherpa-onnx-asr.js').then(function () { return loadScript(SHERPA_BASE + 'sherpa-onnx-wasm-main-asr.js'); }).catch(rej);
           });
-          return boot.then(function () { return navigator.mediaDevices.getUserMedia({ audio: true }); }).then(function (media) {
+          return boot.then(function () { return navigator.mediaDevices.getUserMedia({ audio: MIC }); }).then(function (media) {
             Ear.media = media; ctx = new AudioContext({ sampleRate: 16000 }); src = ctx.createMediaStreamSource(media);
             proc = ctx.createScriptProcessor(4096, 1, 1); stream = rec.createStream();
             proc.onaudioprocess = function (e) {
@@ -330,7 +402,9 @@
   }
 
   /* ================= turn-taking: listen until the speaker pauses ================= */
-  var turn = null, SILENCE = { browser: 1700, moonshine: 1500, sherpa: 900 };
+  /* How long a pause ends your answer. Too short and Jarvis cuts in while you think, so the default is 2.2 s. */
+  var turn = null, WAIT = { short: 1200, normal: 2200, long: 3500 };
+  function silenceMs() { return WAIT[$('#jvWait').value] || WAIT.normal; }
   function listen() {
     return new Promise(function (resolve) {
       turn = { finals: '', partial: '', timer: null, t0: Date.now(), done: resolve };
@@ -345,7 +419,8 @@
     var shown = (t.finals + t.partial).trim();
     if (ui === 'vm') $('#jvCapMe').textContent = shown; else if (ui === 'coding') $('#jvCoachHeard').textContent = shown; else $('#jvAskIn').value = shown;
     clearTimeout(t.timer);
-    if (t.finals.trim()) t.timer = setTimeout(function () { finishTurn((t.finals + t.partial).trim()); }, SILENCE[engine]);
+    // a final line ends the turn after the pause; a long half-heard line does too, so a missing "final" never hangs
+    if (t.finals.trim() || t.partial.split(/\s+/).length > 3) t.timer = setTimeout(function () { finishTurn((t.finals + t.partial).trim()); }, silenceMs() + (t.finals.trim() ? 0 : 1200));
   };
   function finishTurn(text) {
     var t = turn; if (!t || !text) return; turn = null; clearTimeout(t.timer); ears.pause();
@@ -481,6 +556,7 @@
   /* An endless question source: each call returns the next item, or null when nothing is left. */
   function makeQueue(pin) {
     var used = {}, count = 0, si = 0, text = $('#jvSrc').value, skills = detectSkills(text), storyDone = mode !== 'resume' || !!pin;
+    var introDone = mode !== 'resume' || !!pin;   // resume rounds open with "Tell me about yourself"
     if (mode === 'jd') { var must = text.split(/nice to have/i)[0]; skills.sort(function (a, b) { return (b[1].test(must) ? 1 : 0) - (a[1].test(must) ? 1 : 0); }); }
     var behav = BEHAV.test(text);
     return function next() {
@@ -491,6 +567,12 @@
         return Promise.resolve(nx ? { kind: 'bank', q: nx } : null);
       }
       if (mode === 'resume' || mode === 'jd') {
+        if (!introDone) {
+          introDone = true;
+          return Promise.resolve({ kind: 'story', title: 'Tell me about yourself', skill: 'Introduction',
+            ask: 'Let\'s start with a quick introduction. Tell me about yourself: your current role, the work you are most proud of, and what you are looking for next.',
+            info: { terms: MY_INTRO.terms.slice(), ideas: MY_INTRO.ideas.slice(), summary: MY_INTRO.summary, deep: '', code: '' } });
+        }
         if (!storyDone) {
           storyDone = true; var line = storyLine(text);
           if (line) return Promise.resolve({ kind: 'story', title: 'From your resume: "' + line + '"', ask: 'Let\'s start with your resume. You wrote: ' + line + '. Walk me through it. What was the problem, what did you do, and how did you measure the result?',
@@ -1015,7 +1097,7 @@
         if (miss.length) L.push('**To work on:** ' + miss.join('; '));
       }
       if (r && r.s.total < 6 && it.q) weak[trackName(it.q)] = 1;
-      if (it.kind !== 'coding' && it.info && it.info.summary) L.push('**Techno answer, in short:** ' + it.info.summary.slice(0, 700));
+      if (it.kind !== 'coding' && it.info && it.info.summary) L.push((it.skill === 'Introduction' ? '**Your model answer:** ' : '**Techno answer, in short:** ') + it.info.summary.slice(0, 700));
       if (it.deepSaid) L.push('**Deeper:** ' + it.deepSaid.slice(0, 700));
       if (it.q) L.push('[Read the full answer](' + qURL(it.q[3]) + ')');
       L.push('');
@@ -1026,18 +1108,57 @@
     if (S.res.some(function (x) { return x.s.total < 6 && x.it.q; })) L.push('- Add the weak questions to your Review list from the report.');
     return L.join('\n');
   }
+  /* Notes markdown -> chat rounds (interviewer / you bubbles, covered and missed marks).
+     Works from the markdown, so sessions saved before this layout render the same way. */
   function mdHtml(md) {
     var inline = function (s) { return esc(s).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/_([^_]+)_/g, '<i>$1</i>').replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>'); };
-    var out = [], code = null;
+    var AV = { j: '<span class="jvd-av"><svg class="i sm"><use href="#i-spark"/></svg></span>', me: '<span class="jvd-av me"><svg class="i sm"><use href="#i-user"/></svg></span>' };
+    var out = [], code = null, round = null, plain = false;
+    function msg(who, label, html, cls) {
+      out.push('<div class="jvd-msg' + (who === 'me' ? ' me' : '') + (cls ? ' ' + cls : '') + '">' + AV[who === 'me' ? 'me' : 'j'] +
+        '<div><div class="jvd-who">' + label + '</div><div class="jvd-bub">' + html + '</div></div></div>');
+    }
+    function marks() {
+      if (!round || !round.marks.length) return;
+      out.push('<div class="jv-marks jvd-marks">' + round.marks.map(function (m) { return '<span class="' + m[0] + '">' + (m[0] === 'ok' ? '✓ ' : m[0] === 'bad' ? '✕ ' : '! ') + inline(m[1]) + '</span>'; }).join('') + '</div>');
+      round.marks = [];
+    }
+    function ask() { if (round && !round.asked) { round.asked = true; msg('j', 'Interviewer', inline(round.q)); } }
+    function close() { if (round) { marks(); out.push('</div></div>'); round = null; } }
+    function field(l, name) { var m = l.match(new RegExp('^\\*\\*' + name + ':?\\*\\*:?\\s*(.*)$')); return m ? m[1] : null; }
     md.split('\n').forEach(function (l) {
-      if (/^```/.test(l)) { if (code) { out.push('<pre class="jv-bub" style="margin:6px 0">' + esc(code.join('\n')) + '</pre>'); code = null; } else code = []; return; }
+      if (/^```/.test(l)) {
+        if (code) { marks(); out.push('<pre class="jvd-code">' + esc(code.join('\n')) + '</pre>'); code = null; } else code = [];
+        return;
+      }
       if (code) { code.push(l); return; }
-      if (/^# /.test(l)) return;
-      if (/^## /.test(l)) out.push('<h4>' + inline(l.slice(3)) + '</h4>');
-      else if (/^- /.test(l)) out.push('<p>• ' + inline(l.slice(2)) + '</p>');
-      else if (/^\*\*Your answer:\*\*/.test(l)) out.push('<p class="jv-ans">' + inline(l.replace(/^\*\*Your answer:\*\* /, '')) + '</p>');
-      else if (l.trim()) out.push('<p>' + inline(l) + '</p>');
+      if (/^# /.test(l) || !l.trim()) return;
+      var h = l.match(/^## (?:(\d+)\. )?(.*?)(?: \((\d+(?:\.\d+)?)\/10\))?$/);
+      if (h) {
+        close();
+        if (!h[1]) { plain = true; out.push('<h4>' + inline(h[2]) + '</h4>'); return; }  // "Next steps"
+        plain = false;
+        round = { q: h[2], asked: false, marks: [] };
+        out.push('<div class="jvd-round"><div class="jvd-rh"><span class="jvd-n">' + h[1] + '</span><b>' + inline(h[2]) + '</b><span style="flex:1"></span>' +
+          (h[3] ? '<span class="jv-chip ' + band(+h[3]) + '">' + h[3] + '/10</span>' : '') + '</div><div class="jvd-chat">');
+        return;
+      }
+      if (!round || plain) { out.push(/^- /.test(l) ? '<p>• ' + inline(l.slice(2)) + '</p>' : '<p class="jvd-meta">' + inline(l) + '</p>'); return; }
+      var v;
+      if ((v = field(l, 'Asked')) !== null) { round.asked = true; msg('j', 'Interviewer', inline(v)); }
+      else if ((v = field(l, 'Your answer')) !== null) { ask(); msg('me', 'You', inline(v), v === '(skipped)' ? 'skip' : ''); }
+      else if ((v = field(l, 'Your approach')) !== null) { ask(); msg('me', 'You · approach', inline(v)); }
+      else if (field(l, 'Your code') !== null) { ask(); }
+      else if ((v = field(l, 'Follow-up')) !== null) { marks(); msg('j', 'Interviewer · follow-up', inline(v)); }
+      else if ((v = field(l, 'Covered')) !== null) v.split(/,\s*/).forEach(function (x) { if (x) round.marks.push(['ok', x]); });
+      else if ((v = field(l, 'To work on')) !== null) v.split(/;\s*/).forEach(function (x) { if (x) round.marks.push(['bad', x]); });
+      else if (/^- [✓✗!] /.test(l)) round.marks.push([l[2] === '✓' ? 'ok' : l[2] === '✗' ? 'bad' : 'warn', l.slice(4)]);
+      else if ((v = field(l, 'Techno answer, in short')) !== null) { ask(); marks(); msg('j', 'Techno answer', inline(v), 'ref'); }
+      else if ((v = field(l, 'Your model answer')) !== null) { ask(); marks(); msg('j', 'Your model answer', inline(v), 'ref'); }
+      else if ((v = field(l, 'Deeper')) !== null) { ask(); marks(); msg('j', 'Jarvis · deeper', inline(v), 'ref'); }
+      else { ask(); marks(); out.push('<p class="jvd-meta">' + inline(l) + '</p>'); }
     });
+    close();
     return out.join('');
   }
   function sessions() { return T.store('jv-sessions') || []; }
@@ -1119,6 +1240,10 @@
   function pickEngine(k) { if (Ear.started && k !== engine) ears.stop(); engine = k; $$('.jv-eopt').forEach(function (o) { o.classList.toggle('on', o.dataset.eng === k); }); if (k) T.store('jv-engine', k); }
 
   $$('.jv-xcard').forEach(function (b) { b.onclick = function () { showX(b.dataset.x); }; });
+  // showcase card button: open the mock interview studio and bring it into view
+  $$('[data-start-mock]').forEach(function (b) {
+    b.onclick = function () { showX('interview'); $('#jvInterview').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  });
   $$('#jvInterview .jv-seg [data-mode]').forEach(function (b) {
     b.onclick = function () { if (pinned) { pinned = null; $('#jvPicked').hidden = true; } setMode(b.dataset.mode); };
   });
@@ -1127,7 +1252,18 @@
   $('#jvList').addEventListener('input', function () { var n = myList().length; $('#jvListInfo').textContent = n ? n + ' problem' + (n > 1 ? 's' : '') + '. Jarvis takes them one by one and matches each to a Techno solution when there is one.' : 'One problem per line.'; try { localStorage.setItem('jv-mylist', $('#jvList').value); } catch (e) {} });
   try { $('#jvList').value = localStorage.getItem('jv-mylist') || ''; } catch (e) {}
   $$('.jv-eopt').forEach(function (o) { o.onclick = function () { if (!o.disabled) pickEngine(o.dataset.eng); }; });
-  $$('[data-gear]').forEach(function (g) { g.onclick = function () { $('#jvPop').hidden = false; }; });
+  $$('[data-gear]').forEach(function (g) { g.onclick = function () { $('#jvPop').hidden = false; refreshNeural(); }; });
+  $('#jvVoiceTest').onclick = function () {
+    var b = this; b.disabled = true;
+    hush();
+    loadNeural().then(function () { return say('Hi, I\'m Jarvis. Let\'s start with a quick introduction. Tell me about yourself.'); })
+      .then(function () { b.disabled = false; }, function () { b.disabled = false; });
+  };
+  // listening options, remembered in this browser; a new accuracy model reloads the ears on the next turn
+  if (T.store('jv-stt-model')) $('#jvSttModel').value = T.store('jv-stt-model');
+  if (T.store('jv-wait')) $('#jvWait').value = T.store('jv-wait');
+  $('#jvSttModel').onchange = function () { T.store('jv-stt-model', this.value); if (engine === 'moonshine') ears.stop(); };
+  $('#jvWait').onchange = function () { T.store('jv-wait', this.value); };
   $('#jvPop').addEventListener('click', function (e) { if (e.target === $('#jvPop') || e.target.closest('[data-pop-close]')) $('#jvPop').hidden = true; });
   $('#jvSrc').addEventListener('input', function () { showFound(); try { sessionStorage.setItem('jarvis-src', JSON.stringify({ mode: mode, text: $('#jvSrc').value })); } catch (e) {} });
   ['#jvTrack', '#jvQuery', '#jvRev'].forEach(function (s) { $(s).addEventListener('input', countMatches); });
