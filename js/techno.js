@@ -103,7 +103,7 @@
   function mmdInit() {
     var dark = isDark();
     window.mermaid.initialize({
-      startOnLoad: false, securityLevel: 'strict', theme: 'base', fontFamily: 'Geist, Inter, system-ui, sans-serif',
+      startOnLoad: false, securityLevel: 'strict', theme: 'base', fontFamily: '"Geist Mono", "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace',
       themeVariables: {
         darkMode: dark, fontSize: '14px',
         background: 'transparent',
@@ -149,7 +149,7 @@
       // wait for the icon fonts so Mermaid measures labels with their icons
       var fontsReady = (D.fonts && D.fonts.load) ? Promise.all([
         D.fonts.load('900 16px "Font Awesome 6 Free"'), D.fonts.load('400 16px "Font Awesome 6 Brands"'),
-        D.fonts.load('500 14px Geist')]).catch(function () {}) : Promise.resolve();
+        D.fonts.load('500 14px "Geist Mono"')]).catch(function () {}) : Promise.resolve();
       var timeout = new Promise(function (r) { setTimeout(r, 2500); });
       Promise.race([fontsReady, timeout]).then(function () { mmdInit(); mmdRun(D.querySelectorAll('pre.mermaid')); });
     };
@@ -233,13 +233,38 @@
   D.querySelectorAll('[data-search]').forEach(function (b) { b.addEventListener('click', openPal); });
 
   /* ---------- Jarvis ---------- */
-  var jHTML = '<button class="jfab" type="button" data-jarvis aria-label="Open Jarvis"><span class="orb"><span class="core">' + ic('spark') + '</span></span>Ask Jarvis<span class="kbd">Ctrl J</span></button>' +
+  /* Jarvis hub (ai-prep.html): voice search, mock interview, coding round. On a question page it opens on that question. */
+  function voiceURL(mode, extra) {
+    var qid = D.body.getAttribute('data-qid');
+    return ROOT + 'ai-prep.html' + (qid ? '?q=' + encodeURIComponent(qid) + (extra || '') : mode ? '?mode=' + mode : '');
+  }
+  Techno.voiceURL = voiceURL;
+  (function voiceEntries() {
+    function btn(label, href, primary, icon) {
+      var a = D.createElement('a'); a.className = 'btn' + (primary ? ' primary' : ''); a.href = href;
+      a.innerHTML = ic(icon || 'mic') + label; return a;
+    }
+    var acts = D.querySelector('.panel.actions');
+    if (acts && D.body.getAttribute('data-qid')) {
+      acts.appendChild(btn('Answer it out loud', voiceURL()));
+      if (D.body.getAttribute('data-track') === 'cs' && D.querySelector('article pre code')) acts.appendChild(btn('Practise coding it', voiceURL('', '&x=coding'), false, 'code'));
+    }
+    [['cvRun', 'cvText', 'resume'], ['jdRun', 'jdText', 'jd']].forEach(function (p) {
+      var run = D.getElementById(p[0]), src = D.getElementById(p[1]);
+      if (!run || !src) return;
+      var b = btn('Interview me by voice', voiceURL(p[2]));
+      b.style.marginLeft = '8px';
+      b.addEventListener('click', function () { try { sessionStorage.setItem('jarvis-src', JSON.stringify({ mode: p[2], text: src.value })); } catch (e) {} });
+      run.insertAdjacentElement('afterend', b);
+    });
+  })();
+  var jHTML = '<button class="jfab" type="button" data-jarvis aria-label="Open Jarvis" title="Ask Jarvis (Ctrl J)"><span class="orb"><span class="core">' + ic('spark') + '</span></span><span class="jl">Ask Jarvis</span><span class="kbd">Ctrl J</span></button>' +
     '<div class="jscrim" hidden></div><aside class="jdrawer" hidden aria-label="Jarvis assistant">' +
-    '<div class="jhead"><span class="orb lg" style="--s:44px"><span class="core">' + ic('spark') + '</span></span><div><h3>Jarvis</h3><small><span class="live" style="font-size:12px">Ready</span> · your interview copilot</small></div><button class="icon-btn x" type="button" data-jclose aria-label="Close Jarvis">' + ic('x') + '</button></div>' +
+    '<div class="jhead"><span class="orb lg" style="--s:44px"><span class="core">' + ic('spark') + '</span></span><div><h3>Jarvis</h3><small><span class="live" style="font-size:12px">Ready</span> · your interview copilot</small></div><button class="icon-btn" type="button" data-jspk aria-pressed="false" title="Read Jarvis replies aloud" aria-label="Read replies aloud">' + ic('play') + '</button><a class="icon-btn" data-jvoice href="' + voiceURL() + '" title="Open Jarvis voice mode" aria-label="Open Jarvis voice mode">' + ic('spark') + '</a><button class="icon-btn x" type="button" data-jclose aria-label="Close Jarvis">' + ic('x') + '</button></div>' +
     '<div class="jctx">' + ic('doc', 'sm') + '<span>Looking at: <b data-jctx></b></span></div>' +
     '<div class="jmodes"><button type="button" class="on" data-m="explain">' + ic('bulb') + 'Explain</button><button type="button" data-m="quiz">' + ic('target') + 'Quiz me</button><button type="button" data-m="mock">' + ic('mic') + 'Mock round</button><button type="button" data-m="plan">' + ic('cal') + 'Plan</button></div>' +
     '<div class="jthread" data-jthread></div><div class="jsugg" data-jsugg></div>' +
-    '<div class="jcomp"><div class="jbox"><label for="jInput" class="sr">Message Jarvis</label><textarea id="jInput" rows="1" placeholder="Ask about any topic, e.g. kafka ordering"></textarea><button class="btn primary" type="button" data-jsend aria-label="Send" style="padding:8px 12px">' + ic('arrow') + '</button></div>' +
+    '<div class="jcomp"><div class="jbox"><label for="jInput" class="sr">Message Jarvis</label><button class="icon-btn" type="button" data-jmic title="Ask by voice" aria-label="Ask by voice" style="flex-shrink:0">' + ic('mic') + '</button><textarea id="jInput" rows="1" placeholder="Ask or tap the mic, e.g. kafka ordering"></textarea><button class="btn primary" type="button" data-jsend aria-label="Send" style="padding:8px 12px">' + ic('arrow') + '</button></div>' +
     '<div class="jfoot"><span>' + ic('lock', 'sm') + 'Runs in your browser on the Techno question bank</span></div></div></aside>';
   var holder = D.createElement('div'); holder.innerHTML = jHTML;
   while (holder.firstChild) D.body.appendChild(holder.firstChild);
@@ -248,7 +273,7 @@
   var SUGG = {
     explain: ['Explain this page simply', 'HashMap internals', 'Saga vs 2PC', 'What is RAG?'],
     quiz: ['Quiz me on this track', 'Only Advanced questions', 'Quiz my review list'],
-    mock: ['Start a 5-question round', 'Advanced round', 'Behavioural round'],
+    mock: ['Start a 5-question round', 'Advanced round', 'Behavioural round', 'Voice interview'],
     plan: ['What should I do today?', 'Show my progress']
   };
   function ctxName() {
@@ -259,11 +284,38 @@
     var me = who === 'me';
     jT.insertAdjacentHTML('beforeend', '<div class="msg' + (me ? ' me' : '') + '"><span class="av">' + ic(me ? 'user' : 'spark') + '</span><span class="who2">' + (me ? 'YOU' : 'JARVIS') + '</span><div class="b">' + h + '</div></div>');
     jT.scrollTop = jT.scrollHeight;
+    if (!me && jSpeak) speakOut(h);
+  }
+  /* voice in the Jarvis chat: speak replies, and listen with the browser's speech recognition */
+  var jSpeak = store('jv-chat-speak') === true, jRec = null;
+  function speakOut(html) {
+    if (!window.speechSynthesis) return;
+    var d = D.createElement('div'); d.innerHTML = html;
+    d.querySelectorAll('.score,.sres-list a:nth-child(n+4)').forEach(function (e) { e.remove(); });
+    d.querySelectorAll('.sres-list a').forEach(function (a) { a.textContent = (a.querySelector('b') || a).textContent + '. '; });
+    var text = d.textContent.replace(/\s+/g, ' ').trim().slice(0, 420);
+    speechSynthesis.cancel();
+    var u = new SpeechSynthesisUtterance(text), v = speechSynthesis.getVoices().find(function (x) { return x.name === store('jv-voice'); });
+    if (v) u.voice = v; speechSynthesis.speak(u);
+  }
+  function paintJSpk() { var b = D.querySelector('[data-jspk]'); if (b) { b.setAttribute('aria-pressed', jSpeak); b.style.color = jSpeak ? 'var(--fg)' : 'var(--subtle)'; b.style.borderColor = jSpeak ? 'var(--glass-line-hi)' : ''; } }
+  function jListen() {
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition, b = D.querySelector('[data-jmic]');
+    if (!SR) { location.href = voiceURL(); return; }   // no browser speech recognition: use the full voice page (on-device engines)
+    if (jRec) { jRec.stop(); return; }
+    if (window.speechSynthesis) speechSynthesis.cancel();
+    jRec = new SR(); jRec.lang = 'en-IN'; jRec.interimResults = true; jRec.continuous = false;
+    b.style.background = 'var(--bad)'; b.style.color = '#fff';
+    var finalT = '';
+    jRec.onresult = function (e) { var t = ''; for (var i = 0; i < e.results.length; i++) { t += e.results[i][0].transcript; if (e.results[i].isFinal) finalT = t; } jIn.value = t; };
+    jRec.onend = function () { b.style.background = ''; b.style.color = ''; jRec = null; if ((finalT || jIn.value).trim()) send(finalT || jIn.value); };
+    jRec.onerror = function () { jIn.placeholder = 'Microphone unavailable. Type your question.'; };
+    try { jRec.start(); } catch (e) { jRec = null; }
   }
   function sugg() {
     var box = D.querySelector('[data-jsugg]');
     box.innerHTML = SUGG[mode].map(function (s) { return '<button type="button">' + s + '</button>'; }).join('');
-    box.querySelectorAll('button').forEach(function (b) { b.onclick = function () { send(b.textContent); }; });
+    box.querySelectorAll('button').forEach(function (b) { b.onclick = function () { if (b.textContent === 'Voice interview') location.href = voiceURL(); else send(b.textContent); }; });
   }
   function pick(db, filter, n) {
     var pool = []; db.q.forEach(function (q, i) { if (filter(q)) pool.push(i); });
@@ -341,6 +393,9 @@
   D.addEventListener('click', function (e) { var b = e.target.closest('[data-jarvis]'); if (b) { e.preventDefault(); openJ(); } });
   D.querySelector('[data-jclose]').onclick = closeJ; jS.onclick = closeJ;
   D.querySelector('[data-jsend]').onclick = function () { send(jIn.value); };
+  D.querySelector('[data-jmic]').onclick = jListen;
+  D.querySelector('[data-jspk]').onclick = function () { jSpeak = !jSpeak; store('jv-chat-speak', jSpeak); paintJSpk(); if (!jSpeak && window.speechSynthesis) speechSynthesis.cancel(); };
+  paintJSpk();
   jIn.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(jIn.value); } });
   D.querySelectorAll('.jmodes button').forEach(function (b) {
     b.onclick = function () { mode = b.dataset.m; mock = null; D.querySelectorAll('.jmodes button').forEach(function (x) { x.classList.toggle('on', x === b); }); sugg(); };

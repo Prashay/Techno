@@ -1,0 +1,626 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jarvis Voice Mode</title>
+<style>
+:root{
+  --bg:#08090a; --surface:#0f1011; --surface-2:#151618; --surface-3:#1b1c1f;
+  --line:#23252a; --line-strong:#34343a;
+  --fg:#f7f8f8; --fg-2:#d0d6e0; --muted:#8a8f98; --subtle:#62666d;
+  --accent:#5e6ad2; --accent-hi:#828fff; --accent-soft:rgba(94,106,210,.16);
+  --ok:#3fb862; --ok-soft:rgba(63,184,98,.14); --warn:#e0a43a; --warn-soft:rgba(224,164,58,.14);
+  --bad:#eb5f5f; --bad-soft:rgba(235,95,95,.14);
+  --c2:#26b5ce; --c5:#d4688f; --c6:#a26ee0; --code:#0b0c0d;
+  --f:"Geist","Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"Geist Mono","JetBrains Mono",ui-monospace,Consolas,monospace;
+  color-scheme:dark;
+}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]){
+  --bg:#fafafa; --surface:#fff; --surface-2:#f4f4f5; --surface-3:#ececee; --line:#e8e8ea; --line-strong:#d4d4d8;
+  --fg:#171717; --fg-2:#3a3a3d; --muted:#626268; --subtle:#8f8f95;
+  --accent:#5160d6; --accent-hi:#3f4cc0; --accent-soft:rgba(81,96,214,.10);
+  --ok:#1f8f45; --ok-soft:rgba(31,143,69,.10); --warn:#a8650a; --warn-soft:rgba(168,101,10,.10);
+  --bad:#c93434; --bad-soft:rgba(201,52,52,.09); --code:#f6f6f7; color-scheme:light;}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 var(--f)}
+.wrap{max-width:1000px;margin:0 auto;padding:28px 16px 60px}
+.tag{display:inline-flex;gap:6px;align-items:center;font:600 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--accent-hi);background:var(--accent-soft);padding:4px 9px;border-radius:99px}
+h1{font-size:28px;letter-spacing:-.02em;margin:12px 0 4px} h2{font-size:17px;margin:0 0 10px}
+.lead{color:var(--muted);margin:0 0 20px;max-width:680px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:14px}
+.modes{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
+@media(max-width:760px){.modes{grid-template-columns:1fr 1fr}}
+.mode{text-align:left;cursor:pointer;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;color:inherit;font:inherit}
+.mode:hover{border-color:var(--line-strong)} .mode.on{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.mode b{display:block;margin:6px 0 2px}.mode small{color:var(--muted);font-size:12.5px}
+.ico{font-size:20px}
+label.l{display:block;font:600 11.5px var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:0 0 6px}
+textarea,select,input[type=text]{width:100%;background:var(--surface-2);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:9px 11px;font:14px/1.5 var(--f)}
+textarea{min-height:140px;resize:vertical}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-top:12px}.row>div{flex:1;min-width:150px}
+.btn{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line-strong);background:var(--surface-2);color:var(--fg);padding:9px 14px;border-radius:10px;font:500 14px var(--f);cursor:pointer;white-space:nowrap}
+.btn:hover{background:var(--surface-3)} .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{font:500 12px var(--mono);padding:3px 9px;border-radius:99px;background:var(--surface-3);color:var(--fg-2);border:1px solid var(--line)}
+.chip.ok{background:var(--ok-soft);color:var(--ok);border-color:transparent}.chip.bad{background:var(--bad-soft);color:var(--bad);border-color:transparent}
+.chip.warn{background:var(--warn-soft);color:var(--warn);border-color:transparent}
+.note{font-size:13px;color:var(--muted)}
+.hide{display:none!important}
+.eng{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+@media(max-width:760px){.eng{grid-template-columns:1fr}}
+.eopt{border:1px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer;background:var(--surface-2)}
+.eopt.on{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.eopt b{font-size:14px}.eopt small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.eopt .st{display:block;font:500 11.5px var(--mono);margin-top:6px}
+.st.ok{color:var(--ok)}.st.bad{color:var(--bad)}.st.warn{color:var(--warn)}
+pre.setup{background:var(--code);border:1px solid var(--line);border-radius:10px;padding:10px;font:12px/1.5 var(--mono);overflow:auto;white-space:pre}
+/* ---------- voice mode overlay ---------- */
+.vm{position:fixed;inset:0;z-index:20;background:var(--bg);display:flex;flex-direction:column}
+.vtop{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.vtop .t{font-weight:600}.vtop .sp{flex:1}
+.vbody{flex:1;display:flex;min-height:0}
+.vmain{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:16px;min-width:0}
+.codep{flex:0 0 44%;max-width:560px;min-width:0;border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.codep .h{padding:10px 14px;font:600 12px var(--mono);color:var(--muted);border-bottom:1px solid var(--line)}
+.codep pre{margin:0;flex:1;overflow:auto;padding:14px;background:var(--code);font:12.5px/1.6 var(--mono);white-space:pre}
+@media(max-width:820px){.vbody{flex-direction:column}.codep{width:100%;max-width:none;max-height:38vh;border-right:0;border-bottom:1px solid var(--line)}}
+.orb{--s:min(190px,42vw);width:var(--s);height:var(--s);border-radius:50%;position:relative;cursor:pointer;border:0;padding:0;
+  background:conic-gradient(from 0deg,var(--accent),var(--c2),var(--c6),var(--c5),var(--accent));animation:spin 7s linear infinite;
+  transition:transform .12s ease-out}
+.orb::after{content:"";position:absolute;inset:8px;border-radius:50%;background:var(--bg)}
+.orb .in{position:absolute;inset:0;z-index:1;display:grid;place-items:center;animation:spin 7s linear infinite reverse}
+.bars{display:flex;gap:5px;align-items:center;height:56px}
+.bars i{width:6px;border-radius:3px;background:var(--accent-hi);height:6px;transition:height .09s}
+.orb.listening{background:conic-gradient(from 0deg,var(--ok),var(--c2),var(--ok))}
+.orb.listening .bars i{background:var(--ok)}
+.orb.thinking,.orb.loading{animation-duration:1.2s}.orb.thinking .in,.orb.loading .in{animation-duration:1.2s}
+.orb.paused{filter:grayscale(1);opacity:.6}
+@keyframes spin{to{transform:rotate(360deg)}}
+.state{font:600 12px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.cap{max-width:680px;text-align:center;min-height:120px}
+.cap .j{font-size:19px;line-height:1.5;color:var(--fg)}
+.cap .me{margin-top:12px;font-size:16px;color:var(--ok);font-style:italic}
+.cap .qt{font:600 11px var(--mono);letter-spacing:.08em;color:var(--accent-hi);text-transform:uppercase;margin-bottom:6px}
+.vbar{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:12px 16px;border-top:1px solid var(--line)}
+.rbtn{width:52px;height:52px;border-radius:50%;border:1px solid var(--line-strong);background:var(--surface-2);color:var(--fg);font-size:19px;cursor:pointer;display:grid;place-items:center}
+.rbtn:hover{background:var(--surface-3)}.rbtn.red{background:var(--bad);border-color:var(--bad);color:#fff}
+.rbtn.off{background:var(--bad-soft);color:var(--bad);border-color:transparent}
+.rlbl{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;color:var(--muted)}
+.typebar{display:flex;gap:8px;padding:0 16px 12px;max-width:760px;margin:0 auto;width:100%}
+.typebar input{flex:1}
+.drawer{width:380px;border-left:1px solid var(--line);overflow:auto;padding:14px;background:var(--surface)}
+@media(max-width:1100px){.drawer{position:fixed;inset:57px 0 0 auto;width:min(380px,92vw);z-index:3;box-shadow:-12px 0 40px rgba(0,0,0,.35)}}
+.vmain{min-width:280px}
+.orb{--s:min(180px,26vh,42vw)}
+.msg{padding:9px 12px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line);margin-bottom:10px;font-size:14px}
+.msg.me{background:var(--accent-soft);border-color:transparent}
+.msg .who{font:600 10px var(--mono);letter-spacing:.1em;color:var(--muted);margin-bottom:3px}
+.msg.fb{border-left:3px solid var(--accent)}
+.scores{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:7px 0}
+.sc{background:var(--surface-3);border-radius:8px;padding:5px;text-align:center}.sc b{display:block;font-size:16px}.sc small{font-size:10.5px;color:var(--muted)}
+a{color:var(--accent-hi)}
+.big{font-size:56px;font-weight:700;letter-spacing:-.03em;line-height:1}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{padding:9px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font:600 11px var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+</style>
+</head>
+<body>
+<div class="wrap" id="home">
+  <span class="tag">● Sample · voice mode · uses the real Techno bank</span>
+  <h1>Jarvis Voice Mode</h1>
+  <p class="lead">A hands-free interview. Jarvis picks questions from Techno's <b id="bankN">…</b> questions, speaks them, listens until you stop talking, then scores you against that question's key points. Tap the orb to interrupt. Say <i>"repeat"</i>, <i>"hint"</i>, <i>"skip"</i> or <i>"end interview"</i> at any time.</p>
+
+  <section id="setup">
+    <div class="modes">
+      <button class="mode on" data-mode="resume"><span class="ico">📄</span><b>Resume</b><small>Your projects, then bank questions on your skills</small></button>
+      <button class="mode" data-mode="jd"><span class="ico">🎯</span><b>Job description</b><small>Must-have skills first, nice-to-have after</small></button>
+      <button class="mode" data-mode="topic"><span class="ico">🎓</span><b>Topic trainer</b><small>Jarvis teaches from the answer, you explain it back</small></button>
+      <button class="mode" data-mode="code"><span class="ico">⌨️</span><b>Code walkthrough</b><small>Explain a snippet from a Techno answer</small></button>
+    </div>
+
+    <div class="card">
+      <div id="srcBox">
+        <label class="l" for="src" id="srcLbl">Paste your resume</label>
+        <textarea id="src"></textarea>
+        <div class="chips" id="found"></div>
+      </div>
+      <div id="topicBox" class="hide">
+        <div class="row" style="margin-top:0">
+          <div><label class="l" for="track">Track</label><select id="track"></select></div>
+          <div><label class="l" for="query">Focus (optional)</label><input type="text" id="query" placeholder="e.g. kafka ordering, deadlock, RAG"></div>
+        </div>
+        <label class="note" style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="teach" checked> Teach me first, then I explain it back</label>
+        <label class="note" style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" id="revOnly"> Only questions on my Review list</label>
+        <div class="note" id="matchN" style="margin-top:6px"></div>
+      </div>
+      <div class="row">
+        <div><label class="l" for="nq">Questions</label><select id="nq"><option>3</option><option selected>5</option><option>8</option></select></div>
+        <div><label class="l" for="lvl">Level</label><select id="lvl"><option value="">Mixed</option><option value="b">Beginner</option><option value="i" selected>Intermediate</option><option value="a">Advanced</option></select></div>
+        <div><label class="l" for="voice">Jarvis voice</label><select id="voice"></select></div>
+        <div><label class="l" for="rate">Speed</label><select id="rate"><option value=".9">Slow</option><option value="1" selected>Normal</option><option value="1.12">Fast</option></select></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Speech-to-text engine ("Jarvis's ears")</h2>
+      <div class="eng">
+        <div class="eopt on" data-eng="browser"><b>Browser built-in</b><small>Instant. Chrome/Edge only. Audio goes to Google/Microsoft.</small><span class="st" id="st-browser"></span></div>
+        <div class="eopt" data-eng="moonshine"><b>Moonshine</b><small>On-device, live streaming. MIT. Downloads the model on first use.</small><span class="st" id="st-moonshine"></span></div>
+        <div class="eopt" data-eng="sherpa"><b>sherpa-onnx</b><small>On-device Zipformer with built-in end-of-speech detection. Apache-2.0. Self-hosted bundle.</small><span class="st" id="st-sherpa"></span></div>
+      </div>
+      <div id="sherpaHelp" class="hide" style="margin-top:12px">
+        <div class="note" style="margin-bottom:6px">sherpa-onnx has no CDN build. Put the official prebuilt bundle (167 MB) in the git-ignored <code>local-media</code> folder:</div>
+<pre class="setup">New-Item -ItemType Directory -Force local-media\sherpa-onnx\asr
+Invoke-WebRequest https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.12.0/sherpa-onnx-wasm-simd-v1.12.0-en-asr-zipformer.tar.bz2 -OutFile local-media\sherpa-onnx\asr.tar.bz2
+tar -xjf local-media\sherpa-onnx\asr.tar.bz2 -C local-media\sherpa-onnx\asr --strip-components=1</pre>
+      </div>
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <span class="note">🔒 Questions, scoring and your progress stay in this browser.</span>
+        <button class="btn primary" id="go">🎙 Start voice mode</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="report" class="hide">
+    <div class="card" style="display:flex;gap:24px;flex-wrap:wrap;align-items:center">
+      <div><div class="big" id="overall">0</div><div class="note">overall / 10</div></div>
+      <div style="flex:1;min-width:240px"><h2 id="verdict" style="margin-bottom:4px"></h2><div class="note" id="stats"></div><div class="chips" id="tagsum"></div></div>
+    </div>
+    <div class="card"><table><thead><tr><th>#</th><th>Question</th><th>Score</th><th>Missed</th></tr></thead><tbody id="rows"></tbody></table>
+      <div class="row"><button class="btn primary" id="saveRev">🔖 Add weak ones to my Review list</button><button class="btn" id="again">↻ New session</button></div>
+      <div class="note" id="savedNote" style="margin-top:8px"></div>
+    </div>
+  </section>
+</div>
+
+<!-- voice mode -->
+<div class="vm hide" id="vm">
+  <div class="vtop"><span class="t" id="vTitle">Voice mode</span><span class="chip" id="vEng"></span><span class="sp"></span><span class="note" id="vProg"></span><button class="rbtn" id="tBtn" title="Transcript" style="width:38px;height:38px;font-size:15px">☰</button></div>
+  <div class="vbody">
+    <div class="codep hide" id="codeP"><div class="h" id="codeH">Code</div><pre id="codeBox"></pre></div>
+    <div class="vmain">
+      <button class="orb" id="orb" aria-label="Tap to interrupt or to start talking"><span class="in"><span class="bars" id="bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></span></button>
+      <div class="state" id="vState">Starting</div>
+      <div class="cap"><div class="qt" id="capQ"></div><div class="j" id="capJ"></div><div class="me" id="capMe"></div></div>
+    </div>
+    <aside class="drawer hide" id="drawer"></aside>
+  </div>
+  <div class="typebar hide" id="typebar"><input type="text" id="typed" placeholder="Type your answer and press Enter"><button class="btn primary" id="sendT">Send</button></div>
+  <div class="vbar">
+    <span class="rlbl"><button class="rbtn" id="muteB" title="Mute mic">🎙</button>Mic</span>
+    <span class="rlbl"><button class="rbtn" id="typeB" title="Type instead">⌨</button>Type</span>
+    <span class="rlbl"><button class="rbtn" id="hintB" title="Hint">💡</button>Hint</span>
+    <span class="rlbl"><button class="rbtn" id="skipB" title="Skip question">⏭</button>Skip</span>
+    <span class="rlbl"><button class="rbtn red" id="endB" title="End">✕</button>End</span>
+  </div>
+</div>
+
+<script>
+(function () {
+'use strict';
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const ROOT = '../';
+const SAMPLE = {
+  resume: 'Sample Candidate — Backend Engineer, 6 years\n\nAcme Payments (2021–now)\n- Built payment reconciliation microservices in Java 17 and Spring Boot\n- Moved settlement events to Kafka, cut batch time from 4h to 15m\n- Added Redis cache for merchant lookups, p95 latency 220ms → 40ms\n- Deployed on AWS EKS with Docker and Kubernetes\n\nBetaSoft (2019–2021)\n- PostgreSQL schema design and query tuning\n- Mentored 3 junior developers',
+  jd: 'Senior Java Developer – Payments Platform (5–8 yrs)\n\nMust have:\n- Java 11+, Spring Boot, microservices\n- Kafka or another event streaming platform\n- SQL (PostgreSQL/Oracle), query optimisation\n- Docker, Kubernetes\n\nNice to have:\n- AWS, Redis\n- System design for high availability\n- Mentoring juniors, stakeholder communication'
+};
+/* Skills Jarvis looks for in a resume or JD. "re" finds the skill in your text; "q" finds bank questions about it. */
+const SKILLS = [
+  ['Java', /\bjava\b(?!script)/i, /\bjava\b(?!script)/i], ['Spring Boot', /spring/i, /spring/i], ['Hibernate / JPA', /hibernate|\bjpa\b/i, /hibernate|\bjpa\b/i],
+  ['Multithreading', /concurren|multi-?thread/i, /thread|concurren|lock\b|deadlock/i], ['JVM & GC', /\bjvm\b|garbage|\bgc\b/i, /\bjvm\b|garbage collect|\bgc\b|heap/i],
+  ['Kafka', /kafka/i, /kafka/i], ['RabbitMQ', /rabbit/i, /rabbit/i], ['Microservices', /micro-?services?/i, /microservice|saga|circuit breaker/i],
+  ['REST APIs', /\brest\b|\bapis?\b/i, /\brest\b|idempot|api gateway/i], ['GraphQL', /graphql/i, /graphql/i],
+  ['SQL', /\bsql\b|postgres|mysql|oracle/i, /\bsql\b|index|join|transaction isolation/i], ['MongoDB', /mongo/i, /mongo/i], ['Redis', /redis/i, /redis|cache/i],
+  ['Elasticsearch', /elastic/i, /elasticsearch/i], ['Docker', /docker|container/i, /docker|container/i], ['Kubernetes', /kubernetes|\bk8s\b|\beks\b|\baks\b|\bgke\b/i, /kubernetes|\bpod\b|k8s/i],
+  ['AWS', /\baws\b|amazon web/i, /\baws\b|lambda|\bs3\b|\bec2\b/i], ['Azure', /azure/i, /azure/i], ['CI/CD', /ci\/cd|jenkins|github actions|pipeline/i, /ci\/cd|jenkins|pipeline|deployment strateg/i],
+  ['System design', /system design|scalab|high availability|distributed/i, /design a|scal|high availability|distributed/i],
+  ['Design patterns', /design pattern|\bsolid\b|\boop\b/i, /pattern|solid|\boop\b/i], ['Security', /security|oauth|\bjwt\b|auth/i, /oauth|jwt|authenticat|secur/i],
+  ['React', /react/i, /react/i], ['Angular', /angular/i, /angular/i], ['JavaScript', /javascript|typescript|\bnode/i, /javascript|typescript|closure|event loop/i],
+  ['Python', /python/i, /python/i], ['GenAI / LLMs', /\bllm|\brag\b|genai|gen ai|langchain|machine learning/i, /\bllm|\brag\b|embedding|prompt|genai/i]
+];
+const BEHAV = /mentor|lead|stakeholder|team|communicat|ownership/i;
+
+/* ---------------- state ---------------- */
+let bank = null, mode = 'resume', engine = 'browser', S = null;
+const prog = (() => { try { return JSON.parse(localStorage.getItem('techno-progress') || '{}'); } catch (e) { return {}; } })();
+
+/* ---------------- bank ---------------- */
+function loadBank() {
+  return new Promise((res, rej) => {
+    if (window.TECHNO_BANK) return res(window.TECHNO_BANK);
+    const s = document.createElement('script'); s.src = ROOT + 'data/questions.js';
+    s.onload = () => res(window.TECHNO_BANK); s.onerror = () => rej(new Error('bank')); document.head.appendChild(s);
+  });
+}
+const trackOf = q => bank.clusters[q[1]][1];
+const trackId = q => bank.tracks[trackOf(q)][0];
+function pickWhere(fn, n, used) {
+  const lv = $('#lvl').value, pool = [];
+  bank.q.forEach((q, i) => { if (!used.has(q[3]) && fn(q) && (!lv || q[2] === lv)) pool.push(i); });
+  if (!pool.length && lv) bank.q.forEach((q, i) => { if (!used.has(q[3]) && fn(q)) pool.push(i); });   // relax level if nothing found
+  const out = [];
+  while (pool.length && out.length < n) { const i = pool.splice(Math.floor(Math.random() * pool.length), 1)[0]; out.push(bank.q[i]); used.add(bank.q[i][3]); }
+  return out;
+}
+
+/* Read a Techno answer page and pull out what Jarvis needs. */
+const STOP = new Set('all any its not but are was use get set new the and for with that this from what when where which into your have will does each about there their them they then than also more most such only like just very over used uses using make made many much some been were while how why who can could should would other these those between within without explain describe difference differences example work works'.split(' '));
+async function readAnswer(slug) {
+  const html = await (await fetch(ROOT + 'q/' + slug + '.html')).text();
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const art = doc.querySelector('article'); if (!art) return null;
+  art.querySelectorAll('.mermaid,.vpanel,.next,.crumbs,script,.dia-legend').forEach(e => e.remove());
+  const blockBy = re => [...art.querySelectorAll('.block')].find(b => re.test((b.querySelector('.eyebrow') || {}).textContent || ''));
+  const pane = art.querySelector('.lvpane[data-l="j"]');
+  const ansEl = pane || (blockBy(/Suggested answer/) || {}).querySelector?.('.say') || (blockBy(/^\s*Answer/) || {}).querySelector?.('.prose');
+  const paras = ansEl ? [...ansEl.querySelectorAll('p')].map(p => p.textContent.replace(/\s+/g, ' ').replace(/^[-–\s]+/, '').trim()).filter(t => t.length > 30) : [];
+  const summary = paras.slice(0, 3).join(' ').replace(/\$([^$]+)\$/g, '$1');
+  let terms = [];
+  const kp = blockBy(/Key points/);
+  if (kp) kp.querySelectorAll('li').forEach(li => {
+    const b = li.querySelector('b'), rest = li.textContent.split('—')[1];
+    if (rest) rest.split(',').forEach(x => terms.push(x.trim())); else if (b) terms.push(b.textContent.trim());
+  });
+  if (terms.length < 4) {
+    const src = [pane, art.querySelector('.lvpane[data-l="m"]'), ansEl].filter(Boolean);
+    const LABEL = /^(in one line|story|version table|optional|example|why|how|what|key idea|tl;?dr|pros|cons|step \d+|bottom line|in short|rule of thumb)$/i;
+    src.forEach(el => el.querySelectorAll('strong,b,code:not(pre code)').forEach(e => {
+      const raw = e.textContent.trim(), after = (e.nextSibling && e.nextSibling.textContent || '').trim();
+      const t = raw.replace(/[:.]$/, '');
+      if (/:$/.test(raw) || /^[:—–-]/.test(after) || LABEL.test(t)) return;   // "Story: ..." style labels are not concepts
+      if (t.length > 2 && t.length < 32 && !/^(result|note|tip|summary)$|interview|insight|answer/i.test(t)) terms.push(t); }));
+  }
+  if (terms.length < 4) {   // last resort: most frequent meaningful words in the answer
+    const freq = {}; (paras.join(' ').toLowerCase().match(/[a-z][a-z0-9-]{4,}/g) || []).forEach(w => { if (!STOP.has(w)) freq[w] = (freq[w] || 0) + 1; });
+    terms = terms.concat(Object.keys(freq).sort((a, b) => freq[b] - freq[a]).slice(0, 8));
+  }
+  const seen = new Set(); terms = terms.filter(t => { const k = t.toLowerCase(); if (seen.has(k) || !sig(t).length) return false; seen.add(k); return true; }).slice(0, 8);
+  const codeEl = [...art.querySelectorAll('pre > code')].find(c => c.textContent.split('\n').length >= 4);
+  const more = art.querySelector('.more-link');
+  return { summary, terms, code: codeEl ? codeEl.textContent.replace(/\n+$/, '') : '', lang: codeEl ? (codeEl.className.match(/language-(\w+)/) || [, 'code'])[1] : '', full: more ? more.getAttribute('href') : null };
+}
+const stem = w => w.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 6);
+function sig(term) { return (term.toLowerCase().match(/[a-z0-9]+/g) || []).filter(w => (w.length > 2 || /\d/.test(w)) && !STOP.has(w)).map(stem); }
+function covered(term, ansStems) { const s = sig(term); if (!s.length) return false; const hit = s.filter(x => ansStems.has(x)).length; return hit / s.length >= (s.length > 2 ? .5 : .99); }
+
+/* ---------------- planning a session ---------------- */
+function detectSkills(text) { return SKILLS.filter(s => s[1].test(text)); }
+function showFound() {
+  const f = detectSkills($('#src').value);
+  $('#found').innerHTML = f.length ? '<span class="note" style="margin:3px 4px 0 0">Jarvis will ask about:</span>' + f.map(s => '<span class="chip ok">' + s[0] + '</span>').join('') : '<span class="note">No skills found yet.</span>';
+}
+function storyLine(text) {   // a resume bullet with a number in it makes the best opening question
+  const lines = text.split('\n').map(l => l.replace(/^[-•*\s]+/, '').trim()).filter(l => l.length > 25);
+  return lines.find(l => /\d/.test(l) && /(built|cut|reduc|improv|moved|added|led|migrat|design)/i.test(l)) || lines[1] || '';
+}
+async function plan() {
+  const n = +$('#nq').value, used = new Set(), items = [];
+  if (mode === 'resume' || mode === 'jd') {
+    const text = $('#src').value;
+    let skills = detectSkills(text);
+    if (mode === 'jd') {   // must-haves first
+      const must = (text.split(/nice to have/i)[0] || text);
+      skills = skills.sort((a, b) => (b[1].test(must) ? 1 : 0) - (a[1].test(must) ? 1 : 0));
+    }
+    if (mode === 'resume') {
+      const line = storyLine(text);
+      if (line) items.push({ kind: 'story', title: 'Your resume says: "' + line + '"', ask: 'Let\'s start with your resume. You wrote: ' + line + '. Walk me through it. What was the problem, what did you build, and how did you measure the result?',
+        info: { terms: ['problem', 'because', 'trade-off', 'result', 'measured', 'I built', 'alternative'], summary: 'A strong project answer follows STAR: the situation and problem, what you personally did and why, the trade-offs you weighed, and a measured result.' } });
+    }
+    const wantBehav = BEHAV.test(text) ? 1 : 0;
+    let i = 0; while (items.length < n - wantBehav && skills.length && i < 40) {
+      const s = skills[i % skills.length]; i++;
+      const got = pickWhere(q => s[2].test(q[0]) && trackId(q) !== 'behavioural', 1, used)[0];
+      if (got) items.push({ kind: 'bank', q: got, skill: s[0] });
+    }
+    if (items.length < n) pickWhere(q => trackId(q) === 'behavioural', n - items.length, used).forEach(q => items.push({ kind: 'bank', q, skill: 'Behavioural' }));
+  } else {
+    const tr = $('#track').value, qre = queryRe();
+    const filt = q => (mode === 'code' ? true : !$('#revOnly').checked || prog[q[3]] === 'review') && (!tr || trackId(q) === tr) && (!qre || qre.test(q[0]));
+    if (mode === 'code') {
+      const cands = pickWhere(filt, 40, used);
+      for (const q of cands) { if (items.length >= n) break; const info = await readAnswer(q[3]).catch(() => null); if (info && info.code) items.push({ kind: 'code', q, info }); }
+    } else pickWhere(filt, n, used).forEach(q => items.push({ kind: mode === 'topic' && $('#teach').checked ? 'teach' : 'bank', q }));
+  }
+  return items.slice(0, n);
+}
+function queryRe() { const w = ($('#query').value || '').trim().split(/\s+/).filter(x => x.length > 1); return w.length ? new RegExp(w.map(x => '(?=.*' + x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')').join(''), 'i') : null; }
+function countMatches() {
+  if (!bank) return; const tr = $('#track').value, qre = queryRe(), rv = $('#revOnly').checked;
+  const n = bank.q.filter(q => (!tr || trackId(q) === tr) && (!qre || qre.test(q[0])) && (!rv || prog[q[3]] === 'review')).length;
+  $('#matchN').textContent = n + ' questions match';
+}
+
+/* ---------------- voice out (browser speech synthesis) ---------------- */
+const synth = window.speechSynthesis; let sayToken = 0;
+function loadVoices() {
+  const v = synth ? synth.getVoices().filter(x => /^en/i.test(x.lang)) : [], sel = $('#voice'), cur = sel.value;
+  sel.innerHTML = v.length ? v.map(x => '<option value="' + esc(x.name) + '">' + esc(x.name.replace(/Microsoft |Google | Online \(Natural\)/g, '').slice(0, 30)) + '</option>').join('') : '<option>Default</option>';
+  const pref = v.find(x => /Natural/i.test(x.name)) || v.find(x => /(Ravi|Neerja|Prabhat|Heera|Guy|Ryan|UK English)/i.test(x.name));
+  if (cur && v.some(x => x.name === cur)) sel.value = cur; else if (pref) sel.value = pref.name;
+}
+if (synth) { loadVoices(); synth.onvoiceschanged = loadVoices; }
+function say(text) {   // speak sentence by sentence (Chrome cuts off long utterances); resolves when done or interrupted
+  const token = ++sayToken; ears.pause(); setState('speaking'); $('#capJ').textContent = text; $('#capMe').textContent = '';
+  if (!synth || S && S.silent) return wait(Math.min(4000, 300 + text.length * 25)).then(() => token === sayToken);
+  synth.cancel();
+  const parts = text.match(/[^.!?]+[.!?]*\s*/g) || [text], voice = synth.getVoices().find(x => x.name === $('#voice').value);
+  return new Promise(resolve => {
+    let i = 0;
+    const next = () => {
+      if (token !== sayToken) return resolve(false);
+      if (i >= parts.length) return resolve(true);
+      const u = new SpeechSynthesisUtterance(parts[i++].trim()); if (voice) u.voice = voice; u.rate = +$('#rate').value * (S ? S.rateMul : 1);
+      u.onend = next; u.onerror = () => resolve(false); synth.speak(u);
+    };
+    next();
+  });
+}
+function hush() { sayToken++; synth && synth.cancel(); }
+
+/* ---------------- ears: three interchangeable engines ---------------- */
+let onHeard = () => {};
+const ENG = {
+  browser: (() => {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition; let rec = null, on = false;
+    return {
+      ok: () => SR ? [true, 'Available'] : [false, 'Not supported in this browser'],
+      async start() { rec = new SR(); rec.lang = 'en-IN'; rec.continuous = true; rec.interimResults = true;
+        rec.onresult = e => { let interim = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) onHeard(t, true); else interim += t; } if (interim) onHeard(interim, false); };
+        rec.onend = () => { if (on) try { rec.start(); } catch (e) {} };
+        rec.onerror = e => { if (e.error === 'not-allowed') { on = false; status('Microphone blocked. Use Type instead.'); } }; },
+      pause() { on = false; try { rec && rec.abort(); } catch (e) {} },
+      resume() { on = true; try { rec.start(); } catch (e) {} },
+      stop() { on = false; try { rec && rec.abort(); } catch (e) {} }
+    };
+  })(),
+  moonshine: (() => {
+    let mic = null, live = false;
+    return {
+      ok: () => window.crossOriginIsolated ? [true, 'Ready to download (first use only)'] : [false, 'Needs COOP/COEP headers: run the "jarvis-voice" server'],
+      async start(terms) {
+        const M = await import('https://cdn.jsdelivr.net/npm/@moonshine-ai/moonshine-wasm@0.1.6/dist/index.js');
+        mic = new M.MicTranscriber().language('en').modelArch(M.ModelArch.SmallStreaming)
+          .onProgress(f => status('Downloading Moonshine model… ' + Math.round(f * 100) + '%'))
+          .onText(t => { if (live) onHeard(t, false); })
+          .onLine(l => { if (live && l.text && l.text.trim()) onHeard(l.text, true); })
+          .onError(e => status('Moonshine error: ' + e.message));
+        await mic.load(); if (terms && terms.length) try { mic.setKeyterms(terms.slice(0, 40)); } catch (e) {}
+        await mic.start(); mic.mute(true);
+      },
+      pause() { live = false; mic && mic.mute(true); },
+      resume() { live = true; mic && mic.mute(false); },
+      stop() { live = false; if (mic) { mic.stop().catch(() => {}); try { mic.close(); } catch (e) {} } },
+      keyterms(t) { try { mic && mic.setKeyterms(t.slice(0, 40)); } catch (e) {} }
+    };
+  })(),
+  sherpa: (() => {
+    const BASE = ROOT + 'local-media/sherpa-onnx/asr/'; let rec = null, stream = null, ctx = null, src = null, proc = null, live = false, last = '';
+    const loadScript = u => new Promise((res, rej) => { const s = document.createElement('script'); s.src = u; s.onload = res; s.onerror = () => rej(new Error('missing ' + u)); document.head.appendChild(s); });
+    return {
+      found: null,
+      async probe() { try { this.found = (await fetch(BASE + 'sherpa-onnx-asr.js', { method: 'HEAD' })).ok; } catch (e) { this.found = false; } return this.found; },
+      ok() { return this.found ? [true, 'Bundle found in local-media'] : [false, 'Bundle not installed (see setup below)']; },
+      async start() {
+        await new Promise(async (res, rej) => {
+          window.Module = { locateFile: p => BASE + p, setStatus: t => { const m = /\((\d+)\/(\d+)\)/.exec(t || ''); if (m) status('Loading sherpa-onnx model… ' + Math.round(m[1] / m[2] * 100) + '%'); },
+            onRuntimeInitialized: () => { try { rec = createOnlineRecognizer(window.Module); res(); } catch (e) { rej(e); } } };
+          try { await loadScript(BASE + 'sherpa-onnx-asr.js'); await loadScript(BASE + 'sherpa-onnx-wasm-main-asr.js').catch(() => loadScript(BASE + 'sherpa-onnx-wasm-asr-main.js')); } catch (e) { rej(e); }
+        });
+        const media = await navigator.mediaDevices.getUserMedia({ audio: true });
+        ctx = new AudioContext({ sampleRate: 16000 }); src = ctx.createMediaStreamSource(media);
+        proc = ctx.createScriptProcessor(4096, 1, 1); stream = rec.createStream();
+        proc.onaudioprocess = e => {
+          if (!live) return;
+          let x = new Float32Array(e.inputBuffer.getChannelData(0));
+          if (ctx.sampleRate !== 16000) x = down(x, ctx.sampleRate);
+          stream.acceptWaveform(16000, x);
+          while (rec.isReady(stream)) rec.decode(stream);
+          const t = rec.getResult(stream).text.trim().toLowerCase();
+          if (t && t !== last) { last = t; onHeard(t, false); }
+          if (rec.isEndpoint(stream)) { if (t) onHeard(t, true); last = ''; rec.reset(stream); }
+        };
+        src.connect(proc); proc.connect(ctx.destination);
+      },
+      pause() { live = false; if (rec && stream) rec.reset(stream); last = ''; },
+      resume() { live = true; ctx && ctx.resume(); },
+      stop() { live = false; try { src.disconnect(); proc.disconnect(); ctx.close(); } catch (e) {} }
+    };
+    function down(buf, rate) { const r = rate / 16000, out = new Float32Array(Math.round(buf.length / r)); for (let i = 0; i < out.length; i++) { let s = 0, c = 0; for (let j = Math.round(i * r); j < Math.round((i + 1) * r) && j < buf.length; j++) { s += buf[j]; c++; } out[i] = c ? s / c : 0; } return out; }
+  })()
+};
+const ears = { pause: () => S && S.started && ENG[engine].pause(), resume: () => S && S.started && !S.muted && ENG[engine].resume() };
+
+/* ---------------- turn-taking: listen until the speaker goes quiet ---------------- */
+let turn = null;
+function listen() {
+  return new Promise(resolve => {
+    const t = turn = { finals: '', partial: '', timer: null, t0: Date.now(), done: resolve };
+    setState(S.muted ? 'paused' : 'listening'); $('#capMe').textContent = '';
+    ears.resume();
+  });
+}
+const SILENCE = { browser: 1700, moonshine: 1500, sherpa: 900 };
+onHeard = (text, final) => {
+  const t = turn; if (!t || !S || S.state !== 'listening') return;
+  if (final) { t.finals += text.trim() + ' '; t.partial = ''; } else t.partial = text;
+  $('#capMe').textContent = (t.finals + t.partial).trim();
+  clearTimeout(t.timer);
+  if (t.finals.trim()) t.timer = setTimeout(() => finishTurn((t.finals + t.partial).trim()), SILENCE[engine]);
+};
+function finishTurn(text) { const t = turn; if (!t || !text) return; turn = null; clearTimeout(t.timer); ears.pause(); t.done({ text, secs: (Date.now() - t.t0) / 1000 }); }
+
+/* ---------------- UI helpers ---------------- */
+let barT = null;
+function setState(s) {
+  if (S) S.state = s;
+  $('#orb').className = 'orb ' + s;
+  $('#vState').textContent = { speaking: 'Jarvis is speaking · tap to interrupt', listening: 'Listening · just talk', thinking: 'Thinking', loading: 'Loading', paused: 'Mic muted · type or unmute' }[s] || s;
+  clearInterval(barT); const b = document.querySelectorAll('#bars i');
+  if (s === 'speaking' || s === 'listening') barT = setInterval(() => b.forEach(i => i.style.height = (6 + Math.random() * (s === 'listening' ? (turn && turn.partial ? 44 : 12) : 46)) + 'px'), 110);
+  else b.forEach(i => i.style.height = '6px');
+}
+function status(t) { $('#capJ').textContent = t; }
+function log(who, html, cls) { const d = document.createElement('div'); d.className = 'msg ' + (who === 'me' ? 'me ' : '') + (cls || ''); d.innerHTML = '<div class="who">' + (who === 'me' ? 'YOU' : 'JARVIS') + '</div>' + html; $('#drawer').appendChild(d); $('#drawer').scrollTop = 1e6; }
+
+/* ---------------- the conversation ---------------- */
+async function jsay(text) { log('j', esc(text)); return say(text); }
+async function getAnswer() {   // one spoken (or typed) answer, with voice commands handled
+  for (;;) {
+    const a = await listen(); if (!S || S.ended) return null;
+    log('me', esc(a.text));
+    const c = a.text.toLowerCase().replace(/[^a-z ]/g, '').trim(), short = c.split(' ').length <= 5;
+    if (short && /\b(end|stop|finish)\b.*\b(interview|session)\b|^(end|stop)$/.test(c)) { S.ended = true; return null; }
+    if (short && /\b(repeat|say (that|it) again|pardon)\b/.test(c)) { await say(S.lastAsk); continue; }
+    if (short && /\bhint\b/.test(c)) { await hint(); continue; }
+    if (short && /\b(skip|next question|pass)\b/.test(c)) return { skip: true };
+    if (short && /\bslower\b/.test(c)) { S.rateMul = .85; await jsay('Okay, I\'ll slow down.'); continue; }
+    if (short && /\bfaster\b/.test(c)) { S.rateMul = 1.15; await jsay('Okay, speeding up.'); continue; }
+    return a;
+  }
+}
+async function hint() {
+  const it = S.items[S.i]; if (!it || !it.info) return;
+  const left = it.info.terms.filter(t => !(S.said || '').toLowerCase().includes(t.toLowerCase()));
+  await jsay(left.length ? 'Hint: think about ' + left.slice(0, 2).join(', and ') + '.' : 'Hint: ' + it.info.summary.split('. ')[0] + '.');
+}
+function score(text, info, secs) {
+  const st = new Set((text.toLowerCase().match(/[a-z0-9]+/g) || []).map(stem));
+  const hit = [], miss = []; info.terms.forEach(t => (covered(t, st) ? hit : miss).push(t));
+  const words = text.split(/\s+/).filter(Boolean).length, fill = (text.match(/\b(um+|uh+|basically|actually|you know|kind of|sort of)\b/gi) || []).length;
+  const cover = Math.min(10, Math.round(hit.length / Math.max(2, Math.min(info.terms.length, 5)) * 10));
+  const depth = Math.min(10, Math.round(words / 10));
+  const example = /\b(for example|for instance|in my|we had|i built|i used|in production|\d+ ?(ms|%|x|gb|mb|k|m)\b)/i.test(text) ? 9 : 4;
+  const clarity = Math.max(2, 10 - fill * 2 - (words > 250 ? 2 : 0));
+  return { hit, miss, words, fill, wpm: secs > 2 ? Math.round(words / secs * 60) : null, cover, depth, example, clarity,
+    total: Math.round((cover * .5 + depth * .2 + example * .15 + clarity * .15) * 10) / 10 };
+}
+function fbCard(s, it) {
+  const v = s.total >= 7 ? '✅ Strong' : s.total >= 4.5 ? '🟡 Decent' : '🔴 Needs work';
+  return '<b>' + v + ' · ' + s.total + '/10</b><div class="scores"><div class="sc"><b>' + s.cover + '</b><small>Key points</small></div><div class="sc"><b>' + s.depth + '</b><small>Depth</small></div><div class="sc"><b>' + s.example + '</b><small>Example</small></div><div class="sc"><b>' + s.clarity + '</b><small>Clarity</small></div></div>' +
+    '<div class="chips">' + s.hit.map(t => '<span class="chip ok">✓ ' + esc(t) + '</span>').join('') + s.miss.map(t => '<span class="chip bad">✗ ' + esc(t) + '</span>').join('') + '</div>' +
+    '<div class="note" style="margin-top:6px">' + s.words + ' words' + (s.wpm ? ' · ' + s.wpm + ' wpm' : '') + (s.fill ? ' · ' + s.fill + ' fillers' : '') + '</div>' +
+    (it.q ? '<div class="note" style="margin-top:6px"><a href="' + ROOT + 'q/' + it.q[3] + '.html" target="_blank">Open the full Techno answer ↗</a></div>' : '');
+}
+async function runItem(it) {
+  if (it.kind !== 'story' && !it.info) it.info = await readAnswer(it.q[3]).catch(() => null);
+  if (!it.info || !it.info.terms.length) it.info = { terms: sig(it.q[0]).length ? it.q[0].split(/\W+/).filter(w => w.length > 4).slice(0, 5) : ['example'], summary: '' };
+  if (engine === 'moonshine') ENG.moonshine.keyterms(it.info.terms.concat(S.terms));
+  const title = it.title || it.q[0];
+  $('#capQ').textContent = 'Question ' + (S.i + 1) + ' of ' + S.items.length + (it.skill ? ' · ' + it.skill : it.q ? ' · ' + bank.tracks[trackOf(it.q)][1] : '');
+  $('#vProg').textContent = (S.i + 1) + ' / ' + S.items.length;
+  $('#codeP').classList.toggle('hide', it.kind !== 'code');
+  if (it.kind === 'code') { $('#codeH').textContent = (it.info.lang || 'code').toUpperCase() + ' · from "' + title.slice(0, 60) + '"'; $('#codeBox').textContent = it.info.code; }
+  let ask;
+  if (it.kind === 'teach' && it.info.summary) {
+    await jsay('Let\'s learn: ' + title + '. ' + it.info.summary.slice(0, 600));
+    if (S.ended) return;
+    ask = 'Now explain it back to me in your own words.' + (it.info.terms[0] ? ' Try to cover ' + it.info.terms.slice(0, 2).join(' and ') + '.' : '');
+  } else if (it.kind === 'code') ask = 'Here is a ' + (it.info.lang || '') + ' snippet from the answer to: ' + title + '. Walk me through what this code does, and which concept it shows.';
+  else ask = it.ask || title;
+  S.lastAsk = ask; S.said = '';
+  await jsay(ask); if (S.ended) return;
+  let a = await getAnswer(); if (!a || S.ended) return;
+  if (a.skip) { S.res.push({ it, title, s: { total: 0, hit: [], miss: it.info.terms } }); await jsay('No problem, moving on.'); return; }
+  S.said = a.text;
+  let s = score(a.text, it.info, a.secs);
+  if (s.miss.length && s.cover < 6 && !S.ended) {   // one natural follow-up on a missed key point
+    setState('thinking'); await wait(500);
+    await jsay('Good start. You didn\'t mention ' + s.miss[0] + '. How does that fit in?');
+    const b = await getAnswer();
+    if (b && !b.skip && !S.ended) { S.said += ' ' + b.text; s = score(S.said, it.info, a.secs + b.secs); }
+  }
+  S.res.push({ it, title, s });
+  log('j', fbCard(s, it), 'fb');
+  setState('thinking'); await wait(400);
+  const spoken = (s.total >= 7 ? 'Strong answer.' : s.total >= 4.5 ? 'Decent answer.' : 'That one needs work.') +
+    (s.miss.length ? ' The key points you missed were ' + s.miss.slice(0, 2).join(' and ') + '.' : ' You covered all the key points.') +
+    (s.example < 6 ? ' Next time, add a concrete example.' : '');
+  if (!S.ended) await jsay(spoken);
+}
+async function start() {
+  if (!bank) return;
+  const btn = $('#go'); btn.disabled = true; btn.textContent = 'Preparing…';
+  try {
+    const items = await plan();
+    if (!items.length) { alert('No questions matched. Try another track, level or focus.'); return; }
+    S = { items, i: 0, res: [], muted: false, rateMul: 1, state: 'loading', started: false, ended: false,
+      terms: detectSkills($('#src').value).map(s => s[0]) };
+    $('#home').classList.add('hide'); $('#vm').classList.remove('hide'); $('#drawer').innerHTML = '';
+    $('#vTitle').textContent = { resume: 'Mock interview · resume', jd: 'Mock interview · job description', topic: 'Topic trainer', code: 'Code walkthrough' }[mode];
+    $('#vEng').textContent = 'ears: ' + { browser: 'browser', moonshine: 'Moonshine', sherpa: 'sherpa-onnx' }[engine];
+    setState('loading'); status('Starting ' + engine + ' speech engine…');
+    try { await ENG[engine].start(S.terms); S.started = true; }
+    catch (e) { status('Could not start ' + engine + ': ' + e.message + '. You can type your answers.'); $('#typebar').classList.remove('hide'); await wait(2500); }
+    const intro = mode === 'topic' ? 'Hi, I\'m Jarvis. We\'ll go through ' + items.length + ' topics. Talk whenever the ring turns green. Say hint, repeat, or skip any time.'
+      : 'Hi, I\'m Jarvis, your interviewer today. ' + items.length + ' questions. Think out loud, and I\'ll stop listening when you pause. Say repeat, hint, or skip any time.';
+    await jsay(intro);
+    for (S.i = 0; S.i < S.items.length && !S.ended; S.i++) await runItem(S.items[S.i]);
+    finish();
+  } finally { btn.disabled = false; btn.textContent = '🎙 Start voice mode'; }
+}
+function finish() {
+  if (!S || S.done) return; S.done = S.ended = true; hush(); turn = null;
+  try { ENG[engine].stop(); } catch (e) {}
+  const r = S.res, avg = r.length ? Math.round(r.reduce((a, x) => a + x.s.total, 0) / r.length * 10) / 10 : 0;
+  $('#vm').classList.add('hide'); $('#home').classList.remove('hide'); $('#setup').classList.add('hide'); $('#report').classList.remove('hide');
+  $('#overall').textContent = avg;
+  $('#verdict').textContent = avg >= 7 ? 'Interview-ready on these questions' : avg >= 4.5 ? 'Getting there: a few gaps to close' : 'Keep practising: focus on the misses below';
+  $('#stats').textContent = r.length + ' of ' + S.items.length + ' answered · ears: ' + engine;
+  $('#tagsum').innerHTML = r.map(x => '<span class="chip ' + (x.s.total >= 7 ? 'ok' : x.s.total >= 4.5 ? 'warn' : 'bad') + '">' + esc((x.it.skill || (x.it.q ? bank.tracks[trackOf(x.it.q)][1] : 'Project')).slice(0, 22)) + ' ' + x.s.total + '</span>').join('');
+  $('#rows').innerHTML = r.map((x, i) => '<tr><td>' + (i + 1) + '</td><td>' + (x.it.q ? '<a href="' + ROOT + 'q/' + x.it.q[3] + '.html" target="_blank">' + esc(x.title) + '</a>' : esc(x.title)) + '</td><td><span class="chip ' + (x.s.total >= 7 ? 'ok' : x.s.total >= 4.5 ? 'warn' : 'bad') + '">' + x.s.total + '</span></td><td class="note">' + esc(x.s.miss.slice(0, 3).join(', ') || '—') + '</td></tr>').join('') || '<tr><td colspan="4" class="note">No answers yet.</td></tr>';
+  $('#savedNote').textContent = '';
+  if (r.length && synth) say('Session complete. Your score is ' + avg + ' out of 10.');
+}
+
+/* ---------------- wiring ---------------- */
+function setMode(m) {
+  mode = m; document.querySelectorAll('.mode').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
+  const src = m === 'resume' || m === 'jd';
+  $('#srcBox').classList.toggle('hide', !src); $('#topicBox').classList.toggle('hide', src);
+  $('#teach').closest('label').classList.toggle('hide', m === 'code'); $('#revOnly').closest('label').classList.toggle('hide', m === 'code');
+  if (src) { $('#srcLbl').textContent = m === 'resume' ? 'Paste your resume' : 'Paste the job description'; $('#src').value = SAMPLE[m]; showFound(); }
+  countMatches();
+}
+document.querySelectorAll('.mode').forEach(b => b.onclick = () => setMode(b.dataset.mode));
+$('#src').oninput = showFound; ['#track', '#query', '#revOnly', '#lvl'].forEach(s => $(s).addEventListener('input', countMatches));
+document.querySelectorAll('.eopt').forEach(o => o.onclick = () => { engine = o.dataset.eng; document.querySelectorAll('.eopt').forEach(x => x.classList.toggle('on', x === o)); $('#sherpaHelp').classList.toggle('hide', engine !== 'sherpa' || ENG.sherpa.found); });
+async function paintEngines() {
+  await ENG.sherpa.probe();
+  ['browser', 'moonshine', 'sherpa'].forEach(k => { const [ok, msg] = ENG[k].ok(); const el = $('#st-' + k); el.className = 'st ' + (ok ? 'ok' : 'bad'); el.textContent = (ok ? '● ' : '○ ') + msg; });
+}
+$('#go').onclick = start;
+$('#orb').onclick = () => { if (!S) return; if (S.state === 'speaking') hush(); else if (S.state === 'listening' && turn) finishTurn(($('#capMe').textContent || '').trim()); };
+$('#muteB').onclick = () => { if (!S) return; S.muted = !S.muted; $('#muteB').classList.toggle('off', S.muted); $('#muteB').textContent = S.muted ? '🔇' : '🎙'; if (S.muted) { ENG[engine].pause(); if (S.state === 'listening') setState('paused'); } else if (S.state === 'paused') { setState('listening'); ears.resume(); } };
+$('#typeB').onclick = () => { $('#typebar').classList.toggle('hide'); $('#typed').focus(); };
+$('#sendT').onclick = () => { const v = $('#typed').value.trim(); if (!v || !turn) return; $('#typed').value = ''; finishTurn(v); };
+$('#typed').onkeydown = e => { if (e.key === 'Enter') $('#sendT').click(); };
+$('#hintB').onclick = () => { if (S && S.state === 'listening') { const t = turn; ears.pause(); hint().then(() => { if (turn === t) { setState('listening'); ears.resume(); } }); } };
+$('#skipB').onclick = () => { if (!S) return; hush(); if (turn) finishTurn('skip'); };
+$('#endB').onclick = () => { if (!S) return; S.ended = true; hush(); if (turn) { const t = turn; turn = null; t.done(null); } finish(); };
+$('#tBtn').onclick = () => $('#drawer').classList.toggle('hide');
+$('#again').onclick = () => { $('#report').classList.add('hide'); $('#setup').classList.remove('hide'); S = null; };
+$('#saveRev').onclick = () => {
+  if (!S) return; let n = 0;
+  S.res.forEach(x => { if (x.it.q && x.s.total < 6) { prog[x.it.q[3]] = 'review'; n++; } });
+  try { localStorage.setItem('techno-progress', JSON.stringify(prog)); } catch (e) {}
+  $('#savedNote').textContent = n ? n + ' question' + (n > 1 ? 's' : '') + ' added to your Review list.' : 'Nothing below 6/10. Nice.';
+};
+
+loadBank().then(b => {
+  bank = b; $('#bankN').textContent = b.q.length.toLocaleString();
+  $('#track').innerHTML = '<option value="">All tracks</option>' + b.tracks.map(t => '<option value="' + t[0] + '">' + esc(t[1]) + '</option>').join('');
+  $('#track').value = 'concurrency'; setMode('resume');
+}).catch(() => { $('#bankN').textContent = '(bank failed to load: open this page through the local server)'; });
+paintEngines();
+window.__jarvis = { get S() { return S; }, finishTurn: t => finishTurn(t), readAnswer };
+})();
+</script>
+</body>
+</html>
