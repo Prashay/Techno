@@ -536,9 +536,20 @@
 
   /* ================= 2. Mock interview (open-ended) ================= */
   function detectSkills(text) { return SKILLS.filter(function (s) { return s[1].test(text); }); }
+  function skippedMap(m) { return T.store('jv-skip-' + (m || mode)) || {}; }
+  function activeSkills(text) { var sk = skippedMap(); return detectSkills(text).filter(function (s) { return !sk[s[0]]; }); }
   function showFound() {
-    var f = detectSkills($('#jvSrc').value);
-    $('#jvFound').innerHTML = f.length ? '<span class="muted jv-small" style="margin-right:4px">Jarvis will ask about:</span>' + f.map(function (s) { return '<span class="jv-chip ok">' + s[0] + '</span>'; }).join('') : '<span class="muted jv-small">Paste text and Jarvis finds the skills to ask about.</span>';
+    var all = detectSkills($('#jvSrc').value), sk = skippedMap();
+    var active = all.filter(function (s) { return !sk[s[0]]; });
+    var avoided = all.length - active.length;
+    if (!all.length) { $('#jvFound').innerHTML = '<span class="muted jv-small">Paste text and Jarvis finds the skills to ask about.</span>'; return; }
+    var html = active.length
+      ? '<span class="muted jv-small" style="margin-right:4px">Jarvis will ask about:</span>' + active.map(function (s) {
+          return '<span class="jv-chip ok">' + esc(s[0]) + '<button type="button" class="jv-chip-x" data-skip="' + esc(s[0]) + '" aria-label="Avoid ' + esc(s[0]) + '" title="Avoid ' + esc(s[0]) + '">&times;</button></span>';
+        }).join('')
+      : '<span class="muted jv-small" style="margin-right:4px">All detected topics avoided.</span>';
+    if (avoided) html += '<button type="button" class="jv-link" id="jvRestoreSkills">Restore ' + avoided + ' avoided</button>';
+    $('#jvFound').innerHTML = html;
   }
   function storyLine(text) {
     var lines = text.split('\n').map(function (l) { return l.replace(/^[-•*·\s]+/, '').trim(); }).filter(function (l) { return l.length > 25; });
@@ -555,7 +566,7 @@
   function countMatches() { if (bank && (mode === 'topic' || mode === 'code')) $('#jvMatch').textContent = bank.q.filter(topicFilter()).length.toLocaleString() + ' questions match'; }
   /* An endless question source: each call returns the next item, or null when nothing is left. */
   function makeQueue(pin) {
-    var used = {}, count = 0, si = 0, text = $('#jvSrc').value, skills = detectSkills(text), storyDone = mode !== 'resume' || !!pin;
+    var used = {}, count = 0, si = 0, text = $('#jvSrc').value, skills = activeSkills(text), storyDone = mode !== 'resume' || !!pin;
     var introDone = mode !== 'resume' || !!pin;   // resume rounds open with "Tell me about yourself"
     if (mode === 'jd') { var must = text.split(/nice to have/i)[0]; skills.sort(function (a, b) { return (b[1].test(must) ? 1 : 0) - (a[1].test(must) ? 1 : 0); }); }
     var behav = BEHAV.test(text);
@@ -723,7 +734,7 @@
   }
   function pauseIcon() { $('#jvPause').classList.remove('act'); $('#jvPauseL').textContent = 'Pause'; $('#jvPause').innerHTML = '<svg class="i jv-ic-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>'; }
   function newSession(m) {
-    S = { kind: m, items: [], i: 0, res: [], rateMul: 1, state: 'loading', ended: false, paused: false, terms: detectSkills($('#jvSrc').value).map(function (s) { return s[0]; }), t0: Date.now() };
+    S = { kind: m, items: [], i: 0, res: [], rateMul: 1, state: 'loading', ended: false, paused: false, terms: activeSkills($('#jvSrc').value).map(function (s) { return s[0]; }), t0: Date.now() };
     T.store('jv-engine', engine); T.store('jv-voice', $('#jvVoice').value);
   }
   function warmUp() {
@@ -1220,8 +1231,12 @@
     $('#jvTeachL').hidden = m === 'code'; $('#jvRevL').hidden = m === 'code';
     if (src && !pinned) {
       $('#jvSrc').placeholder = m === 'resume' ? 'Paste your resume' : 'Paste the job description';
-      var saved = null; try { saved = JSON.parse(sessionStorage.getItem('jarvis-src') || 'null'); } catch (e) {}
-      $('#jvSrc').value = saved && saved.mode === m && saved.text ? saved.text : SAMPLE[m];
+      var saved = T.store('jv-saved-' + m);
+      var draft = null; try { draft = JSON.parse(sessionStorage.getItem('jarvis-src') || 'null'); } catch (e) {}
+      $('#jvSrc').value = draft && draft.mode === m && typeof draft.text === 'string' && draft.text.trim()
+        ? draft.text
+        : (typeof saved === 'string' && saved.trim() ? saved : SAMPLE[m]);
+      syncSrcUi(m);
       showFound();
     }
     countMatches();
@@ -1265,7 +1280,39 @@
   $('#jvSttModel').onchange = function () { T.store('jv-stt-model', this.value); if (engine === 'moonshine') ears.stop(); };
   $('#jvWait').onchange = function () { T.store('jv-wait', this.value); };
   $('#jvPop').addEventListener('click', function (e) { if (e.target === $('#jvPop') || e.target.closest('[data-pop-close]')) $('#jvPop').hidden = true; });
-  $('#jvSrc').addEventListener('input', function () { showFound(); try { sessionStorage.setItem('jarvis-src', JSON.stringify({ mode: mode, text: $('#jvSrc').value })); } catch (e) {} });
+  function syncSrcUi(m) {
+    m = m || mode;
+    if (m !== 'resume' && m !== 'jd') return;
+    $('#jvSrcSaveL').textContent = m === 'resume' ? 'Save resume' : 'Save job description';
+    var saved = T.store('jv-saved-' + m);
+    var hasSaved = typeof saved === 'string' && !!saved.trim();
+    $('#jvSrcReset').hidden = !hasSaved;
+    if (!hasSaved) { $('#jvSrcStatus').textContent = ''; return; }
+    $('#jvSrcStatus').textContent = $('#jvSrc').value === saved ? 'Saved in this browser' : 'Unsaved changes';
+  }
+  $('#jvSrcSave').onclick = function () {
+    if (mode !== 'resume' && mode !== 'jd') return;
+    var val = $('#jvSrc').value;
+    if (!val.trim()) { $('#jvSrcStatus').textContent = mode === 'resume' ? 'Paste your resume first.' : 'Paste the job description first.'; return; }
+    T.store('jv-saved-' + mode, val);
+    try { sessionStorage.setItem('jarvis-src', JSON.stringify({ mode: mode, text: val })); } catch (e) {}
+    syncSrcUi(mode);
+  };
+  $('#jvSrcReset').onclick = function () {
+    if (mode !== 'resume' && mode !== 'jd') return;
+    try { localStorage.removeItem('jv-saved-' + mode); } catch (e) {}
+    try { sessionStorage.removeItem('jarvis-src'); } catch (e) {}
+    $('#jvSrc').value = SAMPLE[mode];
+    showFound();
+    syncSrcUi(mode);
+    $('#jvSrcStatus').textContent = 'Reset to default';
+  };
+  $('#jvSrc').addEventListener('input', function () { showFound(); syncSrcUi(mode); try { sessionStorage.setItem('jarvis-src', JSON.stringify({ mode: mode, text: $('#jvSrc').value })); } catch (e) {} });
+  $('#jvFound').addEventListener('click', function (e) {
+    var xb = e.target.closest('[data-skip]');
+    if (xb) { var sk = skippedMap(); sk[xb.dataset.skip] = true; T.store('jv-skip-' + mode, sk); showFound(); return; }
+    if (e.target.closest('#jvRestoreSkills')) { try { localStorage.removeItem('jv-skip-' + mode); } catch (err) {} showFound(); }
+  });
   ['#jvTrack', '#jvQuery', '#jvRev'].forEach(function (s) { $(s).addEventListener('input', countMatches); });
   $('#jvGo').onclick = function () { startInterview(); };
   $('#jvTalkGo').onclick = startTalk;
