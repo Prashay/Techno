@@ -1,0 +1,1 @@
+window.LOCAL_EXTRA="<p>Spring Data JPA is a part of the Spring Data project that simplifies database access and integrates JPA with Spring. Hibernate is a JPA implementation. Spring Data JPA provides additional functionality like repositories and query methods to ease data access.<\/p>\n<p><strong><a href=\"#table-of-contents\">⬆ Back to Top<\/a><\/strong><\/p>";

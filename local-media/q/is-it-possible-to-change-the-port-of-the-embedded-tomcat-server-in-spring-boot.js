@@ -1,0 +1,1 @@
+window.LOCAL_EXTRA="<p>Yes, you can change the port of the embedded Tomcat server by setting the <code>server.port<\/code> property in <code>application.properties<\/code>:<\/p>\n<pre><code class=\"language-properties\">server.port=8081\n<\/code><\/pre>\n<p><strong><a href=\"#table-of-contents\">⬆ Back to Top<\/a><\/strong><\/p>";

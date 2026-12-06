@@ -1,0 +1,1 @@
+window.LOCAL_EXTRA="<p>The response codes for HTTP are divided into five categories:<\/p>\n<ul>\n<li><strong>Informational (100-199)<\/strong><\/li>\n<li><strong>Success (200-299)<\/strong><\/li>\n<li><strong>Redirection (300-399)<\/strong><\/li>\n<li><strong>Client Error (400-499)<\/strong><\/li>\n<li><strong>Server Error (500-599)<\/strong><\/li>\n<\/ul>";

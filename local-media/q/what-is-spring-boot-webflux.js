@@ -1,0 +1,1 @@
+window.LOCAL_EXTRA="<p>Spring Boot WebFlux is a reactive web framework that supports non-blocking and asynchronous processing. It is an alternative to the traditional Spring MVC framework for building reactive applications.<\/p>\n<p><strong><a href=\"#table-of-contents\">⬆ Back to Top<\/a><\/strong><\/p>";

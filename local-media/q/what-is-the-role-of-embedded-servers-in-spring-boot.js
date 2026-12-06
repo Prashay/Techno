@@ -1,0 +1,1 @@
+window.LOCAL_EXTRA="<p>Embedded servers in Spring Boot allow applications to be run as standalone Java applications. Spring Boot includes embedded servers like Tomcat, Jetty, and Undertow, which simplifies deployment and reduces the need for external web server setup.<\/p>\n<p><strong><a href=\"#table-of-contents\">⬆ Back to Top<\/a><\/strong><\/p>";

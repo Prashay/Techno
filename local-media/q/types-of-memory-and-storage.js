@@ -1,0 +1,1 @@
+window.LOCAL_EXTRA="<p>Diving into the world of computer memory and storage.<\/p>\n<ul>\n<li>The fundamental duo: RAM and ROM<\/li>\n<li>DDR4 and DDR5<\/li>\n<li>Firmware and BIOS<\/li>\n<li>SRAM and DRAM<\/li>\n<li>HDD, SSD, USB Drive, SD Card<\/li>\n<li>and more<\/li>\n<\/ul>";

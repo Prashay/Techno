@@ -1,0 +1,1 @@
+window.LOCAL_EXTRA="<ul>\n<li><strong>Mobile:<\/strong> Swift, Kotlin, PWA<\/li>\n<li><strong>Web:<\/strong> JS, React, Redux<\/li>\n<li><strong>Services:<\/strong> Mesos, Finagle<\/li>\n<li><strong>Caching:<\/strong> Pelikan Cache, Redis<\/li>\n<li><strong>Databases:<\/strong> Manhattan, MySQL, PostgreSQL<\/li>\n<\/ul>";

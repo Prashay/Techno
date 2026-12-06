@@ -1,0 +1,1 @@
+window.LOCAL_EXTRA="<p>Yes, you can disable the default web server in a Spring Boot application by using the <code>spring.main.web-application-type<\/code> property. Set it to <code>none<\/code>:<\/p>\n<pre><code class=\"language-properties\">spring.main.web-application-type=none\n<\/code><\/pre>\n<p><strong><a href=\"#table-of-contents\">⬆ Back to Top<\/a><\/strong><\/p>";

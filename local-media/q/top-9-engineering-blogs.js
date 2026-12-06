@@ -1,0 +1,1 @@
+window.LOCAL_EXTRA="<p>There are over 1,000 engineering blogs. Here are my top 9 favorites:<\/p>\n<ul>\n<li>Netflix TechBlog<\/li>\n<li>Uber Blog<\/li>\n<li>Cloudflare Blog<\/li>\n<li>Engineering at Meta<\/li>\n<li>LinkedIn Engineering<\/li>\n<li>Discord Blog<\/li>\n<li>AWS Architecture<\/li>\n<li>Slack Engineering<\/li>\n<li>Stripe Blog<\/li>\n<\/ul>";

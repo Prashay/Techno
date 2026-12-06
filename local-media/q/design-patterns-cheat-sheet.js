@@ -1,0 +1,1 @@
+window.LOCAL_EXTRA="<p>The cheat sheet briefly explains each pattern and how to use it.<\/p>\n<p>What's included?<\/p>\n<ul>\n<li>Factory<\/li>\n<li>Builder<\/li>\n<li>Prototype<\/li>\n<li>Singleton<\/li>\n<li>Chain of Responsibility<\/li>\n<li>And many more!<\/li>\n<\/ul>";

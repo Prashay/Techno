@@ -1,0 +1,1 @@
+window.LOCAL_EXTRA="<ul>\n<li>Ambassador<\/li>\n<li>Circuit Breaker<\/li>\n<li>CQRS<\/li>\n<li>Event Sourcing<\/li>\n<li>Leader Election<\/li>\n<li>Publisher/Subscriber<\/li>\n<li>Sharding<\/li>\n<\/ul>";

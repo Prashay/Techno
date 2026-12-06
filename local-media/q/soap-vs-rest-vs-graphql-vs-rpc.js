@@ -1,0 +1,1 @@
+window.LOCAL_EXTRA="<p>The diagram above illustrates the API timeline and API styles comparison.<\/p>\n<p>Over time, different API architectural styles are released. Each of them has its own patterns of standardizing data exchange.<\/p>\n<p>You can check out the use cases of each style in the diagram.<\/p>";

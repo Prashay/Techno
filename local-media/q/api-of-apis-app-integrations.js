@@ -1,0 +1,1 @@
+window.LOCAL_EXTRA="<p>No-code tools such as Zapier, IFTTT, etc., allow anyone to build apps and automate workflows using a visual interface.<\/p>\n<p>The flowchart below shows how it works.<\/p>\n<p>Image source: Paper: IFTTT vs. Zapier: A Comparative Study of Trigger-Action Programming Frameworks<\/p>";

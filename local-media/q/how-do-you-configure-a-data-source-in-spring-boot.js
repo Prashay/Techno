@@ -1,0 +1,1 @@
+window.LOCAL_EXTRA="<p>Configure the data source in <code>application.properties<\/code>:<\/p>\n<pre><code class=\"language-properties\">spring.datasource.url=jdbc:mysql://localhost:3306/mydb\nspring.datasource.username=root\nspring.datasource.password=password\n<\/code><\/pre>\n<p><strong><a href=\"#table-of-contents\">⬆ Back to Top<\/a><\/strong><\/p>";

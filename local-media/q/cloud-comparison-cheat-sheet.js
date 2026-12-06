@@ -1,0 +1,1 @@
+window.LOCAL_EXTRA="<h2>Cloud comparison Cheat Sheet<\/h2>\n<p>A nice cheat sheet of different cloud services (2023 edition)!<\/p>\n<p>Guest post by <a href=\"https://www.linkedin.com/in/govardhana-miriyala-kannaiah/\">Govardhana Miriyala Kannaiah<\/a>.<\/p>";

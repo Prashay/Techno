@@ -1,0 +1,1 @@
+window.LOCAL_EXTRA="<p>The <code>@Autowired<\/code> annotation is used for dependency injection. It allows Spring to automatically inject the required dependencies into a bean.<\/p>\n<p><strong><a href=\"#table-of-contents\">⬆ Back to Top<\/a><\/strong><\/p>";

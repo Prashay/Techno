@@ -1,0 +1,1 @@
+window.LOCAL_EXTRA="<p>It covers the 6 most popular API architectural styles:<\/p>\n<ul>\n<li>SOAP<\/li>\n<li>REST<\/li>\n<li>GraphQL<\/li>\n<li>gRPC<\/li>\n<li>WebSocket<\/li>\n<li>Webhook<\/li>\n<\/ul>";

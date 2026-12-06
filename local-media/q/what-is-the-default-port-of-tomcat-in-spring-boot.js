@@ -1,0 +1,1 @@
+window.LOCAL_EXTRA="<p>The default port of Tomcat in Spring Boot is <code>8080<\/code>. You can change it by setting the <code>server.port<\/code> property in <code>application.properties<\/code>:<\/p>\n<pre><code class=\"language-properties\">server.port=8081\n<\/code><\/pre>\n<p><strong><a href=\"#table-of-contents\">⬆ Back to Top<\/a><\/strong><\/p>";

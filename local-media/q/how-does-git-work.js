@@ -1,0 +1,1 @@
+window.LOCAL_EXTRA="<p>Git is a distributed version control system that allows multiple developers to work on the same project simultaneously. It is widely used in software development to manage source code history.<\/p>\n<p>The diagram above shows the Git workflow with common commands.<\/p>";

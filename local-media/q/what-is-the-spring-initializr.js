@@ -1,0 +1,1 @@
+window.LOCAL_EXTRA="<p>The Spring Initializr is an online tool that helps generate a Spring Boot project with the desired configuration and dependencies. You can access it at <a href=\"https://start.spring.io/\">start.spring.io<\/a>.<\/p>\n<p><strong><a href=\"#table-of-contents\">⬆ Back to Top<\/a><\/strong><\/p>";

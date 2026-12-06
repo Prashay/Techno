@@ -1,0 +1,1 @@
+window.LOCAL_EXTRA="<p>If you use JSON files, you'll probably like this tool 👇<\/p>\n<p>Nested JSON files are hard to read.<\/p>\n<p>JsonCrack generates graph diagrams from JSON files and makes them easy to read.<\/p>";

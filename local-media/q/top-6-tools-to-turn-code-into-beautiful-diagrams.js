@@ -1,0 +1,1 @@
+window.LOCAL_EXTRA="<p>Here are the top tools to turn code into diagrams:<\/p>\n<ul>\n<li>Diagrams<\/li>\n<li>Go Diagrams<\/li>\n<li>Mermaid<\/li>\n<li>PlantUML<\/li>\n<li>ASCII diagrams<\/li>\n<li>Markmap<\/li>\n<\/ul>";

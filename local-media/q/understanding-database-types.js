@@ -1,0 +1,1 @@
+window.LOCAL_EXTRA="<p>To make the best decision for our projects, it is essential to understand the various types of databases available in the market. We need to consider key characteristics of different database types, including popular options for each, and compare their use cases.<\/p>";

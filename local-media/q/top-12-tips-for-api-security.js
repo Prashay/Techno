@@ -1,0 +1,1 @@
+window.LOCAL_EXTRA="<ul>\n<li>Use HTTPS<\/li>\n<li>Use OAuth2<\/li>\n<li>Use WebAuthn<\/li>\n<li>Use Leveled API Keys<\/li>\n<li>Authorization<\/li>\n<li>Rate Limiting<\/li>\n<li>API Versioning<\/li>\n<li>Whitelisting<\/li>\n<li>Check OWASP API Security Risks<\/li>\n<li>Use API Gateway<\/li>\n<li>Error Handling<\/li>\n<li>Input Validation<\/li>\n<\/ul>";
