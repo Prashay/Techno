@@ -15,6 +15,7 @@
   let activeLesson = null;
   let activeScenario = null;
   let catalogShown = 60;
+  let projectsShown = 18;
   const pageSize = 24;
 
   function escapeHtml(value = '') {
@@ -187,7 +188,10 @@
   function renderHomeExtras() {
     const home = app.catalog?.home;
     const paths = $('#starterPathGrid');
-    if (paths && home) paths.innerHTML = home.starterPaths.map((path, index) => `<article class="aii-starter-path" style="--path-color:${escapeHtml(path.color)}"><span class="aii-path-number">0${index + 1}</span><span class="eyebrow">STARTER ROUTE</span><h3>${escapeHtml(path.title)}</h3><p>${escapeHtml(path.summary)}</p><a href="${localLessonLink(path.startPath)}">Start with ${escapeHtml(path.startTitle)} <b>↗</b></a></article>`).join('');
+    if (paths && home) paths.innerHTML = home.starterPaths.map((path, index) => {
+      const icon = ['i-layers', 'i-cpu', 'i-route', 'i-boxes'][index % 4];
+      return `<article class="aii-starter-path" style="--path-color:${escapeHtml(path.color)}"><div class="aii-starter-path-top"><span class="aii-path-number">0${index + 1}</span><span class="aii-starter-path-icon"><svg class="i"><use href="#${icon}"/></svg></span><span class="eyebrow">STARTER ROUTE</span></div><h3>${escapeHtml(path.title)}</h3><p>${escapeHtml(path.summary)}</p><a href="${localLessonLink(path.startPath)}">Start with ${escapeHtml(path.startTitle)} <b>↗</b></a></article>`;
+    }).join('');
     const projects = $('#homeProjects');
     if (projects && home) projects.innerHTML = home.projects.map(project => `<details class="aii-project-card"><summary><span class="aii-project-icon"><svg class="i"><use href="#i-code"/></svg></span><span><small>PROJECT CHALLENGE</small><b>${escapeHtml(project.title)}</b></span><span class="aii-role-arrow">＋</span></summary><div class="aii-prose">${renderMarkdown(project.content, project.sourcePath)}</div></details>`).join('');
   }
@@ -344,6 +348,88 @@
     renderCatalog(true);
   }
 
+  function renderProjectLevels() {
+    const host = $('#projectLevelCards');
+    if (!host || !app.projects) return;
+    host.innerHTML = app.projects.levels.map(level => {
+      const count = app.projects.projects.filter(project => project.level === level.level).length;
+      return `<button class="aii-project-level-card" type="button" data-project-level="${level.level}" style="--project-color:${escapeHtml(level.color)}"><span class="aii-project-level-icon"><svg class="i"><use href="#${escapeHtml(level.icon)}"/></svg></span><span class="aii-project-level-no">LEVEL 0${level.level}</span><b>${escapeHtml(level.name)}</b><small>${escapeHtml(level.description)}</small><em>${count} projects <span>↘</span></em></button>`;
+    }).join('');
+  }
+
+  function renderProjects(reset = false) {
+    const host = $('#projectResults');
+    if (!host || !app.projects) return;
+    if (reset) projectsShown = 18;
+    const query = ($('#projectSearch')?.value || '').trim().toLowerCase();
+    const levelFilter = $('#projectLevel')?.value || 'all';
+    const languageFilter = $('#projectLanguage')?.value || 'all';
+    const sourceFilter = $('#projectSource')?.value || 'all';
+    const levelMap = new Map(app.projects.levels.map(level => [level.level, level]));
+    const filtered = app.projects.projects.filter(project => {
+      const searchText = [project.title, project.tagline, project.summary, project.youWillBuild, project.levelName, project.source, ...(project.skills || []), ...(project.languages || []), ...(project.stages || []).flatMap(stage => [stage.title, stage.summary, ...(stage.concepts || [])])].join(' ').toLowerCase();
+      if (levelFilter !== 'all' && String(project.level || 'community') !== levelFilter) return false;
+      if (languageFilter !== 'all' && !(project.languages || []).includes(languageFilter)) return false;
+      if (sourceFilter !== 'all' && (project.source || 'core') !== sourceFilter) return false;
+      return !query || searchText.includes(query);
+    });
+    const visible = filtered.slice(0, projectsShown);
+    const groups = [...new Set(visible.map(project => project.level || 0))].sort((a, b) => a - b);
+    host.innerHTML = groups.map(levelNo => {
+      const level = levelMap.get(levelNo);
+      const items = visible.filter(project => (project.level || 0) === levelNo);
+      return `<section class="aii-project-group" style="--project-color:${escapeHtml(level?.color || '#b98ed6')}"><header><span>${level ? `LEVEL 0${levelNo}` : 'COMMUNITY PROJECTS'}</span><h3>${escapeHtml(level?.name || 'Community')}</h3><small>${escapeHtml(level?.description || 'Built and shared by the community.')}</small></header><div class="aii-project-card-grid">${items.map(project => {
+        const stages = project.stages || [];
+        const langs = project.languages || [];
+        const sources = project.source === 'community' ? 'Community' : 'Core';
+        const reasons = project.languageReasons || [];
+        const prereqs = (project.prerequisites || []).map(item => typeof item === 'string' ? `<li>${escapeHtml(item)}</li>` : `<li>${item.path ? `<a href="${localLessonLink(item.path)}">${escapeHtml(item.title || item.path)}</a>` : escapeHtml(item.title || '')}</li>`).join('');
+        const useCases = (project.usefulFor || []).map(item => `<li>${escapeHtml(item)}</li>`).join('');
+        const skills = (project.skills || []).map(item => `<span>${escapeHtml(item)}</span>`).join('');
+        const stageList = stages.map((stage, index) => `<li><span>${String(index + 1).padStart(2, '0')}</span><div><b>${escapeHtml(stage.title)}</b><p>${escapeHtml(stage.summary || '')}</p><small>${stage.hours ? `${stage.hours}h · ` : ''}${escapeHtml(stage.difficulty || 'core')}${stage.concepts?.length ? ` · ${escapeHtml(stage.concepts.join(' · '))}` : ''}</small></div></li>`).join('');
+        const demoCommand = project.demo?.command ? (Array.isArray(project.demo.command) ? project.demo.command.join(' ') : project.demo.command) : '';
+        const author = project.author?.name ? `<span class="aii-project-author">${escapeHtml(project.author.name)}${project.author.github ? ` · @${escapeHtml(project.author.github)}` : ''}</span>` : '';
+        return `<details class="aii-project-item" style="--project-color:${escapeHtml(level?.color || '#b98ed6')}"><summary><span class="aii-project-item-icon"><svg class="i"><use href="#${escapeHtml(level?.icon || 'i-briefcase')}"/></svg></span><span class="aii-project-item-main"><small>${escapeHtml(sources)}${project.status ? ` · ${escapeHtml(project.status)}` : ''}</small><b>${escapeHtml(project.title)}</b><em>${escapeHtml(project.tagline || project.summary || '')}</em></span><span class="aii-project-item-meta"><b>${stages.length} stages</b><small>~${escapeHtml(String(project.hours || '—'))}h · ${escapeHtml(langs.join(' · ') || 'No language')}</small></span><span class="aii-project-item-toggle">＋</span></summary><div class="aii-project-detail"><p class="aii-project-summary">${escapeHtml(project.summary || project.tagline || '')}</p>${project.youWillBuild ? `<section class="aii-project-outcome"><small>WHAT YOU WILL BUILD</small><p>${escapeHtml(project.youWillBuild)}</p></section>` : ''}${author ? `<div class="aii-project-byline">${author}</div>` : ''}<div class="aii-project-detail-grid">${useCases ? `<section><small>USEFUL FOR</small><ul>${useCases}</ul></section>` : ''}${prereqs ? `<section><small>PREREQUISITES</small><ul>${prereqs}</ul></section>` : ''}</div>${skills ? `<section class="aii-project-skills"><small>ENGINEERING SKILLS</small><div>${skills}</div></section>` : ''}${reasons.length ? `<section class="aii-project-language-notes"><small>WHY THESE LANGUAGES</small>${reasons.map(item => `<p><b>${escapeHtml(item.language)}</b> ${escapeHtml(item.why)}</p>`).join('')}</section>` : ''}<section class="aii-project-stages"><div class="aii-project-stages-head"><div><small>BUILD ROUTE</small><h4>Project stages</h4></div><span>${stages.length} steps</span></div><ol>${stageList}</ol></section>${demoCommand ? `<section class="aii-project-demo"><small>DEMO COMMAND · ${escapeHtml(project.demo.cwd || 'project root')}</small><code>${escapeHtml(demoCommand)}</code></section>` : ''}<div class="aii-project-footer"><span>${escapeHtml(project.id)}</span><a href="aii-curriculum.html">Open course lessons ↗</a></div></div></details>`;
+      }).join('')}</div></section>`;
+    }).join('');
+    $('#projectResultCount').textContent = `Showing ${visible.length} of ${filtered.length} projects · ${app.projects.projects.length} bundled locally`;
+    $('#projectCount').textContent = `${filtered.length} projects`;
+    const more = $('#projectMore');
+    if (more) { more.hidden = visible.length >= filtered.length; more.textContent = `Show ${Math.min(18, filtered.length - visible.length)} more projects`; }
+  }
+
+  function setupProjectFilters() {
+    if (!$('#projectResults') || !app.projects) return;
+    const levelSelect = $('#projectLevel');
+    app.projects.levels.forEach(level => {
+      const option = document.createElement('option');
+      option.value = String(level.level);
+      option.textContent = `Level ${level.level} · ${level.name}`;
+      levelSelect.append(option);
+    });
+    const languages = [...new Set(app.projects.projects.flatMap(project => project.languages || []))].sort((a, b) => a.localeCompare(b));
+    languages.forEach(value => $('#projectLanguage').insertAdjacentHTML('beforeend', `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`));
+    renderProjectLevels();
+    ['projectSearch', 'projectLevel', 'projectLanguage', 'projectSource'].forEach(id => {
+      const control = $(`#${id}`);
+      control?.addEventListener(id === 'projectSearch' ? 'input' : 'change', () => renderProjects(true));
+    });
+    $('#projectReset')?.addEventListener('click', () => {
+      $('#projectSearch').value = '';
+      ['projectLevel', 'projectLanguage', 'projectSource'].forEach(id => { const select = $(`#${id}`); select.selectedIndex = 0; refreshDropdown(select); });
+      renderProjects(true);
+      $('#projectSearch').focus();
+    });
+    $('#projectMore')?.addEventListener('click', () => { projectsShown += 18; renderProjects(); });
+    $$('.aii-project-level-card').forEach(button => button.addEventListener('click', () => {
+      $('#projectLevel').value = button.dataset.projectLevel;
+      refreshDropdown($('#projectLevel'));
+      renderProjects(true);
+      $('#projectCatalog').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }));
+    renderProjects(true);
+  }
+
   async function openPhase(phaseId, lessonId = null) {
     const reader = $('#phaseReader');
     if (!reader) return;
@@ -433,9 +519,63 @@
     return `<details class="aii-metadata"><summary>${isScenario ? 'Scenario metadata' : 'Question metadata, tags &amp; source mapping'}</summary><div>${rows}</div></details>`;
   }
 
+  const domainCards = [
+    { id: 'foundations', icon: 'i-layers', color: '#8b9bff', title: 'Foundations', text: 'Math, neural networks, and the transformer concepts behind modern AI.' },
+    { id: 'models', icon: 'i-cpu', color: '#46c7ad', title: 'Models', text: 'Training, post-training, inference, and GPU memory.' },
+    { id: 'applications', icon: 'i-spark', color: '#c38bea', title: 'Applications', text: 'RAG, prompting, evaluation, and multimodal systems.' },
+    { id: 'agents', icon: 'i-network', color: '#58b6db', title: 'Agents', text: 'Agent loops, protocols, multi-agent systems, and sandboxes.' },
+    { id: 'production', icon: 'i-cloud', color: '#e38d72', title: 'Production', text: 'Operate model services: releases, cost, capacity, and safety.' },
+    { id: 'rounds', icon: 'i-mic', color: '#e4b849', title: 'Interview rounds', text: 'System design, coding, and behavioral questions.' }
+  ];
+
+  function renderDomainCards() {
+    const grid = $('#domainCards');
+    if (!grid || !interviewData) return;
+    const topicCards = Object.values(interviewData.cards).filter(card => card.group && card.id !== card.group);
+    const cardFilter = $('#cardFilter');
+    cardFilter.innerHTML = '<option value="all">All question cards</option>' + topicCards.map(card => `<option value="${escapeHtml(card.id)}">${escapeHtml(card.title)}</option>`).join('');
+    enhanceDropdown(cardFilter);
+    refreshDropdown(cardFilter);
+    grid.innerHTML = domainCards.map((domain, index) => {
+      const topics = topicCards.filter(card => card.group === domain.id);
+      const count = interviewData.questions.filter(item => item.domain === domain.id).length;
+      const topicMarkup = topics.map(card => {
+        const questions = interviewData.questions.filter(item => item.card === card.id);
+        const total = card.id === 'scenarios' ? interviewData.scenarios.length : questions.length;
+        const levels = [1,2,3,4].map(level => questions.filter(item => item.level === level).length);
+        return `<button class="aii-topic-card" type="button" data-topic-card="${escapeHtml(card.id)}" data-topic-domain="${domain.id}" style="--domain-color:${domain.color}"><span class="aii-topic-card-head"><span class="aii-topic-card-icon"><svg class="i"><use href="#${card.id === 'scenarios' ? 'i-flame' : domain.icon}"/></svg></span><span class="aii-topic-count">${total} ${card.id === 'scenarios' ? 'scenarios' : 'questions'}</span></span><b>${escapeHtml(card.title)}</b><span class="aii-topic-summary">${escapeHtml(card.summary)}</span><span class="aii-topic-levels">${levels.map((levelTotal, i) => `<i class="level-${i+1}" style="--level-fill:${questions.length ? Math.round(levelTotal / questions.length * 100) : 0}%"></i>`).join('')}</span><span class="aii-topic-level-labels"><span>L1 ${levels[0]}</span><span>L2 ${levels[1]}</span><span>L3 ${levels[2]}</span><span>L4 ${levels[3]}</span></span></button>`;
+      }).join('');
+      return `<section class="aii-domain-group" style="--domain-color:${domain.color}"><div class="aii-domain-group-head"><button class="aii-domain-heading" type="button" data-domain-card="${domain.id}"><span class="aii-domain-icon"><svg class="i"><use href="#${domain.icon}"/></svg></span><span><b>${escapeHtml(domain.title)}</b><small>${escapeHtml(domain.text)}</small></span><span class="aii-domain-total">${count}<small>questions</small></span></button><span class="aii-domain-index">DOMAIN 0${index + 1}</span></div><div class="aii-topic-grid">${topicMarkup}</div></section>`;
+    }).join('');
+    grid.addEventListener('click', event => {
+      const topic = event.target.closest('[data-topic-card]');
+      const domainCard = event.target.closest('[data-domain-card]');
+      if (!topic && !domainCard) return;
+      const domainFilter = $('#domainFilter');
+      const filter = $('#cardFilter');
+      domainFilter.value = topic ? topic.dataset.topicDomain : domainCard.dataset.domainCard;
+      filter.value = topic ? topic.dataset.topicCard : 'all';
+      $('#questionSearch').value = '';
+      $('#levelFilter').value = 'all';
+      $('#roleFilter').value = 'all';
+      currentRole = 'all';
+      refreshDropdown(domainFilter);
+      refreshDropdown(filter);
+      refreshDropdown($('#levelFilter'));
+      refreshDropdown($('#roleFilter'));
+      if (topic?.dataset.topicCard === 'scenarios') {
+        $('#scenarios').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+      renderQuestionBank(true);
+      $('#question-bank').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }
+
   function questionCard(item) {
     const parts = splitAnswer(item.content);
-    return `<article class="aii-question" data-qid="${escapeHtml(item.id)}"><div class="aii-question-top"><span class="aii-question-domain">${escapeHtml(item.cardTitle)}</span><span class="aii-question-level">${escapeHtml(levelLabel(item.level))}</span><span class="aii-question-role">${item.minutes} min</span></div><div class="aii-prompt aii-prose">${renderMarkdown(parts.prompt, item.sourcePath)}</div><button class="aii-reveal" type="button" aria-expanded="false"><span>Try it first</span><b>Reveal complete answer ↓</b></button><div class="aii-answer aii-prose" hidden>${renderMarkdown(parts.answer, item.sourcePath)}${metadataPanel(item)}</div></article>`;
+    const icon = domainCards.find(domain => domain.id === item.domain) || domainCards[0];
+    return `<article class="aii-question" data-qid="${escapeHtml(item.id)}" style="--domain-color:${icon.color}"><div class="aii-question-top"><span class="aii-domain-icon aii-question-icon"><svg class="i"><use href="#${icon.icon}"/></svg></span><span class="aii-question-domain">${escapeHtml(item.cardTitle)}</span><span class="aii-question-level">${escapeHtml(levelLabel(item.level))}</span><span class="aii-question-role">${item.minutes} min</span></div><div class="aii-prompt aii-prose">${renderMarkdown(parts.prompt, item.sourcePath)}</div><button class="aii-reveal" type="button" aria-expanded="false"><span>Try it first</span><b>Reveal complete answer ↓</b></button><div class="aii-answer aii-prose" hidden>${renderMarkdown(parts.answer, item.sourcePath)}${metadataPanel(item)}</div></article>`;
   }
 
   function renderQuestionBank(reset = false) {
@@ -504,7 +644,7 @@
 
   function scenarioCard(item) {
     const files = item.files.length ? item.files : [{ name: 'README.md', sourcePath: item.sourcePath, text: '' }];
-    return `<article class="aii-question aii-scenario-card" data-sid="${escapeHtml(item.id)}"><div class="aii-question-top"><span class="aii-question-domain">INCIDENT · ${escapeHtml(files.length)} evidence files</span><span class="aii-question-level">${escapeHtml(levelLabel(item.level))}</span><span class="aii-question-role">${item.minutes} min</span></div><h3>${escapeHtml(item.title)}</h3><button class="aii-reveal" type="button" aria-expanded="false"><span>Read the full incident</span><b>Open evidence &amp; walkthrough ↓</b></button><div class="aii-answer" hidden>${metadataPanel(item,true)}<div class="aii-file-tabs" role="tablist" aria-label="Incident evidence">${files.map((file, i) => `<button class="aii-file-tab${i === 0 ? ' on' : ''}" type="button" data-file="${i}">${escapeHtml(file.name)}</button>`).join('')}</div><div class="aii-scenario-file aii-prose"></div></div></article>`;
+    return `<article class="aii-question aii-scenario-card" data-sid="${escapeHtml(item.id)}" style="--domain-color:#e38d72"><div class="aii-question-top"><span class="aii-domain-icon aii-question-icon"><svg class="i"><use href="#i-flame"/></svg></span><span class="aii-question-domain">INCIDENT · ${escapeHtml(files.length)} evidence files</span><span class="aii-question-level">${escapeHtml(levelLabel(item.level))}</span><span class="aii-question-role">${item.minutes} min</span></div><h3>${escapeHtml(item.title)}</h3><button class="aii-reveal" type="button" aria-expanded="false"><span>Read the full incident</span><b>Open evidence &amp; walkthrough ↓</b></button><div class="aii-answer" hidden>${metadataPanel(item,true)}<div class="aii-file-tabs" role="tablist" aria-label="Incident evidence">${files.map((file, i) => `<button class="aii-file-tab${i === 0 ? ' on' : ''}" type="button" data-file="${i}">${escapeHtml(file.name)}</button>`).join('')}</div><div class="aii-scenario-file aii-prose"></div></div></article>`;
   }
 
   function renderScenarios(reset = false) {
@@ -633,13 +773,14 @@
     });
     $('#startRound')?.addEventListener('click', makePracticeRound);
     document.addEventListener('keydown', event => {
-      if (event.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { event.preventDefault(); ($('#catalogSearch') || $('#questionSearch'))?.focus(); }
+      if (event.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { event.preventDefault(); ($('#projectSearch') || $('#catalogSearch') || $('#questionSearch'))?.focus(); }
     });
   }
 
   async function init() {
     renderPhaseGrid();
     setupCatalogFilters();
+    setupProjectFilters();
     renderHomeExtras();
     setupContentInteractions();
     setupFilters();
@@ -676,6 +817,7 @@
       const requestedRole = new URLSearchParams(location.search).get('role');
       if (requestedRole && interviewData.roles.some(role => role.id === requestedRole)) currentRole = requestedRole;
       renderRoles();
+      renderDomainCards();
       renderLoops();
       renderQuestionBank(true);
       renderScenarios(true);
