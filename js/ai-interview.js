@@ -777,7 +777,44 @@
     });
   }
 
+  function installResourceMenu() {
+    const nav = $('#nav');
+    if (!nav) return;
+    const links = [
+      ['home','Home','i-home','#828fff','ai-interview.html'],
+      ['curriculum','Lesson Catalog','i-layers','#36b5a0','aii-curriculum.html'],
+      ['projects','Projects','i-briefcase','#d7a14b','aii-projects.html'],
+      ['learning-paths','Learning Paths','i-route','#b98ed6','aii-learning-paths.html'],
+      ['practice','Practice','i-code','#5ba6d7','aii-practice.html'],
+      ['mock-practice','Mock Practice','i-mic','#e4b849','aii-mock-practice.html'],
+      ['certifications','Certifications','i-trophy','#e87956','aii-certifications.html'],
+      ['skills','Skills','i-spark','#b98ed6'],
+      ['manuals','Manuals','i-doc','#5ba6d7'],
+      ['roadmap','Roadmap','i-route','#46b89d'],
+      ['cheatsheets','Cheat sheets','i-layers','#e4b849'],
+      ['landscape','Landscape','i-compass','#e87956']
+    ];
+    const active = document.body.dataset.aiView;
+    const pathFor = view => view === 'home' ? 'ai-interview.html' : `aii-${view}.html`;
+    links.forEach(([view,label,icon,color,path]) => {
+      path = path || pathFor(view);
+      let a = [...nav.querySelectorAll('a')].find(item => item.getAttribute('href') === path);
+      if (!a) {
+        a = document.createElement('a');
+        a.href = path;
+        a.innerHTML = `<span class="ni"><svg class="i"><use href="#${icon}"/></svg></span><span class="nl">${label}</span>`;
+        nav.append(a);
+      }
+      a.style.setProperty('--c',color);
+      a.title = label;
+      if (view === 'skills' || view === 'manuals' || view === 'roadmap' || view === 'cheatsheets' || view === 'landscape') a.dataset.resourceView = view;
+      const isActive = active === view || (view === 'home' && active === 'ai-interview');
+      if (isActive) { a.classList.add('on'); a.setAttribute('aria-current','page'); }
+    });
+  }
+
   async function init() {
+    installResourceMenu();
     renderPhaseGrid();
     setupCatalogFilters();
     setupProjectFilters();
