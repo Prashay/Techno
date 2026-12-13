@@ -401,6 +401,39 @@
     b.onclick = function () { mode = b.dataset.m; mock = null; D.querySelectorAll('.jmodes button').forEach(function (x) { x.classList.toggle('on', x === b); }); sugg(); };
   });
 
+  /* ---------- mode dropdown (phones only: CSS hides the .mode-switch row and shows this) ---------- */
+  (function () {
+    var sw = D.querySelector('.mode-switch');
+    if (!sw || sw.parentNode.querySelector('.mode-dd')) return;
+    var cur = sw.querySelector('a.on') || sw.querySelector('a');
+    var wrap = D.createElement('div');
+    wrap.className = 'mode-dd';
+    wrap.innerHTML = '<button type="button" class="mode-dd-btn" aria-haspopup="listbox" aria-expanded="false">' +
+      '<span class="mode-dd-val"></span><span class="mode-dd-chev" aria-hidden="true"></span></button>' +
+      '<div class="mode-dd-menu" role="listbox" aria-label="Choose a mode" hidden></div>';
+    var btn = wrap.querySelector('.mode-dd-btn');
+    var menu = wrap.querySelector('.mode-dd-menu');
+    btn.querySelector('.mode-dd-val').textContent = cur ? cur.textContent.trim() : 'Choose a mode';
+    sw.querySelectorAll('a').forEach(function (a) {
+      var o = D.createElement('a');
+      o.href = a.getAttribute('href');
+      o.className = 'mode-dd-opt' + (a === cur ? ' is-on' : '');
+      o.setAttribute('role', 'option');
+      if (a === cur) o.setAttribute('aria-selected', 'true');
+      o.textContent = a.textContent.trim();
+      menu.appendChild(o);
+    });
+    function setOpen(open) {
+      menu.hidden = !open;
+      btn.setAttribute('aria-expanded', String(open));
+      wrap.classList.toggle('is-open', open);
+    }
+    btn.addEventListener('click', function (e) { e.stopPropagation(); setOpen(menu.hidden); });
+    D.addEventListener('click', function (e) { if (!wrap.contains(e.target)) setOpen(false); });
+    D.addEventListener('keydown', function (e) { if (e.key === 'Escape') setOpen(false); });
+    sw.insertAdjacentElement('afterend', wrap);
+  })();
+
   /* ---------- menu (phones: panel; laptops: icons collapse) ---------- */
   var menuBtn = D.querySelector('[data-menu]');
   function setMenu(open) {
