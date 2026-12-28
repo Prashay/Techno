@@ -220,6 +220,25 @@
     });
   });
   if (window.hljs) D.querySelectorAll('.prose pre code').forEach(function (el) { try { window.hljs.highlightElement(el); } catch (e) {} });
+  /* code wraps instead of scrolling: each source line becomes its own block, and the wrapped part of a long line
+     hangs 2 characters past that line's own indent, so the code's structure stays readable on a phone */
+  D.querySelectorAll('main pre code').forEach(function (el) {
+    if (el.dataset.lines) return; el.dataset.lines = 1;
+    var html = el.innerHTML.replace(/\n$/, ''), open = [], out = [], cur = '';
+    var re = /(<span\b[^>]*>)|(<\/span>)|(\n)|([^<\n]+|<(?!\/?span\b)[^>]*>)/g, m;
+    while ((m = re.exec(html))) {
+      if (m[1]) { open.push(m[1]); cur += m[1]; }
+      else if (m[2]) { open.pop(); cur += m[2]; }
+      else if (m[3]) { out.push(cur + open.map(function () { return '</span>'; }).join('')); cur = open.join(''); }
+      else cur += m[4];
+    }
+    out.push(cur + open.map(function () { return '</span>'; }).join(''));
+    el.innerHTML = out.map(function (ln) {
+      var lead = (ln.replace(/<[^>]*>/g, '').match(/^[ \t]*/) || [''])[0].replace(/\t/g, '    ').length;
+      if (lead) ln = ln.replace(/^((?:<span\b[^>]*>)*)([ \t]+)/, '$1<span class="ci">$2</span>');
+      return '<span class="cl" style="--ind:' + lead + 'ch">' + (ln || ' ') + '</span>';
+    }).join('');
+  });
   /* ---------- local-only extras (git-ignored local-media/, present only on the owner's PC) ---------- */
   var lx = D.getElementById('localExtra');
   if (lx && window.LOCAL_EXTRA) {
@@ -227,6 +246,15 @@
     lx.hidden = false;
     var fb = D.querySelector('[data-local-fallback]'); if (fb) fb.hidden = true;
   }
+
+  /* ---------- tables: wide tables become stacked cards on phones, each cell labelled with its column name ---------- */
+  D.querySelectorAll('main table').forEach(function (t) {
+    var heads = [].map.call(t.querySelectorAll('thead th'), function (th) { return th.textContent.trim(); });
+    if (!heads.length) { var fr = t.querySelector('tr'); if (fr && fr.querySelector('th')) heads = [].map.call(fr.children, function (c) { return c.textContent.trim(); }); }
+    if (heads.length < 3) return;
+    t.classList.add('tstack');
+    t.querySelectorAll('tbody tr').forEach(function (tr) { [].forEach.call(tr.children, function (td, i) { if (heads[i]) td.setAttribute('data-th', heads[i]); }); });
+  });
 
   /* ---------- full-screen glass viewer for image diagrams ---------- */
   D.addEventListener('click', function (e) {
@@ -283,13 +311,14 @@
     todo.forEach(function (n) { n.dataset.done = '1'; });
     window.mermaid.run({ nodes: todo, suppressErrors: true }).then(fitWide, fitWide);
   }
-  // very wide diagrams keep readable text and scroll inside their frame instead of shrinking
+  // every diagram fits its frame: never wider than its own drawing, never wider than the screen (no sideways scroll)
   function fitWide() {
     D.querySelectorAll('figure.mmd svg').forEach(function (svg) {
       var fig = svg.closest('figure'), vb = svg.viewBox && svg.viewBox.baseVal;
-      if (!fig || !vb || !vb.width) return;
-      var room = fig.clientWidth - 40;
-      if (vb.width > room * 1.25) { svg.style.maxWidth = 'none'; svg.style.width = Math.round(Math.min(vb.width, room * 2.2)) + 'px'; fig.classList.add('scrolls'); }
+      if (!fig) return;
+      fig.classList.remove('scrolls');
+      svg.style.width = '100%'; svg.style.height = 'auto';
+      svg.style.maxWidth = vb && vb.width ? Math.round(vb.width) + 'px' : '100%';
     });
   }
   if (mmds.length) {
