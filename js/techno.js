@@ -251,6 +251,74 @@
   if (window.MutationObserver) {
     var lcT; new MutationObserver(function () { clearTimeout(lcT); lcT = setTimeout(function () { lineAll(D); }, 120); }).observe(D.body, { childList: true, subtree: true });
   }
+  /* ---------- motion that also works on phones and tablets ----------
+     1. cards animate in when they scroll into view (not only once at page load)
+     2. touch screens have no hover, so every :hover effect is copied to a .sk-hov class, given to the card in the
+        middle of the screen while scrolling and to the card being touched
+     3. Obsidian's home card tilt follows scrolling on small screens */
+  (function motion() {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches || !window.IntersectionObserver) return;
+    var inPage = function (el) { return !el.closest('header,footer,nav,.appbar,dialog'); };
+    var REV = '.panel,.ccard,.mode,.track,.hc-t,.planc,.wk,.exp,.comp,.claim,.round,.say,figure.mmd,.tbl,pre,.sec-head,.trow,.qrow,.next a,.vrow,.stat,.planc,.q-card,.company-card,.aii-card,.track-card,.path-card,.continue-card,.diagram,.callout,.table-wrap,.keypoints,.interview-box,.aii-phase-card,.aii-home-link,.aii-home-resource,.aii-starter-path,.aii-project-card,.aii-stack-card,.aii-task-card,.aii-project-item,.aii-project-level-card,.ci-side-card,.hero-strip,.controls-card,.table-wrapper';
+    var SKIP = '.hero,.tl-drawer,.tl-tracks,.jv,.ap,.pal-box,.lightbox,[hidden]';
+    var io = new IntersectionObserver(function (es) {
+      var k = 0;
+      es.filter(function (e) { return e.isIntersecting; }).sort(function (a, b) { return a.boundingClientRect.top - b.boundingClientRect.top; }).forEach(function (e) {
+        var el = e.target; io.unobserve(el);
+        el.style.setProperty('--rd', Math.min(k++ * 70, 420) + 'ms'); el.classList.add('in');
+      });
+    }, { rootMargin: '0px 0px -8% 0px', threshold: 0 });
+    var reveal = function (root) {
+      var list = root.matches && root.matches(REV) ? [root] : [];
+      if (root.querySelectorAll) list = list.concat([].slice.call(root.querySelectorAll(REV)));
+      list.forEach(function (el) {
+        if (el.dataset.rv || !inPage(el) || el.closest(SKIP) || (el.parentElement && el.parentElement.closest(REV))) return;
+        el.dataset.rv = 1; el.classList.add('sk-rv'); io.observe(el);
+      });
+    };
+    D.addEventListener('animationend', function (e) { if (e.animationName === 'sk-reveal') e.target.classList.remove('sk-rv', 'in'); });
+    reveal(D.body);
+    new MutationObserver(function (ms) { ms.forEach(function (m) { [].forEach.call(m.addedNodes, function (n) { if (n.nodeType === 1) reveal(n); }); }); })
+      .observe(D.body, { childList: true, subtree: true });
+
+    if (matchMedia('(hover: hover)').matches) return;
+    // copy every :hover rule to .sk-hov (same-origin stylesheets only)
+    var copy = function (list, add) {
+      for (var i = 0; i < list.length; i++) {
+        var r = list[i];
+        if (r.cssRules && !r.selectorText) { try { copy(r.cssRules, function (t) { r.insertRule(t, r.cssRules.length); }); } catch (e) {} continue; }
+        if (r.selectorText && r.selectorText.indexOf(':hover') >= 0) { try { add(r.cssText.replace(/:hover/g, '.sk-hov')); } catch (e) {} }
+      }
+    };
+    [].forEach.call(D.styleSheets, function (s) { try { var rs = s.cssRules; var n = rs.length; copy([].slice.call(rs, 0, n), function (t) { s.insertRule(t, s.cssRules.length); }); } catch (e) {} });
+    var HOV = '.mode,.hc-t,a.panel,.track,.ccard,.ccard summary,.planc,.trow,.qrow,.comp,.exp,.wk,.next a,a.vrow,.track-card,.path-card,.unit-link,.aii-phase-card,.aii-task-card,.aii-project-item,.aii-project-card,.aii-home-link,.q-card,.company-card';
+    var cur = [], tick = 0;
+    var setHov = function (els) { cur.forEach(function (x) { if (els.indexOf(x) < 0) x.classList.remove('sk-hov'); }); els.forEach(function (x) { x.classList.add('sk-hov'); }); cur = els; };
+    var centre = function () {
+      tick = 0;
+      var y = innerHeight * 0.5, x = innerWidth * 0.5, hit = D.elementFromPoint(x, y), els = [];
+      for (var el = hit; el && el !== D.body; el = el.parentElement) if (el.matches(HOV) && inPage(el)) els.push(el);
+      setHov(els);
+    };
+    addEventListener('scroll', function () { if (!tick) tick = requestAnimationFrame(centre); }, { passive: true });
+    D.addEventListener('touchstart', function (e) {
+      var els = []; for (var el = e.target; el && el !== D.body; el = el.parentElement) if (el.matches && el.matches(HOV) && inPage(el)) els.push(el);
+      if (els.length) setHov(els);
+    }, { passive: true });
+
+    // Obsidian: the home card leans back and straightens as it scrolls into the middle of the screen
+    var st = D.querySelector('#v-home .hero .stage');
+    if (st) {
+      var lean = function () {
+        if (HTML.getAttribute('data-skin') !== 'obsidian') { st.style.transform = ''; return; }
+        var r = st.getBoundingClientRect(), p = Math.max(0, Math.min(1, (innerHeight - r.top) / (innerHeight * 0.9)));
+        st.style.transform = 'perspective(1200px) rotateX(' + ((1 - p) * 22).toFixed(2) + 'deg) scale(' + (0.94 + p * 0.06).toFixed(3) + ')';
+      };
+      var lt = 0; addEventListener('scroll', function () { if (!lt) lt = requestAnimationFrame(function () { lt = 0; lean(); }); }, { passive: true });
+      D.addEventListener('techno:skin', lean); addEventListener('load', lean); addEventListener('resize', lean); setTimeout(lean, 300); lean();
+    }
+  })();
+
   /* ---------- local-only extras (git-ignored local-media/, present only on the owner's PC) ---------- */
   var lx = D.getElementById('localExtra');
   if (lx && window.LOCAL_EXTRA) {
