@@ -27,16 +27,104 @@
   }
 
   /* ---------- home: tracks + top 20 from the bank ---------- */
+  /* layout switch: "map" (default) or "explorer"; same content in both */
+  var home = $('v-home'), cardsMode = 'map';
+  try { if (localStorage.getItem('techno-homecards') === 'explorer') cardsMode = 'explorer'; } catch (e) {}
+  var drawTracks = null;
+  function setCards(m, animate) {
+    cardsMode = m;
+    if (home) home.setAttribute('data-cards', m);
+    D.querySelectorAll('.hc-switch [data-cards]').forEach(function (b) { b.setAttribute('aria-checked', String(b.dataset.cards === m)); });
+    try { localStorage.setItem('techno-homecards', m); } catch (e) {}
+    if (drawTracks) drawTracks(animate);
+  }
+  if (home && $('trackGrid')) {
+    setCards(cardsMode, false);
+    D.querySelectorAll('.hc-switch [data-cards]').forEach(function (b) { b.addEventListener('click', function () { if (b.dataset.cards !== cardsMode) setCards(b.dataset.cards, true); }); });
+  }
+
+  /* Top 20 level tabs (shown in Explorer) */
+  var top20 = $('top20');
+  if (top20 && home) {
+    var rows = top20.querySelectorAll('a.trow'), cnt = { all: rows.length, j: 0, m: 0, s: 0 };
+    rows.forEach(function (a) { var l = a.querySelector('.lv'); var k = l ? ['j', 'm', 's'].filter(function (c) { return l.classList.contains(c); })[0] : ''; a.dataset.lv = k || ''; if (k) cnt[k]++; });
+    var tabs = D.createElement('div');
+    tabs.className = 'hc-tabs'; tabs.setAttribute('role', 'tablist');
+    tabs.innerHTML = [['all', 'All'], ['j', LV.b[0]], ['m', LV.i[0]], ['s', LV.a[0]]].map(function (x, i) { return '<button type="button" role="tab" data-f="' + x[0] + '" aria-selected="' + (i === 0) + '">' + x[1] + '<i>' + cnt[x[0]] + '</i></button>'; }).join('');
+    top20.parentNode.insertBefore(tabs, top20);
+    tabs.addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      tabs.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-selected', String(x === b)); });
+      rows.forEach(function (a) { a.hidden = b.dataset.f !== 'all' && a.dataset.lv !== b.dataset.f; });
+    });
+    /* show the first 5 questions; the rest scroll inside the card */
+    var capTop20 = function () {
+      top20.scrollTo({ top: 0, behavior: 'instant' });
+      top20.style.maxHeight = '';
+      top20.classList.remove('hc-cap', 'hc-end');
+      var vis = [].filter.call(rows, function (a) { return !a.hidden; });
+      if (vis.length <= 5) return;
+      var fifth = vis[4], box = top20.getBoundingClientRect(), r = fifth.getBoundingClientRect();
+      var h = Math.ceil(r.bottom - box.top + parseFloat(getComputedStyle(top20).paddingBottom || 0));
+      if (h >= top20.scrollHeight) return;
+      top20.style.maxHeight = h + 'px';
+      top20.scrollTo({ top: 0, behavior: 'instant' });
+      top20.classList.add('hc-cap');
+    };
+    top20.addEventListener('scroll', function () { top20.classList.toggle('hc-end', top20.scrollTop + top20.clientHeight >= top20.scrollHeight - 4); }, { passive: true });
+    tabs.addEventListener('click', function () { requestAnimationFrame(capTop20); });
+    var capT; window.addEventListener('resize', function () { clearTimeout(capT); capT = setTimeout(capTop20, 120); });
+    if (D.fonts && D.fonts.ready) D.fonts.ready.then(capTop20);
+    D.addEventListener('techno:skin', function () { setTimeout(capTop20, 60); });
+    capTop20();
+    new MutationObserver(function () { if (cardsMode === 'map') rows.forEach(function (a) { a.hidden = false; }); requestAnimationFrame(capTop20); }).observe(home, { attributes: true, attributeFilter: ['data-cards'] });
+  }
+
   if ($('trackGrid') || $('top20')) {
     T.bank().then(function (d) {
       if ($('trackGrid')) {
         var tc = d.tracks.map(function () { return 0; }), cc = d.tracks.map(function () { return {}; }), lv = d.tracks.map(function () { return { b: 0, i: 0, a: 0 }; }), done = d.tracks.map(function () { return 0; });
         d.q.forEach(function (q) { var t = d.clusters[q[1]][1]; tc[t]++; cc[t][q[1]] = 1; lv[t][q[2]]++; if (T.progress[q[3]] === 'done') done[t]++; });
-        $('trackGrid').innerHTML = d.tracks.map(function (t, i) {
-          var mini = ['b', 'i', 'a'].map(function (x) { return '<i style="width:' + (lv[i][x] / tc[i] * 100) + '%;background:' + LV[x][2] + '"></i>'; }).join('');
-          var ncl = Object.keys(cc[i]).length;
-          return '<a class="panel track" href="topics.html#' + t[0] + '"><div class="th">' + tile(t[2], t[3], 't3d') + '<h4>' + esc(t[1]) + '</h4></div><p class="subs">' + ncl + ' topic cluster' + (ncl === 1 ? '' : 's') + ' · ' + done[i] + ' done</p><div class="lvbar" title="Beginner ' + lv[i].b + ' · Intermediate ' + lv[i].i + ' · Advanced ' + lv[i].a + '">' + mini + '</div><div class="tf"><span>' + tc[i] + ' q</span><span class="lvl"><b class="j">' + lv[i].b + '</b><b class="m">' + lv[i].i + '</b><b class="s">' + lv[i].a + '</b></span></div></a>';
-        }).join('');
+        var grid = $('trackGrid'), sel = 0;
+        var ncl = function (i) { var n = Object.keys(cc[i]).length; return n + ' topic cluster' + (n === 1 ? '' : 's') + ' · ' + done[i] + ' done'; };
+        var mini = function (i) { return '<div class="lvbar" title="Beginner ' + lv[i].b + ' · Intermediate ' + lv[i].i + ' · Advanced ' + lv[i].a + '">' + ['b', 'i', 'a'].map(function (x) { return '<i style="width:' + (lv[i][x] / tc[i] * 100) + '%;background:' + LV[x][2] + '"></i>'; }).join('') + '</div>'; };
+        var lvl = function (i) { return '<span class="lvl"><b class="j">' + lv[i].b + '</b><b class="m">' + lv[i].i + '</b><b class="s">' + lv[i].a + '</b></span>'; };
+        /* map: tile size follows question count; top up small tiles so the grid has no holes */
+        var size = tc.map(function (n) { return n >= 550 ? 'xl' : n >= 250 ? 'l' : 'm'; });
+        var cells = function () { return size.reduce(function (s, z) { return s + (z === 'xl' ? 4 : z === 'l' ? 2 : 1); }, 0); };
+        var small = tc.map(function (n, i) { return i; }).filter(function (i) { return size[i] === 'm'; }).sort(function (a, b) { return tc[b] - tc[a]; });
+        while (cells() % 12 && small.length) size[small.shift()] = 'l';
+        var detail = function (i) {
+          var t = d.tracks[i], s = tc[i];
+          return '<a class="hc-dt track hc-in" href="topics.html#' + t[0] + '" style="--c:var(--c' + t[3] + ')"><div class="th">' + tile(t[2], t[3], 't3d') + '<div><h4>' + esc(t[1]) + '</h4><p class="subs">' + ncl(i) + '</p></div></div>' +
+            '<div class="hc-nums"><div><b>' + s + '</b><span>questions</span></div><div><b>' + Object.keys(cc[i]).length + '</b><span>topic clusters</span></div><div><b>' + done[i] + '</b><span>done</span></div></div>' +
+            '<div class="hc-lv">' + ['b', 'i', 'a'].map(function (x) { return '<div class="row" style="--lc:' + LV[x][2] + '"><span>' + LV[x][0] + '</span><div class="tr"><i data-w="' + (lv[i][x] / s * 100) + '"></i></div><b>' + lv[i][x] + '</b></div>'; }).join('') + '</div></a>';
+        };
+        var showDetail = function (i) {
+          sel = i;
+          grid.querySelectorAll('.hc-it').forEach(function (a) { a.classList.toggle('on', +a.dataset.k === i); });
+          var box = grid.querySelector('.hc-dbox'); box.innerHTML = detail(i);
+          requestAnimationFrame(function () { requestAnimationFrame(function () { box.querySelectorAll('[data-w]').forEach(function (b) { b.style.width = b.dataset.w + '%'; }); }); });
+        };
+        drawTracks = function (animate) {
+          var a = animate === false ? '' : ' hc-in';
+          grid.className = 'hc-tracks';
+          if (cardsMode === 'explorer') {
+            grid.innerHTML = '<div class="panel hc-ex' + a + '"><div class="hc-ls">' + d.tracks.map(function (t, i) {
+              return '<a class="hc-it" href="topics.html#' + t[0] + '" data-k="' + i + '" style="--c:var(--c' + t[3] + ')">' + tile(t[2], t[3]) + '<span>' + esc(t[1]) + '</span><em>' + tc[i] + '</em></a>';
+            }).join('') + '</div><div class="hc-dbox"></div></div>';
+            var ls = grid.querySelector('.hc-ls');
+            ls.addEventListener('pointerover', function (e) { var it = e.target.closest('.hc-it'); if (it && e.pointerType === 'mouse' && +it.dataset.k !== sel) showDetail(+it.dataset.k); });
+            ls.addEventListener('focusin', function (e) { var it = e.target.closest('.hc-it'); if (it && +it.dataset.k !== sel) showDetail(+it.dataset.k); });
+            ls.addEventListener('click', function (e) { var it = e.target.closest('.hc-it'); if (it && +it.dataset.k !== sel) { e.preventDefault(); showDetail(+it.dataset.k); } });
+            showDetail(sel);
+          } else {
+            grid.innerHTML = '<div class="hc-map">' + d.tracks.map(function (t, i) {
+              return '<a class="panel hc-t ' + size[i] + a + '" href="topics.html#' + t[0] + '" style="--c:var(--c' + t[3] + ');--k:' + i + '"><div class="th">' + tile(t[2], t[3]) + '<h4>' + esc(t[1]) + '</h4></div><div class="hn">' + tc[i] + '<small>q</small></div><p class="subs">' + ncl(i) + '</p>' + mini(i) + lvl(i) + '</a>';
+            }).join('') + '</div>';
+          }
+        };
+        drawTracks(false);
       }
       if ($('top20')) {
         $('top20').querySelectorAll('a.trow[data-find]').forEach(function (a) {

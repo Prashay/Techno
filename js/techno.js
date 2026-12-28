@@ -15,16 +15,168 @@
   function ic(n, c) { return '<svg class="i' + (c ? ' ' + c : '') + '"><use href="#i-' + n + '"/></svg>'; }
   window.Techno = { root: ROOT, store: store, esc: esc, ic: ic };
 
-  /* ---------- theme ---------- */
+  /* ---------- appearance: Classic dark/light + 8 skins (css/skins.css) ---------- */
+  var SKINS = [
+    ['classic-dark', 'Classic dark', 'The original Techno look', 'dark'],
+    ['obsidian', 'Obsidian', 'Pure black, 3D card, word reveal', 'dark'],
+    ['wireframe', 'Wireframe', 'Line drawings that draw themselves', 'dark'],
+    ['noir', 'Noir editorial', 'Dark serif, warm red', 'dark'],
+    ['neon', 'Neon grid', 'Moving grid, red glow', 'dark'],
+    ['classic-light', 'Classic light', 'The original, light', 'light'],
+    ['editorial', 'Editorial', 'Paper and serif', 'light'],
+    ['bento', 'Bento', 'Tiles, graphite and red', 'light'],
+    ['swiss', 'Swiss grid', 'Big type, yellow', 'light'],
+    ['calm', 'Calm study', 'Warm, sage green', 'light']
+  ];
+  var HTML = D.documentElement;
+  function currentSkin() {
+    var s = HTML.getAttribute('data-skin');
+    if (s) return s;
+    var t = HTML.getAttribute('data-theme');
+    var dark = t ? t === 'dark' : !matchMedia('(prefers-color-scheme: light)').matches;
+    return dark ? 'classic-dark' : 'classic-light';
+  }
+  function setSkin(id) {
+    var def = SKINS.filter(function (s) { return s[0] === id; })[0];
+    if (!def) return;
+    var classic = id.indexOf('classic') === 0;
+    if (classic) HTML.removeAttribute('data-skin'); else HTML.setAttribute('data-skin', id);
+    HTML.setAttribute('data-theme', def[3]);
+    try { localStorage.setItem('techno-skin', classic ? 'classic' : id); localStorage.setItem('techno-theme', def[3]); } catch (e) {}
+    D.querySelectorAll('.ap-o').forEach(function (o) { o.setAttribute('aria-checked', String(o.dataset.skin === id)); });
+    D.dispatchEvent(new CustomEvent('techno:skin', { detail: id }));
+  }
+  Techno.setSkin = setSkin;
+  var apEl = null;
+  function buildPanel() {
+    var cur = currentSkin();
+    var opt = function (s) {
+      return '<button type="button" class="ap-o" role="radio" data-skin="' + s[0] + '" aria-checked="' + (s[0] === cur) + '">' +
+        '<span class="ap-sw ap-sw-' + s[0] + '" aria-hidden="true"></span><b>' + s[1] + '</b><small>' + s[2] + '</small></button>';
+    };
+    var group = function (mode) { return SKINS.filter(function (s) { return s[3] === mode; }).map(opt).join(''); };
+    var scrim = D.createElement('div'); scrim.className = 'ap-scrim'; scrim.setAttribute('data-ap-close', '');
+    apEl = D.createElement('aside'); apEl.className = 'ap'; apEl.setAttribute('role', 'dialog'); apEl.setAttribute('aria-label', 'Appearance'); apEl.tabIndex = -1;
+    apEl.innerHTML = '<div class="ap-h"><h2>Appearance</h2><button type="button" class="ap-x" data-ap-close aria-label="Close">\u2715</button></div>' +
+      '<p class="ap-sub">Pick a look for Techno. It applies to every page and is remembered on this device.</p>' +
+      '<div class="ap-g">Dark</div><div class="ap-opts" role="radiogroup" aria-label="Dark looks">' + group('dark') + '</div>' +
+      '<div class="ap-g">Light</div><div class="ap-opts" role="radiogroup" aria-label="Light looks">' + group('light') + '</div>';
+    D.body.appendChild(scrim); D.body.appendChild(apEl);
+    D.querySelectorAll('[data-ap-close]').forEach(function (c) { c.addEventListener('click', closePanel); });
+    apEl.querySelectorAll('.ap-o').forEach(function (o) { o.addEventListener('click', function () { setSkin(o.dataset.skin); }); });
+  }
+  var apOpener = null;
+  function openPanel(e) {
+    if (!apEl) buildPanel();
+    apOpener = e && e.currentTarget;
+    D.body.classList.add('ap-open');
+    var on = apEl.querySelector('[aria-checked="true"]') || apEl;
+    setTimeout(function () { on.focus(); }, 60);
+  }
+  function closePanel() {
+    D.body.classList.remove('ap-open');
+    if (apOpener) apOpener.focus();
+  }
+  D.addEventListener('keydown', function (e) { if (e.key === 'Escape' && D.body.classList.contains('ap-open')) closePanel(); });
   D.querySelectorAll('[data-theme-toggle]').forEach(function (b) {
-    b.addEventListener('click', function () {
-      var cur = D.documentElement.getAttribute('data-theme');
-      var dark = cur ? cur === 'dark' : !matchMedia('(prefers-color-scheme: light)').matches;
-      var next = dark ? 'light' : 'dark';
-      D.documentElement.setAttribute('data-theme', next);
-      try { localStorage.setItem('techno-theme', next); } catch (e) {}
-    });
+    b.setAttribute('aria-label', 'Appearance');
+    b.setAttribute('title', 'Appearance');
+    b.addEventListener('click', openPanel);
   });
+
+  /* ---------- home page effects for the skins (text is never changed) ---------- */
+  var home = D.getElementById('v-home');
+  if (home) {
+    var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var h1 = home.querySelector('.hero h1');
+    var em = h1 && h1.querySelector('em');
+    var emText = em ? em.textContent : '';
+    var typeTimer = null;
+    // wrap each word of the headline (em kept whole) so CSS can reveal them one by one
+    var splitWords = function () {
+      if (!h1 || h1.classList.contains('sk-split')) return;
+      h1.setAttribute('aria-label', h1.textContent.replace(/\s+/g, ' ').trim());
+      var n = 0;
+      var walk = function (parent) {
+        Array.prototype.slice.call(parent.childNodes).forEach(function (node) {
+          if (node.nodeType === 1) { walk(node); return; }
+          if (node.nodeType !== 3) return;
+          var frag = D.createDocumentFragment();
+          node.textContent.split(/(\s+)/).forEach(function (part) {
+            if (!part) return;
+            if (!part.trim()) { frag.appendChild(D.createTextNode(part)); return; }
+            var w = D.createElement('span'); w.className = 'sk-w'; w.setAttribute('aria-hidden', 'true'); w.style.setProperty('--n', n++);
+            var inner = D.createElement('span'); inner.textContent = part; w.appendChild(inner); frag.appendChild(w);
+          });
+          parent.replaceChild(frag, node);
+        });
+      };
+      walk(h1);
+      // keep punctuation that directly follows a word (e.g. the comma after the highlighted phrase) on the same line as that word
+      Array.prototype.slice.call(h1.querySelectorAll('.sk-w')).forEach(function (w) {
+        var prev = w.previousSibling;
+        if (!prev || prev.nodeType !== 1 || !/^[,.;:!?…)]/.test(w.textContent)) return;
+        var last = prev.classList && prev.classList.contains('sk-w') ? prev : prev.lastElementChild;
+        if (!last) return;
+        var nb = D.createElement('span'); nb.className = 'sk-nb';
+        last.parentNode.insertBefore(nb, last); nb.appendChild(last);
+        w.classList.add('sk-p'); nb.appendChild(w);
+      });
+      h1.classList.add('sk-split');
+      if (em) emHTML = em.innerHTML;
+    };
+    // Neon: the highlighted phrase types itself in
+    var emHTML = em ? em.innerHTML : '';
+    var typed = false;
+    var stopTyping = function () {
+      if (typeTimer) clearTimeout(typeTimer); typeTimer = null;
+      if (em && typed) { em.innerHTML = emHTML; em.classList.remove('sk-typing'); typed = false; }
+    };
+    var typeEm = function () {
+      if (!em || reduce) return;
+      stopTyping(); typed = true; em.textContent = ''; em.classList.add('sk-typing');
+      var i = 0;
+      (function step() {
+        em.textContent = emText.slice(0, ++i);
+        if (i < emText.length) typeTimer = setTimeout(step, 55);
+        else typeTimer = setTimeout(function () { em.classList.remove('sk-typing'); }, 1600);
+      })();
+    };
+    // numbers count up to their real value, then the original text is put back exactly
+    var countUp = function () {
+      if (reduce) return;
+      home.querySelectorAll('.hero .stat b').forEach(function (b) {
+        var orig = b.dataset.orig || b.textContent; b.dataset.orig = orig;
+        var m = orig.match(/^([\d,]+)(.*)$/); if (!m) return;
+        var to = parseInt(m[1].replace(/,/g, ''), 10), t0 = performance.now();
+        (function f(t) {
+          var p = Math.min(1, (t - t0) / 1300), v = Math.round(to * (1 - Math.pow(1 - p, 3)));
+          b.textContent = p < 1 ? v.toLocaleString('en-US') + m[2] : orig;
+          if (p < 1) requestAnimationFrame(f);
+        })(t0);
+      });
+    };
+    // Obsidian: the preview card tilts toward the pointer
+    var stage = home.querySelector('.hero .stage');
+    if (stage && !reduce) {
+      stage.addEventListener('pointermove', function (e) {
+        if (HTML.getAttribute('data-skin') !== 'obsidian' || innerWidth < 760) return;
+        var r = stage.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5;
+        stage.style.transform = 'perspective(1400px) rotateX(' + (6 - y * 8) + 'deg) rotateY(' + (x * 10) + 'deg)';
+      });
+      stage.addEventListener('pointerleave', function () { stage.style.transform = ''; });
+    }
+    var runSkin = function () {
+      var s = HTML.getAttribute('data-skin');
+      stopTyping(); if (stage) stage.style.transform = '';
+      if (!s) return;
+      if (s === 'obsidian' || s === 'noir') splitWords();
+      if (s === 'neon') typeEm();
+      countUp();
+    };
+    runSkin();
+    D.addEventListener('techno:skin', runSkin);
+  }
 
   /* ---------- progress + streak ---------- */
   var progress = store('techno-progress') || {};
@@ -156,15 +308,13 @@
     D.head.appendChild(ms);
     // diagrams inside hidden level tabs render when their tab is shown
     D.querySelectorAll('[data-tabs] button').forEach(function (b) { b.addEventListener('click', function () { setTimeout(function () { mmdRun(D.querySelectorAll('pre.mermaid')); }, 0); }); });
-    // re-colour on theme change
-    D.querySelectorAll('[data-theme-toggle]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        if (!window.mermaid) return;
-        setTimeout(function () {
-          D.querySelectorAll('pre.mermaid').forEach(function (n) { n.removeAttribute('data-processed'); delete n.dataset.done; n.innerHTML = ''; n.textContent = n.dataset.src; });
-          mmdInit(); mmdRun(D.querySelectorAll('pre.mermaid'));
-        }, 30);
-      });
+    // re-colour when the appearance changes
+    D.addEventListener('techno:skin', function () {
+      if (!window.mermaid) return;
+      setTimeout(function () {
+        D.querySelectorAll('pre.mermaid').forEach(function (n) { n.removeAttribute('data-processed'); delete n.dataset.done; n.innerHTML = ''; n.textContent = n.dataset.src; });
+        mmdInit(); mmdRun(D.querySelectorAll('pre.mermaid'));
+      }, 30);
     });
   }
 
