@@ -222,9 +222,10 @@
   if (window.hljs) D.querySelectorAll('.prose pre code').forEach(function (el) { try { window.hljs.highlightElement(el); } catch (e) {} });
   /* code wraps instead of scrolling: each source line becomes its own block, and the wrapped part of a long line
      hangs 2 characters past that line's own indent, so the code's structure stays readable on a phone */
-  D.querySelectorAll('main pre code').forEach(function (el) {
-    if (el.dataset.lines) return; el.dataset.lines = 1;
+  function lineCode(el) {
+    if (el.querySelector('.cl') || el.closest('.mermaid')) return;
     var html = el.innerHTML.replace(/\n$/, ''), open = [], out = [], cur = '';
+    if (html.indexOf('\n') < 0 || /<(?!\/?span\b)[a-z\/]/i.test(html)) return;   // one line, or markup we must not split
     var re = /(<span\b[^>]*>)|(<\/span>)|(\n)|([^<\n]+|<(?!\/?span\b)[^>]*>)/g, m;
     while ((m = re.exec(html))) {
       if (m[1]) { open.push(m[1]); cur += m[1]; }
@@ -238,7 +239,18 @@
       if (lead) ln = ln.replace(/^((?:<span\b[^>]*>)*)([ \t]+)/, '$1<span class="ci">$2</span>');
       return '<span class="cl" style="--ind:' + lead + 'ch">' + (ln || ' ') + '</span>';
     }).join('');
-  });
+  }
+  function lineAll(root) {
+    (root.querySelectorAll ? root : D).querySelectorAll('pre code, pre.aii-code, .aii-project-demo code').forEach(function (el) {
+      if (el.tagName === 'PRE' && el.querySelector('code')) return;
+      lineCode(el);
+    });
+  }
+  lineAll(D);
+  // pages that draw their code later (AI interview, learning) get the same treatment when it appears
+  if (window.MutationObserver) {
+    var lcT; new MutationObserver(function () { clearTimeout(lcT); lcT = setTimeout(function () { lineAll(D); }, 120); }).observe(D.body, { childList: true, subtree: true });
+  }
   /* ---------- local-only extras (git-ignored local-media/, present only on the owner's PC) ---------- */
   var lx = D.getElementById('localExtra');
   if (lx && window.LOCAL_EXTRA) {
@@ -248,7 +260,7 @@
   }
 
   /* ---------- tables: wide tables become stacked cards on phones, each cell labelled with its column name ---------- */
-  D.querySelectorAll('main table').forEach(function (t) {
+  D.querySelectorAll('main .tbl table, main .prose table, .table-wrap table, .aii-table-scroll table').forEach(function (t) {
     var heads = [].map.call(t.querySelectorAll('thead th'), function (th) { return th.textContent.trim(); });
     if (!heads.length) { var fr = t.querySelector('tr'); if (fr && fr.querySelector('th')) heads = [].map.call(fr.children, function (c) { return c.textContent.trim(); }); }
     if (heads.length < 3) return;
