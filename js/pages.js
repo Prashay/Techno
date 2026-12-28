@@ -138,6 +138,23 @@
   /* ---------- topics: explorer ---------- */
   if ($('clusterList')) {
     var DB = null, GV = {}, st = { track: 0, level: 'all', src: 'all', ver: 'all', q: '' }, PAGE = 40;
+    /* four layouts of the same list: keynote (numbered rows), library (cards), wall (tiles + drawer), index (one ruled table) */
+    var TLS = ['keynote', 'library', 'wall', 'index'], tl = 'keynote', lastTitle = '';
+    try { var tls = localStorage.getItem('techno-topicslayout'); if (TLS.indexOf(tls) >= 0) tl = tls; } catch (e) {}
+    var view = $('v-topics');
+    var setTl = function (m) {
+      tl = m; view.setAttribute('data-tl', m);
+      $('fLayout').querySelectorAll('button').forEach(function (b) { var on = b.dataset.tl === m; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); });
+      try { localStorage.setItem('techno-topicslayout', m); } catch (e) {}
+    };
+    setTl(tl);
+    $('fLayout').querySelectorAll('button').forEach(function (b) { b.onclick = function () { if (b.dataset.tl === tl) return; closeDr(); setTl(b.dataset.tl); if (DB) render(); }; });
+    var dr = D.createElement('aside'), scrim = D.createElement('div');
+    dr.className = 'tl-drawer'; dr.setAttribute('aria-label', 'Topic cluster'); dr.setAttribute('aria-hidden', 'true'); scrim.className = 'tl-scrim';
+    D.body.appendChild(scrim); D.body.appendChild(dr);
+    var closeDr = function () { D.body.classList.remove('tl-open'); dr.setAttribute('aria-hidden', 'true'); D.querySelectorAll('#clusterList .ccard.on').forEach(function (x) { x.classList.remove('on'); }); };
+    scrim.onclick = closeDr;
+    D.addEventListener('keydown', function (e) { if (e.key === 'Escape' && D.body.classList.contains('tl-open')) closeDr(); });
     var inc = function (q) {
       var c = DB.clusters[q[1]];
       if (st.level !== 'all' && q[2] !== st.level) return false;
@@ -158,7 +175,9 @@
       var Tr = DB.tracks, C = DB.clusters, Q = DB.q;
       var tc = Tr.map(function () { return 0; });
       Q.forEach(function (q) { tc[C[q[1]][1]]++; });
-      $('sideNav').innerHTML = '<div class="grp"><span class="eyebrow">' + ic('layers', 'sm') + '16 tracks · ' + Q.length.toLocaleString() + ' questions</span>' + Tr.map(function (t, i) { return '<a href="#' + t[0] + '" data-t="' + i + '" class="' + (i === st.track && !st.q ? 'on' : '') + '"><span class="nm">' + tile(t[2], t[3]) + esc(t[1]) + '</span><span>' + tc[i] + '</span></a>'; }).join('') + '</div>';
+      $('sideNav').innerHTML = '<div class="grp"><span class="eyebrow">' + ic('layers', 'sm') + '16 tracks · ' + Q.length.toLocaleString() + ' questions</span><div class="tl-tracks">' + Tr.map(function (t, i) { return '<a href="#' + t[0] + '" data-t="' + i + '" class="' + (i === st.track && !st.q ? 'on' : '') + '"><span class="nm">' + tile(t[2], t[3]) + esc(t[1]) + '</span><span>' + tc[i] + '</span></a>'; }).join('') + '</div></div>';
+      var onT = $('sideNav').querySelector('.tl-tracks a.on'), trk = onT && onT.parentElement;
+      if (onT && trk.scrollWidth > trk.clientWidth) trk.scrollLeft = onT.offsetLeft - trk.offsetLeft - 16;
       var count = function (over) {
         var o = Object.assign({}, st, over), n = 0;
         Q.forEach(function (q) { var c = C[q[1]]; if (o.level !== 'all' && q[2] !== o.level) return; if (o.q) { if (q[0].toLowerCase().indexOf(o.q) < 0 && c[0].toLowerCase().indexOf(o.q) < 0) return; } else if (c[1] !== o.track) return; n++; });
@@ -176,8 +195,12 @@
       seg('fVer', [['all', 'All questions', '', ''], ['multi', 'Only questions with versions', 'var(--accent)', '']], st.ver, 'ver');
       var total = lvc.b + lvc.i + lvc.a, t = Tr[st.track];
       $('tEyebrow').innerHTML = st.q ? ic('search', 'sm') + 'Search · all tracks' : ic(t[2], 'sm') + 'Track';
-      $('tTitle').textContent = st.q ? ('Results for "' + st.q + '"') : t[1];
-      $('tMeta').innerHTML = '<span style="display:inline-flex;gap:5px;align-items:center">' + ic('msg-q', 'sm') + total + ' questions</span><span style="display:inline-flex;gap:5px;align-items:center;color:var(--accent-hi)">' + ic('git', 'sm') + nver + ' with versions</span><span style="display:inline-flex;gap:5px;align-items:center">' + ic('layers', 'sm') + order.length + ' topic clusters</span><span style="display:inline-flex;gap:5px;align-items:center">' + ic('clock', 'sm') + 'about ' + Math.max(1, Math.round(total * 4 / 60)) + ' h</span>';
+      var ttl = st.q ? ('Results for "' + st.q + '"') : t[1];
+      $('tTitle').textContent = ttl;
+      if (ttl !== lastTitle) { lastTitle = ttl; $('tTitle').classList.remove('tl-t'); void $('tTitle').offsetWidth; $('tTitle').classList.add('tl-t'); }
+      $('tMeta').innerHTML = '<span style="display:inline-flex;gap:5px;align-items:center">' + ic('msg-q', 'sm') + '<b>' + total + '</b> questions</span><span style="display:inline-flex;gap:5px;align-items:center;color:var(--accent-hi)">' + ic('git', 'sm') + '<b>' + nver + '</b> with versions</span><span style="display:inline-flex;gap:5px;align-items:center">' + ic('layers', 'sm') + '<b>' + order.length + '</b> topic clusters</span><span style="display:inline-flex;gap:5px;align-items:center">' + ic('clock', 'sm') + 'about <b>' + Math.max(1, Math.round(total * 4 / 60)) + ' h</b></span>';
+      var RC = 2 * Math.PI * 58, off = 0;
+      $('tRing').innerHTML = total ? '<svg viewBox="0 0 132 132"><circle cx="66" cy="66" r="58" class="bg"/>' + ['b', 'i', 'a'].map(function (k) { var len = lvc[k] / total * RC, o = off; off += len; return lvc[k] ? '<circle cx="66" cy="66" r="58" class="sg" style="stroke:' + LV[k][2] + ';--len:' + Math.max(len - 4, 1).toFixed(1) + '" stroke-dashoffset="' + (-o).toFixed(1) + '"/>' : ''; }).join('') + '</svg><b>' + total + '</b>' : '';
       $('tLvBar').innerHTML = total ? ['b', 'i', 'a'].map(function (k) { return '<i title="' + LV[k][0] + ' ' + lvc[k] + '" style="width:' + (lvc[k] / total * 100) + '%;background:' + LV[k][2] + '"></i>'; }).join('') : '';
       var list = $('clusterList');
       if (!order.length) {
@@ -188,16 +211,30 @@
       list.innerHTML = order.map(function (ci, k) {
         var c = C[ci], qs = groups[ci], l = { b: 0, i: 0, a: 0 }; qs.forEach(function (qi) { l[Q[qi][2]]++; });
         var mini = ['b', 'i', 'a'].map(function (x) { return '<i style="width:' + (l[x] / qs.length * 100) + '%;background:' + LV[x][2] + '"></i>'; }).join('');
-        return '<details class="ccard" data-c="' + ci + '"' + (k < 2 || st.q ? ' open' : '') + '><summary>' + tile(Tr[c[1]][2], Tr[c[1]][3]) + '<div><h4>' + esc(c[0]) + '</h4><div class="cm">' + (st.q ? '<span>' + esc(Tr[c[1]][1]) + '</span>' : '') + '<span class="mini">' + mini + '</span></div></div><span class="cnt">' + qs.length + '</span><svg class="i chev"><use href="#i-chev"/></svg></summary><div class="qs" data-shown="0"></div></details>';
+        var open = tl === 'wall' ? false : (tl === 'library' || tl === 'index') ? true : (k < 2 || st.q);
+        var box = '<div class="cbox"><div class="cbig">' + qs.length + '<small>questions</small></div>' + ['b', 'i', 'a'].map(function (x) { return '<div class="crow"><span>' + LV[x][0] + '</span><span class="tr"><i style="width:' + (l[x] / qs.length * 100) + '%;background:' + LV[x][2] + '"></i></span><b>' + l[x] + '</b></div>'; }).join('') + '</div>';
+        return '<details class="ccard" data-c="' + ci + '" style="--k:' + Math.min(k, 12) + '"' + (open ? ' open' : '') + '><summary>' + tile(Tr[c[1]][2], Tr[c[1]][3]) + '<div><h4>' + esc(c[0]) + '</h4><div class="cm">' + (st.q ? '<span>' + esc(Tr[c[1]][1]) + '</span>' : '') + '<span class="mini">' + mini + '</span></div></div><span class="cnt">' + qs.length + '</span><svg class="i chev"><use href="#i-chev"/></svg></summary><div class="cbody"><div class="qs" data-shown="0"></div>' + box + '</div></details>';
       }).join('');
       list.querySelectorAll('details').forEach(function (d) {
-        var fill = function () { var box = d.querySelector('.qs'); if (box.dataset.shown !== '0') return; more(d, groups[+d.dataset.c]); };
+        var fill = function () { var box = d.querySelector('.qs'); if (box.dataset.shown !== '0') return; more(d, groups[+d.dataset.c], tl === 'library' ? 4 : 0); };
         if (d.open) fill();
         d.addEventListener('toggle', function () { if (d.open) fill(); });
+        d.querySelector('summary').addEventListener('click', function (e) {
+          if (tl === 'index') { e.preventDefault(); return; }
+          if (tl !== 'wall') return;
+          e.preventDefault();
+          var ci = +d.dataset.c, c = C[ci], qs = groups[ci];
+          list.querySelectorAll('.ccard.on').forEach(function (x) { x.classList.remove('on'); }); d.classList.add('on');
+          dr.innerHTML = '<button type="button" class="tl-x" aria-label="Close">' + ic('x') + '</button><div class="eyebrow" style="display:flex;gap:6px;align-items:center">' + ic(Tr[c[1]][2], 'sm') + esc(Tr[c[1]][1]) + '</div><h2>' + esc(c[0]) + '</h2>' + d.querySelector('.cm').outerHTML + '<div class="qs" data-shown="0"></div>';
+          dr.querySelector('.tl-x').onclick = closeDr;
+          more(dr, qs);
+          dr.scrollTop = 0; dr.setAttribute('aria-hidden', 'false'); D.body.classList.add('tl-open');
+          dr.querySelector('.tl-x').focus({ preventScroll: true });
+        });
       });
     };
-    var more = function (d, qs) {
-      var box = d.querySelector('.qs'), n = +box.dataset.shown, end = Math.min(qs.length, n + PAGE);
+    var more = function (d, qs, first) {
+      var box = d.querySelector('.qs'), n = +box.dataset.shown, end = Math.min(qs.length, n + (first || PAGE));
       var old = box.querySelector('.more'); if (old) old.remove();
       var h = '';
       for (var k = n; k < end; k++) {
@@ -218,7 +255,7 @@
     T.bank().then(function (d) {
       DB = d; d.q.forEach(function (q, qi) { (GV[q[4]] = GV[q[4]] || []).push(qi); });
       fromHash(); render();
-      addEventListener('hashchange', function () { fromHash(); render(); scrollTo(0, 0); });
+      addEventListener('hashchange', function () { closeDr(); fromHash(); render(); scrollTo(0, 0); });
     }).catch(function () {
       $('tTitle').textContent = 'Could not load the question bank';
       $('clusterList').innerHTML = '<div class="empty"><b>The question bank did not load.</b><span>Reload the page to try again.</span></div>';
