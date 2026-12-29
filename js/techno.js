@@ -306,13 +306,13 @@
       if (els.length) setHov(els);
     }, { passive: true });
 
-    // Obsidian: the home card leans back and straightens as it scrolls into the middle of the screen
+    // Home preview card tilts smoothly on scroll on touch screens across Classic & all skins
     var st = D.querySelector('#v-home .hero .stage');
     if (st) {
       var lean = function () {
-        if (HTML.getAttribute('data-skin') !== 'obsidian') { st.style.transform = ''; return; }
         var r = st.getBoundingClientRect(), p = Math.max(0, Math.min(1, (innerHeight - r.top) / (innerHeight * 0.9)));
-        st.style.transform = 'perspective(1200px) rotateX(' + ((1 - p) * 22).toFixed(2) + 'deg) scale(' + (0.94 + p * 0.06).toFixed(3) + ')';
+        var maxDeg = HTML.getAttribute('data-skin') === 'obsidian' ? 18 : 8;
+        st.style.transform = 'perspective(1200px) rotateX(' + ((1 - p) * maxDeg).toFixed(2) + 'deg) scale(' + (0.95 + p * 0.05).toFixed(3) + ')';
       };
       var lt = 0; addEventListener('scroll', function () { if (!lt) lt = requestAnimationFrame(function () { lt = 0; lean(); }); }, { passive: true });
       D.addEventListener('techno:skin', lean); addEventListener('load', lean); addEventListener('resize', lean); setTimeout(lean, 300); lean();
@@ -660,37 +660,35 @@
     b.onclick = function () { mode = b.dataset.m; mock = null; D.querySelectorAll('.jmodes button').forEach(function (x) { x.classList.toggle('on', x === b); }); sugg(); };
   });
 
-  /* ---------- mode dropdown (phones only: CSS hides the .mode-switch row and shows this) ---------- */
+  /* ---------- mode dock (Option C floating lower switch on phones/small tablets) ---------- */
   (function () {
     var sw = D.querySelector('.mode-switch');
-    if (!sw || sw.parentNode.querySelector('.mode-dd')) return;
-    var cur = sw.querySelector('a.on') || sw.querySelector('a');
-    var wrap = D.createElement('div');
-    wrap.className = 'mode-dd';
-    wrap.innerHTML = '<button type="button" class="mode-dd-btn" aria-haspopup="listbox" aria-expanded="false">' +
-      '<span class="mode-dd-val"></span><span class="mode-dd-chev" aria-hidden="true"></span></button>' +
-      '<div class="mode-dd-menu" role="listbox" aria-label="Choose a mode" hidden></div>';
-    var btn = wrap.querySelector('.mode-dd-btn');
-    var menu = wrap.querySelector('.mode-dd-menu');
-    btn.querySelector('.mode-dd-val').textContent = cur ? cur.textContent.trim() : 'Choose a mode';
+    if (!sw || D.querySelector('.mode-dock')) return;
+    var ICONS = {
+      'index.html': ['home', 'Interview'],
+      'learning.html': ['bulb', 'Learning'],
+      'ai-interview.html': ['spark', 'AI Prep'],
+      'company-interview.html': ['building', 'Company']
+    };
+    var dock = D.createElement('nav');
+    dock.className = 'mode-dock';
+    dock.setAttribute('aria-label', 'Choose a mode');
     sw.querySelectorAll('a').forEach(function (a) {
-      var o = D.createElement('a');
-      o.href = a.getAttribute('href');
-      o.className = 'mode-dd-opt' + (a === cur ? ' is-on' : '');
-      o.setAttribute('role', 'option');
-      if (a === cur) o.setAttribute('aria-selected', 'true');
-      o.textContent = a.textContent.trim();
-      menu.appendChild(o);
+      var href = a.getAttribute('href') || '';
+      var meta = ICONS[href] || ['grid', a.textContent.trim()];
+      var isOn = a.classList.contains('on') || a.getAttribute('aria-current') === 'page';
+      var item = D.createElement('a');
+      item.href = href;
+      item.className = 'md-item' + (isOn ? ' on' : '');
+      if (isOn) item.setAttribute('aria-current', 'page');
+      item.setAttribute('aria-label', a.textContent.trim() || meta[1]);
+      var existingSvg = a.querySelector('svg');
+      var iconHtml = existingSvg ? existingSvg.outerHTML : ic(meta[0], 'sm');
+      item.innerHTML = iconHtml + '<span class="md-dot" aria-hidden="true"></span><span class="md-lbl">' + esc(meta[1]) + '</span>';
+      dock.appendChild(item);
     });
-    function setOpen(open) {
-      menu.hidden = !open;
-      btn.setAttribute('aria-expanded', String(open));
-      wrap.classList.toggle('is-open', open);
-    }
-    btn.addEventListener('click', function (e) { e.stopPropagation(); setOpen(menu.hidden); });
-    D.addEventListener('click', function (e) { if (!wrap.contains(e.target)) setOpen(false); });
-    D.addEventListener('keydown', function (e) { if (e.key === 'Escape') setOpen(false); });
-    sw.insertAdjacentElement('afterend', wrap);
+    D.body.appendChild(dock);
+    D.body.classList.add('has-mode-dock');
   })();
 
   /* ---------- menu (phones: panel; laptops: icons collapse) ---------- */
